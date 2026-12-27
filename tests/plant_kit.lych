@@ -1,0 +1,332 @@
+// What the tests of plants share: a small world that suits a species, and measures of one plant.
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/life/plants.lych"
+import "../src/life/hold.lych"
+import "../src/life/topple.lych"
+import "../src/life/organs.lych"
+import "../src/life/grow.lych"
+
+struct Shape {
+	high int         // cells above the foot
+	left int
+	right int
+	n int
+	loose int        // cells that do not hang together with the foot
+	roots_out int    // roots that are not in the ground
+	flowers int
+	fruits int
+	lone int         // flowers and fruits with nothing of the plant beside them
+	buried int       // cells of the crown below the ground
+}
+
+fn wide(q Shape) int { return q.right + q.left + 1 }
+
+// Ground, water and warmth as the species likes them; the plant stands at w / 2, ground(s) - 1.
+fn habitat(sp int, seed int) World {
+	f := flora_new()[sp]
+	w := 64
+	h := 80
+	if f.high > 22 || f.spread > 8 { w = 128
+		h = 112 }
+	if f.high > 62 { w = 176
+		h = 176 }
+	s := sim_new(w, h, seed)
+	s.base_temp = clampf(f.cold * 0.35 + f.hot * 0.65, 4.0, 28.0)
+	s.swing = 0.0
+	s.wind = 0.0
+	s.season = 1
+	g := h - 26
+	id := M_TERRA
+	if f.home == 'S' { id = M_AREIA }
+	if f.home == 'R' { id = M_CASCALHO }
+	for y in g..h - 1 { for x in 1..w - 1 {
+		put(s, y * w + x, id, s.base_temp)
+		if id == M_TERRA { s.ax[y * w + x] = 60 }
+		if id == M_AREIA && y > g + 2 { put(s, y * w + x, M_TERRA, s.base_temp)
+			s.ax[y * w + x] = 40 }
+	} }
+	if is_aquatic(f) { for y in water_top(s, f)..g { for x in 1..w - 1 { put(s, y * w + x, M_AGUA, s.base_temp) } } }
+	for c in 0..s.cn { s.nut[c] = 1.0
+		s.org[c] = 1.0 }
+	settle(s)
+	return s
+}
+
+fn water_top(s World, f Flora) int {
+	d := f.high + 8
+	if f.shape == SH_PAD { d = (f.low + f.high) / 2 }
+	return max(8, s.h - 26 - d)
+}
+
+fn ground_of(s World) int { return s.h - 26 }
+
+// Every cell of plant k that it still owns, once.
+fn own_cells(s World, k int) []int {
+	out := make([]int, 0)
+	seen := make(map[int]bool)
+	for i in s.plants[k].cells { if owns(s, k, i) && !has(seen, i) { seen[i] = true
+		append(out, i) } }
+	return out
+}
+
+fn measure(s World, k int) Shape {
+	p := s.plants[k]
+	f := s.flora[p.sp]
+	q := Shape{}
+	cells := own_cells(s, k)
+	q.n = len(cells)
+	mine := make(map[int]bool)
+	for i in cells { mine[i] = true }
+	way := make([]int, 0)
+	for i in cells {
+		x := i % s.w
+		y := i / s.w
+		id := s.m[i]
+		if id == M_RAIZ {
+			if y <= p.y { q.roots_out += 1 }
+		} else {
+			q.high = max(q.high, p.y - y + 1)
+			q.left = max(q.left, p.x - x)
+			q.right = max(q.right, x - p.x)
+			if y > p.y && f.shape != SH_MOSS { q.buried += 1 }
+		}
+		if id == M_FLOR || id == M_FRUTO {
+			if id == M_FLOR { q.flowers += 1 } else { q.fruits += 1 }
+			near := false
+			for dy in -1..2 { for dx in -1..2 { j := i + dy * s.w + dx
+				if j != i && has(mine, j) { near = true } } }
+			if !near { q.lone += 1 }
+		}
+		if y >= p.y - 1 && abs(x - p.x) < 3 + f.thick || id == M_RAIZ || f.shape == SH_MOSS && moss_holds(s, i) { append(way, i) }
+	}
+	for i in way { delete(mine, i) }
+	at := 0
+	while at < len(way) {
+		i := way[at]
+		at += 1
+		for dy in -1..2 { for dx in -1..2 {
+			j := i + dy * s.w + dx
+			if has(mine, j) { delete(mine, j)
+				append(way, j) }
+		} }
+	}
+	q.loose = len(mine)
+	return q
+}
+
+// Living flowers and ears that belong to a plant, traps not counted.
+fn heads_of(s World, k int) int {
+	n := 0
+	for o in s.organs { if o.alive && o.plant == k {
+		t := s.stages[o.stage].organ
+		if t == "flor" || t == "fruto" { n += 1 }
+	} }
+	return n
+}
+
+fn has_trap(s World, k int) bool {
+	for o in s.organs { if o.alive && o.plant == k && one_of(s.stages[o.stage].organ, "armadilha gota jarro") { return true } }
+	return false
+}
+
+// First row of water in a column.
+fn water_row(s World, x int) int {
+	for y in 1..s.h - 1 { if s.ph[y * s.w + x] == LIQUID { return y } }
+	return -99
+}
+
+// Living cells must be in the list of a living plant of their species.
+fn owner_fault(s World) str {
+	known := make([]bool, s.n)
+	for k, p in s.plants { if p.alive { for i in p.cells { if owns(s, k, i) { known[i] = true } } } }
+	for i in 0..s.n {
+		if s.ph[i] != RIGID || s.m[i] < M_RAIZ || s.m[i] > M_CORAL || is_falling(s, i) { continue }
+		k := s.ax[i] % OWNER
+		if k >= len(s.plants) || !s.plants[k].alive { return "${s.mats.key[s.m[i]]} of a dead plant at ${i % s.w}, ${i / s.w}" }
+		if s.plants[k].sp != s.ax[i] / OWNER { return "a cell of another species at ${i % s.w}, ${i / s.w}" }
+		if !known[i] { return "${s.flora[s.plants[k].sp].key} does not know its cell at ${i % s.w}, ${i / s.w}" }
+	}
+	return ""
+}
+
+fn seed_at(s World, sp int, i int) {
+	id := M_SEMENTE
+	if s.flora[sp].group == "fungo" { id = M_ESPORO }
+	put(s, i, id, s.base_temp)
+	s.ax[i] = sp + 1
+}
+
+fn cell_fault(q Shape) str {
+	if q.loose > 0 { return "${q.loose} cells hang in the air" }
+	if q.lone > 0 { return "flower or fruit without a stalk" }
+	if q.roots_out > 0 { return "roots out of the ground" }
+	if q.buried > 0 { return "crown in the ground" }
+	return ""
+}
+
+struct Story {
+	fault str
+	place int        // of the plant, -1 before it sprouts
+	high int
+	bloomed bool
+	bore bool        // fruit or seeds
+	young int        // most of its kind at the same time
+	died int         // tick, -1 alive
+}
+
+fn water_soil(s World) {
+	for i in 0..s.n { if s.m[i] == M_TERRA && s.ax[i] < 45 { s.ax[i] = 45 } }
+}
+
+// From a seed on the ground through some days of the whole simulation, looked at all along the way.
+fn grow_story(s World, sp int, days float) Story {
+	r := Story{place: -1, died: -1}
+	f := s.flora[sp]
+	i := (ground_of(s) - 1) * s.w + s.w / 2
+	me := Plant{}
+	seed_at(s, sp, i)
+	for t in 0..int(days * DAY_TICKS) {
+		if r.place < 0 { wake(s, i) }
+		if f.home == 'D' { for c in 0..s.cn { s.sun[c] = min(s.sun[c], 0.6) } }
+		if t % 3000 == 2999 { water_soil(s) }
+		sim_step(s)
+		if r.place < 0 {
+			for q, p in s.plants { if p.alive && p.sp == sp { r.place = q
+				me = p } }
+			if r.place < 0 {
+				if t > 5000 { r.fault = "does not sprout"
+					return r }
+				if s.count[M_SEMENTE] + s.count[M_ESPORO] == 0 && t % 300 == 299 { seed_at(s, sp, i) }
+			}
+			continue
+		}
+		if t % 400 != 0 { continue }
+		p := me
+		n := 0
+		for o in s.plants { if o.alive && o.sp == sp { n += 1 } }
+		r.young = max(r.young, n - 1)
+		if !p.alive {
+			if float(p.age) < f.life * DAY_TICKS * 0.98 { r.fault = "died at tick ${t}, energy ${p.e}, water ${p.water}, hunger ${p.hunger}" }
+			r.died = t
+			return r
+		}
+		q := measure(s, r.place)
+		// Something may just have broken: it must be down a second later.
+		if cell_fault(q) != "" { for u in 0..60 { sim_step(s) }
+			if !p.alive { continue }
+			q = measure(s, r.place) }
+		r.high = max(r.high, q.high)
+		for o in s.organs { if o.alive && o.plant == r.place {
+			c := s.stages[o.stage]
+			if c.organ == "fruto" { r.bore = true }
+			if c.name == "aberta" || c.name == "branca" { r.bloomed = true }
+		} }
+		r.fault = cell_fault(q)
+		if r.fault == "" { r.fault = owner_fault(s) }
+		if r.fault == "" && f.shape == SH_STALK && !is_form(f, P_COB) && heads_of(s, r.place) > 1 { r.fault = "more than one head" }
+		if r.fault != "" { r.fault = "tick ${t}: ${r.fault}"
+			return r }
+	}
+	return r
+}
+
+// What is wrong with the form of a grown plant, "" when nothing is.
+fn form_fault(s World, k int, q Shape) str {
+	p := s.plants[k]
+	f := s.flora[p.sp]
+	sh := f.shape
+	if q.n == 0 { return "nothing grew" }
+	t := cell_fault(q)
+	if t != "" { return t }
+	high := float(q.high)
+	w := float(wide(q))
+	r := float(f.spread)
+	if sh == SH_MOSS {
+		if q.high > f.high + 1 { return "moss ${q.high} high" }
+		if wide(q) < 4 || wide(q) > 7 + f.spread / 4 { return "patch ${wide(q)} wide" }
+		return ""
+	}
+	if high > float(f.high) * 1.25 + 2.0 { return "${q.high} high, at most ${f.high}" }
+	least := float(f.low) * 0.65 - 1.0
+	if f.c_flower >= 0 && sh == SH_STALK { least -= 3.0 }       // the stalk of the flower comes in its season
+	if sh != SH_PAD && high < least { return "${q.high} high, at least ${f.low}" }
+	if sh == SH_GRASS && w > max(4.0, high * 1.5) { return "grass ${wide(q)} wide and ${q.high} high" }
+	if (sh == SH_TREE || sh == SH_UMBRELLA || sh == SH_WILLOW) && (w < r * 0.8 || w > r * 2.4 + 3.0) { return "crown ${wide(q)} wide" }
+	if sh == SH_CONIFER && (w > r * 2.2 + 3.0 || w > high * 0.7) { return "cone ${wide(q)} wide" }
+	if (sh == SH_STALK || sh == SH_KELP) && w > max(r * 2.0 + 6.0, high * 1.2) { return "stalk with ${wide(q)} of leaves" }
+	if sh == SH_FERN && w > max(high * 2.4 + 4.0, r * 2.6) { return "leaves ${wide(q)} wide" }
+	if sh == SH_BUSH && (w < 3.0 || w > r * 2.6 + 6.0) { return "bush ${wide(q)} wide" }
+	if sh == SH_PAD && w > r * 2.0 + 4.0 { return "leaf ${wide(q)} wide" }
+	if sh == SH_PAD && !_floats(s, k) { return "its leaves do not lie on the water" }
+	if is_aquatic(f) && sh != SH_PAD { for i in own_cells(s, k) { if s.ph[i - s.w] == GAS { return "it stands out of the water" } } }
+	if sh == SH_STALK && !is_form(f, P_COB) && heads_of(s, k) > 1 { return "more than one head on a stalk" }
+	if f.group != "carnivora" && has_trap(s, k) { return "traps on a harmless plant" }
+	return ""
+}
+
+fn _floats(s World, k int) bool {
+	row := 0
+	for i in own_cells(s, k) { if s.m[i] == M_FOLHA { row = max(row, i / s.w) } }
+	return row > 0 && abs(row - water_row(s, 6)) <= 1
+}
+
+const SCENE_PARTS = 4
+
+fn scene_part(part int) []str {
+	out := make([]str, 0)
+	for n, line in scene_lines() { if n % SCENE_PARTS == part { append(out, split(line, "|")[0]) } }
+	return out
+}
+
+// Turf and earth that lie on leaves, higher than what an animal throws out of its burrow.
+fn on_leaves(s World) int {
+	n := 0
+	for i in s.w..s.n - s.w {
+		if s.m[i] != M_TERRA && s.m[i] != M_HUMUS && s.m[i] != M_AREIA || !is_crown(s, i + s.w) { continue }
+		k := s.ax[i + s.w] % 4096
+		if k >= len(s.plants) || i / s.w > s.plants[k].y - 7 { continue }
+		n += 1
+	}
+	return n
+}
+
+fn is_crown(s World, i int) bool { return s.ph[i] == RIGID && (s.m[i] == M_FOLHA || s.m[i] == M_FLOR || s.m[i] == M_FRUTO) }
+
+// A scene from morning to morning; "" when nothing is wrong with its plants.
+fn scene_story(key str, seed int) str {
+	s := scene_make(key, seed)
+	before := 0
+	for p in s.plants { if p.alive { before += 1 } }
+	was := make(map[int]int)       // plants that had a fault at the last look, a moment ago
+	for t in 0..int(DAY_TICKS) {
+		sim_step(s)
+		late := t % 1200 == 1199
+		if !late && t % 1200 != 1079 { continue }
+		now := make(map[int]int)
+		for k, p in s.plants {
+			if !p.alive { continue }
+			q := measure(s, k)
+			f := s.flora[p.sp]
+			v := 0
+			if q.loose > 0 { v = 1 }
+			else if q.lone > 0 { v = 2 }
+			else if f.shape == SH_STALK && !is_form(f, P_COB) && heads_of(s, k) > 1 { v = 3 }
+			else if f.shape != SH_MOSS && q.high > f.high * 5 / 4 + 6 { v = 4 }
+			if v == 0 { continue }
+			// What has just come loose needs a second to fall.
+			if late && has(was, k) && was[k] == v { return "tick ${t}: ${f.key} at ${p.x}, ${p.y}: ${["", "cells in the air", "flower without a stalk", "more than one head", "${q.high} high"][v]}" }
+			now[k] = v
+		}
+		was = now
+		if !late { continue }
+		fault := owner_fault(s)
+		if fault != "" { return "tick ${t}: ${fault}" }
+		n := on_leaves(s)
+		if n > 2 { return "tick ${t}: ${n} of earth on leaves" }
+	}
+	after := 0
+	for p in s.plants { if p.alive { after += 1 } }
+	if after * 3 < before { return "only ${after} of ${before} plants live on" }
+	return ""
+}

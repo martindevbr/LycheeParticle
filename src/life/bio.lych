@@ -73,7 +73,7 @@ fn bio_setup(s World) {
 	// Living and organic matter.
 	s.bio[M_FOLHA].eat = 1
 	s.bio[M_RAIZ].eat = 1024
-	s.bio[M_CAULE].eat = 1
+	s.bio[M_CAULE].eat = 0       // too tough: what bites a stem through fells the plant
 	s.bio[M_ALGA].eat = 2
 	s.bio[M_MUSGO].eat = 4
 	s.bio[M_SEMENTE].eat = 8

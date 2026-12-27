@@ -1,0 +1,28 @@
+// A third of the species, each from its seed through one whole day of the simulation, looked at all along
+// the way. The other parts are in the files beside this one.
+import "plant_kit.lych"
+
+fn _day(sp int) str {
+	s := habitat(sp, 5)
+	r := grow_story(s, sp, 1.0)
+	if r.fault != "" { return r.fault }
+	if r.place < 0 { return "does not sprout" }
+	if r.died >= 0 { return "" }          // an ink cap lives one day
+	p := s.plants[r.place]
+	if p.done { return form_fault(s, r.place, measure(s, r.place)) }
+	if float(r.high) < p.size * 0.4 { return "only ${r.high} high after a day" }
+	return ""
+}
+
+test "every species sprouts and grows up, part 0" {
+	fl := flora_new()
+	list := make([]int, 0)
+	for i in 0..len(fl) { if i % 3 == 0 { append(list, i) } }
+	faults := parallel_map(list, sp => _day(sp))
+	bad := 0
+	for i, t in faults { if t != "" {
+		println("${fl[list[i]].key}: ${t}")
+		bad += 1
+	} }
+	assert bad == 0
+}

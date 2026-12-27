@@ -1,0 +1,123 @@
+// Weight and force: every trunk that is cut falls over as wood, ripe fruit drops, a blast breaks stalks.
+import "plant_kit.lych"
+import "../src/save.lych"
+
+fn _woody(f Flora) bool { return f.shape == SH_TREE || f.shape == SH_CONIFER || f.shape == SH_UMBRELLA || f.shape == SH_WILLOW || f.shape == SH_PALM }
+
+fn _list(ok fn(Flora) bool) []int {
+	out := make([]int, 0)
+	for i, f in flora_new() { if ok(f) { append(out, i) } }
+	return out
+}
+
+fn _all(list []int, faults []str) int {
+	fl := flora_new()
+	bad := 0
+	for i, t in faults { if t != "" {
+		println("${fl[list[i]].key}: ${t}")
+		bad += 1
+	} }
+	return bad
+}
+
+fn _cut(sp int) str {
+	s := habitat(sp, 3)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	p := s.plants[k]
+	before := measure(s, k)
+	y := p.y - 3
+	for x in 1..s.w - 1 { clear(s, y * s.w + x) }
+	turned := false
+	for t in 0..900 {
+		sim_step(s)
+		turned = turned || len(s.falls) > 0
+	}
+	if !turned { return "did not turn over" }
+	if len(s.falls) > 0 { return "is still falling" }
+	wood := 0
+	left := 0
+	right := 0
+	for i in 0..s.n {
+		if is_falling(s, i) && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL && s.ph[i] == RIGID { return "a cell stays in the air" }
+		if s.m[i] != M_MADEIRA { continue }
+		wood += 1
+		left = max(left, p.x - i % s.w)
+		right = max(right, i % s.w - p.x)
+		if i / s.w < p.y - max(before.high / 2, wide(before) * 2 / 3 + 3) { return "wood high in the air" }
+	}
+	if wood < before.high / 3 { return "only ${wood} of wood from ${before.high} high" }
+	if max(left, right) < before.high / 3 { return "the trunk does not lie, ${left} and ${right}" }
+	return owner_fault(s)
+}
+
+test "a cut trunk falls over and lies as wood" {
+	list := _list(f => _woody(f) && !(f.shape == SH_PALM && f.leaf > 0))       // bananas and tree ferns have no wood
+	assert _all(list, parallel_map(list, sp => _cut(sp))) == 0
+	assert len(list) > 50
+}
+
+fn _drops(sp int) str {
+	s := habitat(sp, 3)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	p := s.plants[k]
+	i := -1
+	for c in own_cells(s, k) { if s.m[c] == M_FOLHA && s.m[c + s.w] == M_AR && c / s.w < p.y - 3 { i = c } }
+	if i < 0 { return "" }
+	s.m[i] = M_FRUTO
+	o := s.organs[organ_new(s, k, "fruto", "maduro", i % s.w, i / s.w, [i])]
+	o.age = int(3.0 * DAY_TICKS)
+	for t in 0..400 {
+		sim_step(s)
+		if t % 5 != 0 { continue }
+		for c in (i / s.w + 3) * s.w..s.n { if (s.m[c] == M_FRUTO || s.m[c] == M_SEMENTE) && s.ph[c] == POWDER { return "" } }
+	}
+	if o.alive { return "the ripe fruit hangs on" }
+	return "no fruit on the ground"
+}
+
+test "ripe fruit drops" {
+	list := _list(f => _woody(f) && f.c_fruit >= 0)
+	assert _all(list, parallel_map(list, sp => _drops(sp))) == 0
+}
+
+fn _blast(sp int) str {
+	s := habitat(sp, 3)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	p := s.plants[k]
+	before := measure(s, k)
+	if p.size <= 4.0 || before.high < 5 {      // lies low enough
+	 return "" }
+	for t in 0..60 {
+		for c in 0..s.cn { s.vx[c] = 9.0 }
+		sim_step(s)
+	}
+	for t in 0..300 { sim_step(s) }
+	if p.alive && measure(s, k).high >= before.high { return "stands as before" }
+	if p.alive { return cell_fault(measure(s, k)) }
+	return ""
+}
+
+test "the wind of a blast breaks stalks" {
+	list := _list(f => f.shape == SH_STALK && !is_aquatic(f))
+	assert _all(list, parallel_map(list, sp => _blast(sp))) == 0
+}
+
+test "a world saved while a tree falls keeps no piece in the air" {
+	sp := flora_find(flora_new(), "carvalho")
+	s := habitat(sp, 3)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	y := s.plants[k].y - 3
+	for x in 1..s.w - 1 { clear(s, y * s.w + x) }
+	t := 0
+	while t < 300 && len(s.falls) == 0 {
+		sim_step(s)
+		t += 1
+	}
+	assert len(s.falls) > 0
+	for q in 0..30 { sim_step(s) }
+	b := load_world(save_world(s)) or World{}
+	assert b.n == s.n
+	for q in 0..400 { sim_step(b) }
+	assert owner_fault(b) == ""
+	for i in 0..b.n { assert !(b.ph[i] == RIGID && b.m[i] >= M_RAIZ && b.m[i] <= M_CORAL && is_falling(b, i)) }
+}

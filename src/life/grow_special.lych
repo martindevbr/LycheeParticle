@@ -1,16 +1,34 @@
 // Shapes of the plants that act: flytrap, sundew, pitcher plant, sensitive plant, giant water lily.
-// Their arms end in organs, which organs.lych runs.
+// Their arms end in organs, which organs.lych runs. Rosettes without traps are swords and spoons.
 import "../core/world.lych"
 import "grow.lych"
 import "organs.lych"
+import "grow_herb.lych"
 
 fn special_sprout(s World, p Plant, f Flora, x float, y float) {
 	sh := f.shape
-	if sh == SH_ROSETTE || sh == SH_SUNDEW {
-		for q in 0..5 { grow_tip(p, x, y, (float(q) - 2.0) * 0.62, 3 + int(p.size) / 3 + rnd(s) % 2, 1.0, 7) }
+	h := int(p.size)
+	if sh == SH_ROSETTE && f.group != "carnivora" {
+		wide := 0.3
+		bend := 0.05
+		if is_form(f, P_STIFF) { wide = 0.13 + 1.2 / float(h * h)
+			bend = 0.0 }
+		for q in 0..5 {
+			d := float(q) - 2.0
+			strap(p, x + d * 0.8, y, d * wide + between(s, -0.04, 0.04), h - abs(q - 2) * h / 7, bend)
+		}
 		return
 	}
-	grow_tip(p, x, y, 0.0, int(p.size), 1.0, 0)
+	if sh == SH_ROSETTE || sh == SH_SUNDEW {
+		for q in 0..4 { grow_tip(p, x, y, (float(q) - 1.5) * 0.75, max(2, h - 1 - (q & 1)), 1.0, 7) }
+		return
+	}
+	if is_form(f, P_TUBES) {
+		for q in 0..3 { grow_tip(p, x + float(q - 1) * 1.6, y, float(q - 1) * 0.3, max(2, h - 4 - abs(q - 1) * h / 4), 1.0, 7) }
+		return
+	}
+	if sh == SH_MIMOSA { h = max(3, h - 3) }
+	grow_tip(p, x, y, 0.0, h, 1.0, 0)
 }
 
 fn special_tip(s World, k int, p Plant, f Flora, t Tip) bool {
@@ -23,7 +41,7 @@ fn special_tip(s World, k int, p Plant, f Flora, t Tip) bool {
 	if !grow_cell(s, k, p, x, y, id) && t.order == 0 && p.y - y > 1 { return true }
 	at := p.y - y
 	if t.order == 7 {
-		if t.left <= 0 { _arm(s, k, p, sh, x, y) }
+		if t.left <= 0 { if sh == SH_PITCHER { _jar(s, k, p, x, y - 4) } else { _arm(s, k, p, sh, x, y) } }
 	}
 	else if sh == SH_PITCHER {
 		if at % 5 == 3 {
@@ -54,9 +72,12 @@ fn _arm(s World, k int, p Plant, sh int, x int, y int) {
 }
 
 fn _jar(s World, k int, p Plant, x int, y int) {
+	grows_down := !is_form(s.flora[p.sp], P_TUBES)      // from where it hangs or stands
 	cells := make([]int, 0)
-	for dy in 0..4 {
-		for dx in -1..2 {
+	for row in 0..4 {
+		dy := 3 - row
+		if grows_down { dy = row }
+		for dx in [0, -1, 1] {
 			if (dy == 3 && dx != 0) || !grow_cell(s, k, p, x + dx, y + dy, M_FOLHA) { continue }
 			append(cells, (y + dy) * s.w + x + dx)
 		}
@@ -74,10 +95,10 @@ fn _pad(s World, k int, p Plant, f Flora, t Tip, x int, y int) bool {
 		t.left = max(t.left, 2)
 		return s.ph[i] != LIQUID && s.m[i] != M_ALGA
 	}
-	for d in -f.spread..f.spread + 1 { grow_cell(s, k, p, x + d, y, M_FOLHA) }
+	for q in 0..2 * f.spread + 1 { grow_cell(s, k, p, x + (q + 1) / 2 * (1 - (q & 1) * 2), y, M_FOLHA) }
 	for d in 0..2 {
 		e := (x + (d * 2 - 1) * (f.spread + 1))
-		if inside(s, e, y - 1) && s.m[(y - 1) * s.w + e] == M_AR {
+		if inside(s, e, y - 1) && s.m[(y - 1) * s.w + e] == M_AR && is_own(s, k, x + (d * 2 - 1) * f.spread, y) {
 			put(s, (y - 1) * s.w + e, M_FOLHA, s.t[i])
 			s.ph[(y - 1) * s.w + e] = RIGID
 			s.ax[(y - 1) * s.w + e] = k + p.sp * OWNER
@@ -85,7 +106,7 @@ fn _pad(s World, k int, p Plant, f Flora, t Tip, x int, y int) bool {
 		}
 	}
 	j := (y - 1) * s.w + x + 2
-	if s.m[j] == M_AR {
+	if s.m[j] == M_AR && in_bloom(s, f) && is_own(s, k, x + 2, y) {
 		put(s, j, M_FLOR, s.t[j])
 		s.ph[j] = RIGID
 		s.ax[j] = k + p.sp * OWNER

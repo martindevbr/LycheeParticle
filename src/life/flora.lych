@@ -22,6 +22,25 @@ const SH_PITCHER = 16
 const SH_MIMOSA = 17
 const SH_PAD = 18
 
+// What sets a species apart from others of its shape: bits of Flora.form, from data_forms().
+const P_BASAL = 1         // leaves at the foot only, the flower on a bare stalk
+const P_PAIRS = 2         // two leaves at each knot instead of one
+const P_BARE = 4          // no leaves on the stem
+const P_STIFF = 8         // leaves that do not bend
+const P_FLAT = 16         // a wide flat crown
+const P_TUBES = 32        // pitchers that stand on the ground
+const P_DOME = 64
+const P_TABLE = 128
+const P_BARREL = 256
+const P_CREEP = 512       // lies on the ground
+const P_HEAD = 1024       // one great head
+const P_BALL = 2048
+const P_UMBEL = 4096      // rays at the top of the stem
+const P_COB = 8192        // ears beside the stem
+const P_STRAP = 16384     // a few long leaves that lie down
+const P_PADS = 32768      // flat joints one upon the other
+const P_CANDLE = 65536    // many arms from the foot
+
 struct Flora {
 	key str
 	name str
@@ -43,10 +62,22 @@ struct Flora {
 	life float
 	group str
 	desc str
+	form int
+	bloom int        // seasons with flowers: 1 spring, 2 summer, 4 autumn, 8 winter
 }
 
 fn flora_new() []Flora {
 	shapes := ["grass", "stalk", "tree", "conifer", "palm", "bush", "fern", "cactus", "kelp", "mushroom", "moss", "coral", "willow", "umbrella", "rosette", "sundew", "pitcher", "mimosa", "pad"]
+	forms := make(map[str]int)
+	blooms := make(map[str]int)
+	words := ["basal", "pairs", "bare", "stiff", "flat", "tubes", "dome", "table", "barrel", "creep", "head", "ball", "umbel", "cob", "strap", "pads", "candle"]
+	for line in split(data_forms(), "\n") {
+		kv := split(line, ":")
+		for key in split(kv[1], " ") {
+			for i, x in words { if x == kv[0] { forms[key] = (forms[key] or 0) | 1 << i } }
+			for i, x in ["spring", "summer", "autumn", "winter"] { if x == kv[0] { blooms[key] = (blooms[key] or 0) | 1 << i } }
+		}
+	}
 	out := make([]Flora, 0)
 	for line in split(data_plants(), "\n") {
 		p := split(line, "|")
@@ -60,7 +91,7 @@ fn flora_new() []Flora {
 			thick: parse_int(p[5]) or 1, spread: parse_int(p[6]) or 1, leaf: parse_int(p[7]) or 0,
 			c_leaf: hex_color(c[0]), c_leaf2: hex_color(c[1]), c_stem: hex_color(c[2]), c_flower: _maybe(c[3]), c_fruit: _maybe(c[4]),
 			cold: parse_float(t[0]) or 0.0, hot: parse_float(t[1]) or 40.0, thirst: parse_float(p[10]) or 0.3,
-			life: parse_float(p[11]) or 5.0, group: p[12], desc: p[13]
+			life: parse_float(p[11]) or 5.0, group: p[12], desc: p[13], form: forms[p[0]] or 0, bloom: blooms[p[0]] or 3
 		})
 	}
 	return out
@@ -75,5 +106,7 @@ fn flora_find(f []Flora, key str) int {
 	for i, x in f { if x.key == key { return i } }
 	return 0
 }
+
+fn is_form(f Flora, bit int) bool { return f.form & bit != 0 }
 
 fn is_aquatic(f Flora) bool { return f.home == 'A' }

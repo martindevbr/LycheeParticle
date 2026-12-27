@@ -209,6 +209,20 @@ struct Label {
 	text str
 }
 
+// A tree or a stalk that is falling over: its cells around the place where it broke (life/topple.lych).
+struct Fell {
+	x float
+	y float
+	a float          // how far it has turned; negative to the left
+	turn float       // per step
+	dx []int
+	dy []int
+	id []int
+	ax []int
+	v []int
+	at []int         // where the cells are now, -1 when there was no room
+}
+
 struct World {
 	w int
 	h int
@@ -316,6 +330,8 @@ struct World {
 	dug_from int
 	vel []int        // speed of a falling cell, 256 is one cell per tick; counts when it moved in the last tick
 	germ_way []int   // how each species of microbe moves, from data/microbes.lych
+	falls []Fell     // trunks and stalks on their way down (life/topple.lych)
+	held_at int      // plant that hold.lych looked at last
 }
 
 fn world_new(w int, h int, seed int) World {

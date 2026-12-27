@@ -1,0 +1,16 @@
+// A day and a night in the scenes; what plants are must stay true all along. The other parts are in the
+// files beside this one.
+import "plant_kit.lych"
+import "../src/scene/land.lych"
+
+fn _scene_run(key str) str { return scene_story(key, 2) }
+
+test "a day and a night, part 2" {
+	keys := scene_part(2)
+	bad := 0
+	for i, t in parallel_map(keys, key => _scene_run(key)) { if t != "" {
+		println("${keys[i]}: ${t}")
+		bad += 1
+	} }
+	assert bad == 0
+}

@@ -1,0 +1,136 @@
+// What is cut off comes down: a trunk or a stalk turns over around the place where it broke and lies
+// there as wood; leaves and small pieces fall as litter, ripe or not the fruit keeps its seeds.
+import "../core/world.lych"
+
+const PIECE = 7           // a smaller piece just drops
+const FALLS = 12          // at the same time
+const NOBODY = 4095       // owner of the cells that are falling: no plant has this place
+
+// Cells that no longer belong to a living plant. `push` is the wind, which may say to which side.
+fn come_down(s World, cells []int, push float) {
+	stem := -1
+	n := 0
+	mean := 0
+	for i in cells {
+		mean += i % s.w
+		if s.m[i] != M_TRONCO && s.m[i] != M_CAULE { continue }
+		n += 1
+		stem = max(stem, i)
+	}
+	if n < 3 || len(cells) < PIECE || len(s.falls) >= FALLS || s.gravity < 0.05 {
+		for i in cells { litter(s, i) }
+		return
+	}
+	side := float(mean / len(cells) - stem % s.w) + push * 20.0 + float(rnd(s) % 3 - 1) * 0.5
+	f := Fell{x: float(stem % s.w), y: float(stem / s.w), a: 0.02, turn: 0.004}
+	if side < 0.0 { f.a = -0.02 }
+	for i in cells {
+		s.ax[i] = s.ax[i] / 4096 * 4096 + NOBODY
+		append(f.dx, i % s.w - stem % s.w)
+		append(f.dy, i / s.w - stem / s.w)
+		append(f.id, s.m[i])
+		append(f.ax, s.ax[i])
+		append(f.v, s.v[i])
+		append(f.at, i)
+	}
+	append(s.falls, f)
+}
+
+// One cell loses its hold.
+fn litter(s World, i int) {
+	id := s.m[i]
+	ax := 0
+	if id == M_TRONCO { s.m[i] = M_MADEIRA }
+	else if id == M_CORAL { s.m[i] = M_OSSO }
+	else if id == M_FRUTO { ax = s.ax[i] / 4096 + 1 }
+	else { s.m[i] = M_ORGANICO }
+	s.ph[i] = POWDER
+	s.ax[i] = ax
+	wake(s, i)
+}
+
+fn topple_step(s World) {
+	if len(s.falls) == 0 || s.tick & 1 != 0 { return }
+	k := 0
+	while k < len(s.falls) {
+		f := s.falls[k]
+		if _turn(s, f) { k += 1 } else {
+			_rest(s, f)
+			remove(s.falls, k)
+		}
+	}
+}
+
+fn _still(s World, f Fell, q int) bool {
+	i := f.at[q]
+	return i >= 0 && s.m[i] == f.id[q] && s.ph[i] == RIGID && s.ax[i] == f.ax[q]
+}
+
+// Turns a little more; false when it has come down.
+fn _turn(s World, f Fell) bool {
+	long := 6.0
+	for q in 0..len(f.dy) {
+		long = max(long, float(-f.dy[q]))
+		// Eaten or burnt on the way?
+		if f.at[q] >= 0 && !_still(s, f, q) { f.id[q] = 0 }
+	}
+	f.turn += 0.09 * fast_sin(min(1.57, abs(f.a) + 0.05)) / long * min(2.0, s.gravity / 9.8)
+	a := abs(f.a) + f.turn
+	if a > 1.6 { a = 1.6 }
+	sn := fast_sin(a)
+	cs := fast_cos(a)
+	if f.a < 0.0 { sn = -sn }
+	wood := 0
+	hit := 0
+	to := make([]int, len(f.at), -1)
+	for q in 0..len(f.dx) {
+		if f.id[q] == 0 { continue }
+		x := int(f.x + 0.5 + float(f.dx[q]) * cs - float(f.dy[q]) * sn)
+		y := int(f.y + 0.5 + float(f.dx[q]) * sn + float(f.dy[q]) * cs)
+		if x < 2 || x > s.w - 3 || y < 3 || y > s.h - 3 { continue }
+		i := y * s.w + x
+		to[q] = i
+		if f.id[q] != M_TRONCO && f.id[q] != M_CAULE { continue }
+		wood += 1
+		if (s.ph[i] == RIGID || s.ph[i] == POWDER) && !(s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL) && s.m[i] != M_ORGANICO { hit += 1 }
+	}
+	// The ground, a wall or a rock stops it.
+	if wood == 0 || hit > 1 + wood / 12 { return false }
+	for q in 0..len(f.at) { if f.id[q] != 0 && f.at[q] >= 0 { clear(s, f.at[q]) } }
+	for q, i in to {
+		f.at[q] = -1
+		if f.id[q] == 0 || i < 0 || s.ph[i] != GAS && !(s.ph[i] == LIQUID && s.m[i] == M_AGUA) { continue }
+		t := s.t[i]
+		put(s, i, f.id[q], clampf(t, -30.0, 45.0))
+		s.ph[i] = RIGID
+		s.ax[i] = f.ax[q]
+		s.v[i] = f.v[q]
+		f.at[q] = i
+	}
+	f.a = a
+	if sn < 0.0 { f.a = -a }
+	return a < 1.6
+}
+
+fn _rest(s World, f Fell) {
+	for q in 0..len(f.at) {
+		if f.id[q] == 0 || !_still(s, f, q) { continue }
+		i := f.at[q]
+		litter(s, i)
+		// The trunk stays whole; the weight of things (phys/fall.lych) brings it to the ground.
+		if f.id[q] == M_TRONCO { s.ph[i] = RIGID }
+	}
+}
+
+fn is_falling(s World, i int) bool { return s.ax[i] % 4096 == NOBODY }
+
+// A row in each tick: living cells whose plant is gone (a world saved during a fall, a slot used anew).
+fn sweep_step(s World) {
+	y := s.tick % s.h
+	for i in y * s.w..(y + 1) * s.w {
+		if s.ph[i] != RIGID || s.m[i] < M_RAIZ || s.m[i] > M_CORAL || s.ax[i] == 0 { continue }
+		k := s.ax[i] % 4096
+		if k == NOBODY { if len(s.falls) == 0 { litter(s, i) } }
+		else if k >= len(s.plants) || !s.plants[k].alive || s.plants[k].sp != s.ax[i] / 4096 { litter(s, i) }
+	}
+}

@@ -1,0 +1,72 @@
+// Every species of plant, fungus and coral, grown at once in the place it likes: believable size, all of
+// one piece, roots in the ground, nothing odd on it. The life of plants in time is in plants_life*_test.
+import "plant_kit.lych"
+import "../src/life/axis.lych"
+
+test "every species grows in a believable form" {
+	fl := flora_new()
+	list := make([]int, 0)
+	for i in 0..len(fl) { append(list, i) }
+	bad := 0
+	for seed in 1..4 {
+		faults := parallel_map(list, sp => _form_of(sp, seed))
+		for i, t in faults { if t != "" {
+			println("${fl[i].key}, seed ${seed}: ${t}")
+			bad += 1
+		} }
+	}
+	assert len(fl) == 305
+	assert bad == 0
+}
+
+fn _form_of(sp int, seed int) str {
+	s := habitat(sp, seed)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	if k < 0 { return "does not grow" }
+	t := form_fault(s, k, measure(s, k))
+	if t == "" { t = owner_fault(s) }
+	return t
+}
+
+fn _line_of(sp int) str {
+	s := habitat(sp, 2)
+	f := s.flora[sp]
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	v := plant_axis(s, k)
+	n := len(v) / 3
+	if n < int(s.plants[k].size) / 3 { return "only ${n} rows" }
+	for q in 1..n {
+		if abs(v[q * 3] - v[q * 3 - 3]) > 0.6 { return "the trunk jumps at row ${q}" }
+		if q > 1 && abs(v[q * 3] - 2.0 * v[q * 3 - 3] + v[q * 3 - 6]) > 0.3 { return "the trunk has a corner at row ${q}" }
+	}
+	if abs(v[n * 3 - 3] - v[0]) > float(n) * 0.25 + 1.0 { return "leans too much" }
+	if f.shape != SH_PALM && n > 20 && v[2] < v[n / 2 * 3 + 2] { return "thinner at the foot" }
+	return ""
+}
+
+test "trunks are smooth lines, wider at the foot" {
+	fl := flora_new()
+	list := make([]int, 0)
+	for i, f in fl { if f.shape == SH_TREE || f.shape == SH_CONIFER || f.shape == SH_UMBRELLA || f.shape == SH_WILLOW || f.shape == SH_PALM { append(list, i) } }
+	bad := 0
+	for i, t in parallel_map(list, sp => _line_of(sp)) { if t != "" {
+		println("${fl[list[i]].key}: ${t}")
+		bad += 1
+	} }
+	assert bad == 0
+}
+
+test "the stalk of a lily is straight" {
+	fl := flora_new()
+	for sp, f in fl {
+		if f.shape != SH_PAD { continue }
+		s := habitat(sp, 2)
+		k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+		top := water_row(s, 6)
+		for gone in 0..5 {
+			for x in 1..s.w - 1 { if s.ph[(top + gone) * s.w + x] == LIQUID { clear(s, (top + gone) * s.w + x) } }
+			for q in 0..3 { float_pad(s, k, s.plants[k]) }
+		}
+		for i in own_cells(s, k) { if s.m[i] == M_ALGA { assert i % s.w == s.plants[k].x } }
+	}
+}

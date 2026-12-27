@@ -1,0 +1,46 @@
+// Corals and sponges: branches, domes, tables and barrels.
+import "../core/world.lych"
+import "grow.lych"
+
+fn coral_sprout(s World, p Plant, f Flora, x float, y float, h int) {
+	if f.form & (P_DOME | P_TABLE | P_BARREL) != 0 { grow_tip(p, x, y, 0.0, h * 4, 1.0, 0) }
+	else { for q in 0..3 { grow_tip(p, x, y, float(q - 1) * 0.6, h, float(f.thick), 1) } }
+}
+
+fn coral_tip(s World, k int, p Plant, f Flora, t Tip) bool {
+	// It never reaches out of the water.
+	if s.ph[clampi(int(t.y) - 3, 1, s.h - 1) * s.w + clampi(int(t.x), 1, s.w - 2)] == GAS { return true }
+	if t.order == 0 { return _solid(s, k, p, f, t) }
+	if !grow_bar(s, k, p, t.x, t.y, t.thick, M_CORAL) && !is_own(s, k, int(t.x), int(t.y)) { return true }
+	if f.thick > 1 { grow_bar(s, k, p, t.x, t.y + 1.0, t.thick + 1.0, M_CORAL) }
+	t.x += fast_sin(t.a)
+	t.y -= fast_cos(t.a)
+	t.a = t.a * 0.95 + between(s, -0.2, 0.2)
+	if p.y - int(t.y) >= int(p.size) { return true }
+	if rnd(s) & 3 == 0 && t.left > 3 && len(p.tips) < 14 { grow_tip(p, t.x, t.y, t.a + between(s, -0.9, 0.9), t.left * 2 / 3, t.thick, 1) }
+	return false
+}
+
+// A row at a time, one for each four steps.
+fn _solid(s World, k int, p Plant, f Flora, t Tip) bool {
+	if t.left & 3 != 0 { return false }
+	h := int(p.size)
+	at := p.y - int(t.y)
+	if at >= h { return true }
+	u := float(at) / float(h)
+	half := 0
+	if is_form(f, P_DOME) { half = int(float(max(f.spread, h * 2 / 3)) * sqrt(max(0.05, 1.0 - u * u)) + 0.5) }
+	else if is_form(f, P_TABLE) {
+		half = f.thick / 2
+		if at >= h - 3 { half = f.spread * (at - h + 5) / 4 }
+	}
+	else { half = max(1, f.thick / 2) + int(u * float(f.spread) * 0.5) }
+	for q in 0..2 * half + 1 {
+		dx := (q + 1) / 2 * (1 - (q & 1) * 2)
+		// A barrel is open at the top.
+		if is_form(f, P_BARREL) && at >= h - 2 && abs(dx) < half - 1 { continue }
+		grow_cell(s, k, p, p.x + dx, int(t.y), M_CORAL)
+	}
+	t.y -= 1.0
+	return false
+}

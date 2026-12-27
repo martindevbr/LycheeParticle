@@ -253,18 +253,18 @@ camelia|Camélia|T|bush|10-14|1|5|2|1f6434,387c44,5c4830,e84868,-|-4,30|.45|40|j
 gardenia|Gardênia|T|bush|8-11|1|4|2|1f6838,388048,5a4c34,fcf8f0,-|4,34|.5|25|jardim|Branca e muito perfumada.
 buganvilia|Buganvília|T|bush|12-18|1|7|2|3c8438,589c48,6a4c34,d82c98,-|4,42|.25|30|jardim|O colorido são folhas; a flor é a pontinha branca no meio.
 jasmim|Jasmim|T|bush|10-14|1|5|2|2c7438,449048,5c5034,fbfaf4,-|4,36|.4|20|jardim|Abre à noite e perfuma o ar para as mariposas.
-manaca|Manacá-da-serra|T|tree|24-32|2|10|2|3c7c3c,549448,6a5040,b060c8,-|6,34|.45|30|selva|As flores nascem brancas e ficam roxas.
-ipe_roxo|Ipê-roxo|T|tree|30-42|3|12|2|4a8040,649850,6a5240,b848a8,-|6,38|.35|50|selva|Perde as folhas para florir no inverno.
-ipe_branco|Ipê-branco|T|tree|24-34|2|10|2|5c9450,78ac64,7a6450,f8f8f4,-|8,40|.3|40|selva|Fica todo branco por apenas três dias.
-cedro|Cedro-rosa|T|tree|36-50|4|13|3|3c7c38,549448,7a4c38,-,-|6,36|.45|70|selva|Madeira cheirosa que os cupins evitam.
-peroba|Peroba-rosa|T|tree|38-52|4|12|3|3a7434,548c44,6c4c3c,-,-|6,36|.45|90|selva|Gigante da Mata Atlântica, hoje rara.
-canela_arv|Caneleira|T|tree|22-30|2|9|2|3c8040,8c7c3c,8a5434,-,-|14,36|.5|30|selva|A especiaria é a casca seca.
-pata_vaca|Pata-de-vaca|T|tree|20-28|2|9|2|4c8c44,68a458,6a5444,f8d8e8,-|6,38|.35|25|selva|A folha tem o formato de um casco.
-aroeira|Aroeira|T|tree|18-26|2|9|2|3c7c38,58944c,5c4434,-,d83048|6,42|.25|35|pomar|Dela vem a pimenta-rosa.
-nespereira|Nespereira|T|tree|18-24|2|8|2|2c6c38,48844c,6a5440,-,f0b038|-2,34|.4|30|pomar|Frutos amarelos no fim do inverno.
-figueira|Figueira|T|tree|16-22|2|9|2|4c8c3c,68a450,8a7c68,-,6a3c68|-4,38|.35|40|pomar|Cada figo é uma flor virada para dentro.
+manaca|Manacá-da-serra|T|tree|24-32|2|12|3|3c7c3c,549448,6a5040,b060c8,-|6,34|.45|30|selva|As flores nascem brancas e ficam roxas.
+ipe_roxo|Ipê-roxo|T|tree|38-52|3|18|4|b848a8,cc70bc,6a5240,b848a8,-|6,38|.35|50|selva|Perde as folhas para florir no inverno.
+ipe_branco|Ipê-branco|T|tree|32-44|2|16|4|f4eef0,fcf8f4,7a6450,f8f8f4,-|8,40|.3|40|selva|Fica todo branco por apenas três dias.
+cedro|Cedro-rosa|T|tree|60-82|4|22|4|3c7c38,549448,7a4c38,-,-|6,36|.45|70|selva|Madeira cheirosa que os cupins evitam.
+peroba|Peroba-rosa|T|tree|62-84|4|20|4|3a7434,548c44,6c4c3c,-,-|6,36|.45|90|selva|Gigante da Mata Atlântica, hoje rara.
+canela_arv|Caneleira|T|tree|26-36|2|12|3|3c8040,8c7c3c,8a5434,-,-|14,36|.5|30|selva|A especiaria é a casca seca.
+pata_vaca|Pata-de-vaca|T|tree|20-28|2|9|3|4c8c44,68a458,6a5444,f8d8e8,-|6,38|.35|25|selva|A folha tem o formato de um casco.
+aroeira|Aroeira|T|tree|18-26|2|9|3|3c7c38,58944c,5c4434,-,d83048|6,42|.25|35|pomar|Dela vem a pimenta-rosa.
+nespereira|Nespereira|T|tree|18-24|2|8|3|2c6c38,48844c,6a5440,-,f0b038|-2,34|.4|30|pomar|Frutos amarelos no fim do inverno.
+figueira|Figueira|T|tree|16-22|2|9|3|4c8c3c,68a450,8a7c68,-,6a3c68|-4,38|.35|40|pomar|Cada figo é uma flor virada para dentro.
 romazeira|Romãzeira|T|tree|14-20|2|7|2|3c8c3c,58a44c,7a6044,-,d83030|-4,42|.25|40|pomar|Centenas de sementes cobertas de suco.
-ameixeira|Ameixeira|T|tree|18-24|2|8|2|4c843c,689c50,5c4840,-,6c2858|-14,32|.4|30|pomar|Flores antes das folhas.
+ameixeira|Ameixeira|T|tree|18-24|2|8|3|4c843c,689c50,5c4840,-,6c2858|-14,32|.4|30|pomar|Flores antes das folhas.
 acerola|Aceroleira|T|bush|14-18|1|6|2|3c8c38,58a44c,6a5038,-,e02820|14,40|.4|20|pomar|Uma fruta tem a vitamina C de dezenas de laranjas.
 pitaya|Pitaya|R|cactus|10-14|2|6|0|4c9c54,68b06c,4c9c54,-,e83880|10,42|.15|25|pomar|Cacto trepador com flor que abre só uma noite.
 coqueiro|Coqueiro|S|palm|28-40|2|9|0|5c9c38,7cb450,8a7c64,-,7a5a30|16,40|.4|60|pomar|O coco atravessa o mar e brota em outra praia.
@@ -279,7 +279,7 @@ manjericao|Manjericão|T|bush|5-8|1|3|2|3c9c3c,5cb454,5c9444,f4f0f4,-|10,36|.5|5
 hortela|Hortelã|T|bush|4-7|1|4|2|3c9c54,5cb46c,5c9450,c8a8e0,-|-6,34|.6|8|lavoura|Espalha-se por baixo da terra e toma o canteiro.
 alecrim|Alecrim|S|bush|7-10|1|4|1|5c8468,789c80,7a6850,8898e0,-|-4,38|.15|25|lavoura|Folhas finas que quase não perdem água.
 hera|Hera|D|moss|2-3|1|10|0|2c6c38,48844c,5c5038,-,-|-12,32|.5|30|selva|Sobe por muros e troncos com raízes grudentas.
-costela_adao|Costela-de-adão|D|fern|10-16|1|7|0|2c7c3c,449450,3c7c3c,-,-|14,34|.6|30|selva|Os furos deixam a luz chegar às folhas de baixo.
+costela_adao|Costela-de-adão|D|fern|10-16|1|7|1|2c7c3c,449450,3c7c3c,-,-|14,34|.6|30|selva|Os furos deixam a luz chegar às folhas de baixo.
 antulio|Antúrio|D|stalk|6-10|1|3|0|2c7838,449048,3c803c,e02838,-|14,34|.65|20|selva|O vermelho é uma folha que protege a flor.
 begonia|Begônia|D|bush|4-7|1|4|2|4c8444,8c4c4c,9c5450,f07888,-|10,32|.6|10|selva|Vive à sombra com caules cheios de água.
 espada_jorge|Espada-de-são-jorge|S|rosette|7-11|1|3|0|3c7450,88a868,3c7450,-,-|8,42|.1|40|deserto|Abre os poros à noite para economizar água.
@@ -310,4 +310,30 @@ gorgonia|Gorgônia|A|coral|14-22|1|7|0|d85878,f088a0,d85878,-,-|18,30|0|60|agua|
 pena_mar|Pena-do-mar|A|kelp|7-12|1|3|0|f0a060,f8c890,e08c50,-,-|8,28|0|30|agua|Parece uma pena de escrever fincada na areia.
 esponja_vaso|Esponja-vaso|A|coral|7-11|3|4|0|c060c8,e090e0,c060c8,-,-|18,31|0|150|agua|Filtra milhares de litros por dia.
 esponja_bola|Esponja-bola|A|coral|3-5|4|2|0|f08028,f8a850,f08028,-,-|15,31|0|90|agua|Bola laranja que se contrai devagar."
+}
+
+// What a species has of its own beside its shape (life/flora.lych says what each word does), and the
+// seasons in which it blooms when they are not spring and summer.
+fn data_forms() str {
+	return "basal:tulipa narciso jacinto orquidea dente_leao papoula papoula_artica antulio trevo trevo_vermelho margarida iris capim_pampas
+pairs:cosmos zinia gergelim cavalinha lirio elodea cabomba rotala ludwigia ceratofilo pena_mar
+bare:papiro junco
+umbel:papiro
+stiff:iris agave babosa bromelia espada_jorge aloe_tigre abacaxi
+strap:welwitschia
+flat:acacia flamboyant umbuzeiro guapuruvu
+tubes:sarracenia darlingtonia heliamphora
+dome:coral_r coral_cerebro coral_estrela coral_cogumelo coral_bolha esponja_bola alga_bolha anemona anemona_verde
+table:coral_mesa
+barrel:esponja_barril esponja_vaso esponja_vidro
+creep:abobora melancia morango salgueiro_anao amendoim
+head:girassol girassol_anao
+cob:milho
+ball:coroa_frade puffball trufa juba_leao orelha_pau
+pads:palma
+candle:xique_xique pitaya
+spring:tulipa narciso jacinto iris macieira pereira pessegueiro cerejeira ameixeira azaleia dente_leao jacaranda mirtilo morango
+summer:girassol girassol_anao milho morango dente_leao
+autumn:manaca quaresmeira capim_pampas urze
+winter:ipe ipe_roxo ipe_branco camelia"
 }

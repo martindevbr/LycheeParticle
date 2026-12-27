@@ -1,0 +1,66 @@
+// The middle line of a trunk or stalk as a smooth curve, for whoever draws it. The cells have steps, the
+// line has none. It is read from the cells, so it is right after a load, a cut or a fire too.
+import "../core/world.lych"
+import "../core/mats.lych"
+
+// x, y and width for each row from the foot up: [x0, y0, w0, x1, y1, w1, ...] in cells, the middle of a
+// cell at .5. Empty when the plant has no stem.
+fn plant_axis(s World, k int) []float {
+	p := s.plants[k]
+	xs := make([]float, 0)
+	ws := make([]float, 0)
+	x := float(p.x) + 0.5
+	wide := 0
+	y := p.y
+	// The foot of an old plant may stand a little lower or higher.
+	while y > p.y - 4 && !_stem(s, k, y * s.w + p.x) { y -= 1 }
+	from := y
+	while y > 2 {
+		// The run of cells nearest to where the line goes.
+		c := int(x)
+		at := -1
+		for d in [0, -1, 1] { if at < 0 && inside(s, c + d, y) && _stem(s, k, y * s.w + c + d) { at = c + d } }
+		if at < 0 { break }
+		a := at
+		b := at
+		while a > 1 && _stem(s, k, y * s.w + a - 1) { a -= 1 }
+		while b < s.w - 2 && _stem(s, k, y * s.w + b + 1) { b += 1 }
+		w := b - a + 1
+		// Where branches leave, the row is wide: the trunk goes on as it was.
+		if len(ws) > 0 && (w > wide + 1 || abs(float(a + b + 1) * 0.5 - x) > 0.8) {
+			append(xs, x)
+			append(ws, float(wide))
+		} else {
+			x = float(a + b + 1) * 0.5
+			wide = w
+			append(xs, x)
+			append(ws, float(w))
+		}
+		y -= 1
+	}
+	for q in 0..4 {
+		_smooth(xs)
+		_smooth(ws)
+	}
+	out := make([]float, 0)
+	for q in 0..len(xs) {
+		append(out, xs[q])
+		append(out, float(from - q) + 0.5)
+		append(out, ws[q])
+	}
+	return out
+}
+
+fn _stem(s World, k int, i int) bool { return s.ax[i] % 4096 == k && s.ph[i] == RIGID && (s.m[i] == M_TRONCO || s.m[i] == M_CAULE) }
+
+// Each row takes the mean of five; the ends stay.
+fn _smooth(v []float) {
+	was := v[0..len(v)]
+	n := len(v)
+	for q in 1..n - 1 {
+		r := min(2, min(q, n - 1 - q))
+		t := 0.0
+		for d in -r..r + 1 { t += was[q + d] }
+		v[q] = t / float(2 * r + 1)
+	}
+}

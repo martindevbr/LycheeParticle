@@ -2,6 +2,7 @@
 import "grow.lych"
 import "organs.lych"
 import "bio.lych"
+import "topple.lych"
 import "../phys/light.lych"
 import "../phys/air.lych"
 
@@ -38,10 +39,15 @@ fn _live(s World, k int, p Plant, day float) {
 	seen := 0
 	warm := 0.0
 	bad := 0.0
+	// Cacti and reeds are green all over.
+	green := f.shape == SH_CACTUS || is_form(f, P_BARE)
+	from := p.leaves
+	if green { from = p.cells }
 	for q in 0..5 {
-		if len(p.leaves) == 0 { break }
-		n := rnd(s) % len(p.leaves)
-		i := p.leaves[n]
+		if len(from) == 0 { break }
+		n := rnd(s) % len(from)
+		i := from[n]
+		if green && (!owns(s, k, i) || s.m[i] == M_RAIZ) { continue }
 		if !owns(s, k, i) {
 			last := pop(p.leaves)
 			if n < len(p.leaves) { p.leaves[n] = last }
@@ -54,7 +60,7 @@ fn _live(s World, k int, p Plant, day float) {
 		warm += s.t[i]
 		bad += s.tox[c] + s.rad[c] * 0.5 + max(0.0, abs(s.ph_c[c] - 7.0) - 2.5)
 		seen += 1
-		gain := l * float(len(p.leaves)) * 0.00025
+		gain := l * float(len(from)) * 0.00025
 		if gain > 0.0 && s.co2[c] > 0.05 {
 			s.o2[c] = min(3.0, s.o2[c] + gain)
 			s.co2[c] = max(0.0, s.co2[c] - gain)
@@ -68,7 +74,9 @@ fn _live(s World, k int, p Plant, day float) {
 	} else {
 		warm = s.t[root]
 		// Grass eaten to the ground sprouts again from the root.
-		if len(p.roots) > 0 && f.high < 16 { light = _leaf_light(s, chunk_at(s, p.x, max(1, p.y)), day) * 0.6 }
+		// So does the green tip of a young tree feed it.
+		// A bare shrub or tree lives on what its bark and root have kept until new leaves are out.
+		if len(p.roots) > 0 || !p.done { light = _leaf_light(s, chunk_at(s, p.x, max(1, p.y - int(p.size) / 2)), day) * 0.5 }
 	}
 	rc := chunk_of(s, root)
 	// Water and food.
@@ -76,6 +84,7 @@ fn _live(s World, k int, p Plant, day float) {
 	else {
 		p.water -= 0.004 * f.thirst * (0.5 + light)
 		if len(p.roots) > 0 { _drink(s, k, p) }
+		if f.home == 'R' { p.water = max(p.water, 0.3) }      // dew between the stones
 		p.water = clampf(p.water, 0.0, 1.0)
 	}
 	// Hunger shows on the leaves; trap plants get their nitrogen from insects.
@@ -109,9 +118,14 @@ fn _live(s World, k int, p Plant, day float) {
 		for q in 0..steps { grow_step(s, k) }
 		p.e -= 0.006
 	}
-	else if p.done && p.e > 0.62 && rnd(s) % 70 == 0 { _seed(s, k, p, f) }
-	if p.done && p.e > 0.25 && len(p.cells) > 1 { _regrow(s, k, p, f) }
-	if p.done && (f.c_fruit >= 0 || f.c_flower >= 0) && p.e > 0.4 && rnd(s) % 40 == 0 && len(p.leaves) > 5 { _bear(s, k, p) }
+	else if p.done && p.e > 0.62 && rnd(s) % 70 == 0 && !(s.season == 3 && s.swing > 0.2) { _seed(s, k, p, f) }
+	if p.done && p.e > 0.15 && len(p.cells) > 1 { _regrow(s, k, p, f) }
+	if p.done && (f.c_fruit >= 0 || f.c_flower >= 0) && p.e > 0.4 && len(p.leaves) > 1 {
+		rare := 40
+		if f.life <= 8.0 { rare = 16 }      // a herb has only one summer for it
+		if rnd(s) % rare == 0 { _bear(s, k, p) }
+	}
+	if p.done && len(p.leaves) == 0 && p.e > 0.3 && rnd(s) % 20 == 0 { _resprout(s, k, p, f) }
 }
 
 fn _drink(s World, k int, p Plant) {
@@ -168,7 +182,11 @@ fn _symptoms(s World, k int, p Plant, f Flora) {
 	n := 1 + len(p.leaves) / 60
 	color := -1
 	fall := false
-	if p.salt > 0.35 { color = 0x9a6a34 }                     // burnt edges
+	// The last days of a herb: its leaves dry from below.
+	old := f.life < 20.0 && float(p.age) > f.life * DAY_TICKS * 0.88
+	if old { color = 0xb8a060
+		fall = rnd(s) & 3 == 0 }
+	else if p.salt > 0.35 { color = 0x9a6a34 }                     // burnt edges
 	else if p.metal > 0.3 { color = 0x7a4a6a }                // purple brown
 	else if p.water < 0.12 {
 		color = 0xb0a060
@@ -199,6 +217,15 @@ fn _shed(s World, i int, f Flora) {
 // Any substance on a leaf or stem, visited by chem/react.lych.
 fn plant_touched(s World, i int, j int) {
 	id := s.m[j]
+	if s.ph[i] == POWDER {
+		// Fallen fruit rots; sometimes its seed is left.
+		if s.m[i] == M_FRUTO && rnd(s) % 40 == 0 {
+			sp := s.ax[i]
+			if sp > 0 && rnd(s) & 3 == 0 { turn(s, i, M_SEMENTE)
+				s.ax[i] = sp } else { turn(s, i, M_ORGANICO) }
+		}
+		return
+	}
 	b := bio_of(s, id)
 	if b.plant <= 0.0 && b.salt <= 0.0 && b.feed <= 0.0 { return }
 	k := s.ax[i] % OWNER
@@ -222,26 +249,49 @@ fn _regrow(s World, k int, p Plant, f Flora) {
 	if s.season == 3 && f.cold < -5.0 && f.shape == SH_TREE { return }
 	for q in 0..2 + len(p.cells) / 90 {
 		i := p.cells[rnd(s) % len(p.cells)]
-		if s.m[i] != M_AR && s.m[i] != M_AGUA { continue }
+		if s.m[i] != M_AR && s.m[i] != M_AGUA || i / s.w > p.y { continue }
 		id := M_FOLHA
+		// A stem heals as a stem.
+		up := _part_at(s, k, i - s.w)
+		down := _part_at(s, k, i + s.w)
+		if (up == M_CAULE || up == M_TRONCO) && down == up { id = up }
 		if is_aquatic(f) && s.m[i] == M_AGUA { id = M_ALGA }
 		if f.shape == SH_MUSHROOM { id = M_COGUMELO }
 		if f.shape == SH_MOSS { id = M_MUSGO }
 		if f.shape == SH_CORAL { id = M_CORAL }
 		held := false
 		for d in 0..4 { if owns(s, k, near4(s, i, d)) { held = true } }
-		if !held || (id == M_FOLHA && f.c_leaf < 0) { continue }
+		if !held || (id == M_FOLHA && (f.c_leaf < 0 || f.shape == SH_CACTUS)) { continue }
+		if f.shape == SH_CACTUS { id = M_CAULE }
+		if id == M_MUSGO && !moss_holds(s, i) { continue }
 		put(s, i, id, s.t[i])
 		s.ph[i] = RIGID
 		s.ax[i] = k + p.sp * OWNER
-		if len(p.leaves) < len(p.cells) { append(p.leaves, i) }
+		if len(p.leaves) < len(p.cells) && id != M_CAULE && id != M_TRONCO { append(p.leaves, i) }
 		p.e -= 0.002
 	}
 }
 
+// Its material when the cell is of plant k, else 0.
+fn _part_at(s World, k int, i int) int {
+	if owns(s, k, i) { return s.m[i] }
+	return 0
+}
+
+// A herb that lost all above the ground comes again from its root.
+fn _resprout(s World, k int, p Plant, f Flora) {
+	if f.high >= 16 || len(p.roots) == 0 || float(p.age) > f.life * DAY_TICKS * 0.8 { return }
+	for i in p.cells { if owns(s, k, i) && s.m[i] != M_RAIZ { return } }
+	p.cells = filter(p.cells, i => owns(s, k, i))
+	p.done = false
+	p.fruits = 0
+	sprout(s, p, f)
+}
+
 // Is the foot still there? Else the plant was cut or burnt.
 fn _stands(s World, k int, p Plant) bool {
-	if p.age < 400 || len(p.cells) < 6 { return len(p.cells) > 0 }
+	if len(p.cells) == 0 { return len(p.tips) > 0 && p.age < 2000 }      // a seedling
+	if p.age < 400 || len(p.cells) < 6 { return true }
 	from := 0
 	if s.flora[p.sp].high < 16 { from = -3 }
 	for dy in from..3 { for dx in -3..4 {
@@ -252,20 +302,26 @@ fn _stands(s World, k int, p Plant) bool {
 	return false
 }
 
+// A new number for World.mark; the one above it is free too.
+fn new_marks(s World) int {
+	if len(s.mark) != s.n { s.mark = make([]int, s.n) }
+	s.marks += 1
+	return s.marks * 2
+}
+
 fn plant_die(s World, k int) {
 	p := s.plants[k]
 	p.alive = false
 	s.deaths += 1
+	// A dead tree falls over; herbs go down where they stood; roots rot in the ground.
+	up := make([]int, 0)
+	now := new_marks(s)
 	for i in p.cells {
-		if !owns(s, k, i) { continue }
-		id := s.m[i]
-		if id == M_TRONCO { s.m[i] = M_MADEIRA }
-		else if id == M_CORAL { s.m[i] = M_OSSO }
-		else { s.m[i] = M_ORGANICO }
-		s.ph[i] = POWDER
-		s.ax[i] = 0
-		wake(s, i)
+		if s.mark[i] == now || !owns(s, k, i) { continue }
+		s.mark[i] = now
+		if s.m[i] == M_RAIZ { litter(s, i) } else { append(up, i) }
 	}
+	come_down(s, up, s.vx[chunk_at(s, p.x, clampi(p.y - 4, 0, s.h - 1))])
 	p.cells = make([]int, 0)
 	p.leaves = make([]int, 0)
 	p.roots = make([]int, 0)
@@ -279,6 +335,8 @@ fn _seed(s World, k int, p Plant, f Flora) {
 	for q in 0..6 {
 		x := p.x + rnd(s) % (2 * reach) - reach
 		y := p.y - 2 - rnd(s) % 6
+		// From a crown it falls from the height of a leaf.
+		if len(p.leaves) > 0 && p.size > 8.0 { y = p.leaves[rnd(s) % len(p.leaves)] / s.w }
 		if !inside(s, x, y) { continue }
 		i := y * s.w + x
 		if s.m[i] != M_AR && !(is_aquatic(f) && s.m[i] == M_AGUA) { continue }
@@ -293,19 +351,31 @@ fn _seed(s World, k int, p Plant, f Flora) {
 
 // A new bud, or a fruit where the flower is too small to see.
 fn _bear(s World, k int, p Plant) {
-	i := p.leaves[rnd(s) % len(p.leaves)]
-	if !owns(s, k, i) || s.m[i] != M_FOLHA || p.fruits >= 24 { return }
 	f := s.flora[p.sp]
-	if f.shape == SH_STALK {
-		// One head at the top of each stalk.
-		for o in s.organs { if o.alive && o.plant == k { return } }
-		for j in p.cells { if j < i && owns(s, k, j) { i = j } }
+	if f.c_flower >= 0 && !in_bloom(s, f) || f.c_flower < 0 && !in_bloom(s, f) && s.season != 2 { return }
+	sh := f.shape
+	if sh == SH_STALK {
+		// One head at the top of each stalk, when the last one is over. A herb of one summer has only one.
+		top := s.n
+		for j in p.cells {
+			if !owns(s, k, j) { continue }
+			if s.m[j] == M_FLOR || s.m[j] == M_FRUTO { return }
+			if s.m[j] == M_CAULE { top = min(top, j) }
+		}
+		if top == s.n || p.fruits > 0 && is_form(f, P_HEAD) { return }
+		p.fruits += 1
+		ear(s, k, p, f, top % s.w, top / s.w)
+		return
 	}
+	// Only crowns bear here; what cacti, lilies and mimosas bear has its own place.
+	if sh != SH_BUSH && sh != SH_TREE && sh != SH_UMBRELLA && sh != SH_PALM && sh != SH_CONIFER && sh != SH_FERN { return }
+	i := p.leaves[rnd(s) % len(p.leaves)]
+	if !owns(s, k, i) || s.m[i] != M_FOLHA || p.fruits >= 6 + len(p.leaves) / 20 { return }
 	x := i % s.w
 	y := i / s.w
 	p.fruits += 1
-	if f.c_flower >= 0 { flower(s, k, p, x, y, 1, "botao") }
-	else if s.ph[i + s.w] == GAS {
+	if f.c_flower >= 0 { blossom(s, k, p, x, y, 1, "botao") }
+	else if s.ph[i + s.w] == GAS && y < p.y {
 		s.m[i] = M_FRUTO
 		organ_new(s, k, "fruto", "verde", x, y, [i])
 	}
@@ -313,7 +383,7 @@ fn _bear(s World, k int, p Plant) {
 
 // A seed or spore on the ground, visited by chem/react.lych.
 fn seed_cell(s World, i int) {
-	if rnd(s) % 40 != 0 { return }
+	if rnd(s) % 8 != 0 { return }
 	sp := s.ax[i] - 1
 	if sp < 0 || sp >= len(s.flora) {
 		sp = 0
@@ -321,24 +391,37 @@ fn seed_cell(s World, i int) {
 	}
 	f := s.flora[sp]
 	below := s.m[i + s.w]
-	soil := below == M_TERRA || below == M_HUMUS
+	// Real ground, not some earth that lies on leaves.
+	soil := (below == M_TERRA || below == M_HUMUS) && is_ground(s, i + s.w)
 	t := s.t[i]
 	ok := false
-	if is_aquatic(f) { ok = s.m[i - s.w] == M_AGUA && is_solid(s, i + s.w) }
-	else if f.home == 'R' { ok = is_solid(s, i + s.w) }
-	else if f.home == 'D' { ok = (soil || below == M_ORGANICO || below == M_MADEIRA) && s.sun[chunk_of(s, i)] < 0.75 }
+	firm := is_ground(s, i + s.w)
+	if is_aquatic(f) { ok = s.m[i - s.w] == M_AGUA && firm }
+	else if f.home == 'R' { ok = firm || f.shape == SH_MOSS && below == M_TRONCO }
+	else if f.home == 'D' { ok = (soil || (below == M_ORGANICO || below == M_MADEIRA) && firm) && s.sun[chunk_of(s, i)] < 0.75 }
 	else if f.home == 'S' { ok = soil || below == M_AREIA }
 	else { ok = soil && s.ax[i + s.w] > 8 }
 	if f.home != 'P' && !is_aquatic(f) && s.m[i - s.w] == M_AGUA { ok = false }
 	if ok && t > max(3.0, f.cold + 4.0) && t < f.hot && _room(s, i % s.w, i / s.w, f) {
 		clear(s, i)
 		if is_aquatic(f) { put(s, i, M_AGUA, t) }
-		plant_new(s, sp, i % s.w, i / s.w)
+		k := plant_new(s, sp, i % s.w, i / s.w)
+		if k >= 0 { for q in 0..4 { grow_step(s, k) } }
 		s.births += 1
 		return
 	}
 	// A seed does not wait for ever.
 	if rnd(s) % 60 == 0 { turn(s, i, M_ORGANICO) }
+}
+
+// Solid, not part of a plant, and with more of it below.
+fn is_ground(s World, i int) bool {
+	for q in 0..3 {
+		j := i + q * s.w
+		if j >= s.n - s.w { return true }
+		if !is_solid(s, j) || s.ph[j] == RIGID && s.m[j] > M_RAIZ && s.m[j] <= M_CORAL { return false }
+	}
+	return true
 }
 
 fn _room(s World, x int, y int, f Flora) bool {
@@ -348,6 +431,8 @@ fn _room(s World, x int, y int, f Flora) bool {
 	for p in s.plants {
 		if !p.alive || abs(p.y - y) > 30 { continue }
 		d := abs(p.x - x)
+		// Flowers of a kind keep their heads apart; grass and moss close up.
+		if d < 2 + f.spread && s.flora[p.sp].key == f.key && f.shape != SH_GRASS && f.shape != SH_MOSS && f.high <= 14 { return false }
 		if d < 2 || (d < need && s.flora[p.sp].high > 14) { return false }
 	}
 	return true

@@ -29,9 +29,14 @@ fn organ_new(s World, plant int, kind str, stage str, x int, y int, cells []int)
 	if len(s.stages) == 0 { organs_setup(s) }
 	o := Organ{alive: true, plant: plant, stage: s.stage_of[kind + "." + stage], x: x, y: y, cells: cells}
 	at := -1
-	if len(s.organs) >= 5000 { for i, x2 in s.organs { if !x2.alive { at = i
-		break } } }
-	if at < 0 && len(s.organs) >= 9000 { return -1 }
+	// A dead one gives its place.
+	n := len(s.organs)
+	if n > 0 {
+		from := rnd(s) % n
+		for q in 0..min(n, 40) { if !s.organs[(from + q) % n].alive { at = (from + q) % n
+			break } }
+	}
+	if at < 0 && n >= 9000 { return -1 }
 	if at < 0 {
 		append(s.organs, o)
 		at = len(s.organs) - 1
@@ -96,6 +101,11 @@ fn _run(s World, o Organ) {
 		return }
 	if st.organ == "sensivel" && st.name == "aberta" && night { _go(s, o, s.stage_of["sensivel.fechada"])
 		return }
+	// Wind and its own pollen do for some what no insect did.
+	if st.name == "aberta" && st.touch >= 0 && st.days > 0.0 && float(o.age) > st.days * DAY_TICKS && _selfs(s, s.flora[p.sp]) {
+		_go(s, o, s.stage_of[st.organ + ".vira_fruto"])
+		return
+	}
 	if st.act == "shed" && rnd(s) % 60 == 0 { _petal(s, o) }
 	if st.act == "eat" && rnd(s) & 3 == 0 {
 		p.hunger = max(0.0, p.hunger - 0.004)
@@ -113,6 +123,12 @@ fn _run(s World, o Organ) {
 		}
 		_go(s, o, st.next)
 	}
+}
+
+// Herbs of one summer set seed by themselves, trees seldom.
+fn _selfs(s World, f Flora) bool {
+	if f.c_fruit < 0 { return false }
+	return f.life <= 8.0 || rnd(s) & 3 == 0
 }
 
 fn _go(s World, o Organ, stage int) {
@@ -161,7 +177,8 @@ fn _shape(s World, o Organ, open bool) {
 			dx := abs(i % s.w - o.x)
 			dy := i / s.w - o.y
 			gone := dx >= 2 && len(kept) > 0
-			if st.organ == "sensivel" { gone = dx % 2 == 1 }
+			if st.organ == "flor" { gone = dx * dx + dy * dy > 2 }
+			if st.organ == "sensivel" { gone = dx > 1 || dy != 0 }
 			if gone {
 				t := s.t[i]
 				clear(s, i)
@@ -171,12 +188,14 @@ fn _shape(s World, o Organ, open bool) {
 		if len(kept) > 0 { o.cells = kept }
 		return
 	}
-	for q in _pattern(st.organ) {
+	form := _pattern(st.organ)
+	if st.organ == "flor" || st.organ == "noturna" { form = _disc(s, o) }
+	for q in form {
 		x := o.x + q[0]
 		y := o.y + q[1]
 		if !inside(s, x, y) { continue }
 		i := y * s.w + x
-		if s.m[i] != M_AR { continue }
+		if s.m[i] != M_AR || !_beside(s, o, i) { continue }
 		put(s, i, id, s.t[i])
 		s.ph[i] = RIGID
 		s.ax[i] = o.plant + s.plants[o.plant].sp * OWNED
@@ -190,21 +209,39 @@ fn _shape(s World, o Organ, open bool) {
 	}
 }
 
+fn _beside(s World, o Organ, i int) bool {
+	for d in [s.w, 1, -1, -s.w, s.w + 1, s.w - 1, 1 - s.w, -1 - s.w] { if _mine(s, o, i + d) { return true } }
+	return false
+}
+
+// The petals of a flower that opens: only a great one has more than its bud showed.
+fn _disc(s World, o Organ) [][]int {
+	out := make([][]int, 0)
+	r := o.meals
+	if r < 2 { return out }
+	for ring in 0..r + 1 { for dy in -ring..ring + 1 { for dx in -ring..ring + 1 {
+		if (abs(dx) == ring || abs(dy) == ring) && dx * dx + dy * dy <= r * r + r / 2 { append(out, [dx, dy]) }
+	} } }
+	return out
+}
+
 // The cells of an open organ around its middle.
 fn _pattern(kind str) [][]int {
-	if kind == "armadilha" { return [[-2, -1], [-1, 0], [0, 0], [1, 0], [2, -1], [-3, -2], [3, -2], [-2, 0], [2, 0]] }
+	if kind == "armadilha" { return [[0, 0], [-1, 0], [1, 0], [-1, -1], [1, -1], [-2, -2], [2, -2]] }
 	if kind == "gota" { return [[0, 0], [-1, -1], [1, -1], [0, -1], [-2, -2], [2, -2]] }
-	if kind == "sensivel" { return [[-3, 0], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0], [-3, -1], [-1, -1], [1, -1], [3, -1], [-3, 1], [-1, 1], [1, 1], [3, 1]] }
-	if kind == "regia" { return [[0, 0], [-1, 0], [1, 0], [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1], [-3, -2], [-1, -2], [0, -2], [1, -2], [3, -2]] }
+	if kind == "sensivel" { return [[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [-3, 0], [3, 0], [-3, -1], [-1, -1], [1, -1], [3, -1], [-3, 1], [-1, 1], [1, 1], [3, 1]] }
+	if kind == "regia" { return [[0, 0], [-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1], [-2, -1], [2, -1], [-3, -2], [-1, -2], [0, -2], [1, -2], [3, -2]] }
 	return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]
 }
 
 // One petal comes loose and floats down.
 fn _petal(s World, o Organ) {
 	if len(o.cells) < 2 { return }
+	// The outer ones first: the last in the list.
 	i := o.cells[len(o.cells) - 1]
 	pop(o.cells)
-	if !_mine(s, o, i) { return }
+	if !_mine(s, o, i) || s.m[i] == M_FRUTO { return }
+	_forget(s, o, [i])
 	c := color_of(s, i, 0xa88a50)
 	s.m[i] = M_ORGANICO
 	s.ph[i] = POWDER
@@ -219,24 +256,39 @@ fn _to_fruit(s World, o Organ, f Flora) {
 		_drop(s, o, s.plants[o.plant], true)
 		return
 	}
-	// The petals fall and the ovary swells.
-	while len(o.cells) > 2 { _petal(s, o) }
+	// The petals fall and the ovary swells; the disc of a sunflower is full of seeds already.
+	seeds := make([]int, 0)
+	for i in o.cells { if _mine(s, o, i) && s.m[i] == M_FRUTO { append(seeds, i) } }
+	keep := 2
+	if len(seeds) > 0 { keep = 1 }
+	while len(o.cells) > keep { _petal(s, o) }
+	if len(seeds) > 0 { o.cells = seeds }
 	for i in o.cells { if _mine(s, o, i) { s.m[i] = M_FRUTO } }
 	o.pollen = 0
 	_go(s, o, s.stage_of["fruto.verde"])
 }
 
+// Where a head or an ear was no leaf grows later. In a crown leaves come back.
+fn _forget(s World, o Organ, gone []int) {
+	p := s.plants[o.plant]
+	sh := s.flora[p.sp].shape
+	if sh != SH_STALK && sh != SH_CACTUS && sh != SH_PAD && sh != SH_MIMOSA && sh != SH_PALM { return }
+	p.cells = filter(p.cells, i => !contains(gone, i))
+}
+
 fn _drop(s World, o Organ, p Plant, with_seed bool) {
 	first := true
+	_forget(s, o, o.cells)
 	for i in o.cells {
 		if !_mine(s, o, i) { continue }
 		c := color_of(s, i, 0x8a6a3c)
 		fruit := s.m[i] == M_FRUTO
-		if with_seed && first { s.m[i] = M_SEMENTE }
+		seed := first && (with_seed || fruit && rnd(s) % 3 == 0)      // some seeds come free in the fall
+		if seed { s.m[i] = M_SEMENTE }
 		else if !fruit { s.m[i] = M_ORGANICO }
 		s.ph[i] = POWDER
 		s.ax[i] = 0
-		if fruit || (with_seed && first) { s.ax[i] = p.sp + 1 }
+		if fruit || seed { s.ax[i] = p.sp + 1 }
 		if s.m[i] == M_SEMENTE { s.v[i] = s.v[i] & 255 } else { paint(s, i, c) }
 		first = false
 		wake(s, i)
@@ -302,7 +354,7 @@ fn _trap_world() World {
 test "a flytrap needs two touches, digests for days and opens again" {
 	s := _trap_world()
 	o := s.organs[0]
-	assert len(o.cells) > 5
+	assert len(o.cells) > 4
 	fly := Animal{sp: fauna_find(s.fauna, "mosquito"), x: 30.0, y: 29.0}
 	assert !touch(s, fly, false)
 	assert s.stages[o.stage].name == "tocada"

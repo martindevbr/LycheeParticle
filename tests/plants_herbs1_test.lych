@@ -1,0 +1,40 @@
+// The whole life of the herbs: seed, growth, flower or ear, fruit, seedlings, old age and death. Two parts.
+import "plant_kit.lych"
+
+fn part_of(list []int, part int) []int {
+	out := make([]int, 0)
+	for i, x in list { if i % 2 == part { append(out, x) } }
+	return out
+}
+
+fn _herbs() []int {
+	out := make([]int, 0)
+	for i, f in flora_new() { if f.life <= 8.0 && f.high <= 32 && f.shape != SH_MUSHROOM && !is_aquatic(f) { append(out, i) } }
+	return part_of(out, 1)
+}
+
+fn _whole(sp int) str {
+	s := habitat(sp, 7)
+	s.season = 0
+	f := s.flora[sp]
+	r := grow_story(s, sp, f.life + 0.5)
+	if r.fault != "" { return r.fault }
+	if r.died < 0 { return "never dies" }
+	if (f.shape == SH_STALK || f.shape == SH_BUSH) && f.c_flower >= 0 && !r.bloomed { return "never blooms" }
+	if (f.shape == SH_STALK || f.shape == SH_BUSH) && f.c_fruit >= 0 && !r.bore { return "never bears fruit" }
+	if r.young == 0 { return "has no young" }
+	return ""
+}
+
+test "herbs live from seed to seed, part 1" {
+	fl := flora_new()
+	list := _herbs()
+	faults := parallel_map(list, sp => _whole(sp))
+	bad := 0
+	for i, t in faults { if t != "" {
+		println("${fl[list[i]].key}: ${t}")
+		bad += 1
+	} }
+	println("${len(list)} herbs")
+	assert bad == 0
+}

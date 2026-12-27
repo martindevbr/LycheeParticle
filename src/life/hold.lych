@@ -6,62 +6,188 @@ import "flora.lych"
 import "grow.lych"
 import "plants.lych"
 import "organs.lych"
+import "topple.lych"
 
-const HOLD_EVERY = 1
+const HOLD_CELLS = 500      // cells looked at in each tick, so that all are seen every second or two
 
 fn hold_step(s World) {
-	if len(s.plants) == 0 { return }
-	for k, p in s.plants { if p.alive && (k + s.tick) % 12 == 0 && s.flora[p.sp].shape == SH_PAD { float_pad(s, k, p) } }
-	if s.tick % HOLD_EVERY != 0 { return }
-	k := s.tick / HOLD_EVERY % len(s.plants)
-	if s.plants[k].alive { drop_loose(s, k, s.plants[k]) }
+	topple_step(s)
+	sweep_step(s)
+	n := len(s.plants)
+	if n == 0 { return }
+	for k, p in s.plants { if p.alive && (k + s.tick) % 12 == 0 {
+		if s.flora[p.sp].shape == SH_PAD { float_pad(s, k, p) }
+	} }
+	_storm(s)
+	seen := 0
+	tries := 0
+	while seen < HOLD_CELLS && tries < n {
+		s.held_at = (s.held_at + 1) % n
+		tries += 1
+		p := s.plants[s.held_at]
+		if !p.alive { continue }
+		seen += 20 + len(p.cells)
+		drop_loose(s, s.held_at, p)
+	}
 }
 
-// Cells that cannot be reached from the foot, with gaps of one cell allowed.
+// A blast or a tornado breaks stalks and young trees; the piece above the break falls with the wind.
+fn _storm(s World) {
+	k := s.tick % 3
+	while k < len(s.plants) {
+		p := s.plants[k]
+		if p.alive && p.size > 4.0 {
+			c := chunk_at(s, p.x, clampi(p.y - int(p.size) / 2, 1, s.h - 2))
+			u := s.vx[c]
+			force := abs(u) + abs(s.vy[c])
+			if force > 2.5 { _break(s, k, p, u, force) }
+		}
+		k += 3
+	}
+}
+
+fn _break(s World, k int, p Plant, u float, force float) {
+	f := s.flora[p.sp]
+	if is_aquatic(f) || f.shape == SH_MOSS || f.shape == SH_CORAL || f.shape == SH_GRASS { return }
+	most := 2.5
+	wood := f.shape == SH_TREE || f.shape == SH_CONIFER || f.shape == SH_UMBRELLA || f.shape == SH_WILLOW || f.shape == SH_PALM || f.shape == SH_CACTUS
+	if wood { most = 3.0 + float(f.thick) }
+	if force < most || rndf(s) > (force - most) * 0.4 { return }
+	y := p.y - 1 - int(p.size * between(s, 0.05, 0.35))
+	n := 0
+	// Between the leaves of a rosette the flower stalk has no hold: all of it goes.
+	basal := is_form(f, P_BASAL)
+	herb := f.shape == SH_STALK && !basal          // its leaves at the break do not hold it either
+	for i in p.cells { if (i / s.w == y || basal && i / s.w < y) && owns(s, k, i) && (herb || s.m[i] == M_CAULE || s.m[i] == M_TRONCO || basal && (s.m[i] == M_FLOR || s.m[i] == M_FRUTO)) {
+		litter(s, i)
+		n += 1
+	} }
+	if n > 0 {
+		drop_loose(s, k, p)
+		p.cells = filter(p.cells, i => owns(s, k, i))      // no leaves grow where the stalk was
+		say(s, "quebrou", "A força do vento quebrou ${lower(f.name)}.")
+	}
+}
+
+// What is no longer joined to the foot, cell by cell, comes down. A plant without ground falls whole.
+// Returns how many cells were loose.
 fn drop_loose(s World, k int, p Plant) int {
 	sh := s.flora[p.sp].shape
-	if sh == SH_MOSS || sh == SH_CORAL || len(p.cells) < 2 { return 0 }
-	if len(s.mark) != s.n { s.mark = make([]int, s.n) }
-	s.marks += 1
-	now := s.marks * 2       // now: of this plant, now + 1: reached
+	if len(p.cells) == 0 { return 0 }
+	_mend(s, k, p)
+	now := new_marks(s)       // now: of this plant, now + 1: reached
 	way := make([]int, 0)
-	low := -1
+	mine := make([]int, 0)
+	held := false
+	creeps := sh == SH_MOSS
+	near := 2 + s.flora[p.sp].thick
 	for i in p.cells {
-		if !owns(s, k, i) { continue }
+		if s.mark[i] == now || s.mark[i] == now + 1 || !owns(s, k, i) { continue }
 		s.mark[i] = now
-		if i > low { low = i }
-		if i / s.w >= p.y - 3 && abs(i % s.w - p.x) < 5 {
-			s.mark[i] = now + 1
-			append(way, i)
-		}
+		append(mine, i)
+		if s.m[i] == M_FLOR || s.m[i] == M_FRUTO { continue }      // it never bears itself
+		foot := s.m[i] == M_RAIZ
+		if creeps { foot = moss_holds(s, i) }
+		else if !foot { foot = i / s.w >= p.y - 1 && abs(i % s.w - p.x) <= near && _on_ground(s, i) }
+		if !foot { continue }
+		held = held || s.m[i] != M_RAIZ || _in_ground(s, i)
+		s.mark[i] = now + 1
+		append(way, i)
 	}
-	if low < 0 { return 0 }
-	if len(way) == 0 {
-		s.mark[low] = now + 1
-		append(way, low)
-	}
+	if len(mine) == 0 { return 0 }
+	if !held { way = make([]int, 0) }
 	at := 0
 	while at < len(way) {
 		i := way[at]
 		at += 1
-		for dy in -2..3 { for dx in -2..3 {
+		for dy in -1..2 { for dx in -1..2 {
 			j := i + dy * s.w + dx
-			if j > 0 && j < s.n && s.mark[j] == now {
+			if s.mark[j] == now {
 				s.mark[j] = now + 1
 				append(way, j)
 			}
 		} }
 	}
-	n := 0
-	for i in p.cells {
-		if s.mark[i] != now || !owns(s, k, i) { continue }
-		if s.m[i] == M_TRONCO { s.m[i] = M_MADEIRA } else { s.m[i] = M_ORGANICO }
-		s.ph[i] = POWDER
-		s.ax[i] = 0
-		wake(s, i)
-		n += 1
+	// Twice in the list, or the list is long: write it anew.
+	if at == len(mine) {
+		if len(p.cells) > 40 && len(p.cells) > 2 * len(mine) || rnd(s) & 63 == 0 { _tidy(s, k, p) }
+		return 0
 	}
-	return n
+	loose := make([]int, 0)
+	for i in mine { if !held || s.mark[i] == now { append(loose, i) } }
+	_come_loose(s, p, loose)
+	return len(loose)
+}
+
+// The earth under the foot has slipped away, but the roots still hold: the neck of the root grows on.
+fn _mend(s World, k int, p Plant) {
+	i := p.y * s.w + p.x
+	j := i + s.w
+	if j >= s.n - s.w || !owns(s, k, i) || len(p.roots) == 0 || s.m[i] == M_RAIZ { return }
+	if s.ph[j] != GAS && s.m[j] != M_ORGANICO || owns(s, k, j) { return }
+	if !_in_reach(s, k, p, j) { return }
+	put(s, j, M_RAIZ, s.t[i])
+	s.ph[j] = RIGID
+	s.ax[j] = s.ax[i]
+	append(p.roots, j)
+	append(p.cells, j)
+}
+
+fn _in_reach(s World, k int, p Plant, j int) bool {
+	for i in p.roots { if abs(i / s.w - j / s.w) <= 1 && abs(i % s.w - j % s.w) <= 1 && owns(s, k, i) { return true } }
+	return false
+}
+
+fn _on_ground(s World, i int) bool {
+	j := i + s.w
+	return is_solid(s, j) && !(s.ph[j] == RIGID && s.m[j] > M_RAIZ && s.m[j] <= M_CORAL)
+}
+
+fn _in_ground(s World, i int) bool {
+	for q in 0..4 { j := near4(s, i, q)
+		if is_solid(s, j) && (s.m[j] < M_RAIZ || s.m[j] > M_CORAL) { return true } }
+	return false
+}
+
+// The largest piece with a stem turns over as one; the rest is litter.
+fn _come_loose(s World, p Plant, loose []int) {
+	now := new_marks(s)
+	for i in loose { s.mark[i] = now }
+	big := make([]int, 0)
+	for i in loose {
+		if s.mark[i] != now { continue }
+		piece := [i]
+		s.mark[i] = now + 1
+		at := 0
+		while at < len(piece) {
+			c := piece[at]
+			at += 1
+			for dy in -1..2 { for dx in -1..2 {
+				j := c + dy * s.w + dx
+				if s.mark[j] == now { s.mark[j] = now + 1
+					append(piece, j) }
+			} }
+		}
+		if len(piece) > len(big) {
+			for c in big { litter(s, c) }
+			big = piece
+		} else { for c in piece { litter(s, c) } }
+	}
+	come_down(s, big, s.vx[chunk_of(s, big[0])])
+}
+
+// Each cell once in the list; places far from what is left of the plant are forgotten.
+fn _tidy(s World, k int, p Plant) {
+	seen := new_marks(s)
+	top := s.h
+	for i in p.cells { if owns(s, k, i) { top = min(top, i / s.w) } }
+	keep := make([]int, 0)
+	for i in p.cells {
+		if s.mark[i] == seen || i / s.w < top - 12 { continue }
+		s.mark[i] = seen
+		append(keep, i)
+	}
+	p.cells = keep
 }
 
 // Moves the leaves and flowers of a water lily one row when the water has fallen or risen.
@@ -90,8 +216,11 @@ fn float_pad(s World, k int, p Plant) {
 		i := top[q]
 		if step > 0 { i = top[len(top) - 1 - q] }
 		j := i + step * s.w
-		if s.ph[j] == RIGID {
-			if s.m[j] != M_ALGA || !owns(s, k, j) { continue }
+		if s.ph[j] == RIGID || s.ph[j] == POWDER {
+			if s.m[j] != M_ALGA || !owns(s, k, j) {
+				litter(s, i)           // something is in the way
+				continue
+			}
 			clear(s, j)           // the end of the stem
 		}
 		swap_cells(s, i, j)
@@ -160,5 +289,8 @@ test "what is cut off falls" {
 	assert drop_loose(s, k, p) == 0
 	for y in 58..62 { for x in 30..66 { if s.m[y * 96 + x] != M_AR { clear(s, y * 96 + x) } } }
 	assert drop_loose(s, k, p) > 3
-	for i in p.cells { if owns(s, k, i) { assert i / 96 >= 61 } }
+	for i in p.cells { if owns(s, k, i) && !is_falling(s, i) { assert i / 96 >= 61 } }
+	for t in 0..400 { s.tick += 1
+		topple_step(s) }
+	assert len(s.falls) == 0
 }
