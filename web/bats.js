@@ -1,7 +1,9 @@
 // Bats: in flight the hand is the wing, skin between long fingers; asleep they hang by the feet, wrapped.
 import { TAU, sin, cos, css, dark, pale, blend } from "./paint.js";
 import { sheet, lay, line, through } from "./fishkit.js";
-import { solid, zone, spot, coat, bead } from "./landkit.js";
+import { made, zone, spot, coat, bead } from "./landkit.js";
+
+const solid = made("skin", 0.7);
 
 const BATS = { morcego: { c: "#6a4c38", b: "#c8a888", skin: "#4a3630", ear: [18, 36], face: "#8a6654" }, morcego_fruta: { c: "#7c5c40", b: "#e0c49c", skin: "#3a2c28", ear: [11, 20], face: "#a07c58", fox: 1, leaf: 1 }, morcego_pescador: { c: "#d88038", b: "#f8d0a0", skin: "#6a4636", ear: [10, 30], face: "#c88860", feet: 1 } };
 const head = (x, k, shut) => {

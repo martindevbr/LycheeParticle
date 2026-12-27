@@ -1,7 +1,8 @@
 // Fishes whose bodies are not those of a fish: puffers that swell, sea horses, pipefish, leafy dragon, eels,
 // garden eels, flatfish on the sand, the black sea devil, the frogfish.
 import { TAU, sin, cos, css, dark, pale, blend, chance, oval } from "./paint.js";
-import { sheet, lay, relief, rays, swim, rope, wetEye, through, tubePath, mottle, glow, line } from "./fishkit.js";
+import { sheet, lay, relief as light, rays, swim, rope, wetEye, through, tubePath, mottle, glow, line } from "./fishkit.js";
+const relief = (x, box, f, o) => light(x, box, f, { grain: "skin", rough: 0.5, ...o });
 
 const mix = (a, b, f) => a + (b - a) * f;
 const spine = p => u => { const n = p.length - 1, i = Math.min(n - 1, u * n | 0), t = u * n - i, a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(n, i + 2)]; return [0, 1, 2].map(k => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t)); };

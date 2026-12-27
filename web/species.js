@@ -34,3 +34,10 @@ export function sort(pix, w, group, out, wet) {
 export function flowers(p, c) { p.bloom ||= [1, 3, 5].map(k => parseInt(p.c2.slice(k, k + 2), 16)); for (let m = 0.86; m < 1.15; m += 0.04) if (p.bloom.every((v, k) => Math.abs(Math.min(255, v * m) - c[k]) < 9)) return true; return false; }
 export const anyFlower = c => list.some(p => p.c2 !== p.c1 && flowers(p, c));
 export function each(pix, i, fits) { for (const n of all(pix, i)) if (fits(list[n])) return n; return -1; }
+// A petal that the engine sends as a plain leaf: no plant has leaves of this colour, some has such flowers.
+const petals = new Map();
+export function petal(pix, i) {
+  if (!table.size || all(pix, i).length) return false;
+  const c = [pix[i * 4], pix[i * 4 + 1], pix[i * 4 + 2]], k = c[0] << 16 | c[1] << 8 | c[2]; let v = petals.get(k);
+  if (v === undefined) { if (petals.size > 20000) petals.clear(); petals.set(k, v = !(c[1] > c[0] * 1.06 && c[1] > c[2] * 1.1) && anyFlower(c)); } return v;
+}

@@ -1,7 +1,8 @@
 // Crabs and what looks like them: each has its own shell, claws and legs, that walk in turns.
 // A leg is two bones between hip, knee and foot; bones are painted once and laid where they are needed.
 import { TAU, sin, cos, css, dark, pale, blend, chance, oval } from "./paint.js";
-import { sheet, lay, relief, rays, wetEye, through, mottle, line } from "./fishkit.js";
+import { sheet, lay, relief as light, rays, wetEye, through, mottle, line } from "./fishkit.js";
+const relief = (x, box, f, o) => light(x, box, f, { grain: "skin", rough: 0.55, ...o });
 
 export const bone = (key, c, w0, w1, o = {}) => sheet("bone " + key, 112, Math.max(w0, w1) * 2 + 12, x => relief(x, [-54, -w0 - 4, 54, w0 + 4], q => {
   through(q, [[-52, -w0 * 0.8], [-44, -w0], [0, -(w0 + w1) * 0.47], [44, -w1], [52, -w1 * 0.6], [52, w1 * 0.6], [44, w1], [0, (w0 + w1) * 0.47], [-44, w0], [-52, w0 * 0.8]]); q.fillStyle = css(c); q.fill(); q.globalCompositeOperation = "source-atop"; if (o.bands) for (let i = 0; i < 3; i++) { q.fillStyle = css(o.bands, 0.9); q.fillRect(-36 + i * 32, -30, 13, 60); } if (o.tip) { q.fillStyle = css(o.tip); q.fillRect(26, -30, 40, 60); } if (o.dots) for (let i = 0; i < 16; i++) { oval(q, -48 + i * 41 % 96, -w0 * 0.6 + i * 23 % (w0 * 1.2), w0 * 0.17, w0 * 0.17); q.fillStyle = css(o.dots); q.fill(); }
@@ -49,7 +50,7 @@ export function crab(g, s, p) {
 export const turban = (key, c, deep, mouth) => sheet("turban " + key, 230, 220, x => relief(x, [-104, -96, 60, 76], q => {
     for (const [X, Y, a, b, r] of [[-88, -72, 9, 8, 0], [-76, -58, 17, 14, 0.4], [-58, -38, 29, 24, 0.5], [-32, -10, 46, 38, 0.5], [2, 22, 58, 48, 0.4]]) { oval(q, X, Y, a, b, r); q.fillStyle = css(c); q.fill(); q.save(); q.clip(); for (let i = 0; i < 5; i++) { q.beginPath(); q.ellipse(X - a * 0.25, Y - b * 0.35, a * (0.5 + i * 0.2), b * (0.5 + i * 0.2), r, 0.2, 2.9); q.strokeStyle = i % 2 ? css(deep, 0.5) : css(pale(c, 0.6), 0.6); q.lineWidth = 3 + a * 0.06; q.stroke(); } for (let i = 0; i < 9; i++) line(q, [X - a + i * a * 0.28, Y - b, X - a * 0.8 + i * a * 0.28, Y + b], 1.2, "rgba(110,60,30,.22)"); line(q, [X - a, Y - b * 0.1, X - a * 0.2, Y - b * 0.95, X + a * 0.8, Y - b * 0.75], 4, "rgba(70,40,24,.4)"); q.restore(); }
     if (mouth) { oval(q, 34, 34, 21, 29, 0.25); q.fillStyle = "#6a3a28"; q.fill(); q.strokeStyle = "#f4e0c8"; q.lineWidth = 5; q.stroke(); }
-  }, { round: 24, gloss: 0.7, bump: 1.6 }));
+  }, { round: 24, gloss: 0.7, bump: 1.6, grain: "skin", rough: 0.6 }));
 function hermit(g, s, p) {      // the soft body hides in a turban shell; only the front comes out
   const t = p.t || 0, c = s.c1, hide = p.state === 2 || p.state === 4 ? 1 : 0, out = 1 - hide * 0.8, up = bone("hermit up", c, 6.5, 5, { bands: "#f0c8a0" }), low = bone("hermit low", blend(c, s.c2, 0.2), 5, 1, { bands: "#f0c8a0" }), z = sin(p.ph) * 1.6 * p.go; g.save(); g.translate(-8, z);
   const leg = i => { const [d, l] = gait(p.ph + i * 2.1, p.go, 12, 12), X = 26, Y = 32, fx = 26 + (50 + i * 15) * out * (i < 1 ? 0.7 : 1) + d, fy = 64 - l - z, kx = (X + fx) / 2 + 8, ky = 12 + i * 4 - l * 0.4; put(g, up, X, Y, kx, ky); put(g, low, kx, ky, fx, fy); };

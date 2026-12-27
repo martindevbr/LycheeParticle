@@ -1,7 +1,9 @@
 // Crickets, grasshopper, katydid, mole cricket; the mantis and the stick insect.
 import { TAU, sin, cos, css, dark, pale, blend, chance } from "./paint.js";
 import { sheet, lay, through, mottle, line } from "./fishkit.js";
-import { solid, zone, spot, coat, leg, six, gait, FLOOR } from "./landkit.js";
+import { made, facet, zone, spot, coat, leg, six, gait, FLOOR } from "./landkit.js";
+
+const solid = made("plate", 0.45);
 
 const HOPS = {
   grilo: { c: "#4a2c1a", b: "#8c6438", wing: "#7c5430", leg: "#6a4226", feel: 2.4, round: 1 }, gafanhoto: { c: "#86a83c", b: "#dcd080", wing: "#b89c58", leg: "#94b044", feel: 0.6, long: 1, thigh: "#a8b850", shin: "#d84838" },
@@ -18,7 +20,7 @@ export function hopper(g, s, p) {
     if (k.leaf) solid(x, [[56, 0], [38, -24], [0, -40], [-54, -40], [-104, -22], [-128, 0], [-100, 12], [-40, 16], [30, 18]], k.wing, q => { line(q, [54, 0, -30, -10, -124, -2], 3.4, css(pale(k.wing, 0.5))); for (let i = 0; i < 9; i++) { line(q, [34 - i * 16, -4, 10 - i * 16, -22, -4 - i * 16, -40], 1.8, css(pale(k.wing, 0.42), 0.9)); line(q, [34 - i * 16, -2, 18 - i * 16, 8, 8 - i * 16, 18], 1.5, css(pale(k.wing, 0.4), 0.8)); } spot(q, -80, -20, 5, 4, "#a88c3c", 0.7); spot(q, -50, 6, 4, 3, "#a88c3c", 0.6); }, { round: 10, gloss: 0.45 });
     else solid(x, k.long ? [[54, -8], [20, -18], [-60, -14], [-126, 4], [-120, 14], [-50, 16], [40, 16]] : [[50, -10], [20, -20], [-30, -14], [k.dig ? -44 : -72, 2], [-40, 14], [40, 14]], k.wing, q => { for (let i = 0; i < 8; i++) line(q, [52, -6 + i * 3, -30, -16 + i * 5, -122, 2 + i * 2], 1.2, css(dark(k.wing, 0.5), 0.6)); if (k.long) { const r = chance("gaf"); for (let i = 0; i < 34; i++) spot(q, -110 + r() * 150, -14 + r() * 28, 3 + r() * 4, 2 + r() * 2, "#5c4a24", 0.6); } }, { round: 9, gloss: 0.5, cast: 0.3 });
     solid(x, k.dig ? [[84, 6], [72, -16], [46, -22], [22, -14], [18, 10], [30, 32], [66, 34], [82, 24]] : [[80, 4], [70, -16], [48, -20], [32, -14], [30, 14], [40, 28], [66, 30], [80, 20]], k.c, q => { if (k.long) line(q, [82, -2, 60, -8, 30, -4], 3, "#5c3c20"); if (k.dig) coat(q, "dig", [18, -22, 84, 34], 260, 7, k.c, 0.5); }, { ...o, round: 17, fuzz: k.dig ? 2 : 0 });
-    solid(x, k.long || k.leaf ? [[110, 26], [112, 4], [104, -14], [88, -16], [76, -4], [78, 20], [92, 32], [104, 34]] : [[112, 12], [104, -8], [86, -14], [74, -2], [76, 22], [94, 30], [108, 24]], k.long ? "#90a844" : k.c, q => { if (k.leaf) zone(q, [[112, 20], [96, 20], [90, 36], [112, 36]], "#c8f0a8", 0.8, 3); line(q, [110, 16, 96, 18, 92, 30], 1.8, css(dark(k.c, 0.5), 0.7)); }, o); const [ex, ey] = k.dig ? [96, -2] : [96, -3]; spot(x, ex, ey, k.dig ? 4.4 : 7.4, k.dig ? 4.4 : 8.6, k.leaf ? "#c89040" : "#140c0a"); spot(x, ex + 2, ey - 3, 2.4, 2.2, "#ffffff");
+    solid(x, k.long || k.leaf ? [[110, 26], [112, 4], [104, -14], [88, -16], [76, -4], [78, 20], [92, 32], [104, 34]] : [[112, 12], [104, -8], [86, -14], [74, -2], [76, 22], [94, 30], [108, 24]], k.long ? "#90a844" : k.c, q => { if (k.leaf) zone(q, [[112, 20], [96, 20], [90, 36], [112, 36]], "#c8f0a8", 0.8, 3); line(q, [110, 16, 96, 18, 92, 30], 1.8, css(dark(k.c, 0.5), 0.7)); }, o); const [ex, ey] = k.dig ? [96, -2] : [96, -3]; facet(x, ex, ey, k.dig ? 4.4 : 7, k.dig ? 4.6 : 9.4, k.leaf ? "#b87c38" : k.long ? "#5c3424" : "#1c1210", 0.2);
   }), 0, sing); if (k.dig) for (const far of [0]) { const a = sin(p.ph) * (0.15 + 0.5 * p.go); g.save(); g.translate(70, 30); g.rotate(a + 0.3); lay(g, sheet("spade", 70, 60, x => { solid(x, [[-12, -10], [10, -14], [24, -4], [22, 12], [2, 16], [-12, 8]], "#a06c3c", null, { round: 9, gloss: 0.6 }); for (let i = 0; i < 4; i++) line(x, [18, -8 + i * 7, 32 - i, -12 + i * 9], 6, "#5c3818"); })); g.restore(); }
   feel(0); front(0); jump(0); g.restore();
 }

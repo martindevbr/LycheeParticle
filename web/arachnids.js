@@ -1,7 +1,9 @@
 // Spiders, harvestman, mite and scorpions: eight legs that step in two sets of four.
 import { TAU, sin, cos, css, dark, pale, blend, chance } from "./paint.js";
 import { sheet, lay, rope, through, mottle, line } from "./fishkit.js";
-import { solid, zone, spot, coat, leg, gait } from "./landkit.js";
+import { made, zone, spot, coat, leg, gait } from "./landkit.js";
+
+const solid = made("plate", 0.6);
 
 // a abdomen (points), c colour, m marks, t chest, w leg width, knee height, reach, hair length, eyes [x, y, r]
 const ROUND = [[-16, 10], [-28, -20], [-58, -34], [-90, -22], [-106, 6], [-92, 32], [-58, 40], [-28, 30]], EGG = [[-18, 14], [-34, -6], [-64, -14], [-98, -2], [-112, 14], [-94, 28], [-60, 34], [-30, 28]], GLOBE = [[-14, 6], [-26, -36], [-56, -54], [-90, -40], [-104, -4], [-90, 28], [-56, 38], [-26, 28]];

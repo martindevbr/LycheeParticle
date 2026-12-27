@@ -12,6 +12,7 @@ import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from ".
 import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges } from "./input.js";
 
 const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
+let lazy = false, turn = 0, seenFrom = "";      // a slow machine draws the world in every second picture while the camera rests
 let renderer, overlay, sharp = 1, slow = 0, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false;
 
 function fail(title, text) {
@@ -55,7 +56,7 @@ link.onframe = (f, now) => {
   if (f.steps || fresh || size || link.paused || link.speed >= 1) overlay.push(f, clock);
   const g = f.info.grown;
   if (g && !fresh) { S.cam.x += g[0]; S.cam.y += g[1]; if (S.pin) S.pin = [S.pin[0] + g[0], S.pin[1] + g[1]]; keepInside(); shapeMap(); }
-  else if (size || fresh) { fresh = false; firstLook(); follow = null; $("#loading").hidden = true; if (size) shapeMap(); }
+  else if (size || fresh) { fresh = false; firstLook(renderer.bedAt); follow = null; $("#loading").hidden = true; if (size) shapeMap(); }
   newFrame(f.info);
   if (f.info.probe) { card(f.info.probe); }
   probed(f.info.probe);
@@ -91,7 +92,7 @@ function drawMap() {
   const f = S.frame, k = f.w / small.width, d = image.data, day = 0.35 + 0.65 * f.info.day;
   for (let y = 0, o = 0; y < small.height; y++) for (let x = 0; x < small.width; x++, o += 4) {
     const i = (y * k * f.w + x * k) * 4, c = f.pix[i + 3] >> 5, s = y / small.height, v = c === 4 || c === 7 ? 1 : day;
-    if (c === 0 || c === 3) { const sun = f.light[((y * k >> 2) * f.cw + (x * k >> 2)) * 4] / 255; d[o] = (70 + 110 * s) * day * sun + 26 * (1 - sun); d[o + 1] = (130 + 85 * s) * day * sun + 20 * (1 - sun); d[o + 2] = (180 + 45 * s) * (day * 0.8 + 0.2) * sun + 22 * (1 - sun); }
+    if (c === 0 || c === 3) { const sun = renderer.hollow(x * k, y * k) ? 0 : 1; d[o] = (70 + 110 * s) * day * sun + 26 * (1 - sun); d[o + 1] = (130 + 85 * s) * day * sun + 20 * (1 - sun); d[o + 2] = (180 + 45 * s) * (day * 0.8 + 0.2) * sun + 22 * (1 - sun); }
     else { d[o] = f.pix[i] * v; d[o + 1] = f.pix[i + 1] * v; d[o + 2] = f.pix[i + 2] * v; }
     d[o + 3] = 255;
   }
@@ -112,7 +113,7 @@ useMap(() => small.width > 1 && small);
 // ---- the photo ----
 
 on("photo", () => {
-  paint(performance.now());
+  paint();
   const c = document.createElement("canvas"); c.width = over.width; c.height = over.height;
   const g = c.getContext("2d"); g.drawImage(cells, 0, 0, c.width, c.height); g.drawImage(over, 0, 0);
   c.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `lychee-${S.scene || "mundo"}-${S.info.tick}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast("Foto salva."); });
@@ -123,7 +124,8 @@ on("photo", () => {
 function paint(now) {
   if (slender !== S.cam.z > 3.4) { slender = !slender; renderer.upload(dress(S.frame)); }
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
-  renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors());
+  const from = [S.cam.x, S.cam.y, S.cam.z, cells.width, S.scene].join();
+  if (!lazy || from !== seenFrom || turn++ % 2 === 0 || overlay.flash > 0.02 || now == null) { seenFrom = from; renderer.setLand(S.scene); renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors()); }
   overlay.draw(S.cam, over.width / S.box.w, clock, t, { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null }, link.paused);
 }
 function loop(now) {
@@ -142,8 +144,8 @@ function loop(now) {
     paintMap();
     $("#rate").textContent = `${num(fps)} quadros por segundo, ${num(link.stepMs, 1)} ms por passo` + "."; reach();
     // a slow graphics card gets fewer pixels for the cells, never the other way more than once
-    slow = fps < 45 ? slow + 1 : 0;
-    if (slow > 3 && sharp > 0.7 && !document.hidden) { sharp -= 0.2; slow = 0; resize(); }
+    slow = fps < (lazy ? 45 : 54) ? slow + 1 : 0;
+    if (slow > 3 && !document.hidden) { slow = 0; if (!lazy) lazy = true; else if (sharp > 0.7) { sharp -= 0.2; resize(); } }
   } else if (pictures % 6 === 0) paintMap();
 }
 

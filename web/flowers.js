@@ -14,7 +14,7 @@ export const flowerWidth = memo(n => WIDE.find(([re]) => re.test(n))?.[1] || 1.1
 export const fruitWidth = memo(n => FRUIT.find(([re]) => re.test(n))?.[1] || 0.7);
 export const isGreen = c => c[1] > c[0] * 1.06 && c[1] > c[2] * 1.15;
 
-function petal(x, l, w, c, point) { const f = x.createLinearGradient(0, 0, l, 0); f.addColorStop(0, css(dark(c, 0.38))); f.addColorStop(0.45, css(c)); f.addColorStop(1, css(pale(c, 0.32))); x.fillStyle = f; x.beginPath(); x.moveTo(3, 0); if (point) { x.quadraticCurveTo(l * 0.5, -w * 1.25, l, 0); x.quadraticCurveTo(l * 0.5, w * 1.25, 3, 0); } else { x.bezierCurveTo(l * 0.35, -w, l * 0.98, -w * 1.15, l, 0); x.bezierCurveTo(l * 0.98, w * 1.15, l * 0.35, w, 3, 0); } x.fill(); hairline(x, [5, 0, l * 0.88, 0], 0.6, "rgba(60,20,10,.20)"); }
+function petal(x, l, w, c, point) { const f = x.createLinearGradient(0, 0, l, 0); f.addColorStop(0, css(dark(c, 0.38))); f.addColorStop(0.45, css(c)); f.addColorStop(1, css(pale(c, 0.32))); x.fillStyle = f; x.beginPath(); x.moveTo(3, 0); if (point) { x.quadraticCurveTo(l * 0.5, -w * 1.25, l, 0); x.quadraticCurveTo(l * 0.5, w * 1.25, 3, 0); } else { x.bezierCurveTo(l * 0.35, -w, l * 0.98, -w * 1.15, l, 0); x.bezierCurveTo(l * 0.98, w * 1.15, l * 0.35, w, 3, 0); } x.fill(); hairline(x, [5, 0, l * 0.88, 0], 0.5, "rgba(60,20,10,.22)"); for (const s of [-0.62, -0.32, 0.32, 0.62]) hairline(x, [6, s, l * 0.45, s * w * 0.95, l * (0.92 - Math.abs(s) * 0.16), s * w * (point ? 0.3 : 0.95)], 0.28, "rgba(60,20,10,.17)"); }
 function ring(x, n, l, w, c, r, turn = 0, point = false) { for (let i = 0; i < n; i++) { x.save(); x.rotate(i / n * TAU + turn + (r() - 0.5) * 0.12); petal(x, l * (0.92 + r() * 0.12), w, i % 2 ? c : dark(c, 0.07), point); x.restore(); } }
 function disc(x, s, c, seeds) { ball(x, 0, 0, s, s, c, 0, 0.16); for (let i = 1; i < seeds; i++) { const a = i * 2.39996, d = Math.sqrt(i / seeds) * s * 0.94; oval(x, cos(a) * d, sin(a) * d, s * 0.055 + 0.25, s * 0.055 + 0.25); x.fillStyle = i % 3 ? "rgba(40,18,4,.55)" : "rgba(255,206,110,.5)"; x.fill(); } }
 const PAINT = {
@@ -29,6 +29,17 @@ const PAINT = {
 const front = (kind, c, n) => texture(`${kind} ${c} ${n}`, 68, 68, x => PAINT[kind](x, c, chance(kind + n)));
 
 // size: half the width of the open flower; lean: how the stem tilts it; c is already in the light of the place.
+export function lotus(g, c, size, open, lean, z) {      // seen from the side, its foot at 0,0: rows of pointed petals
+  const L = size * (1.02 - 0.10 * open); g.save(); g.rotate(lean);
+  const leaf = (a, l, w, f) => { g.save(); g.rotate(a); const q = g.createLinearGradient(0, 0, 0, -l); q.addColorStop(0, css(blend(pale(c, 0.62), "#f4eec0", 0.3))); q.addColorStop(0.45, css(dark(pale(c, 0.30), f))); q.addColorStop(1, css(dark(c, f))); g.fillStyle = q; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-w * 0.9, -l * 0.22, -w, -l * 0.68, 0, -l); g.bezierCurveTo(w, -l * 0.68, w * 0.9, -l * 0.22, 0, 0); g.fill(); g.strokeStyle = css(dark(c, 0.35), 0.35); g.lineWidth = size * 0.012; g.stroke();
+    if (z > 12) { g.beginPath(); for (const s of [-0.45, -0.2, 0, 0.2, 0.45]) { g.moveTo(s * w * 0.3, -l * 0.08); g.quadraticCurveTo(s * w * 1.25, -l * 0.5, s * w * 0.25, -l * 0.93); } g.stroke(); } g.restore(); };
+  const row = (n, spread, l, w, f) => { for (let k = 0; k < n; k++) { const u = k / (n - 1) * 2 - 1, i = Math.abs(u); leaf(u * spread * (0.10 + 0.90 * open), l * (1 - i * i * 0.12 * open), w, f + (u > 0 ? 0.05 : 0)); } };
+  row(8, 1.32, L, L * 0.21, 0.16); row(7, 0.98, L * 0.98, L * 0.21, 0.08);
+  if (open > 0.4) { ball(g, 0, -L * 0.36, L * 0.17, L * 0.13, "#d8b840", 0, 0.3); g.strokeStyle = "#f0cc58"; g.lineWidth = L * 0.022; g.beginPath(); for (let k = 0; k < 15; k++) { const u = k / 7 - 1; g.moveTo(u * L * 0.12, -L * 0.28); g.lineTo(u * L * 0.32, -L * (0.52 - u * u * 0.10)); } g.stroke(); }
+  row(6, 1.45, L * 0.80, L * 0.20, 0.03); if (open < 0.6) row(3, 0.5, L * 0.92, L * 0.24, 0); else row(5, 1.10, L * 0.50, L * 0.17, 0); g.restore();
+}
+// The skin of a leaf under a lens: cells like pieces of a puzzle, and stomata, each a mouth of two green lips.
+export const leafSkin = () => texture("leaf skin", 128, 128, x => { const r = chance("skin"); x.translate(-64, -64); x.lineWidth = 0.9; for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const X = (i + (j % 2) * 0.5) * 128 / 9, Y = j * 128 / 9 + 7; for (const o of [0, -128]) { x.beginPath(); for (let k = 0; k <= 24; k++) { const a = k / 24 * TAU, d = 7.2 + 1.1 * sin(a * 6 + i + j); x.lineTo(X + o + cos(a) * d, Y + sin(a) * d); } x.strokeStyle = "rgba(226,248,190,.42)"; x.stroke(); x.fillStyle = r() < 0.5 ? "rgba(10,40,10,.10)" : "rgba(220,250,170,.07)"; x.fill(); if ((i * 7 + j * 5) % 6 === 0) { x.fillStyle = "rgba(190,226,140,.75)"; oval(x, X + o, Y, 4.2, 2.9, i); x.fill(); x.fillStyle = "rgba(10,28,8,.8)"; oval(x, X + o, Y, 2.6, 0.7, i); x.fill(); } } } }, 1);
 export function bloom(g, kind, c, size, seed, lean = 0) {
   if (isGreen(c)) { const s = Math.min(1.1, size * 0.42); ball(g, 0, -s * 0.2, s * 0.62, s, c, lean, 0.2); g.strokeStyle = css(pale(c, 0.35)); g.lineWidth = s * 0.10; g.beginPath(); g.moveTo(0, s * 0.6); g.quadraticCurveTo(-s * 0.3, -s * 0.2, 0, -s * 1.1); g.stroke(); return; }
   c = c.map(v => Math.min(255, Math.round(v / 12) * 12));

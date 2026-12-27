@@ -2,6 +2,7 @@
 // wet body, rays() makes fins of real rays, swim() turns the tail to and fro in depth, rope() lays a
 // picture along a curve (arms, tentacles). Pictures are painted once, large, with two smaller copies.
 import { TAU, sin, cos, css, rgb, blend, dark, pale, chance, mk, oval } from "./paint.js";
+import { grain, N } from "./grain.js";
 
 const kept = new Map();
 export function sheet(key, w, h, f, scale = 2) {
@@ -23,30 +24,39 @@ function blur(a, W, H, r) {      // two boxes in each direction
 }
 // Lights what paint(x) draws inside the box as if it were inflated. o: round (how far the edge curves in),
 // depth, gloss, tight (how small the highlight is), cast (a shadow on what is below), and
-// scales { r, a, x0, x1, sheen, glow }: rows of scales between x0 and x1, some of which catch the light.
+// scales { r, a, x0, x1, sheen, glow }: rows of scales between x0 and x1, some of which catch the light;
+// grain: fine surface of grain.js, rough: how deep it is, irid: a second colour that shows where the body curves.
 export function relief(x, [l, t, r, b], paint, o = {}) {
   const pad = Math.min(26, (o.round || 22) * 0.8); l -= pad; t -= pad; r += pad; b += pad;      // room for the light to fade
-  const k = x.getTransform().a, W = Math.ceil((r - l) * k), H = Math.ceil((b - t) * k), c = mk(W, H), q = c.getContext("2d", { willReadFrequently: true });
+  const k = x.getTransform().a, fw = Math.ceil((r - l) * k), fh = Math.ceil((b - t) * k), c = mk(fw, fh), q = c.getContext("2d", { willReadFrequently: true });
   q.setTransform(k, 0, 0, k, -l * k, -t * k); q.lineCap = q.lineJoin = "round"; paint(q); q.setTransform(1, 0, 0, 1, 0, 0);
-  const im = q.getImageData(0, 0, W, H), d = im.data, a = new Float32Array(W * H), R = (o.round || 22) * k, depth = (o.depth ?? 1) * 2 * R;
+  const R = (o.round || 22) * k, [cx, cy, W, H] = painted(q.getImageData(0, 0, fw, fh).data, fw, fh, Math.ceil(R)); if (!W) return;      // only the painted part is worked on
+  const im = q.getImageData(cx, cy, W, H), d = im.data, a = new Float32Array(W * H), depth = (o.depth ?? 1) * 2 * R;
   for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
-  const wide = blur(a, W, H, R / 2), near = blur(a, W, H, R / 6), s = o.scales, gloss = o.gloss ?? 0.5, tight = o.tight || 34, bump = o.bump || 0, lum = i => d[i * 4] * 0.3 + d[i * 4 + 1] * 0.6 + d[i * 4 + 2] * 0.1, old = bump ? Float32Array.from(a, (v, i) => lum(i) / 255) : null;
+  const wide = blur(a, W, H, R / 2), near = blur(a, W, H, R / 6), s = o.scales, gloss = o.gloss ?? 0.5, tight = o.tight || 34, bump = o.bump || 0, G = grain(o.grain || "skin"), rough = o.rough ?? 0.5, deep = rough * 1.5, film = o.irid && rgb(o.irid), gl = Math.round(l * k) + cx & N - 1, gt = Math.round(t * k) + cy & N - 1, lum = i => d[i * 4] * 0.3 + d[i * 4 + 1] * 0.6 + d[i * 4 + 2] * 0.1, old = bump ? Float32Array.from(a, (v, i) => lum(i) / 255) : null;
   for (let y = 1; y < H - 1; y++) for (let X = 1, i = y * W + 1; X < W - 1; X++, i++) {
     if (!a[i]) continue;
     let gx = (wide[i + 1] - wide[i - 1]) * depth * 0.5 + (near[i + 1] - near[i - 1]) * depth * 0.1, gy = (wide[i + W] - wide[i - W]) * depth * 0.5 + (near[i + W] - near[i - W]) * depth * 0.1;
     if (bump) { gx += (old[i + 1] - old[i - 1]) * bump; gy += (old[i + W] - old[i - W]) * bump; }
+    const gu = X + gl & N - 1, gv = (y + gt & N - 1) * N, h = G[gv + gu]; gx += (G[gv + (gu + 1 & N - 1)] - G[gv + (gu - 1 & N - 1)]) * deep; gy += (G[(gv + N) % (N * N) + gu] - G[(gv + N * N - N) % (N * N) + gu]) * deep;
     const nz = 1 / Math.sqrt(1 + gx * gx + gy * gy), nx = -gx * nz, ny = -gy * nz;
-    let shade = 0.42 + 0.79 * (nx * 0.18 - ny * 0.66 + nz * 0.73), shine = Math.max(0, nx * 0.1 - ny * 0.36 + nz * 0.93), spec = shine ** tight * gloss, extra = 0;
+    let shade = 0.42 + 0.79 * (nx * 0.18 - ny * 0.66 + nz * 0.73), shine = Math.max(0, nx * 0.1 - ny * 0.36 + nz * 0.93), spec = shine ** tight * gloss * (1 - rough * 0.75 + h * rough * 1.1), extra = 0; shade *= 1 + (h - 0.5) * rough * 0.5;
     if (s) {
-      const ux = X / k + l, uy = y / k + t, f = Math.min(1, Math.max(0, (ux - s.x0) / 16), Math.max(0, (s.x1 - ux) / 12));
+      const ux = (X + cx) / k + l, uy = (y + cy) / k + t, f = Math.min(1, Math.max(0, (ux - s.x0) / 16), Math.max(0, (s.x1 - ux) / 12));
       if (f > 0) { const v = scaleAt(ux, uy, s.r), e = f * nz; shade *= 1 + v[0] * s.a * e; if (s.sheen) extra = Math.max(0, shine - 0.8) * 5 * (s.glow ?? 0.5) * e * (0.2 + v[1] * v[1] * 0.75); spec *= 0.75 + v[1] * 0.7 * e; }
     }
-    shade = Math.max(0.16, shade); const rim = (1 - nz) ** 2 * (ny < 0 ? 0.2 : 0.07), lost = Math.max(0, 1 - shade), j = i * 4, w = spec * 235;
+    shade = Math.max(0.16, shade); if (film) { const u = Math.max(0, 1 - Math.abs(nz - 0.78) * 4.5) * (ny < 0.2 ? 0.55 : 0.25), j = i * 4, v = 0.4 + h * 0.9; for (let q = 0; q < 3; q++) d[j + q] += (film[q] - d[j + q]) * Math.min(1, u * v); }
+    const rim = (1 - nz) ** 2 * (ny < 0 ? 0.2 : 0.07), lost = Math.max(0, 1 - shade), j = i * 4, w = spec * 235;
     d[j] = d[j] * shade + lost * 8 + w + rim * 130 + extra * (s?.sheen?.[0] || 0); d[j + 1] = d[j + 1] * shade + lost * 20 + w + rim * 200 + extra * (s?.sheen?.[1] || 0); d[j + 2] = d[j + 2] * shade + lost * 34 + w + rim * 215 + extra * (s?.sheen?.[2] || 0);
   }
-  q.putImageData(im, 0, 0);
-  if (o.cast) { x.save(); x.globalCompositeOperation = "source-atop"; x.shadowColor = `rgba(4,8,18,${o.cast})`; x.shadowBlur = 7 * k; x.shadowOffsetY = 3 * k; x.drawImage(c, l, t, W / k, H / k); x.restore(); }
-  x.drawImage(c, l, t, W / k, H / k);
+  q.putImageData(im, cx, cy);
+  if (o.cast) { x.save(); x.globalCompositeOperation = "source-atop"; x.shadowColor = `rgba(4,8,18,${o.cast})`; x.shadowBlur = 7 * k; x.shadowOffsetY = 3 * k; x.drawImage(c, l, t, fw / k, fh / k); x.restore(); }
+  x.drawImage(c, l, t, fw / k, fh / k);
+}
+// The box with paint in it, with room around: [left, top, width, height].
+function painted(d, w, h, room) {
+  let x0 = w, x1 = -1, y0 = h, y1 = -1; for (let y = 0, i = 3; y < h; y++) for (let x = 0; x < w; x++, i += 4) if (d[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+  x0 = Math.max(0, x0 - room); y0 = Math.max(0, y0 - room); return x1 < 0 ? [0, 0, 0, 0] : [x0, y0, Math.min(w, x1 + room) - x0, Math.min(h, y1 + room) - y0];
 }
 // Which scale covers a point: [relief -1..1, how much this scale glitters 0..1]. The free edge is at the tail.
 function scaleAt(x, y, r) {
@@ -115,7 +125,7 @@ export function through(x, p, closed = true, start = true) {
 // A soft open line for the current path: curves through the middles of the points.
 export function flow(g, p, start = true) { if (start) g.moveTo(p[0][0], p[0][1]); else g.lineTo(p[0][0], p[0][1]); for (let i = 1; i < p.length - 1; i++) g.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2); g.lineTo(p.at(-1)[0], p.at(-1)[1]); }
 // Natural unevenness: large soft patches lighter and darker than the colour below.
-export function mottle(x, seed, [l, t, r, b], n = 40, size = 16, a = 0.1, light = "255,245,220", deep = "20,14,16") { const f = chance(seed); x.save(); x.filter = `blur(${size * 0.28 * x.getTransform().a}px)`; for (let k = 0; k < n; k++) { oval(x, l + f() * (r - l), t + f() * (b - t), size * (0.3 + f()), size * (0.2 + f() * 0.6), f() * 3); x.fillStyle = `rgba(${f() < 0.5 ? light : deep},${a * f() * 1.5})`; x.fill(); } x.restore(); }
+export function mottle(x, seed, [l, t, r, b], n = 40, size = 16, a = 0.1, light = "255,245,220", deep = "20,14,16") { const f = chance(seed), m = x.getTransform(), c = mk(x.canvas.width, x.canvas.height), out = x; x = c.getContext("2d", { willReadFrequently: true }); x.setTransform(m); for (let k = 0; k < n; k++) { oval(x, l + f() * (r - l), t + f() * (b - t), size * (0.3 + f()), size * (0.2 + f() * 0.6), f() * 3); x.fillStyle = `rgba(${f() < 0.5 ? light : deep},${a * f() * 1.5})`; x.fill(); } out.save(); out.setTransform(1, 0, 0, 1, 0, 0); out.filter = `blur(${size * 0.28 * m.a}px)`; out.drawImage(c, 0, 0); out.restore(); }      // all blots blurred in one go
 // The outline of a tube along at(u) with half width wide(u).
 export function tubePath(x, at, wide, n = 40) {
   const L = [], R = []; for (let i = 0; i <= n; i++) { const u = i / n, [a, b] = at(u), [c, d] = at(Math.min(1, u + 0.004)), [e, f] = at(Math.max(0, u - 0.004)), q = Math.hypot(c - e, d - f) || 1, w = wide(u); L.push([a - (d - f) / q * w, b + (c - e) / q * w]); R.push([a + (d - f) / q * w, b - (c - e) / q * w]); }

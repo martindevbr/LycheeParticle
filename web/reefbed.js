@@ -1,7 +1,8 @@
 // What lives on the bottom: stars, brittle stars, feather stars, urchins, sand dollars, sea cucumbers, shells
 // that open, sea snails, fan worms. The feet are 64 below the middle (a quarter of the length).
 import { TAU, sin, cos, css, dark, pale, blend, chance, oval, ball } from "./paint.js";
-import { sheet, lay, relief, rays, rope, wetEye, through, tubePath, mottle, line } from "./fishkit.js";
+import { sheet, lay, relief as light, rays, rope, wetEye, through, tubePath, mottle, line } from "./fishkit.js";
+const relief = (x, box, f, o) => light(x, box, f, { grain: "bead", rough: 0.7, ...o });
 import { turban } from "./reefshell.js";
 
 const FLAT = 0.52;      // a star that lies on the sand, seen from a little above
@@ -54,7 +55,7 @@ export function clam(g, s, p) {
     if (scallop) for (let i = 0; i <= 28; i++) { const v = i / 14 - 1; line(q, [v * 10, -60, v * 74, -34 + 16 * v * v, v * 104, 30 - 14 * v * v], i % 2 ? 6 : 2.6, i % 2 ? css(pale(s.c2, 0.1), 0.72) : css(dark(s.c1, 0.42), 0.6)); }
     for (let i = 1; i < 16; i++) { q.beginPath(); if (scallop) q.ellipse(0, -60, i * 7.6, i * 6.2, 0, 0, Math.PI); else q.ellipse(ox, oy, i * (mussel ? 14 : 7.4), i * (mussel ? 7 : 6.2) + (mussel || scallop ? 0 : 3 * sin(i * 3)), mussel ? -0.22 : 0, Math.PI, TAU + 0.4); q.strokeStyle = i % 3 ? css(dark(s.c1, 0.5), mussel ? 0.5 : 0.3) : css(pale(s.c2, 0.1), 0.6); q.lineWidth = i % 3 ? 1.6 : mussel ? 2.4 : 4; q.stroke(); }
     if (!scallop && !mussel) { mottle(q, s.key, [-100, -60, 100, 24], 60, 18, 0.42, "250,240,215", "70,60,44"); mottle(q, "weed", [-100, -60, 60, 0], 14, 12, 0.4, "110,130,70", "120,90,110"); }
-  }, { round: 26, gloss: mussel ? 1 : 0.35, bump: scallop ? 2.4 : mussel ? 0.7 : 4.5 }));
+  }, { round: 26, gloss: mussel ? 1 : 0.35, bump: scallop ? 2.4 : mussel ? 0.7 : 4.5, grain: "skin", rough: mussel ? 0.35 : 0.7 }));
   g.save(); g.translate(0, scallop ? 30 - open * 6 * p.go : 38); const gap = open * 0.24, side = (up, turn) => { g.save(); g.translate(0, 20); g.rotate(mussel ? 0 : 0); g.scale(1, turn); g.translate(0, -20); lay(g, half(up)); g.restore(); }, tall = scallop ? 0.78 : 0.72;
   g.translate(0, 6); if (mussel) for (let i = 0; i < 7; i++) line(g, [-60 + i * 4, 14, -70 + i * 9, 20, -80 + i * 13, 24], 1.2, "rgba(90,66,40,.8)");
   // the lower half, the living mantle between, the upper half lifted
@@ -72,8 +73,8 @@ export function snail(g, s, p) {
   rope(g, foot, 16, u => [-122 + u * 246 + sin(p.ph - u * 5) * 1.6, 50 + sin(p.ph - u * 7) * 1.2], 1);
   if (!cow && !cone) { g.save(); g.translate(18, -8); g.scale(0.88, 0.8); lay(g, turban(s.key, s.c1, s.c2, false)); g.restore(); wetEye(g, 98, 40, 3.2, "#d8c890"); return; }
   lay(g, sheet("seashell " + s.key, 250, 200, x => {
-    if (cow) relief(x, [-84, -42, 88, 52], q => { through(q, [[-82, 34], [-80, -2], [-46, -34], [10, -40], [60, -24], [84, 10], [80, 36], [0, 44]]); q.clip(); q.fillStyle = css(s.c2); q.fillRect(-100, -60, 200, 120); const r = chance(s.key); q.fillStyle = css(s.c1, 0.85); q.fillRect(-100, -60, 200, 88); for (let i = 0; i < 90; i++) { const R = 2 + r() * 5; oval(q, -80 + r() * 162, -40 + r() * 60, R, R * 0.8); q.fillStyle = css(i % 3 ? s.c2 : dark(s.c1, 0.5), 0.9); q.fill(); } line(q, [-70, -14, 0, -36, 70, -10], 3, css(pale(s.c2, 0.3), 0.7)); }, { round: 34, depth: 0.7, gloss: 1.4, tight: 60 });
-    else if (cone) relief(x, [-112, -46, 86, 54], q => { q.beginPath(); q.moveTo(84, 30); q.quadraticCurveTo(10, -30, -62, -36); q.lineTo(-84, -26); q.lineTo(-92, -10); q.lineTo(-108, 4); q.lineTo(-90, 16); q.lineTo(-84, 34); q.quadraticCurveTo(-60, 48, 0, 46); q.quadraticCurveTo(60, 42, 84, 30); q.clip(); q.fillStyle = css(s.c1); q.fillRect(-120, -60, 220, 120); const r = chance(s.key); for (let i = 0; i < 150; i++) { const X = -60 + r() * 144, Y = -40 + r() * 88, d = 5 + r() * 9; q.beginPath(); q.moveTo(X + d, Y); q.lineTo(X - d * 0.7, Y - d * 0.62); q.lineTo(X - d * 0.7, Y + d * 0.62); q.fillStyle = css(s.c2); q.fill(); q.strokeStyle = css(dark(s.c1, 0.5), 0.7); q.lineWidth = 1; q.stroke(); } for (const [X, h] of [[-66, 40], [-84, 26], [-93, 14]]) { q.beginPath(); q.ellipse(X, 4, 6, h, 0, 0, TAU); q.strokeStyle = css(dark(s.c1, 0.45), 0.8); q.lineWidth = 3; q.stroke(); } }, { round: 28, gloss: 0.9 });
+    if (cow) relief(x, [-84, -42, 88, 52], q => { through(q, [[-82, 34], [-80, -2], [-46, -34], [10, -40], [60, -24], [84, 10], [80, 36], [0, 44]]); q.clip(); q.fillStyle = css(s.c2); q.fillRect(-100, -60, 200, 120); const r = chance(s.key); q.fillStyle = css(s.c1, 0.85); q.fillRect(-100, -60, 200, 88); for (let i = 0; i < 90; i++) { const R = 2 + r() * 5; oval(q, -80 + r() * 162, -40 + r() * 60, R, R * 0.8); q.fillStyle = css(i % 3 ? s.c2 : dark(s.c1, 0.5), 0.9); q.fill(); } line(q, [-70, -14, 0, -36, 70, -10], 3, css(pale(s.c2, 0.3), 0.7)); }, { round: 34, depth: 0.7, gloss: 1.5, tight: 60, grain: "skin", rough: 0.15 });
+    else if (cone) relief(x, [-112, -46, 86, 54], q => { q.beginPath(); q.moveTo(84, 30); q.quadraticCurveTo(10, -30, -62, -36); q.lineTo(-84, -26); q.lineTo(-92, -10); q.lineTo(-108, 4); q.lineTo(-90, 16); q.lineTo(-84, 34); q.quadraticCurveTo(-60, 48, 0, 46); q.quadraticCurveTo(60, 42, 84, 30); q.clip(); q.fillStyle = css(s.c1); q.fillRect(-120, -60, 220, 120); const r = chance(s.key); for (let i = 0; i < 150; i++) { const X = -60 + r() * 144, Y = -40 + r() * 88, d = 5 + r() * 9; q.beginPath(); q.moveTo(X + d, Y); q.lineTo(X - d * 0.7, Y - d * 0.62); q.lineTo(X - d * 0.7, Y + d * 0.62); q.fillStyle = css(s.c2); q.fill(); q.strokeStyle = css(dark(s.c1, 0.5), 0.7); q.lineWidth = 1; q.stroke(); } for (const [X, h] of [[-66, 40], [-84, 26], [-93, 14]]) { q.beginPath(); q.ellipse(X, 4, 6, h, 0, 0, TAU); q.strokeStyle = css(dark(s.c1, 0.45), 0.8); q.lineWidth = 3; q.stroke(); } }, { round: 28, gloss: 1, grain: "skin", rough: 0.3 });
   }), 0, 6); if (!cow) wetEye(g, 98, 40, 3.2, "#d8c890");
 }
 

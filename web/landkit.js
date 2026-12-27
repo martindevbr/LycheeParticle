@@ -21,6 +21,12 @@ export function edge(q, pts, len, c) {
 }
 export function zone(q, pts, c, a = 1, soft = 4) { q.save(); if (soft) q.filter = `blur(${soft * q.getTransform().a}px)`; through(q, pts); q.fillStyle = css(c, a); q.fill(); q.restore(); }
 export const spot = (q, X, Y, a, b, c, o = 1, turn = 0) => { oval(q, X, Y, a, b, turn); q.fillStyle = css(c, o); q.fill(); };
+// solid() with the surface of a group: const solid = made("plate", 0.6)
+export const made = (grain, rough, more) => (x, pts, c, dress, o) => solid(x, pts, c, dress, { grain, rough, ...more, ...o });
+// A limb with muscle, thick near the hip (left) and narrow at the knee; lay it with put().
+// len: about how long it will be, so that its surface is not squeezed.
+export const muscle = (key, c, w0, w1, len, dress, o = {}) => sheet("muscle " + key, len * 1.1 + w0 * 2 + 12, w0 * 2 + 20, x => solid(x, [[-0.5, -0.3], [-0.42, -0.92], [-0.2, -1], [0.08, -0.72]].map(([a, b]) => [a * len - (a < -0.3 ? w0 * 0.35 : 0), b * w0]).concat([[len * 0.34, -w1], [len * 0.5, -w1 * 0.75], [len * 0.5 + w1 * 0.7, 0], [len * 0.48, w1 * 0.8], [len * 0.3, w1], [len * 0.04, w0 * 0.72], [-len * 0.24, w0 * 0.96], [-len * 0.46 - w0 * 0.3, w0 * 0.75]]), c, dress, { round: w0 * 0.8, cast: 0.4, ...o }));
+export function flex(g, m, len, x0, y0, x1, y1, w = 1) { const t = g.getTransform(), l = Math.hypot(x1 - x0, y1 - y0) / len; g.translate((x0 + x1) / 2, (y0 + y1) / 2); g.rotate(Math.atan2(y1 - y0, x1 - x0)); g.scale(l, w); lay(g, m); g.setTransform(t); }
 // Combed hair over a box: strokes of a light and a dark tone; way(X, Y) is the angle they lie at.
 export function coat(q, seed, [l, t, r, b], n, len, c, a = 0.5, way = () => Math.PI - 0.25) {
   const f = chance(seed); q.lineCap = "round"; for (const [tone, o] of [[dark(c, 0.55), a], [pale(c, 0.5), a * 0.8]]) { q.beginPath(); for (let i = 0; i < n / 2; i++) { const X = l + f() * (r - l), Y = t + f() * (b - t), w = way(X, Y) + (f() - 0.5) * 0.5, m = len * (0.6 + f() * 0.7); q.moveTo(X, Y); q.quadraticCurveTo(X + cos(w) * m * 0.5, Y + sin(w) * m * 0.5 - 1, X + cos(w) * m, Y + sin(w) * m); } q.strokeStyle = css(tone, o); q.lineWidth = 1.1; q.stroke(); }
@@ -33,9 +39,16 @@ export function bead(x, X, Y, r, iris, lid, shut) {
   spot(x, X, Y, r * 1.22, r * 1.2, dark(lid, 0.5), 0.75); if (iris) { spot(x, X, Y, r, r, iris); spot(x, X + r * 0.06, Y, r * 0.6, r * 0.6, "#050608"); } else spot(x, X, Y, r, r, "#0b080a");
   spot(x, X + r * 0.32, Y - r * 0.36, r * 0.3, r * 0.26, "#ffffff"); x.beginPath(); x.arc(X, Y, r * 0.68, 0.7, 2.2); x.strokeStyle = "rgba(200,220,235,.35)"; x.lineWidth = r * 0.18; x.stroke();
 }
+// The eye of an insect: a dark dome of small lenses with a soft light, never a white of the eye.
+export function facet(x, X, Y, a, b, c = "#1a1210", turn = 0) {
+  x.save(); x.translate(X, Y); x.rotate(turn); solid(x, [0, 1, 2, 3, 4, 5, 6, 7].map(i => [cos(i * TAU / 8) * a, sin(i * TAU / 8) * b]), c, null, { round: Math.min(a, b) * 0.8, gloss: 0.9, tight: 18, grain: "plate", rough: 0.35 });
+  x.globalAlpha = 0.5; oval(x, 0, 0, a, b); x.strokeStyle = css(dark(c, 0.7)); x.lineWidth = 0.9; x.stroke(); x.restore();
+}
 // The leg of an insect or spider: joints x, y, x, y ... with a dark edge and a lit side.
 export function leg(g, d, w, c) {
-  g.lineCap = g.lineJoin = "round"; const n = d.length; for (let k = 0; k < n - 2; k += 2) { const v = w * (1 - k / n * 0.75), L = [d[k], d[k + 1], d[k + 2], d[k + 3]]; g.beginPath(); g.moveTo(L[0], L[1]); g.lineTo(L[2], L[3]); g.strokeStyle = css(dark(c, 0.45)); g.lineWidth = v + 1.6; g.stroke(); g.strokeStyle = css(c); g.lineWidth = v * 0.72; g.stroke(); }
+  const n = d.length, path = f => { g.beginPath(); for (let k = 0; k < n - 2; k += 2) f(d[k], d[k + 1], d[k + 2], d[k + 3], k / 2); }, wide = k => w * [1.25, 0.8, 0.5, 0.42][Math.min(3, k)];
+  const seg = (e, lift, f = 1) => (x0, y0, x1, y1, k) => { const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = (y0 - y1) / l, ny = (x1 - x0) / l, v = (wide(k) * f + e) / 2, z = (wide(k) * 0.62 * f + e) / 2, mx = x0 + (x1 - x0) * 0.35, my = y0 + (y1 - y0) * 0.35 - lift; g.moveTo(x0 + nx * z, y0 + ny * z - lift); g.quadraticCurveTo(mx + nx * v * 1.5, my + ny * v * 1.5, x1 + nx * z * 0.85, y1 + ny * z * 0.85 - lift); g.lineTo(x1 - nx * z * 0.85, y1 - ny * z * 0.85 - lift); g.quadraticCurveTo(mx - nx * v * 1.5, my - ny * v * 1.5, x0 - nx * z, y0 - ny * z - lift); g.closePath(); g.moveTo(x1 + z, y1 - lift); g.arc(x1, y1 - lift, z, 0, TAU, true); };
+  path(seg(1.7, 0)); g.fillStyle = css(dark(c, 0.55)); g.fill(); path(seg(0, 0)); g.fillStyle = css(c); g.fill(); path(seg(0, w * 0.13, 0.36)); g.fillStyle = css(pale(c, 0.4), 0.55); g.fill();
 }
 // Six legs in two tripods. hips: [x, y] of the front, middle and hind leg; reach: how far each foot stands
 // from its hip; knee: how high. In flight (fold 1) they hang drawn in.

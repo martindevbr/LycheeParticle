@@ -1,0 +1,36 @@
+// What an animal does with its whole body: it bends to its food, dips its abdomen to lay, dances for a mate,
+// crouches in fear, breathes in its sleep. The painters move the limbs; this moves the body around its feet,
+// so it costs nothing and works for small cached pictures too. act() gives [dx, dy, tilt, width, height] in
+// parts of the size; tilt is the nose down. Each action fades in and out, so no pose ever jumps.
+import { WATER } from "./sprites.js";
+const { sin, cos, max, exp } = Math;
+const BIRD = new Set("bird parrot owl hen hummingbird".split(" ")), LONG = new Set("worm snail slug centipede caterpillar".split(" "));      // these bend by themselves
+const FIXED = new Set("jelly star urchin clam seahorse fanworm gardeneel coral octopus".split(" "));
+const FLOOR = new Set("crab lobster shrimp isopod snail slug worm star axolotl flatfish waterspider waterbug".split(" "));
+const DANCE = new Set("bird parrot hen spider scorpion crab lizard frog fish mantis".split(" "));
+export const NONE = [0, 0, 0, 1, 1];
+
+export function act(a, shape, t, ms, foot) {
+  const w = a.does ||= { eat: 0, lay: 0, show: 0, drink: 0, fear: 0, rest: 0 }, still = a.go < 0.35 && !a.flying && !a.dug, near = 1 - exp(-ms / 280);
+  const now = { eat: a.state === 1 && still, lay: a.state === 3 && still && !DANCE.has(shape), show: a.state === 3 && a.go < 0.6 && !a.dug && DANCE.has(shape), drink: a.state === 6 && still, fear: a.state === 2 && still, rest: a.state === 4 };
+  let any = 0; for (const k in w) { w[k] += (+now[k] - w[k]) * near; if (w[k] < 0.004) w[k] = 0; any += w[k]; }
+  if (!any || FIXED.has(shape)) return NONE;
+  const swims = WATER.has(shape) && !FLOOR.has(shape), limb = !swims && !LONG.has(shape), u = a.seed; let tilt = 0, wide = 1, high = 1, dx = 0, dy = 0;
+  if (swims) {      // nibbles at the food with the nose down, spawns with the belly low, quivers beside its mate
+    tilt += w.eat * (0.3 + 0.1 * sin(t * 2.6)) + w.show * 0.1 * sin(t * 1.7) - w.lay * 0.16; dx += w.eat * 0.035 * max(0, sin(t * 2.6 + 0.8)) ** 3 + w.show * 0.02 * sin(t * 3.4);
+    high *= 1 + w.show * 0.05; high *= 1 + w.rest * 0.008 * sin(t * 1.6 + u);
+  } else {
+    if (limb && !BIRD.has(shape)) tilt += w.eat * (0.06 + 0.035 * sin(t * 2.3 + sin(t * 0.6)));
+    tilt += w.drink * (BIRD.has(shape) ? 0.24 + 0.22 * sin(t * 1.5) : limb ? 0.13 + 0.02 * sin(t * 3) : 0.03);
+    const push = 0.5 + 0.5 * sin(t * 1.4); tilt -= w.lay * (limb ? 0.08 + 0.04 * push : 0.04); wide *= 1 - w.lay * 0.03 * push;      // the tip of the abdomen goes down, and swells for every egg
+    const beat = sin(t * 2.4), rise = max(0, sin(t * 0.8 + u)); tilt += w.show * (0.1 * beat * rise - 0.05); high *= 1 + w.show * 0.07 * rise; dx += w.show * 0.02 * beat * rise;
+    tilt -= w.fear * 0.03; high *= 1 - w.fear * 0.08; wide *= 1 + w.fear * 0.03; const breath = sin(t * 1.5 + u); high *= 1 + w.rest * 0.014 * breath; wide *= 1 + w.rest * 0.005 * breath;
+  }
+  if (!swims) { const px = tilt > 0 ? 0.14 : -0.16; dx += px - px * cos(tilt) + foot * sin(tilt); dy += foot * (1 - high) + foot - px * sin(tilt) - foot * cos(tilt); }      // the feet stay where they are
+  return [dx, dy, tilt, wide, high];
+}
+// Crumbs of earth thrown back by who digs (unit: size of the animal, facing right).
+export function crumbs(g, t, go) {
+  for (let i = 0; i < 6; i++) { const u = (t * 0.9 + i * 0.41) % 1, r = 0.02 + i % 3 * 0.009; g.globalAlpha = go * (1 - u) * 0.9; g.fillStyle = i % 2 ? "#7a5232" : "#a0744c"; g.beginPath(); g.ellipse(0.3 - u * 0.62 + sin(i * 9) * 0.05, 0.16 - sin(u * 3.1) * (0.1 + i % 4 * 0.05) + u * 0.08, r, r * 0.8, i, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+}

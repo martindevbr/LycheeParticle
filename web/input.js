@@ -47,7 +47,7 @@ export function zoom(f, x = S.box.w / 2, y = S.box.h / 2) {
 }
 export function fitWorld() { S.cam.z = limits().fit; S.cam.x = S.world.w / 2; S.cam.y = S.world.h / 2; keepInside(); aim(); }
 // The first look at a world is close, so that a small fish is as long as a finger: where most animals are.
-export function firstLook() {
+export function firstLook(bedAt) {
   const { w, h } = S.world, z = S.cam.z = Math.max(limits().fill, phone() ? 6 : 9.3), W = S.box.w / z, H = S.box.h / z, m = S.frame.microbes;
   // where nothing walks, look where the microbes are
   const list = S.info.animals.length ? S.info.animals : Array.from({ length: Math.min(600, m.length / 6 | 0) }, (_, k) => [0, m[k * 6], (m[k * 6 + 2] | m[k * 6 + 3] << 8) / 32, (m[k * 6 + 4] | m[k * 6 + 5] << 8) / 64]);
@@ -62,13 +62,13 @@ export function firstLook() {
     n = Math.min(n, S.info.animals.length ? 16 : 600) + kinds.size * 3; if (n > most) { most = n; best = [x, y]; }
   }
   [S.cam.x, S.cam.y] = best;
-  // in a landscape a third of the window or more is for the ground and what lives in it
-  const face = levelAt(S.cam.x, W); if (!indoors() && face < h * 0.92) S.cam.y = Math.min(Math.max(S.cam.y, face + H * 0.12), Math.max(h - H / 2, face - H * 0.1));
+  // in a landscape about a quarter of the window is ground, the rest is for what lives on it
+  const face = levelAt(S.cam.x, W, bedAt); if (!indoors() && face < h * 0.92) S.cam.y = Math.min(Math.max(S.cam.y, face - H * 0.24), face - H * 0.20);
   keepInside(); aim();
 }
-// The mean height of the ground (or bed) in a stretch of the world.
-function levelAt(x0, W) {
-  const { w, h } = S.world, { pix } = S.frame, all = []; for (let x = Math.max(0, x0 - W / 2 | 0); x < Math.min(w, x0 + W / 2); x += 4) { let run = 0, y = 0; for (; y < h && run < 5; y++) { const c = pix[(y * w + x) * 4 + 3] >> 5; run = c === 1 ? run + 1 : 0; } all.push(y - run); }
+// The middle height of the ground (or bed) in a stretch of the world.
+function levelAt(x0, W, bedAt) {
+  const all = []; for (let x = Math.max(0, x0 - W / 2 | 0); x < Math.min(S.world.w, x0 + W / 2); x += 4) all.push(bedAt(x));
   return all.sort((a, b) => a - b)[all.length >> 1];
 }
 const aim = () => { [pointer.cx, pointer.cy] = cell(pointer.x, pointer.y); };

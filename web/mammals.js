@@ -2,7 +2,9 @@
 // Each has its own outline; asleep they are a curled ball.
 import { TAU, sin, cos, css, dark, pale, blend, chance, oval } from "./paint.js";
 import { sheet, lay, relief, rope, through, mottle, line } from "./fishkit.js";
-import { solid, zone, spot, coat, bead, bone, put, gait } from "./landkit.js";
+import { made, muscle, flex, zone, spot, coat, bead, bone, put, gait } from "./landkit.js";
+
+const solid = made("skin", 0.4);
 
 const PINK = "#e8a8a0", MOUSE = [[114, 18], [104, 5], [86, -11], [66, -19], [44, -18], [12, -32], [-28, -34], [-58, -14], [-68, 16], [-56, 40], [-18, 50], [28, 48], [58, 42], [84, 35], [105, 28]];
 const BEASTS = {      // p outline, c back, b belly, ear [x, y, a, b, turn, colour], eye [x, y, r], legs: hips of fore and hind leg, tail
@@ -18,8 +20,8 @@ const BEASTS = {      // p outline, c back, b belly, ear [x, y, a, b, turn, colo
 };
 export function beast(g, s, p) {
   const k = BEASTS[s.key] || { ...BEASTS.rato, c: s.c1, b: s.c2 }, t = p.t; if (p.rest || k.spines && p.state === 2) return curled(g, s, p, k);
-  const run = p.go, skin = k.naked ? k.c : PINK, lc = blend(k.c, k.b, k.plume ? 0.05 : 0.25), up = bone("bu " + s.key, lc, 10, 7), low = bone("bl " + s.key, k.velvet ? "#d89890" : blend(lc, skin, 0.5), 6, 4.6), sits = k.plume && p.state === 1 && run < 0.25;
-  const limb = (X, hind, far, i) => { const [d, l] = gait(p.ph + i, run * (1 - p.air), 20, 13), f = far * 9, a = p.air * (hind ? -26 : 24), fx = X + f + d + a + (hind ? 2 : 4), fy = 61 - l - p.air * 8, hy = 34, kx = X + f + (hind ? 14 : -8) + d * 0.4 + a * 0.4, ky = 45 - l * 0.4; put(g, up, X + f, hy, kx, ky, 1.1 * (hind ? 1.35 : 1)); put(g, low, kx, ky, fx - (hind ? 8 : 0), fy - 2, p.fat); const c = far ? dark(skin, 0.3) : skin, L = hind ? 19 : 11; line(g, [fx - (hind ? 9 : 1), fy, fx + L * 0.5, fy + 1], 5.4 * p.fat, css(c)); for (const q of [-1, 0, 1]) line(g, [fx + L * 0.4, fy, fx + L, fy + q * 2.2 + 0.6], (k.claws ? 2.6 : 2) * p.fat, css(k.claws ? "#f0e4cc" : c)); };
+  const run = p.go, skin = k.naked ? k.c : PINK, lc = blend(k.c, k.b, k.plume ? 0.05 : 0.25), fur = q => k.naked ? 0 : coat(q, "lf" + s.key, [-30, -16, 30, 16], 170, k.velvet ? 4 : 7, lc, 0.4, () => 0.5), up = muscle("bu " + s.key, lc, 12, 7, 24, fur, { gloss: 0.08, fuzz: k.naked ? 0 : 2 }), low = muscle("bl " + s.key, k.velvet ? "#d89890" : blend(lc, skin, 0.45), 6.5, 4.4, 20, null, { gloss: 0.1 }), sits = k.plume && p.state === 1 && run < 0.25;
+  const limb = (X, hind, far, i) => { const [d, l] = gait(p.ph + i, run * (1 - p.air), 20, 13), f = far * 9, a = p.air * (hind ? -26 : 24), fx = X + f + d + a + (hind ? 2 : 4), fy = 61 - l - p.air * 8, hy = 34, kx = X + f + (hind ? 14 : -8) + d * 0.4 + a * 0.4, ky = 45 - l * 0.4; flex(g, up, 24, X + f, hy - 2, kx, ky, hind ? 1.4 : 1.05); flex(g, low, 20, kx, ky, fx - (hind ? 8 : 0), fy - 2, p.fat); const c = far ? dark(skin, 0.3) : skin, L = hind ? 19 : 11; line(g, [fx - (hind ? 9 : 1), fy, fx + L * 0.5, fy + 1], 5.4 * p.fat, css(c)); for (const q of [-1, 0, 1]) line(g, [fx + L * 0.4, fy, fx + L, fy + q * 2.2 + 0.6], (k.claws ? 2.6 : 2) * p.fat, css(k.claws ? "#f0e4cc" : c)); };
   const hop = p.air ? 0 : Math.abs(sin(p.ph)) * 5 * run; g.save(); g.translate(0, -hop); if (!sits) g.rotate(sin(p.ph) * 0.05 * run);
   if (k.tail) { const [X, Y, L] = k.tail, n = 118 * L; rope(g, sheet("tail " + s.key, 130, 22, x => solid(x, [[-62, -5.4 * (L < 0.6 ? 1.4 : 1)], [0, -3.4], [60, -1], [62, 0], [60, 1], [0, 3.4], [-62, 5.4 * (L < 0.6 ? 1.4 : 1)]], k.naked || L === 1 ? blend(PINK, k.c, 0.35) : k.c, L === 1 ? q => { for (let i = 0; i < 40; i++) line(q, [-60 + i * 3, -8, -60 + i * 3, 8], 0.7, "rgba(80,40,34,.35)"); } : null, { round: 4 })), 16, u => [X - n * u * (L === 1 ? 0.6 : 0.9), Y + (L === 1 ? 34 * sin(u * 2.4) : 10 * u) + sin(t * 1.1 - u * 3 + p.ph) * 6 * u * (0.6 + run)], p.fat > 1.2 ? 1.5 : 1); }
   if (k.plume) plume(g, s, p, k, run);
@@ -28,7 +30,7 @@ export function beast(g, s, p) {
   const breath = 1 + 0.012 * sin(t * 4); g.save(); g.scale(1, breath); if (k.hands) for (const a of [1]) hand(g, p, a);
   lay(g, coatOf(s, k), 0, 0); g.restore();
   for (let i = 0; i < 3; i++) if (k.eye) { const X = k.p[0][0] - 8, Y = k.p[0][1] + 2; line(g, [X, Y, X - 6 + i * 5, Y - 14 + i * 12 + sin(t * 9 + i) * 1.2, X - 20 + i * 14, Y - 21 + i * 20], 0.9, "rgba(250,246,236,.65)"); }
-  if (sits) { put(g, up, 40, 26, 74, 36, 0.8); spot(g, 88, 34, 8, 9, "#8a5428"); spot(g, 88, 27, 8.6, 4.6, "#5c3818"); line(g, [74, 36, 84, 34], 5, css(skin)); g.translate(-34, 34); g.rotate(0.85); g.translate(34, -34); limb(-30, 1, 0, 0); }
+  if (sits) { flex(g, up, 24, 48, 26, 74, 36, 0.8); spot(g, 88, 34, 8, 9, "#8a5428"); spot(g, 88, 27, 8.6, 4.6, "#5c3818"); line(g, [74, 36, 84, 34], 5, css(skin)); g.translate(-34, 34); g.rotate(0.85); g.translate(34, -34); limb(-30, 1, 0, 0); }
   else { limb(k.legs[0], 0, 0, 0); limb(k.legs[1], 1, 0, Math.PI + 0.4); } if (k.hands) hand(g, p, 0); g.restore();
 }
 const coatOf = (s, k) => sheet("coat " + s.key, 270, 190, x => {
