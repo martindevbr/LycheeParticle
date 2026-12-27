@@ -3,6 +3,8 @@
 // back to front: backdrop, smoke, liquid, solids with pebbles, leaves, fire, light. The water is the
 // one of the old "Laboratório de água": darker with depth, rays, caustics, a soft bright surface.
 
+import { BARK } from "./bark.js";
+
 export const QUAD = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
 
@@ -30,10 +32,12 @@ void main() {
 
 export const SCENE = `#version 300 es
 precision highp float;
-uniform sampler2D uPix, uLight, uAux, uMask, uSolid, uLiquid, uGlow, uSmoke, uDepth, uGround, uSurface, uNoise, uTile, uNet, uLand, uForm;
+uniform sampler2D uPix, uLight, uAux, uMask, uSolid, uLiquid, uGlow, uSmoke, uDepth, uLines, uNoise, uTile, uNet, uLand, uForm;
+uniform highp usampler2D uTubes;
+uniform vec4 uBark[32];
 uniform vec2 uView, uCam, uSize;
 uniform vec3 uWater, uTint;
-uniform float uZoom, uTime, uHour, uDay, uSeason, uWeather, uWind, uHorizon, uFlash, uRaw, uIndoor, uLevel, uReef;
+uniform float uZoom, uTime, uHour, uDay, uSeason, uWeather, uWind, uHorizon, uFlash, uRaw, uIndoor, uLevel, uReef, uMoss;
 out vec4 color;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -57,6 +61,7 @@ vec4 soft(sampler2D t, vec2 uv, float lod) {
 // Light bent by waves: two copies of the baked net slide over each other, only where both shine it is bright.
 float caustic(vec2 p, float t) { return 2.2 * min(textureLod(uNet, p * 0.0137 + vec2(t * 0.021, t * 0.013), max(0.0, log2(7.0 / uZoom))).r, textureLod(uNet, p * 0.0121 - vec2(t * 0.017, -t * 0.015) + 0.37, max(0.0, log2(7.0 / uZoom))).r); }
 
+${BARK}
 float grey, dusk;
 vec3 backdrop(vec2 p, vec2 px) {
   vec2 v = px / uView;
@@ -110,13 +115,13 @@ void main() {
   vec3 light = sky * (0.58 + 0.42 * sun) + lamp;
 
   // near a flat surface the cells are read a little higher or lower, which gives it slopes and ripples
-  vec2 flat_ = textureLod(uSurface, vec2(uv.x, 0.5), 0.0).rg, own_ = texelFetch(uSurface, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).rg, pw = p; bool still = own_.x > 0.0;
+  vec4 rows = textureLod(uLines, vec2(uv.x, 0.5), 0.0); vec2 flat_ = rows.rg, own_ = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).rg, pw = p; bool still = own_.x > 0.0;
   if (still) { float dy = abs(flat_.x - own_.x) < 0.6 ? flat_.y : own_.y, a = uWind * 0.03 + 0.10;
     dy += sin(p.x * 0.55 - uTime * 2.1) * a * 0.7 + sin(p.x * 0.23 + uTime * 1.2) * a + sin(p.x * 1.27 - uTime * 3.3) * a * 0.3; pw.y -= dy * (1.0 - smoothstep(4.0, 16.0, abs(p.y - own_.x))); }
   vec4 what = cubic(uMask, p), liq = cubic(uLiquid, pw), hot = cubic(uGlow, p);
   if (still) what.a = cubic(uMask, pw).a;
   float solid = what.r + what.g, open = max(0.0, 1.0 - solid - what.b - what.a - hot.a);
-  vec2 lines = textureLod(uGround, vec2(uv.x, 0.5), 0.0).rg; float ground = lines.x, under = uIndoor > 0.5 ? -9.0 : p.y - lines.y;      // under: how far below the face of the earth
+  vec2 lines = rows.ba; float ground = lines.x, under = uIndoor > 0.5 ? -9.0 : p.y - lines.y;      // under: how far below the face of the earth
 
   // backdrop, clouds, the walls of caves
   vec3 c = backdrop(p, px);
@@ -225,13 +230,19 @@ void main() {
     c = mix(c, lit3, cover);
   }
 
+  // trunks and branches
+  vec2 sunAt = vec2(-cos((uHour - 0.25) * 6.28318) * 0.9, -0.85);      // towards the sun
+  vec4 wood_ = bark(p, sunAt, sky * (0.62 + 0.38 * sun), lamp); if (wood_.a > 0.0) c = mix(c, wood_.rgb * mix(vec3(1.0), vec3(0.45, 0.75, 0.85), smoothstep(0.0, 24.0, cubic(uDepth, p).r * 255.0)), wood_.a);
+
   // leaves: many small lit ones over the cells of a crown
   float leafy = soft(uMask, uv, 1.6).b;
   if (leafy > 0.003) {
     float wind = clamp((air.b * 255.0 - 128.0) / 16.0, -3.0, 3.0) + uWind * 0.3;
-    vec2 sunAt = vec2(-cos((uHour - 0.25) * 6.28318) * 0.9, -0.85), off = sunAt * 3.0 / uSize;      // towards the sun
+    vec2 off = sunAt * 3.0 / uSize;
     float inside = soft(uMask, uv, 3.0).b, lit = textureLod(uMask, uv - off, 2.4).b - textureLod(uMask, uv + off, 2.4).b, bulk = textureLod(uMask, uv - off * 2.4, 3.6).b - textureLod(uMask, uv + off * 2.4, 3.6).b;
     lit = lit * 0.75 + bulk * 0.6; float edge = 1.0 - smoothstep(0.45, 0.92, inside), veins = smoothstep(7.0, 13.0, uZoom), skin = smoothstep(24.0, 46.0, uZoom); int many = uZoom > 13.0 ? 2 : 1;
+vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec3 v = texelFetch(uForm, clamp(ivec2(floor(at4)) + o, ivec2(0), ivec2(uSize) - 1), 0).gba; if (v.y > 0.0) hang += vec3(v.xy, 1.0) * (o.x == 1 ? fr.x : 1.0 - fr.x) * (o.y == 1 ? fr.y : 1.0 - fr.y); } bool fir = hang.z > 0.01; if (fir) hang /= hang.z; float layer = 1.0, cut = 0.0, way = (hang.x * 255.0 - 128.0) / 80.0;      // boughs of a conifer: they hang outwards in layers
+    if (fir) { float dx = way * hang.y * 255.0, row = (p.y - abs(dx) * 0.52 + dx * dx * 0.006) / 4.8 + (dx > 0.0 ? 0.45 : 0.0) + (noise(p * vec2(0.25, 0.12)) - 0.5) * 0.9, f = fract(row); layer = mix(1.45, 0.42, smoothstep(0.0, 1.0, f)) * (0.86 + 0.28 * hash(vec2(floor(row), sign(dx)))); cut = smoothstep(0.0, 0.10, abs(way) - (1.02 - 0.34 * f)); }
     float best = -1.0, cover = 0.0; float stout = 0.0; vec3 leaf = vec3(0.0), sum = vec3(0.0); float n = 0.0;
     vec3 wet = mix(vec3(1.0), vec3(0.55, 0.85, 0.92), smoothstep(0.0, 30.0, cubic(uDepth, p).r * 255.0) * 0.7);
     for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
@@ -242,7 +253,7 @@ void main() {
       int form = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), ivec2(uSize) - 1), 0).r * 255.0 + 0.5); if (form == 7) { stout += 1.0; continue; }
       for (int m = 0; m < many; m++) {
         vec2 h = hash2(k + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.5 + sway; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; if (dot(p - at, p - at) > 1.7) continue;
-        float a = (h.x - 0.5) * 2.4 + (h.y > 0.5 ? 0.6 : 2.5), r = 0.86 + 0.40 * h.y; vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / r;
+        float a = fir ? (way > 0.0 ? 0.55 : 2.6) + (h.x - 0.5) * 0.9 : (h.x - 0.5) * 2.4 + (h.y > 0.5 ? 0.6 : 2.5), r = 0.86 + 0.40 * h.y; vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / r;
         if (abs(q.x) >= 1.0) continue; float x2 = 1.0 - q.x * q.x, y = abs(q.y), tilt = 1.0 - 0.28 * q.x;
         float half_ = form == 0 ? 0.50 * x2 * tilt : form == 2 ? 0.21 * x2 * tilt : form == 3 ? 0.60 * x2 * (0.70 + 0.36 * cos(q.x * 10.5)) : form == 5 ? 0.66 * sqrt(x2) * tilt : form == 6 ? 0.15 * sqrt(x2) : 0.46 * sqrt(x2) * tilt, d = y - half_, order = h.y + float(m) * 0.3;
         if (form == 1) d = max(d, (abs(fract(q.x * 3.5 - y * 2.6) - 0.5) - 0.17) * 0.30); if (form == 4) d = max(d, (abs(fract(q.x * 3.0 - y * 1.1) - 0.5) - 0.43) * 0.33); if (form == 1 || form == 4) d = min(d, y - 0.035);
@@ -259,7 +270,8 @@ void main() {
     }
     float clump = noise(p * 0.21 + 3.0) * 0.6 + noise(p * 0.45) * 0.4, mass = smoothstep(0.40 - aa, 0.62 + aa, what.b);
     vec3 glow_ = wet * (1.06 + lit * 0.95 - inside * 0.34 + (clump - 0.5) * 0.65) * (sky * (0.62 + 0.38 * sun) + lamp);
-    if (n > 0.0) c = mix(c, sum / n * 0.52 * glow_, mass);
+    glow_ *= layer; cover *= 1.0 - cut; mass *= 1.0 - cut;
+    if (n > 0.0) c = mix(c, sum / n * (fir ? 0.75 : 0.52) * glow_, mass);
     if (n > 0.0 && stout > n * 0.5) {      // a cactus: round, with ribs and pale spines in tufts
       float round2 = smoothstep(0.42 - aa, 0.42 + aa, what.b / max(0.01, what.b + open + what.a)), wave_ = sin(p.x * 4.2 + noise(p * 0.25)), tuft = length(fract(vec2(p.x * 0.669, p.y * 0.55 + floor(p.x * 0.669) * 0.5)) - 0.5);
       c = mix(c, sum / n * (1.0 + lit * 0.75 - 0.16 * inside + wave_ * 0.16) * (sky * (0.62 + 0.38 * sun) + lamp) + vec3(0.50, 0.46, 0.34) * smoothstep(0.17, 0.03, tuft) * sky * 0.8, round2); cover = 0.0;

@@ -5,9 +5,12 @@
 import { WATER } from "./sprites.js";
 const { sin, cos, max, exp } = Math;
 const BIRD = new Set("bird parrot owl hen hummingbird".split(" ")), LONG = new Set("worm snail slug centipede caterpillar".split(" "));      // these bend by themselves
+const PERCH = new Set(["bird", "parrot", "hen"]);      // these dip from the hip in their own painter
 const FIXED = new Set("jelly star urchin clam seahorse fanworm gardeneel coral octopus".split(" "));
 const FLOOR = new Set("crab lobster shrimp isopod snail slug worm star axolotl flatfish waterspider waterbug".split(" "));
 const DANCE = new Set("bird parrot hen spider scorpion crab lizard frog fish mantis".split(" "));
+// Small birds rise while they beat and sink while they rest: a line of long waves over the five beats of ph.
+export const wave = (glide, ph) => glide === "bound" ? 0.09 * cos(ph / 5 - 0.6) : glide === "soar" ? 0.05 * sin(ph / 5) : 0;
 export const NONE = [0, 0, 0, 1, 1];
 
 export function act(a, shape, t, ms, foot) {
@@ -21,7 +24,7 @@ export function act(a, shape, t, ms, foot) {
     high *= 1 + w.show * 0.05; high *= 1 + w.rest * 0.008 * sin(t * 1.6 + u);
   } else {
     if (limb && !BIRD.has(shape)) tilt += w.eat * (0.06 + 0.035 * sin(t * 2.3 + sin(t * 0.6)));
-    tilt += w.drink * (BIRD.has(shape) ? 0.24 + 0.22 * sin(t * 1.5) : limb ? 0.13 + 0.02 * sin(t * 3) : 0.03);
+    tilt += w.drink * (PERCH.has(shape) ? 0 : limb ? 0.13 + 0.02 * sin(t * 3) : 0.03);
     const push = 0.5 + 0.5 * sin(t * 1.4); tilt -= w.lay * (limb ? 0.08 + 0.04 * push : 0.04); wide *= 1 - w.lay * 0.03 * push;      // the tip of the abdomen goes down, and swells for every egg
     const beat = sin(t * 2.4), rise = max(0, sin(t * 0.8 + u)); tilt += w.show * (0.1 * beat * rise - 0.05); high *= 1 + w.show * 0.07 * rise; dx += w.show * 0.02 * beat * rise;
     tilt -= w.fear * 0.03; high *= 1 - w.fear * 0.08; wide *= 1 + w.fear * 0.03; const breath = sin(t * 1.5 + u); high *= 1 + w.rest * 0.014 * breath; wide *= 1 + w.rest * 0.005 * breath;

@@ -32,6 +32,12 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | add a command of the page | `src/commands.lych`, `docs/PROTOCOL.md` |
 | change colours or what the page gets | `src/view/render.lych`, `state.lych`, `probe.lych` |
 | add an animal shape | `web/sprites.js`, `docs/PROTOCOL.md` |
+| place, turn, tint and cache the animals | `web/overlay.js`; what they stand on: `web/stance.js`; whole-body actions (eat, drink, lay, sleep): `web/act.js` |
+| paint fur, scales, light, eyes of land animals | `web/landkit.js`; of water animals: `web/fishkit.js`; grain of the skin: `web/grain.js` |
+| change a bird | colours in `web/birdbook.js`, body and wings of its family in `web/birdbuild.js`, drawing in `web/birds.js`, hummingbird and owl in `web/birdmore.js` |
+| change a fish | its page in `web/fishbook.js`, `fishbook2.js`, `fishbook3.js`; drawing in `web/fish.js`, eels and flat fish in `fishodd.js`, candiru in `fishslim.js`, deep sea in `fishdeep.js` |
+| change another water animal | `web/reef*.js`: `reefjelly`, `reefhead` (octopus, squid), `reefshrimp`, `reefshell` (crabs), `reefsoft` and `reefnudi` (slugs, worms), `reefbed` (stars, urchins, shells); `web/swimmers.js` is their index |
+| change another land animal | `web/mammals.js`, `bats.js`, `frogs.js` (and lizards), `bugs.js`, `hoppers.js`, `flies.js`, `moths.js`, `arachnids.js`, `soil.js` (worms, centipedes) |
 
 ## Parts
 

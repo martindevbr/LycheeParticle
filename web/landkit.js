@@ -36,8 +36,8 @@ export function plumes(q, [l, t, r, b], s, c, a = 0.35) { for (let i = 0, X = r;
 // A round shining eye of a beast or bird; shut: only the lid.
 export function bead(x, X, Y, r, iris, lid, shut) {
   if (shut) { x.beginPath(); x.arc(X, Y - r * 0.3, r, 0.35, 2.8); x.strokeStyle = css(dark(lid, 0.65)); x.lineWidth = Math.max(1.8, r * 0.36); x.lineCap = "round"; x.stroke(); return; }
-  spot(x, X, Y, r * 1.22, r * 1.2, dark(lid, 0.5), 0.75); if (iris) { spot(x, X, Y, r, r, iris); spot(x, X + r * 0.06, Y, r * 0.6, r * 0.6, "#050608"); } else spot(x, X, Y, r, r, "#0b080a");
-  spot(x, X + r * 0.32, Y - r * 0.36, r * 0.3, r * 0.26, "#ffffff"); x.beginPath(); x.arc(X, Y, r * 0.68, 0.7, 2.2); x.strokeStyle = "rgba(200,220,235,.35)"; x.lineWidth = r * 0.18; x.stroke();
+  spot(x, X, Y, r * 1.2, r * 1.14, dark(lid, 0.6), 0.8); if (iris) { spot(x, X, Y, r, r, iris); spot(x, X + r * 0.06, Y, r * 0.6, r * 0.6, "#050608"); } else spot(x, X, Y, r, r, "#0b080a");
+  spot(x, X + r * 0.22, Y - r * 0.42, r * 0.26, r * 0.18, "#e8f0f8", 0.9, 0.4); x.beginPath(); x.ellipse(X, Y - r * 0.12, r * 1.12, r * 1.08, 0, 3.5, 5.9); x.strokeStyle = css(dark(lid, 0.35)); x.lineWidth = r * 0.34; x.lineCap = "round"; x.stroke();      // the upper lid cuts the ball of the eye
 }
 // The eye of an insect: a dark dome of small lenses with a soft light, never a white of the eye.
 export function facet(x, X, Y, a, b, c = "#1a1210", turn = 0) {

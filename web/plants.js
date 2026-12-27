@@ -6,11 +6,13 @@ import { rgb, css, dark, pale, blend, TAU, sin } from "./paint.js";
 import { plant, sort, petal, known, flowers, anyFlower } from "./species.js";
 import { bloom, spike, ripeSun, trap, harvest, flowerWidth, flowerKind, isGreen, lotus, leafSkin } from "./flowers.js";
 import { makeCorals } from "./corals.js";
+import { makeTrunks } from "./trunks.js";
+import { makeSplashes } from "./splash.js";
 
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.createPattern(leafSkin(), "repeat"); p.setTransform(new DOMMatrix().scale(1 / 240)); skins.set(g, p); } return skins.get(g); };
 export function makePlants() {
-  const corals = makeCorals();
+  const corals = makeCorals(), trunks = makeTrunks(), splashes = makeSplashes();
   const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), FLOWER = 191;      // leaf, extra 31
   let blossoms = [], leafy = [], blade_ = new Uint8Array(0), dust = [], litter = [], lastPix = null, who = new Int16Array(0), list = [], turf = [], hide = [], old = new Map(), count = 0, drawn = 0, w = 0, h = 0, out = null;
 
@@ -151,16 +153,16 @@ export function makePlants() {
   let hour = 0.5;
   function strip(f, on, blades = true) {
     hour = f.info?.time ?? hour;
-    lastPix = f.pix; if (!on) { corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
+    lastPix = f.pix; if (!on) { trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
     if (count++ % (f.pix.length > 3e6 ? 30 : 10) === 0 || f.w !== w || f.h !== h || blades !== near) { near = blades; if (blades) read(f); else { list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } }
-    if (count % 10 === 1) corals.read(f);
+    if (count % 10 === 1) corals.read(f); trunks.step(f, count % 10 === 3 || count < 3);
     if (!out || out.length !== f.pix.length) out = new Uint8Array(f.pix.length); out.set(f.pix);
     const all = new Uint32Array(out.buffer), raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4);
     for (const i of hide) { if (raw[i] >>> 29 !== 5) continue; let to = 0; for (const d of [-1, 1, -2, 2, -3, 3, -4, 4, -6, 6]) { const v = raw[i + d] || 0; if (v >>> 29 === 2) { to = v; break; } }
       if (!to) { let a = 0, b = 0; for (let d = 1; d < 6; d++) { if (!a && raw[i - d] >>> 29 === 1) a = raw[i - d]; if (!b && raw[i + d] >>> 29 === 1) b = raw[i + d]; } if (a && b) to = a; } all[i] = to; }      // a stem in front of a wall leaves the wall
     for (const i of dust) if (raw[i] >>> 29 === 1) all[i] = raw[i - 1] >>> 29 === 2 ? raw[i - 1] : raw[i + 1] >>> 29 === 2 ? raw[i + 1] : 0;
     for (let k = 0; k < leafy.length; k += 2) { const i = leafy[k], v = raw[leafy[k + 1]]; if (raw[i] >>> 29 === 5) all[i] = leafy[k + 1] && v >>> 29 === 5 ? v : 0; }
-    corals.strip(all, raw); bubbles(all, raw); level(all);
+    corals.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); splashes.push(f, surface);
     return out;
   }
 
@@ -321,7 +323,7 @@ export function makePlants() {
       g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(layer, 0, 0);
     }
     const z = cam.z; g.setTransform(ratio * z, 0, 0, ratio * z, ratio * (W / 2 - cam.x * z), ratio * (H / 2 - cam.y * z));
-    drawAir(g, cam, z, cam.x - W / 2 / z, cam.x + W / 2 / z, cam.y - H / 2 / z, cam.y + H / 2 / z, t, light, still);
+    drawAir(g, cam, z, cam.x - W / 2 / z, cam.x + W / 2 / z, cam.y - H / 2 / z, cam.y + H / 2 / z, t, light, still); splashes.draw(g, surface, t, z, light);
   }
   function paintAll(g, cam, W, H, ratio, t, light, wind, still) {
     if (!list.length && !turf.length && !blossoms.length && !litter.length && !corals.size) return;
@@ -374,5 +376,5 @@ export function makePlants() {
     }
   }
   const clampLean = v => Math.max(-0.5, Math.min(0.5, v));
-  return { strip, draw, corals, get list() { return list; }, get surface() { return surface; }, get size() { return list.length; } };
+  return { strip, draw, corals, trunks, get list() { return list; }, get surface() { return surface; }, get size() { return list.length; } };
 }

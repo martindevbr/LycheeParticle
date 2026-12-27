@@ -3,10 +3,10 @@
 // the last two states, matching animals by id. Speed, tilt and turning are eased, so nothing jumps.
 import { S, phone } from "./state.js";
 import { drawAnimal, drawBody, shine, shapeFor, WATER } from "./sprites.js";
-import { drawBox, drawTies } from "./things.js";
 import { stance, youngShape, drops, perch, HUNTER } from "./stance.js";
-import { act, crumbs } from "./act.js";
-import { drawMicrobe, drawField, shapeOf, lengthOf } from "./micro.js";
+import { act, crumbs, wave } from "./act.js";
+import { buildOf, glideOf } from "./birdbuild.js";
+import { drawMicrobe, shapeOf, lengthOf } from "./micro.js";
 
 const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -25,11 +25,11 @@ export function makeOverlay(canvas, plants, under_) {
     gap = clamp(mix(gap, time - at, 0.2), 8, 120); at = time;
     const i = f.info, next = new Map();
     for (const [id, sp, x, y, dir, size, state, sick, age] of i.animals || []) {
-      const old = animals.get(id), a = old && old.sp === sp ? old : { sp, x, y, dir, size, go: 0, sink: 0, turn: 0, face: dir < 0 ? -1 : 1, ph: id * 1.7 % 6.28, seed: id * 1.7 % 10 };
+      const old = animals.get(id), a = old && old.sp === sp ? old : { sp, x, y, dir, size, go: 0, sink: 0, turn: 0, face: dir < 0 ? -1 : 1, ph: id * 1.7 % 6.28, seed: id * 1.7 % 10, own: [id * 0.618 % 1, id * 0.414 % 1, id * 0.732 % 1] };
       const far = Math.hypot(x - a.x, y - a.y) > 24;
       a.x0 = far ? x : a.xs ?? x; a.y0 = far ? y : a.ys ?? y;      // where it was last drawn
       const speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, gap / 16);
-      if (f.steps !== 0) { a.want = clamp(speed / (0.02 * size + 0.02), 0, 1); a.tilt = clamp((y - a.y) / (Math.abs(x - a.x) + 0.06) * 0.5, -0.5, 0.5) * Math.min(1, speed * 14); }
+      if (f.steps !== 0) { if (Math.abs(x - a.x) > 0.01) a.run = Math.sign(x - a.x); a.want = clamp(speed / (0.02 * size + 0.02), 0, 1); a.tilt = clamp((y - a.y) / (Math.abs(x - a.x) + 0.06) * 0.5, -0.5, 0.5) * Math.min(1, speed * 14); }
       Object.assign(a, { x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age });
       const s = catalog.animals[sp] || { shape: "bug" };
       a.shape = s.birth === "m" && age < 0.15 && state !== 5 ? youngShape(s.shape, under(x, y)) : s.shape; stance(a, s, a.shape, cell);
@@ -73,11 +73,7 @@ export function makeOverlay(canvas, plants, under_) {
 
 
     plants.draw(g, cam, W, H, ratio, calm.matches ? 0 : seconds, light, now.info.wind || 0, still);
-    const ends = new Map(), ties = []; for (const b of now.info.bodies || []) if (b[7]) ends.set(b[7], b);
-    for (const b of now.info.bodies || []) { const o = b[8] && ends.get(b[8]); if (o && (seen(b[1], b[2], 20) || seen(o[1], o[2], 20))) ties.push([b[1], b[2], o[1], o[2], b[0]]); }
-    if (ties.length) { place(0, 0, z, z); drawTies(g, ties); }
-    for (const [kind, x, y, r, angle, hx, hy] of now.info.bodies || []) if (kind !== 9 && kind !== 10 && seen(x, y, r * 3)) {
-      if (hx) { place(x, y, z, z, angle); drawBox(g, kind, hx, hy, angle); continue; }
+    for (const [kind, x, y, r, angle] of now.info.bodies || []) if (seen(x, y, r * 3)) {
       place(x, y, r * z, r * z, kind === 5 ? 0 : angle); drawBody(g, kind);
       place(x, y, r * z, r * z); shine(g, kind);
     }
@@ -86,12 +82,13 @@ export function makeOverlay(canvas, plants, under_) {
     for (const a of animals.values()) {
       const x = a.xs = mix(a.x0, a.x, f), y = a.ys = mix(a.y0, a.y, f), px = a.size * z, s = catalog.animals[a.sp];
       if (!s) continue;
-      const shape = a.shape, form = shapeFor(shape), swims = WATER.has(shape) && (s.group === "agua" || shape !== s.shape), air = a.flying, leap = swims && !a.water && a.state === 1;
+      const shape = a.shape, form = shapeFor(shape), swims = WATER.has(shape) && (s.group === "agua" || shape !== s.shape), air = a.flying, leap = swims && !a.water && (a.state === 1 || cell(a.x, a.y + a.size * 0.4 + 1.5) === 0);
       const loose = !swims && !air && !a.water && !a.dug && !a.cling && a.foot == null, feet = a.hang ? -form.foot : form.foot;
       a.go = mix(a.go, a.state === 4 ? 0 : air || leap ? 1 : a.want || 0, ease(a.want > a.go ? 160 : 420));
-      a.face = clamp(a.face + Math.sign(a.dir - a.face) * ms / 125, -1, 1); a.turn = mix(a.turn, leap ? a.tilt * 2.2 : swims || air || a.dug ? a.tilt || 0 : a.foot != null && !a.hang ? a.slope * a.dir : 0, ease(leap ? 90 : 260));
-      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : 0, ease(120)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260));
-      if (!calm.matches && !still) a.ph = (a.ph + ms / 1000 * TAU * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4)) % (TAU * 5);
+      a.face = clamp(a.face + Math.sign((leap && a.run || a.dir) - a.face) * ms / (leap ? 60 : swims ? 210 : 125), -1, 1);      // in a leap the head leads the arc
+       a.turn = mix(a.turn, leap ? a.tilt * 2.2 : swims || air || a.dug ? a.tilt || 0 : a.foot != null && !a.hang ? a.slope * a.dir : 0, ease(leap ? 90 : 260));
+      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : 0, ease(120)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) + (1 - Math.abs(a.face)) * (a.own[1] < 0.5 ? 0.9 : -0.9) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260));
+      if (!calm.matches && !still) a.ph = (a.ph + ms / 1000 * TAU * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24)) % (TAU * 5);
       if (!seen(x, y, a.size)) continue;
       const kind = shape + s.key + (a.state === 4) + a.flying; if (!warm.has(kind)) { if (performance.now() - began > 20) continue; warm.add(kind); }      // first pictures are slow: a few species for each frame
       const t = calm.matches ? a.seed : clock + a.seed, lit = light(x, y, a.water), narrow = Math.abs(a.face) < 0.18 ? 0.18 * (a.face < 0 ? -1 : 1) : a.face;
@@ -99,10 +96,10 @@ export function makeOverlay(canvas, plants, under_) {
       const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
       if (a.dug && px > 10) halo(X(x), Y(y), px, ratio);
       const bite = a.state === 1 && a.go < 0.4 && HUNTER.has(shape) ? Math.max(0, Math.sin(t * 5.5)) ** 8 * 0.1 : 0;      // a short lunge at the prey
-      const [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt;
-      place(x + a.side + (bite + ax) * a.size * a.dir, y + a.sink + (bob + ay) * a.size, px * (stands ? 1 : narrow) * (1 + bite * 0.5) * wide, px * high, stands ? 0 : a.bend * a.dir);
+      const flier = air && (shape === "bird" || shape === "parrot" || shape === "owl"), rests = flier ? glideOf(s.key, a.ph) : 0, sway = flier ? wave(buildOf(s.key).glide, a.ph) : 0, [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt;
+      place(x + a.side + (bite + ax) * a.size * a.dir, y + a.sink + (bob + ay + sway) * a.size, px * (stands ? 1 : narrow) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
-      const shade = clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, px };
+      const shade = clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.own[0] * 5 | 0, px };
       if (px > 110 || px > 40 && busy < 9) { count++; live(s, pose, px * ratio, shade); } else small(s, pose, a.go, px * ratio, shade);
     }
 
@@ -125,18 +122,21 @@ export function makeOverlay(canvas, plants, under_) {
     const e = Math.min(900, Math.ceil(size * 1.5 / 32) * 32);
     if (bench.width !== e) bench.width = bench.height = e; else { desk.setTransform(1, 0, 0, 1, 0, 0); desk.clearRect(0, 0, e, e); }
     const k = e / 1.5; desk.setTransform(k, 0, 0, k, e / 2, e / 2); drawAnimal(desk, s, pose);
-    if (shade > 0.03) { desk.setTransform(1, 0, 0, 1, 0, 0); desk.globalCompositeOperation = "source-atop"; desk.fillStyle = `rgba(${NIGHT},${shade})`; desk.fillRect(0, 0, e, e); desk.globalCompositeOperation = "source-over"; }
+    { desk.setTransform(1, 0, 0, 1, 0, 0); desk.globalCompositeOperation = "source-atop"; desk.fillStyle = KIN[pose.kin]; desk.fillRect(0, 0, e, e); if (shade > 0.03) { desk.fillStyle = `rgba(${NIGHT},${shade})`; desk.fillRect(0, 0, e, e); } desk.globalCompositeOperation = "source-over"; }
     g.drawImage(bench, -0.75, -0.75, 1.5, 1.5);
   }
+  // A light wash of colour, so that no two of a shoal look the same.
+  const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", "rgba(255,255,255,0)", "rgba(120,190,230,.13)", "rgba(255,244,220,.15)"];
   // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
-  const poses = new Map(), NIGHT = "18,44,74";
+  const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), NIGHT = "18,44,74";
   function small(s, pose, go, size, shade) {
-    const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, phase = (pose.ph / TAU % 1) * 16 | 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = Math.round(pose.fear * 2) / 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
-    const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear} ${lamp}`;
+    const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, phase = (pose.ph / TAU % 1) * 16 | 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = Math.round(pose.fear * 2) / 2, glide = Math.round(pose.glide), bend = Math.round(pose.bend * 5) / 5, kin = SHOAL.has(pose.shape) ? pose.kin : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
+    const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear}${glide} ${lamp} ${bend} ${kin}`;
     let p = poses.get(key);
     if (!p) {
-      if (poses.size > 1600) poses.clear();
-      const c = document.createElement("canvas"); c.width = c.height = e; const k = c.getContext("2d"); k.setTransform(e / 1.5, 0, 0, e / 1.5, e / 2, e / 2); drawAnimal(k, s, { ...pose, go: pace / 2, ph: (phase + 0.5) / 16 * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, px: Math.min(size, e / 1.5) });
+      if (poses.size > 2400) poses.clear();
+      const c = document.createElement("canvas"); c.width = c.height = e; const k = c.getContext("2d"); k.setTransform(e / 1.5, 0, 0, e / 1.5, e / 2, e / 2); drawAnimal(k, s, { ...pose, go: pace / 2, ph: (phase + 0.5) / 16 * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) });
+      if (kin !== 2) { k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-atop"; k.fillStyle = KIN[kin]; k.fillRect(0, 0, e, e); }
       poses.set(key, p = { body: c });
     }
     g.drawImage(p.body, -0.75, -0.75, 1.5, 1.5);
@@ -193,13 +193,11 @@ export function makeOverlay(canvas, plants, under_) {
       let drawn = 0;
       for (let k = 0; k < n && drawn < 900; k++) {
         const kind = kinds[kindOf[k]], x = own[k * 4], y = own[k * 4 + 1]; if (!kind || !inside(x, y)) continue; drawn++;
-        const px = kind.length * zoom; if (px < 15) continue;      // a mere dash tells nothing
-        const born = own[k * 4 + 3], seed = born / 10 | 0, t = calm.matches ? seed : clock * 0.5 + seed, a = own[k * 4 + 2]; g.globalAlpha = alpha * 0.92 * clamp((px - 15) / 11, 0, 1);
-        g.setTransform(ratio * px * Math.cos(a), ratio * px * Math.sin(a), -ratio * px * Math.sin(a), ratio * px * Math.cos(a), ratio * X(x), ratio * Y(y)); drawMicrobe(g, kind.shape, now.microbes[k * 6 + 1] & 1 ? "#d060b0" : kind.color, t, seed, now.microbes[k * 6 + 1]);
+        const px = kind.length * zoom, born = own[k * 4 + 3], seed = born / 10 | 0, t = calm.matches ? seed : clock * 0.5 + seed, a = own[k * 4 + 2]; g.globalAlpha = alpha * 0.92;
+        g.setTransform(ratio * px * Math.cos(a), ratio * px * Math.sin(a), -ratio * px * Math.sin(a), ratio * px * Math.cos(a), ratio * X(x), ratio * Y(y)); drawMicrobe(g, kind.shape, now.microbes[k * 6 + 1] & 1 ? "#d060b0" : kind.color, t, seed);
       }
       g.globalAlpha = 1;
     };
-    if (open) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open, S.cam, calm.matches ? 0 : clock); }
     if (open) paint(z, X, Y, (x, y) => seen(x, y, 3), open);
     if (lens) {
       // A microscope: the nearest microbes, however far apart they are, share the field of view.

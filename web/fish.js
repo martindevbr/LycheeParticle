@@ -79,7 +79,7 @@ const OWN = { baiacu: puffer, baiacu_espinho: puffer, diabo_negro: angler, peixe
 export function fish(g, s, p) {
   if (OWN[s.key]) return OWN[s.key](g, s, p);
   const k = pageOf(s), [rest, fast, stiff, waves] = STYLE[k.swim], amp = mix(rest, fast, p.go), t = p.t || 0, soft = k.flow || 0;
-  const z = u => sin(p.ph - (1 - u) * waves) * amp * (1 - u) ** stiff + sin(p.ph + 0.6) * amp * 0.07 * u + (u < 0.45 && soft ? sin(t * 1.5 - (1 - u) * 9) * (0.45 - u) * soft : 0);
+  const z = u => sin(p.ph - (1 - u) * waves) * amp * (1 - u) ** stiff + sin(p.ph + 0.6) * amp * 0.07 * u + (u < 0.45 && soft ? sin(t * 1.5 - (1 - u) * 9) * (0.45 - u) * soft : 0) + (p.bend ? p.bend * ((u - 0.62) ** 2 * 340 - 27) : 0);
   k.behind?.(g, p, z, k);
   if (k.p) row(g, s, k, p, z, true); swim(g, picture(s, k), z, 32); if (k.p) row(g, s, k, p, z, false);
   k.front?.(g, p, z, k);

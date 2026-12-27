@@ -8,14 +8,20 @@ const kept = new Map();
 function formOf(p) { let f = kept.get(p.key); if (f === undefined) kept.set(p.key, f = FORMS.find(([re]) => re.test(plain(p.name)))?.[1] ?? SHAPES[p.shape] ?? 0); return f; }
 const SHAPES = { palm: 6, cactus: 7, conifer: 1, willow: 2, umbrella: 4, mimosa: 4 }, WOODY = new Set(["tree", "bush", "fern", ...Object.keys(SHAPES)]);
 
-// Fills `out` (one byte for each cell) from the picture of the engine. Many greens belong to several species, so
-// all leaves of a block vote: each for every species it could be of, and the form of the winner counts.
-export function leafForms(pix, out, w) {
-  const B = 14, h = out.length / w, leaf = i => pix[i * 4 + 3] >> 5 === 5 && pix[i * 4 + 3] !== 191;
+// Fills `out` (4 bytes for each cell: form; for conifers how far from the trunk, 128 at it, and how long the
+// bough is) from the picture of the engine. Many greens belong to several species: the leaves of a block vote,
+// and each cell goes to the species it could be of that has most votes, so plants that touch stay apart.
+export function leafForms(pix, out, w, rows) {
+  const B = 16, h = out.length / 4 / w, leaf = i => pix[i * 4 + 3] >> 5 === 5 && pix[i * 4 + 3] !== 191; let votes = new Map(), best = null, most = 0; out.fill(0);
+  const vote = p => { if (WOODY.has(p.shape)) votes.set(p, (votes.get(p) || 0) + (["bush", "fern"].includes(p.shape) ? 1 : 1.02)); return false; }, pick = p => { const v = votes.get(p) || 0; if (v > most) { most = v; best = p; } return false; };
   for (let y = 0; y < h; y += B) for (let x = 0; x < w; x += B) {
-    const votes = new Map(), vote = p => { if (WOODY.has(p.shape)) votes.set(p, (votes.get(p) || 0) + (["bush", "fern"].includes(p.shape) ? 1 : 1.02)); return false; }, y1 = Math.min(h, y + B), x1 = Math.min(w, x + B);
+    const y1 = Math.min(h, y + B), x1 = Math.min(w, x + B); votes = new Map();
     for (let j = y; j < y1; j++) for (let i = j * w + x; i < j * w + x1; i++) if (leaf(i)) each(pix, i, vote);
-    if (!votes.size) continue; let best = null, most = 0; for (const [p, n] of votes) if (n > most) { most = n; best = p; }
-    const form = formOf(best); for (let j = y; j < y1; j++) out.fill(form, j * w + x, j * w + x1);
+    let top = 0, all = 0; for (const [p, n] of votes) if (n > top) { top = n; all = formOf(p); }
+    for (let j = y; j < y1; j++) for (let i = j * w + x; i < j * w + x1; i++) if (leaf(i)) { most = 0; best = null; each(pix, i, pick); out[i * 4] = best ? formOf(best) : all; }
+  }
+  for (const [y, x, l, r] of rows) for (let k = Math.max(0, l - 5); k <= Math.min(w - 1, r + 5); k++) {
+    const i = (y * w + k) * 4, long = Math.max(1, k < x ? x - l : r - x), t = Math.max(-1.55, Math.min(1.55, (k + 0.5 - x) / long)); if ((k < l || k > r) && (out[i] !== 1 && leaf(i / 4)) || out[i + 2] && Math.abs(out[i + 1] - 128) < Math.abs(t * 80)) continue;      // the nearer of two trees has the cell
+    out[i] = 1; out[i + 1] = 128 + Math.round(t * 80); out[i + 2] = Math.min(255, long);
   }
 }

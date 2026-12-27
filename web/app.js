@@ -28,7 +28,7 @@ const plants = makePlants(); let slender = true;      // near enough to see blad
 overlay = makeOverlay(over, plants, cells);
 cells.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("A placa de vídeo reiniciou", "O contexto gráfico foi perdido."); });
 
-const dress = f => { const pix = plants.strip(f, S.view === "normal", slender); return { ...f, pix, surface: plants.surface }; };
+const dress = f => { const pix = plants.strip(f, S.view === "normal", slender); return { ...f, pix, surface: plants.surface, trunks: plants.trunks }; };
 const ratio = () => Math.min(2, devicePixelRatio || 1);
 function resize() {
   const r = ratio(), { w: W, h: H } = S.box = { w: $("#world").clientWidth, h: $("#world").clientHeight };

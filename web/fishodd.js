@@ -2,6 +2,7 @@
 // garden eels, flatfish on the sand, the black sea devil, the frogfish.
 import { TAU, sin, cos, css, dark, pale, blend, chance, oval } from "./paint.js";
 import { sheet, lay, relief as light, rays, swim, rope, wetEye, through, tubePath, mottle, glow, line } from "./fishkit.js";
+import { candiru } from "./fishslim.js";
 const relief = (x, box, f, o) => light(x, box, f, { grain: "skin", rough: 0.5, ...o });
 
 const mix = (a, b, f) => a + (b - a) * f;
@@ -77,14 +78,15 @@ function leafy(g, s, p) {
 // ---- eels ----
 
 const EELS = {      // [half width of the body, waves, swing], colours of the ribbon, and the head
-  moreia_fita: { w: 8.5, fin: "#f8d820", side: "#1c50e0", k: 7.4, amp: 15 }, candiru: { w: 8, k: 5, amp: 10 }, peixe_bruxa: { w: 11, k: 5.6, amp: 13 },
+  moreia_fita: { w: 8.5, fin: "#f8d820", side: "#1c50e0", k: 7.4, amp: 15 }, peixe_bruxa: { w: 11, k: 5.6, amp: 13 },
 };
 export function eel(g, s, p) {
+  if (s.key === "candiru") return candiru(g, s, p);
   const e = EELS[s.key] || { w: 11, k: 6, amp: 13 }, ribbon = s.key === "moreia_fita", hag = s.key === "peixe_bruxa";
   const pic = sheet("eel " + s.key, 300, 90, x => {
     const w = X => e.w * Math.min(1, (X + 142) / 46 * 0.75 + 0.25) * (X > 96 && !ribbon ? 1 - (X - 96) / 52 : 1), top = X => -w(X), c = s.c1;
     if (ribbon) { rays(x, 60, t => [106 - t * 246, top(106 - t * 246) + 2], t => [102 - t * 250, top(106 - t * 246) - 9 - 3 * sin(t * 30) * 0.3], { c: e.fin, e: pale(e.fin, 0.4), a: 0.96, w: 0.7 }); } else rays(x, 26, t => [-60 - t * 80, -5 + t * 5], t => [-66 - t * 82, -14 + t * 14], { c: pale(c, 0.1), e: pale(c, 0.5), a: 0.6 }), rays(x, 26, t => [-60 - t * 80, 5 - t * 5], t => [-66 - t * 82, 14 - t * 14], { c: pale(c, 0.1), e: pale(c, 0.5), a: 0.6 });
-    relief(x, [-146, -26, 146, 26], q => { const P = []; for (let X = -142; X <= 124; X += 14) P.push([X, -w(X)]); for (let X = 124; X >= -142; X -= 14) P.push([X, w(X)]); if (!ribbon) P.splice(20, 0, [140, -3], [142, 3]); through(q, P); q.clip(); const f = q.createLinearGradient(0, -e.w, 0, e.w); f.addColorStop(0, css(ribbon ? "#1238b0" : dark(c, 0.3))); f.addColorStop(0.5, css(ribbon ? e.side : c)); f.addColorStop(1, css(ribbon ? "#10309c" : s.c2)); q.fillStyle = f; q.fillRect(-150, -30, 300, 60); if (hag) for (let i = 0; i < 30; i++) { oval(q, 96 - i * 7.6, 6, 1.3, 1.6); q.fillStyle = "rgba(90,40,50,.6)"; q.fill(); } if (s.key === "candiru") { line(q, [104, -1, -130, 0], 3, "rgba(200,90,90,.35)"); for (let i = 0; i < 40; i++) line(q, [96 - i * 5.6, -5, 93 - i * 5.6, 5], 0.8, "rgba(120,70,70,.35)"); } mottle(q, s.key, [-140, -12, 140, 12], 30, 9, 0.08); }, { round: e.w * 0.9, gloss: hag ? 1.1 : 0.7 });
+    relief(x, [-146, -26, 146, 26], q => { const P = []; for (let X = -142; X <= 124; X += 14) P.push([X, -w(X)]); for (let X = 124; X >= -142; X -= 14) P.push([X, w(X)]); if (!ribbon) P.splice(20, 0, [140, -3], [142, 3]); through(q, P); q.clip(); const f = q.createLinearGradient(0, -e.w, 0, e.w); f.addColorStop(0, css(ribbon ? "#1238b0" : dark(c, 0.3))); f.addColorStop(0.5, css(ribbon ? e.side : c)); f.addColorStop(1, css(ribbon ? "#10309c" : s.c2)); q.fillStyle = f; q.fillRect(-150, -30, 300, 60); if (hag) for (let i = 0; i < 30; i++) { oval(q, 96 - i * 7.6, 6, 1.3, 1.6); q.fillStyle = "rgba(90,40,50,.6)"; q.fill(); } mottle(q, s.key, [-140, -12, 140, 12], 30, 9, 0.08); }, { round: e.w * 0.9, gloss: hag ? 1.1 : 0.7 });
     if (ribbon) { relief(x, [100, -22, 150, 22], q => { q.fillStyle = "#f4d020"; through(q, [[108, -8], [124, -10], [146, -6], [146, -2], [126, 1], [112, 0]]); q.fill(); through(q, [[108, 0], [124, 4], [141, 7], [140, 11], [122, 11], [108, 8]]); q.fill(); }, { round: 7, gloss: 0.6 }); line(x, [118, 2, 128, 3, 141, 5], 2.4, "rgba(70,14,20,.85)"); for (const k of [-6, -9]) rays(x, 5, t => [144, k + 2], t => [150 - Math.abs(t - 0.5) * 3, k - 9 + t * 10], { c: "#f8dc30", e: "#fff080", a: 0.95 }); for (const a of [0, 4, 8]) line(x, [139 - a, 11, 141 - a, 17], 1.4, "#f4d020"); wetEye(x, 124, -5, 4, "#f0e8d0"); }
     else if (hag) { for (const [a, b] of [[12, -9], [13, -2], [11, 6], [6, 10]]) line(x, [138, 0, 143, b * 0.5, 137 + a, b], 2, css(pale(c, 0.3))); oval(x, 138, 3, 3.4, 4); x.fillStyle = "#6a2c38"; x.fill(); oval(x, 112, -4, 3.4, 2.2); x.fillStyle = "rgba(255,240,240,.4)"; x.fill(); }
     else { wetEye(x, 122, -3, 3.4, "#d8c890"); for (const a of [-1, 1]) line(x, [134, 1, 142, 2 + a * 4, 146, 2 + a * 9], 1.3, css(pale(c, 0.4))); }
