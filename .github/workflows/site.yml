@@ -14,7 +14,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Installed once: many downloads at the same moment are refused.
+  lychee:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install Lychee
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.local"
+          touch "$HOME/before"
+          for n in 1 2 3; do
+            curl -fsSL https://raw.githubusercontent.com/martindevbr/lychee/main/install.sh | sh && "$HOME/.local/bin/lychee" version && break
+            sleep 10
+          done
+          "$HOME/.local/bin/lychee" version
+          cd "$HOME" && tar -cf "$GITHUB_WORKSPACE/lychee.tar" $(find .local -newer before \( -type f -o -type l \))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lychee
+          path: lychee.tar
+          retention-days: 1
+
   test:
+    needs: lychee
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -23,20 +46,27 @@ jobs:
         file: [animals_all0, animals_all1, animals_all2, animals_all3, animals_all4, animals_all5, animals_all6, animals_all7, animals_dig, animals_hold, animals_leap, animals_water, animals_ways, bodies, conflict0, conflict1, conflict2, conflict3, conflict4, conflict5, drop, fuzz, gadgets, machines, matter, microbes, names, plants, plants_force, plants_herbs0, plants_herbs1, plants_life0, plants_life1, plants_life2, plants_scenes0, plants_scenes1, plants_scenes2, plants_scenes3, reactor, save, save2, scenes0, scenes1, scenes2, sense]
     steps:
       - uses: actions/checkout@v4
-      - name: Install Lychee
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/martindevbr/lychee/main/install.sh | sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: lychee
+          path: ~/lychee
+      - run: |
+          tar -xf ~/lychee/lychee.tar -C "$HOME"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: lychee test tests/${{ matrix.file }}_test.lych
 
   build:
+    needs: lychee
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Install Lychee
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/martindevbr/lychee/main/install.sh | sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: lychee
+          path: ~/lychee
+      - run: |
+          tar -xf ~/lychee/lychee.tar -C "$HOME"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: lychee run build.lych
       - uses: actions/upload-pages-artifact@v3
