@@ -64,6 +64,8 @@ struct Save {
 	held ?[]int        // runs: how many cells, held or not
 	late ?[][]int      // tox rad in hundredths
 	more ?[]float      // pace quake eclipse next_id births deaths fissions
+	home ?[]int        // of a drop: how many microbes of each species belong there
+	poses ?[]float     // turn aim act left for each microbe
 }
 
 fn save_world(s World) str {
@@ -123,6 +125,10 @@ fn save_world(s World) str {
 	genes := make([]float, 0)
 	for m in living { for x in [float(_cents(m.spd * 100.0)) / 10000.0, float(m.age), float(m.phage), float(m.virus), float_of(m.wall)] { append(genes, x) } }
 	b.genes = genes
+	poses := make([]float, 0)
+	for m in living { for x in [float(_cents(m.turn)) / 100.0, float(_cents(m.aim)) / 100.0, float(m.act), float(m.left)] { append(poses, x) } }
+	b.poses = poses
+	b.home = s.germ_home
 	cover_again(s)
 	return json_encode(b)
 }
@@ -360,6 +366,9 @@ fn _life(s World, b Save) {
 	}
 	k := 0
 	g := b.genes or []
+	pose := b.poses or []
+	home := b.home or []
+	if len(home) == len(s.germs) { s.germ_home = map(home, n => clampi(n, 0, 1000)) }
 	while k + 5 < len(b.microbes) && len(s.microbes) < MAX_MICROBES {
 		sp := b.microbes[k]
 		x := b.microbes[k + 1]
@@ -374,6 +383,14 @@ fn _life(s World, b Save) {
 				m.phage = int(clampf(g[q + 2], 0.0, 100000.0))
 				m.virus = int(clampf(g[q + 3], 0.0, float(len(s.germs) - 1)))
 				m.wall = g[q + 4] > 0.5
+			}
+			z := k / 6 * 4
+			if z + 3 < len(pose) {
+				m := s.microbes[len(s.microbes) - 1]
+				m.turn = clampf(pose[z], -1000.0, 1000.0)
+				m.aim = clampf(pose[z + 1], -1000.0, 1000.0)
+				m.act = int(clampf(pose[z + 2], 0.0, 6.0))
+				m.left = int(clampf(pose[z + 3], 0.0, 300.0))
 			}
 		}
 		k += 6

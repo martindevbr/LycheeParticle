@@ -1,0 +1,16 @@
+// How deep a scene stands under water after 40 s of storm: lychee run tools/storm.lych SCENE
+import "../src/commands.lych"
+import "../src/core/world.lych"
+import "../src/sim.lych"
+
+fn main() {
+	key := args()[0]
+	s := scene_make(key, 1)
+	s.weather = 4
+	for k in 0..5 {
+		n := 0
+		for i in 0..s.n { if s.m[i] == M_AGUA && s.ph[i] == LIQUID { n += 1 } }
+		print("${key} ${k * 10} s: water ${n}, ${float(n - s.spring) / float(s.w)} more rows than at first ")
+		if k < 4 { for t in 0..600 { sim_step(s) } }
+	}
+}

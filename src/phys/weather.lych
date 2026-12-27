@@ -13,6 +13,7 @@ fn weather_step(s World) {
 	_evaporate(s)
 	_clouds(s)
 	if s.spring > 0 && s.tick % 8 == 0 { _well_up(s) }
+	if s.spring > 0 { _run_off(s) }
 	if s.weather >= 2 { _forced(s) }
 	if s.weather == 4 && rnd(s) % 260 == 0 { lightning(s, rnd(s) % s.w, 0) }
 	if s.tornado > 0 { _tornado(s) }
@@ -117,11 +118,29 @@ fn _drop(s World, x int, y int) {
 	}
 }
 
+// What stands higher than the ponds at the edge of the world runs off to the land beyond.
+fn _run_off(s World) {
+	if s.sealed || s.gravity < 0.05 { return }
+	for x in [2, s.w - 3] {
+		for y in 2..s.spring_y - 1 {
+			i := y * s.w + x
+			if s.ph[i] == GAS { continue }
+			if s.m[i] == M_AGUA && s.ph[i] == LIQUID {
+				clear(s, i)
+				wake(s, i)
+			}
+			break
+		}
+	}
+}
+
 // Rain, snow or storm on demand bring water of their own, up to a third of the world.
 fn _forced(s World) {
 	if s.count[M_AGUA] > s.n / 3 { return }
+	often := 9             // one cell is a bucket of water: a shower leaves puddles, a storm fills the hollows
+	if s.weather == 4 { often = 4 }
 	for k in 0..s.w / 220 + 1 {
-		if rnd(s) & 1 == 0 { continue }
+		if rnd(s) % often != 0 { continue }
 		x := rnd(s) % (s.w - 4) + 2
 		i := 3 * s.w + x
 		if s.m[i] != M_AR { continue }
