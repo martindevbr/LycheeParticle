@@ -8,11 +8,12 @@ O motor é escrito em [Lychee](https://github.com/martindevbr/lychee) e compilad
 
 ## O que há no mundo
 
-- **244 materiais** e os **118 elementos** da tabela periódica. O composto de dois elementos quaisquer é calculado pelas valências e eletronegatividades, e mais de duzentas reações têm regra própria.
-- **305 plantas, musgos, cogumelos e corais**, **242 animais de pequeno porte** e **80 micróbios**, cada um com temperatura, alimento e ciclo de vida próprios.
-- **32 cenários**: floresta, Amazônia, cerrado, savana, fazenda, recife, mangue, polo, vulcão, reator nuclear, placa de Petri, fontes hidrotermais e outros.
+- **250 materiais** e os **118 elementos** da tabela periódica. O composto de dois elementos quaisquer é calculado pelas valências e eletronegatividades, e mais de duzentas reações têm regra própria.
+- **305 plantas, musgos, cogumelos e corais**, **242 animais de pequeno porte** e **81 micróbios**, cada um com temperatura, alimento e ciclo de vida próprios.
+- **33 cenários**: floresta, Amazônia, cerrado, savana, fazenda, recife, mangue, polo, vulcão, reator nuclear, placa de Petri, fontes hidrotermais, um parque de física e outros.
 - **Mundo que cresce**: acrescente espaço à esquerda, à direita, para cima ou para baixo, até 2048 × 768 células. O terreno e a água continuam sozinhos.
 - **Componentes** para montar: bombas, filtros, aeradores, esteiras, ímãs, sensores, LEDs, diodos, portas lógicas, turbinas.
+- **Objetos com peso e rotação**: caixas, bolas, cordas, correntes, roda d'água, alavanca, mola, roldana e carrinho.
 - Calor, pressão, vento, chuva, estações, dia e noite, eletricidade, radioatividade, fissão com barras de controle, explosões.
 
 ## Como a vida funciona
@@ -36,7 +37,7 @@ Instale a [Lychee](https://github.com/martindevbr/lychee/blob/main/docs/INSTALL.
 lychee run build.lych serve
 ```
 
-O site abre em `http://localhost:8080`. Para testar: `lychee test tests/fuzz_test.lych` (há outros em `tests/`).
+O site abre em `http://localhost:8080`. Para testar: `lychee test tests/fuzz_test.lych` (há outros em `tests/`; o GitHub roda todos a cada envio).
 
 - [AGENTS.md](AGENTS.md): onde fica cada coisa. Uma planta, um animal ou uma reação nova é uma linha em `src/data/`.
 - [docs/PROTOCOL.md](docs/PROTOCOL.md): a conversa entre a página e o motor.

@@ -1,0 +1,8 @@
+// How many of everything there is, for the README.
+import "../src/commands.lych"
+import "../src/sim.lych"
+
+fn main() {
+	s := sim_new(64, 48, 1)
+	print("materials ${len(s.mats.key)}, plants ${len(s.flora)}, animals ${len(s.fauna)}, microbes ${len(s.germs)}, landscapes ${len(scene_lines())}, built scenes ${len(split(data_labs(), "\n"))}, tests ")
+}

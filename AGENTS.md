@@ -23,6 +23,11 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | add a component (pump, magnet, sensor ...) | `src/phys/gadgets.lych`; sources and logic in `src/phys/electric.lych` |
 | change how the world is made larger | `src/extend.lych` |
 | change where eggs are laid | `src/life/nest.lych` |
+| change how a kind of animal moves | its line in `src/data/gaits.lych`; the code is in `walk`, `fly`, `swim`, `burrow` and `limbs.lych` of `src/life/` |
+| change boxes, ropes, machines | kinds in `src/data/bodies.lych`, `src/phys/bodies.lych`; contacts and joints in `solid.lych`; drawing in `web/things.js` |
+| change how water levels, leaks through plants | `_calm`, `_vessels`, `through_plants` in `src/phys/move.lych`; ground water in `weather.lych` |
+| change what falls when it loses its hold | `src/phys/fall.lych`; trees and stalks in `src/life/topple.lych` |
+| change falling leaves, mist, light shafts | `web/ambient.js`; trunks and bark: `web/trunks.js`, `bark.js` |
 | change digging and galleries | `src/life/gallery.lych` |
 | keep plants from hanging in the air, floating leaves | `src/life/hold.lych` |
 | change which animals come in from outside | `src/life/visit.lych` |
@@ -48,6 +53,10 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 - `src/life/`: plants (`plants`, `grow`, `grow_special`, `organs`), animals (`animals`, `body`, `mind`, `feed`, `breed`, `walk`), `microbes`, `bio`.
 - `src/page.lych`: the program for the browser. `web/`: the page.
 - `tests/`: whole worlds. Each scene runs, random commands stop nothing, a saved world comes back, the control rods hold the reactor.
+
+## Commits
+
+Conventional Commits in English: `feat(life): ...`, `fix(phys): ...`, `perf(web): ...`, `test: ...`, `docs: ...`, `ci: ...`. One subject per commit, only the author's name, no co-author lines.
 
 ## Rules
 
