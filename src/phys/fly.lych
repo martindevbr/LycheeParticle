@@ -1,0 +1,200 @@
+// Cells in flight, waves and foam. A loose or liquid cell that is thrown keeps its speed in vel (down)
+// and veh (right), 256 for one cell per tick, and flies an arc until something stops it; it stays an
+// ordinary cell all the time, so nothing is lost. Waves are one height for each chunk of water, in
+// cells; they are drawn (view/render.lych) and rock what floats, the water itself does not move.
+import "../core/world.lych"
+
+const WAVE_LONG = 500        // ticks for which waves run on after the last blow
+
+fn fly_ready(s World) {
+	if len(s.vel) != s.n || len(s.veh) != s.n {
+		s.vel = make([]int, s.n)
+		s.veh = make([]int, s.n)
+	}
+	if len(s.wave) != s.cn {
+		s.wave = make([]float, s.cn)
+		s.wave_v = make([]float, s.cn)
+		s.foam = make([]float, s.cn)
+	}
+}
+
+// Sends a loose or liquid cell off; up is negative. False when it is held fast or has no way out.
+fn throw_cell(s World, i int, vx float, vy float) bool {
+	if s.ph[i] != POWDER && s.ph[i] != LIQUID { return false }
+	if s.ph[i - s.w] != GAS && s.ph[i - 1] != GAS && s.ph[i + 1] != GAS { return false }
+	s.vel[i] = int(clampf(vy, -7.0, 6.0) * 256.0)
+	s.veh[i] = int(clampf(vx, -6.0, 6.0) * 256.0)
+	s.mv[i] = s.tick
+	wake(s, i)
+	return true
+}
+
+fn in_flight(s World, i int) bool { return s.mv[i] == s.tick - 1 && (s.veh[i] != 0 || s.vel[i] < 0) }
+
+fn whole_steps(s World, v int) int {
+	a := abs(v)
+	n := a >> 8
+	if rnd(s) & 255 < a & 255 { n += 1 }
+	if v < 0 { return -n }
+	return n
+}
+
+// One tick of the arc. Gives the speed with which it struck something, 0 while it is under way.
+fn fly_cell(s World, i int, x int, y int, g float) int {
+	w := s.w
+	v := s.vel[i] + int(g * 2.6)
+	h := s.veh[i] * 63 / 64
+	if s.mats.dens[s.m[i]] < 0.9 {
+		h = h * 14 / 16
+		if v > 200 { v = 200 }
+	}
+	dx := whole_steps(s, h)
+	dy := whole_steps(s, v)
+	n := max(abs(dx), abs(dy))
+	j := i
+	hit := 0
+	for k in 1..n + 1 {
+		o := (y + dy * k / n) * w + x + dx * k / n
+		if o < w || o >= s.n - w || s.ph[o] != GAS {
+			hit = max(1, max(abs(v), abs(h)))
+			// Up against something it drops, sideways it bounces a little.
+			if o > 0 && o < s.n && abs(o - j) == 1 { h = -h / 3 }
+			else if v < 0 { v = 0 }
+			else {
+				h = 0
+				v = 0
+			}
+			break
+		}
+		j = o
+	}
+	if j != i {
+		swap_cells(s, i, j)
+		s.vel[i] = 0
+		s.veh[i] = 0
+		s.mv[i] = s.tick
+	}
+	s.vel[j] = v
+	s.veh[j] = h
+	s.mv[j] = s.tick
+	wake_xy(s, x, y)
+	wake(s, j)
+	return hit
+}
+
+// ---- water that is struck ----
+
+// Something enters a liquid at x, y: `speed` in cells per tick, `wide` its half width in cells.
+fn splash(s World, x int, y int, speed float, wide int) {
+	fly_ready(s)
+	if speed < 0.6 { return }
+	n := clampi(int(speed * speed * float(wide + 1) * 0.35), 1, 40)
+	for k in 0..n {
+		side := 1 - (k & 1) * 2
+		cx := x + side * (wide + 1 + rnd(s) % (2 + wide / 2 + int(speed)))
+		i := top_of(s, cx, y)
+		if i < 0 { continue }
+		up := speed * (0.35 + rndf(s) * 0.4)
+		throw_cell(s, i, float(side) * speed * (0.1 + rndf(s) * 0.3), -up)
+	}
+	// Both ways from what went in.
+	for side in [-1, 1] { push_wave(s, x + side * (wide + 2), y, speed * float(wide + 1) * 0.035) }
+	for k in 0..wide / 2 + 4 { for side in 0..2 {
+		i := top_of(s, x + (side * 2 - 1) * (wide + k * 4), y)
+		if i >= 0 && s.mats.visc[s.m[i]] <= 3 { add_foam(s, chunk_of(s, i), speed * float(wide + 1) * 0.12 / float(k + 1)) }
+	} }
+}
+
+// The highest cell of a liquid at a column near a row, -1 for none.
+fn top_of(s World, x int, y int) int {
+	if x < 1 || x >= s.w - 1 { return -1 }
+	for k in 0..24 {
+		yy := y + (k + 1) / 2 * (1 - (k & 1) * 2)
+		if yy < 2 || yy >= s.h - 1 { continue }
+		i := yy * s.w + x
+		if s.ph[i] == LIQUID && s.ph[i - s.w] == GAS { return i }
+	}
+	return -1
+}
+
+// A liquid of any kind stands in the chunk: then its lowest row is wet.
+fn has_liquid(s World, c int) bool {
+	i := (c / s.cw * 4 + 3) * s.w + c % s.cw * 4
+	return s.ph[i + 1] == LIQUID || s.ph[i + 2] == LIQUID
+}
+
+fn push_wave(s World, x int, y int, force float) {
+	i := top_of(s, clampi(x, 1, s.w - 2), y)
+	if i < 0 { return }
+	c := chunk_of(s, i)
+	if s.mats.visc[s.m[i]] > 3 { return }
+	s.wave_v[c] = clampf(s.wave_v[c] - force, -1.2, 1.2)
+	add_foam(s, c, force)
+	s.waving = WAVE_LONG
+}
+
+fn add_foam(s World, c int, much float) {
+	s.foam[c] = min(1.0, s.foam[c] + much)
+	s.waving = max(s.waving, WAVE_LONG / 2)
+}
+
+fn waves_step(s World) {
+	fly_ready(s)
+	// Balls and boxes throw their own drops (phys/bodies.lych), here they only make the wave.
+	for b in s.bodies { if b.vy > 0.7 {
+		x := int(b.x)
+		i := clampi(int(b.y + b.r), 1, s.h - 2) * s.w + clampi(x, 1, s.w - 2)
+		j := clampi(int(b.y - b.r * 0.5), 1, s.h - 2) * s.w + clampi(x, 1, s.w - 2)
+		if s.ph[i] == LIQUID && s.ph[j] == GAS { for side in 0..2 { push_wave(s, x + (side * 2 - 1) * (int(b.r) + 2), int(b.y), b.vy * (b.r + 1.0) * 0.03) } }
+	} }
+	if s.waving <= 0 { return }
+	s.waving -= 1
+	// Towards the end they fade into the level of the water.
+	keep := 0.99
+	if s.waving < 200 { keep = 0.96 }
+	w := s.wave
+	u := s.wave_v
+	for cy in 0..s.ch {
+		for cx in 0..s.cw {
+			c := cy * s.cw + cx
+			if s.foam[c] > 0.0 { s.foam[c] = max(0.0, s.foam[c] * 0.985 - 0.0008) }
+			if !has_liquid(s, c) {
+				w[c] = 0.0
+				u[c] = 0.0
+				continue
+			}
+			pull := 0.0
+			if cx > 0 && has_liquid(s, c - 1) { pull += w[c - 1] - w[c] }
+			if cx < s.cw - 1 && has_liquid(s, c + 1) { pull += w[c + 1] - w[c] }
+			u[c] = (u[c] + pull * 0.12) * 0.992
+		}
+	}
+	for c in 0..s.cn { if u[c] != 0.0 {
+		w[c] = clampf((w[c] + u[c]) * keep, -2.5, 2.5)
+		if abs(u[c]) + abs(w[c]) < 0.01 {
+			u[c] = 0.0
+			w[c] = 0.0
+		}
+	} }
+	if s.waving == 0 { for c in 0..s.cn {
+		w[c] = 0.0
+		u[c] = 0.0
+		s.foam[c] = 0.0
+	} }
+	for b in s.bodies {
+		c := chunk_at(s, clampi(int(b.x), 0, s.w - 1), clampi(int(b.y + b.r * 0.6), 0, s.h - 1))
+		if has_liquid(s, c) && b.dens < 1.0 { b.vy -= u[c] * 0.12 }
+	}
+}
+
+// Height of the wave at a column, smooth between the chunks.
+fn wave_at(s World, x int, y int) float {
+	c := chunk_at(s, x, y)
+	if !has_liquid(s, c) { return 0.0 }
+	k := float((x & 3) * 2 - 3) * 0.125
+	o := c
+	if k < 0.0 && x > 3 { o = c - 1 }
+	if k > 0.0 && x < s.w - 4 { o = c + 1 }
+	if !has_liquid(s, o) { return s.wave[c] }
+	return s.wave[c] + (s.wave[o] - s.wave[c]) * abs(k)
+}

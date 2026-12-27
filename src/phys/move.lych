@@ -1,9 +1,12 @@
 // Movement of cells: powders fall and pile up, liquids spread, gases rise or sink, ice floats.
 // Only awake blocks are visited, from the bottom row up.
 import "../core/world.lych"
+import "fly.lych"
 
 fn move_step(s World) {
-	if len(s.vel) != s.n { s.vel = make([]int, s.n) }
+	fly_ready(s)
+	if len(s.drawn) != s.bn { s.drawn = make([]int, s.bn, 1) }
+	if len(s.quiet) != s.ch * s.bw { s.quiet = make([]int, s.ch * s.bw) }
 	g := s.gravity
 	if g > 0.05 {
 		_vessels(s)
@@ -11,10 +14,17 @@ fn move_step(s World) {
 	}
 	for by0 in 0..s.bh {
 		by := s.bh - 1 - by0
-		for bx in 0..s.bw {
-			b := by * s.bw + bx
-			if s.awake[b] > 0 { s.awake[b] -= 1 }
+		// A block here is woken from the rows below, which had their turn, or by another one in this row:
+		// when none is awake now, none will be.
+		busy := false
+		for b in by * s.bw..(by + 1) * s.bw {
+			if s.awake[b] > 0 {
+				s.awake[b] -= 1
+				s.drawn[b] = 1
+				if s.awake[b] > 0 { busy = true }
+			}
 		}
+		if !busy { continue }
 		for k in 0..16 {
 			y := by * 16 + 15 - k
 			if y < 1 || y >= s.h - 1 { continue }
@@ -181,6 +191,10 @@ fn _row(s World, x0 int, y int, g float) {
 		p := ph[i]
 		if p == RIGID { continue }
 		if p == GAS { _gas(s, i, x, y, g) }
+		else if mv[i] == s.tick - 1 && in_flight(s, i) {
+			v := fly_cell(s, i, x, y, g)
+			if v > 0 { _land(s, i, v) }
+		}
 		else if p == LIQUID { _liquid(s, i, x, y, g) }
 		else { _powder(s, i, x, y, g) }
 	}
@@ -192,6 +206,8 @@ fn _go(s World, i int, j int, x int, y int) {
 	s.mv[i] = s.tick
 	s.vel[i] = 0
 	s.vel[j] = 0
+	s.veh[i] = 0
+	s.veh[j] = 0
 	wake_xy(s, x, y)
 	jy := j / s.w
 	wake_xy(s, j - jy * s.w, jy)
@@ -204,6 +220,8 @@ fn _sinks(s World, i int, j int) bool {
 	if p == LIQUID { return s.ph[i] != GAS && s.mats.dens[s.m[i]] > s.mats.dens[s.m[j]] * 1.01 }
 	return false
 }
+
+const GUST = 3.0
 
 // The wind of the chunk pushes: true when the cell moved.
 fn _blown(s World, i int, x int, y int, ease float) bool {
@@ -218,6 +236,11 @@ fn _blown(s World, i int, x int, y int, ease float) bool {
 	if rndf(s) < abs(v) { dy = 1
 		if v < 0.0 { dy = -1 } }
 	if dx == 0 && dy == 0 { return false }
+	// A gust or a blast throws what lies loose.
+	if abs(s.vx[c]) + abs(s.vy[c]) > GUST && s.ph[i] != GAS && rnd(s) & 3 == 0 {
+		k := 0.75 / (0.5 + s.mats.dens[s.m[i]] * 0.5)
+		if throw_cell(s, i, s.vx[c] * k, s.vy[c] * k - 0.3) { return true }
+	}
 	j := i + dy * s.w + dx
 	if s.ph[j] == GAS && s.ph[i] != GAS || (s.ph[j] == s.ph[i] && s.ph[i] != RIGID && s.m[j] != s.m[i]) || (s.ph[j] == LIQUID && s.ph[i] == POWDER) {
 		_go(s, i, j, x, y)
@@ -228,6 +251,13 @@ fn _blown(s World, i int, x int, y int, ease float) bool {
 
 fn _powder(s World, i int, x int, y int, g float) {
 	w := s.w
+	// Wood cut loose from a tree is a log, and falls as one (phys/fall.lych).
+	if s.m[i] == M_MADEIRA {
+		s.ph[i] = RIGID
+		s.ax[i] = 0
+		wake_xy(s, x, y)
+		return
+	}
 	light := 0.12
 	if s.mats.dens[s.m[i]] < 1.2 { light = 0.5 }
 	if _blown(s, i, x, y, light) { return }
@@ -355,6 +385,7 @@ fn _fall(s World, i int, x int, y int, g float) {
 	j := i
 	for k in 0..n { if s.ph[j + s.w] == GAS { j += s.w } else {
 		_land(s, i, v)
+		if v > 460 && s.ph[j + s.w] == LIQUID { _plop(s, j + s.w, i, v) }
 		break
 	} }
 	if j != i { _go(s, i, j, x, y) } else {
@@ -371,6 +402,18 @@ fn _behind(s World, i int, d int, x int, y int) bool {
 	s.mv[i] = s.tick
 	wake_xy(s, x, y)
 	return true
+}
+
+// A drop or a grain falls into a liquid: a ring, foam, and now and then a droplet that jumps up. The
+// droplet comes back too slowly to make another one.
+fn _plop(s World, at int, i int, v int) {
+	x := at % s.w
+	push_wave(s, x, at / s.w, float(v) / 256.0 * 0.03)
+	if rnd(s) & 1 == 0 { return }
+	j := at + 1 - (rnd(s) & 1) * 2
+	if s.ph[j] == LIQUID && s.ph[j - s.w] == GAS && s.mats.visc[s.m[j]] < 3 {
+		throw_cell(s, j, (rndf(s) - 0.5) * 0.8, -float(v) / 256.0 * 0.3)
+	}
 }
 
 // What cannot stand a blow goes off: nitroglycerine.
@@ -488,6 +531,11 @@ fn _liquid(s World, i int, x int, y int, g float) {
 			s.mv[film] = s.tick
 			s.vel[i] = 0
 			s.vel[film] = 0
+			s.veh[i] = 0
+			s.veh[film] = 0
+			// Its new block may sleep on, but the sums and the picture have to know.
+			s.drawn[(y >> 4) * s.bw + (film % w >> 4)] = 1
+			s.quiet[(y >> 2) * s.bw + (film % w >> 4)] = 0
 		}
 		return
 	}
@@ -516,7 +564,15 @@ fn _gas(s World, i int, x int, y int, g float) {
 	j := i
 	if r < abs(lift) { j = i - w
 		if lift < 0.0 { j = i + w } }
-	else { j = near4(s, i, rnd(s)) }
+	else {
+		q := rnd(s)
+		j = near4(s, i, q)
+		// Smoke, steam and flames turn in slow whirls.
+		if q & 24 != 0 && (s.m[i] == M_FUMACA || s.m[i] == M_FOGO || s.m[i] == M_AGUA) {
+			j = i + 1
+			if fast_sin(float(y) * 0.21 + float(s.tick % 6283) * 0.03) + fast_sin(float(x) * 0.17 - float(s.tick % 6283) * 0.02) < 0.0 { j = i - 1 }
+		}
+	}
 	if s.ph[j] == GAS {
 		if s.m[j] != s.m[i] { _go(s, i, j, x, y) }
 		return

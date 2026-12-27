@@ -20,6 +20,7 @@ fn burn(s World, i int) {
 		if s.m[j] == M_AR || s.m[j] == M_FOGO || s.m[j] == 8 { air = j }
 	} }
 	if air < 0 && !own { return }
+	if own || s.o2[chunk_of(s, air)] >= O2_FIRE { _embers(s, i, id) }
 	if rnd(s) % 100 >= q.rate[id] { return }
 	rich := 1.0
 	if !own {
@@ -40,6 +41,10 @@ fn burn(s World, i int) {
 		if s.t[j] < heat * 3.0 + 300.0 { s.t[j] = s.t[j] + heat * 0.22 / max(0.4, q.cap[s.m[j]]) }
 		if s.m[j] == M_AR && rnd(s) & 1 == 0 { flame(s, j, 500.0 + heat, id) }
 	}
+	// The moment it goes up it lights the fuel all round, so what burns quickly spreads quickly.
+	lit := 0.5
+	if s.ph[i] == GAS { lit = 0.6 }
+	for k in 0..9 { if k != 4 { _kindle(s, i + (k / 3 - 1) * s.w + k % 3 - 1, q.ign[id] + heat, lit) } }
 	boom := q.boom[id]
 	ash := q.ash[id]
 	to := q.to[id]
@@ -65,6 +70,29 @@ fn burn(s World, i int) {
 	else if to != 0 && rnd(s) % 100 < 45 { put(s, i, to, min(t, 1500.0)) }
 	else { flame(s, i, min(t, 2200.0), id) }
 	say(s, "fogo" + q.key[id], "${q.name[id]} pegou fogo.")
+}
+
+// What burns stays hot by itself and heats the fuel beside it until that burns too. What is alive is
+// full of water and takes the heat slowly.
+fn _embers(s World, i int, id int) {
+	q := s.mats
+	t := s.t[i]
+	peak := q.ign[id] + q.heat[id]
+	if t < peak { s.t[i] = t + (peak - t) * 0.3 }
+	r := rnd(s)
+	j := i + (r % 3 - 1) + ((r >> 4) % 3 - 1) * s.w
+	_kindle(s, j, s.t[i], 0.3)
+}
+
+fn _kindle(s World, j int, t float, k float) {
+	q := s.mats
+	o := s.m[j]
+	if q.fl[o] & F_BURNS == 0 || s.t[j] >= t { return }
+	k2 := k
+	if s.ph[j] == RIGID && o >= M_RAIZ && o <= M_CORAL { k2 = k * 0.18 }
+	s.t[j] += (t - s.t[j]) * min(0.9, k2 / max(0.5, q.cap[o]))
+	warm_xy(s, j % s.w, j / s.w)
+	wake(s, j)
 }
 
 // Fire keeps the number of its fuel in v, which gives the colour of the flame.

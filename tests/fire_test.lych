@@ -1,0 +1,68 @@
+// Everything that burns: it needs heat to begin, air to go on, passes the fire on, and stops under water
+// or in carbon dioxide. Explosives bring their own oxygen.
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/phys/heat.lych"
+import "../src/phys/move.lych"
+import "../src/phys/fall.lych"
+import "../src/phys/chunks.lych"
+import "../src/phys/air.lych"
+import "../src/chem/react.lych"
+import "../src/chem/burn.lych"
+import "fire_kit.lych"
+
+test "cold fuel does not burn, hot fuel does and the fire spreads" {
+	s := fire_lab(1)
+	bad := make([]str, 0)
+	ids := fire_fuels(s)
+	assert len(ids) > 50
+	for id in ids {
+		s = fire_lab(id)
+		fire_walls(s)
+		fire_lay(s, id, 16, 48, 20.0)
+		fire_run(s, 150)
+		if fire_left(s, id) < 124 { append(bad, "${s.mats.key[id]}: burns cold, ${fire_left(s, id)} of 128") }
+		if s.mats.form[id] == GAS { continue }
+		// Whether a fire goes on is partly chance: one of three has to.
+		wrong := ""
+		for try in 0..3 {
+			wrong = fire_spread(id, id + try * 1000)
+			if wrong == "" { break }
+			println("  try ${try}: ${wrong}")
+		}
+		if wrong != "" { append(bad, wrong) }
+	}
+	fire_end(bad)
+}
+
+test "a cloud of gas burns off once it is lit" {
+	s := fire_lab(1)
+	bad := make([]str, 0)
+	for id in fire_fuels(s) {
+		if s.mats.form[id] != GAS { continue }
+		s = fire_lab(id)
+		fire_walls(s)
+		for y in 38..47 { for x in 16..48 { put(s, y * 64 + x, id, 20.0) } }
+		was := fire_left(s, id)
+		for k in 0..300 {
+			if k < 60 { for x in 16..20 { for y in 38..47 { i := y * 64 + x
+				if s.m[i] == id { s.t[i] = max(s.t[i], s.mats.ign[id] + 150.0) } } } }
+			fire_run(s, 1)
+		}
+		n := fire_left(s, id)
+		if s.mats.key[id] == "nh3" { continue }       // does not go on burning in plain air
+		if n > was * 3 / 4 { append(bad, "${s.mats.key[id]}: ${n} of ${was} left") }
+	}
+	fire_end(bad)
+}
+
+test "fire uses the oxygen up and makes carbon dioxide" {
+	s := fire_lab(3)
+	fire_walls(s)
+	fire_lay(s, M_MADEIRA, 16, 48, 450.0)
+	o := sum(s.o2)
+	c := sum(s.co2)
+	fire_run(s, 600)
+	assert sum(s.o2) < o - 2.0 && sum(s.co2) > c + 2.0
+	assert min_of(s.o2) >= 0.0
+}

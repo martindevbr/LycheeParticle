@@ -1,0 +1,99 @@
+// Shared by the tests of fire: the little closed room and what lies in it.
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/phys/heat.lych"
+import "../src/phys/move.lych"
+import "../src/phys/fall.lych"
+import "../src/phys/chunks.lych"
+import "../src/phys/air.lych"
+import "../src/chem/react.lych"
+import "../src/chem/burn.lych"
+
+fn fire_run(s World, n int) { for k in 0..n {
+	s.tick += 1
+	heat_step(s)
+	move_step(s)
+	fall_step(s)
+	react_step(s)
+	chunks_step(s)
+	air_step(s)
+} }
+
+fn fire_lab(seed int) World {
+	s := sim_new(64, 48, seed)
+	s.weather = 1
+	s.wind = 0.0
+	s.sealed = true
+	return s
+}
+
+fn fire_fuels(s World) []int {
+	out := make([]int, 0)
+	for id in 1..s.mats.known { if s.mats.fl[id] & F_BURNS != 0 { append(out, id) } }
+	return out
+}
+
+fn fire_left(s World, id int) int {
+	n := 0
+	for m in s.m { if m == id { n += 1 } }
+	return n
+}
+
+// Too wet, alive, or of a kind that chars and goes out by itself: burns where it is lit, no more.
+fn fire_stubborn(id int) bool {
+	if id >= M_RAIZ && id <= M_CORAL { return true }
+	for k in [M_DIAMANTE, M_PIRITA, M_COALHADA, M_ORGANICO, M_HUMUS, M_CARNE, M_BIOFILME, M_COURO, M_LA, M_SEDA, M_FULIGEM, M_ESPORO] { if id == k { return true } }
+	return false
+}
+
+// A layer of it on the floor, or a cloud of a gas.
+fn fire_lay(s World, id int, x0 int, x1 int, t float) {
+	for y in 43..47 { for x in x0..x1 { put(s, y * 64 + x, id, t) } }
+}
+
+fn fire_walls(s World) { for y in 30..47 { for x in [15, 48] { put(s, y * 64 + x, M_PAREDE, 20.0) } } }
+
+fn fire_end(bad []str) {
+	for b in bad { println("  " + b) }
+	assert len(bad) == 0
+}
+
+fn fire_boomer(s World, id int) bool { return s.mats.boom[id] >= 5.0 }
+
+// One end of a bed is lit. Says what is wrong, "" when the fire went on as it should.
+fn fire_spread(id int, seed int) str {
+	s := fire_lab(seed)
+	s.sealed = false
+	ign := s.mats.ign[id]
+	fire_walls(s)
+	fire_lay(s, id, 16, 48, 20.0)
+	// Coal and peat glow for a long time.
+	most := 90
+	if s.mats.rate[id] < 4 { most = 115 }
+	far := false
+	for k in 0..60 {
+		if k < 12 { for x in 16..22 { for y in 41..47 { i := y * 64 + x
+			if s.m[i] == M_AR { flame(s, i, max(900.0, ign + 400.0), id) } else { s.t[i] = max(s.t[i], ign + 60.0) } } } }
+		fire_run(s, 50)
+		n := 0
+		for y in 1..47 { for x in 30..34 { i := y * 64 + x
+			if s.m[i] == id { n += 1
+				if s.t[i] > ign { far = true } } } }
+		if n < 8 { far = true }
+		if far && fire_left(s, id) <= most || k > 12 && fire_stubborn(id) && fire_left(s, id) < 128 { return "" }
+	}
+	n := fire_left(s, id)
+	name := s.mats.key[id]
+	if fire_stubborn(id) {
+		if n == 128 && id != M_DIAMANTE { return "${name}: does not burn at all" }
+		return ""
+	}
+	return "${name}: ${n} of 128 left after the fire, went on 8 cells: ${far}, rate ${s.mats.rate[id]}"
+}
+
+// Solid and liquid cells but water: what is cooked or charred is still there.
+fn fire_stuff(s World) int {
+	n := 0
+	for i, p in s.ph { if p != GAS && s.m[i] != M_AGUA && s.m[i] != M_PAREDE { n += 1 } }
+	return n
+}

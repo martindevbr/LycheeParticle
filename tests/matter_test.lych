@@ -6,6 +6,10 @@ import "../src/core/world.lych"
 import "../src/phys/move.lych"
 import "../src/phys/heat.lych"
 import "../src/phys/fall.lych"
+import "../src/phys/fly.lych"
+import "../src/phys/blast.lych"
+import "../src/phys/air.lych"
+import "../src/phys/chunks.lych"
 
 fn _step(s World, n int) { for k in 0..n {
 	s.tick += 1
@@ -264,4 +268,109 @@ test "each melts, boils and freezes at its numbers" {
 		if q.dec[id] < 9000.0 && _at(s, id, q.form[id], q.dec[id] + 20.0) != -1 { append(bad, "${name} does not decompose at ${q.dec[id]}") }
 	}
 	_end(bad)
+}
+
+test "a stone thrown into each liquid makes drops and a wave, and all of it comes to rest" {
+	s := world_new(16, 16, 1)
+	bad := make([]str, 0)
+	for id in _of(s, LIQUID) {
+		name := s.mats.key[id]
+		s = world_new(96, 80, id)
+		hold_all(s)
+		_fill(s, id, 1, 50, 95, 79)
+		for k in 0..32 { chunks_step(s) }
+		was := _count(s, id)
+		_fill(s, M_GRANITO, 44, 6, 51, 11)
+		if s.mats.dens[id] > 2.6 { _fill(s, s.mats.by_key["tungstenio_c"], 44, 6, 51, 11) }      // tungsten, granite would float
+		high := 99
+		wave := 0.0
+		for k in 0..120 {
+			_step(s, 1)
+			waves_step(s)
+			for y in 12..48 { for x in 1..95 { if s.m[y * 96 + x] == id { high = min(high, y) } } }
+			for h in s.wave { wave = max(wave, abs(h)) }
+		}
+		for k in 0..700 {
+			_step(s, 1)
+			waves_step(s)
+		}
+		for k in 0..8 { if !_asleep(s) { _step(s, 200) } }
+		if s.mats.visc[id] <= 3 && high > 46 { append(bad, "${name}: no drops, ${high}") }
+		if s.mats.visc[id] <= 3 && wave < 0.1 { append(bad, "${name}: no wave, ${wave}") }
+		if _count(s, id) != was { append(bad, "${name}: ${was} > ${_count(s, id)} cells") }
+		if s.waving != 0 { append(bad, "${name}: waves for ever") }
+		if !_asleep(s) { append(bad, "${name}: never rests") }
+	}
+	_end(bad)
+}
+
+test "tall things that lean fall over slowly and stay whole" {
+	s := world_new(16, 16, 1)
+	bad := make([]str, 0)
+	for id in _of(s, RIGID) {
+		if id == M_BURACO || (id >= M_RAIZ && id <= M_CORAL) { continue }
+		s = world_new(96, 64, id)
+		hold_all(s)
+		_fill(s, id, 40, 43, 42, 63)
+		_fill(s, id, 42, 43, 50, 47)
+		ticks := 0
+		for k in 0..400 {
+			_step(s, 1)
+			if len(s.tilts) > 0 { ticks += 1 }
+		}
+		name := s.mats.key[id]
+		n := 0
+		for i, p in s.ph { if p != GAS && s.m[i] != M_PAREDE { n += 1 } }
+		if ticks < 10 { append(bad, "${name}: leaned for ${ticks} ticks") }
+		if n != 72 { append(bad, "${name}: ${n} of 72 cells") }
+		if _high(s, 40) > 12 && _high(s, 41) > 12 { append(bad, "${name}: still stands") }
+		if len(s.tilts) > 0 || !_asleep(s) { append(bad, "${name}: never rests") }
+	}
+	_end(bad)
+}
+
+test "a blast throws every powder and liquid, and they come down again" {
+	s := world_new(16, 16, 1)
+	bad := make([]str, 0)
+	for ph in [POWDER, LIQUID] { for id in _of(s, ph) {
+		s = world_new(96, 80, id)
+		hold_all(s)
+		_fill(s, id, 1, 70, 95, 79)
+		high := 99
+		explode(s, 48, 66, 30.0)
+		for k in 0..500 {
+			_step(s, 1)
+			chunks_step(s)
+			air_step(s)
+			if k < 100 { for y in 2..66 { for x in 1..95 { if s.m[y * 96 + x] == id { high = min(high, y) } } } }
+		}
+		for k in 0..10 { if !_asleep(s) { for q in 0..200 {
+			_step(s, 1)
+			air_step(s)
+		} } }
+		name := s.mats.key[id]
+		if high > 62 && s.mats.dens[id] < 8.0 { append(bad, "${name}: does not fly, ${high}") }
+		if _count(s, id) != 846 { append(bad, "${name}: ${_count(s, id)} of 846 cells") }
+		if !_asleep(s) { append(bad, "${name}: never rests") }
+	} }
+	_end(bad)
+}
+
+test "behind a wall the wind is weak" {
+	s := world_new(160, 96, 3)
+	s.wind = 1.5
+	_fill(s, M_GRANITO, 76, 60, 80, 95)
+	for i in 0..s.cn { s.sun[i] = 1.0 }
+	for k in 0..4 { chunks_step(s) }
+	for k in 0..600 {
+		s.tick += 1
+		for i in 0..s.cn { s.sun[i] = 1.0 }
+		chunks_step(s)
+		air_step(s)
+	}
+	front := s.vx[chunk_at(s, 40, 80)]
+	lee := s.vx[chunk_at(s, 86, 80)]
+	over := s.vx[chunk_at(s, 86, 30)]
+	println("wind before ${front}, behind ${lee}, over ${over}")
+	assert lee < front * 0.6 && lee < over * 0.6
 }

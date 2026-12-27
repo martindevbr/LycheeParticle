@@ -19,6 +19,8 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
   | 6 | glass, ice, crystal: translucent solid with highlights | opacity |
   | 7 | raw colour of a view mode (temperature ...): no light, no effects | 0 |
 
+  Water that falls fast and the surface where something fell in are foam: the engine whitens their RGB and raises the opacity (class 2, extra 15 to 28), so the page need not do anything. Waves are drawn by the engine too: near a wave the drawn surface stands up to 3 cells over or under the real one and comes back by itself, while the cells of the world stay where they are. Damp sand and earth come darker in RGB. The page may add sparkle to pale cells of class 2 with extra over 22.
+
 - `light`, Uint8, `cw * ch * 4` (one texel per 4 × 4 cells; sample it with linear filtering): R how much sunlight arrives (0..255, without the hour of the day: multiply by `info.day`), G B A light of fire and lamps as red, green, blue (255 is 1.6).
 - `aux`, same size: R vapour (clouds high up where it is over ~70), G radioactivity, B wind x (128 is none, 16 per cell and tick), A air pressure (128 is normal).
 - `microbes`, Uint8, 6 bytes each: species, state (1 infected by a virus, 2 to 14 stage of division, 16 joined, 32 eating, 48 holding on, 64 cyst), x low, x high, y low, y high; x is in 1/32 cell, y in 1/64.

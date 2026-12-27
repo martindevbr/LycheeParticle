@@ -265,11 +265,15 @@ test "air stone gives oxygen, filter cleans, feeder feeds; the water stays" {
 	_fill(s, M_ALIMENTADOR, 25, 70, 25, 70)
 	settle(s)
 	n := _count(s, M_AGUA)
-	_run(s, 1500)
+	fed := false        // each piece is eaten away by the water after a while
+	for k in 0..60 {
+		_run(s, 50)
+		if _count(s, M_RACAO) > 0 { fed = true }
+	}
 	print("water ${n} > ${_count(s, M_AGUA)}, o2 ${s.o2[chunk_at(s, 31, 78)]}, tox ${s.tox[chunk_at(s, 50, 78)]} food ${_count(s, M_RACAO)}\n")
 	assert abs(_count(s, M_AGUA) - n) < 30
 	assert s.o2[chunk_at(s, 31, 78)] > 0.6
-	assert _count(s, M_RACAO) > 0
+	assert fed
 }
 
 test "a pump fills the upper tank, through the air and through its water, and none is lost" {

@@ -19,9 +19,17 @@ fn meet(s World, i int, j int) {
 	if p.alloy && s.ph[i] != LIQUID && s.ph[j] != LIQUID && p.f != "Fe-C" { return }
 	id := mat_compound(s.mats, p)
 	t := min(2800.0, hot + _warmth(p.ex) * 0.6)
-	put(s, i, id, t)
-	if s.mats.form[id] == GAS { clear(s, j)
-		s.t[j] = t } else { put(s, j, id, t) }
+	// A cell of gas is next to nothing: what is solid or liquid keeps its cells, the gas is used up.
+	a := i
+	b := j
+	if s.ph[i] == GAS {
+		a = j
+		b = i
+	}
+	thin := s.ph[b] == GAS
+	put(s, a, id, t)
+	if thin || s.mats.form[id] == GAS { clear(s, b)
+		s.t[b] = t } else { put(s, b, id, t) }
 	_flash(s, i, p.ex)
 	label(s, i, subscript(p.f))
 	say(s, "p" + p.f, "${equation(c, p)} (${p.name})")
@@ -184,6 +192,30 @@ fn precipitate(s World, i int, j int) {
 	if o.f != "" && !o.alloy { s.ax[j] = mat_compound(q, o) }
 	label(s, i, subscript(p.f))
 	say(s, "pp" + p.f, "Precipitou ${p.name}, ${subscript(p.f)}: um sólido insolúvel.")
+}
+
+test "a gas that is bound makes no new cells" {
+	s := world_new(64, 48, 2)
+	for pair in [[25, 8], [11, 17], [26, 8], [1, 8]] {
+		for swap in 0..2 {
+			i := 20 * 64 + 20
+			clear(s, i)
+			clear(s, i + 1)
+			put(s, i + swap, pair[0], 900.0)
+			put(s, i + 1 - swap, pair[1], 900.0)
+			was := 0
+			for j in [i, i + 1] { if s.ph[j] != GAS { was += 1 } }
+			for k in 0..4000 { if s.m[i] == pair[swap] && s.m[i + 1] == pair[1 - swap] {
+				s.t[i] = 900.0
+				s.t[i + 1] = 900.0
+				meet(s, i, i + 1)
+			} }
+			n := 0
+			for j in [i, i + 1] { if s.ph[j] != GAS { n += 1 } }
+			assert s.m[i] != pair[swap] || s.m[i + 1] != pair[1 - swap]
+			assert n <= max(was, 1)      // two gases may leave one cell of a solid
+		}
+	}
 }
 
 test "elements react" {

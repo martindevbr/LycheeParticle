@@ -1,8 +1,12 @@
 // Air pressure and wind, and the spreading of what is dissolved in air and water: oxygen, carbon
 // dioxide, vapour, nutrients, organic matter, antibiotic. All of it on chunks.
 import "../core/world.lych"
+import "blast.lych"
+import "fly.lych"
 
 fn air_step(s World) {
+	waves_step(s)
+	_gusts(s)
 	_pressure(s)
 	k := s.tick & 7
 	if k == 0 { _gases(s, s.o2) }
@@ -28,6 +32,8 @@ fn _pressure(s World) {
 			c := cy * cw + cx
 			loss := 0.985
 			if s.n_water[c] > 8 { loss = 0.94 }
+			// Leaves, stones and the ground brake the wind that blows between them.
+			else if s.n_solid[c] > 0 { loss -= 0.004 * float(s.n_solid[c]) }
 			a := u[c] * loss
 			b := v[c] * loss
 			if cx < cw - 1 && s.open_r[c] > 0.0 { a += (p[c] - p[c + 1]) * 0.18 * s.open_r[c] } else { a = a * 0.5 }
@@ -137,10 +143,31 @@ fn _wind(s World) {
 	if s.wind == 0.0 { return }
 	for cy in 0..s.ch {
 		k := 0.05 * (1.0 - float(cy) / float(s.ch) * 0.7)
-		for cx in 0..s.cw {
-			c := cy * s.cw + cx
-			if s.n_gas[c] == 16 && s.sun[c] > 0.25 { s.vx[c] += (s.wind - s.vx[c]) * k }
+		// Along the wind: behind an obstacle there is a lee, which fills up again further on.
+		lee := 0.0
+		for q in 0..s.cw {
+			c := cy * s.cw + q
+			if s.wind < 0.0 { c = cy * s.cw + s.cw - 1 - q }
+			lee = lee * 0.92
+			if s.n_solid[c] > 3 && q > 0 { lee = max(lee, min(0.65, float(s.n_solid[c]) * 0.08)) }
+			if s.n_gas[c] != 16 || s.sun[c] <= 0.25 { continue }
+			s.vx[c] += (s.wind * (1.0 - lee) - s.vx[c]) * k
 		}
+	}
+}
+
+// Storms and blasts tear off leaves and petals.
+fn _gusts(s World) {
+	for k in 0..s.cn / 200 + 1 {
+		c := rnd(s) % s.cn
+		v := abs(s.vx[c]) + abs(s.vy[c])
+		if v < 3.2 { continue }
+		r := rnd(s)
+		i := (c / s.cw * 4 + (r & 3)) * s.w + c % s.cw * 4 + (r >> 2 & 3)
+		id := s.m[i]
+		if s.ph[i] != RIGID || (id != M_FOLHA && id != M_FLOR) || !inside(s, i % s.w, i / s.w) { continue }
+		shatter(s, i)
+		throw_cell(s, i, s.vx[c] * 0.6, s.vy[c] * 0.6 - 0.4)
 	}
 }
 

@@ -1,5 +1,6 @@
 // Explosions and lightning: heat, pressure, broken walls and thrown cells.
 import "../core/world.lych"
+import "fly.lych"
 
 fn explode(s World, x int, y int, power float) {
 	r := int(clampf(sqrt(power) * 3.0, 3.0, 56.0))
@@ -17,6 +18,8 @@ fn explode(s World, x int, y int, power float) {
 			}
 		}
 	}
+	fly_ready(s)
+	_eject(s, x, y, r, power)
 	cx := x >> 2
 	cy := y >> 2
 	cr := r / 4 + 1
@@ -51,13 +54,30 @@ fn explode(s World, x int, y int, power float) {
 	}
 }
 
+// Loose cells at the surface fly up and away, the near ones fastest; water rises in a column.
+fn _eject(s World, x int, y int, r int, power float) {
+	for yy in max(2, y - r)..min(s.h - 2, y + r + 1) {
+		for xx in max(2, x - r)..min(s.w - 2, x + r + 1) {
+			i := yy * s.w + xx
+			if s.ph[i] != POWDER && s.ph[i] != LIQUID { continue }
+			dx := float(xx - x)
+			dy := float(yy - y)
+			d := sqrt(dx * dx + dy * dy) + 1.0
+			if d > float(r) { continue }
+			f := min(6.0, sqrt(power) * 2.2 / sqrt(d)) * (0.5 + rndf(s) * 0.6) / (0.6 + s.mats.dens[s.m[i]] * 0.25)
+			if f > 0.5 { throw_cell(s, i, dx / d * f, -f * (0.4 + 0.5 * abs(dy) / d)) }
+		}
+	}
+	push_wave(s, x, y, min(1.5, power * 0.05))
+}
+
 // A rigid cell breaks into what falls.
 fn shatter(s World, i int) {
 	id := s.m[i]
 	if s.mats.hard[id] > 50000.0 { return }
 	if id == M_GRANITO || id == M_BASALTO || id == M_CONCRETO || id == M_CALCARIO || id == M_TIJOLO || id == M_MARMORE || id == M_OBSIDIANA { s.m[i] = M_CASCALHO }
 	else if id == M_FOLHA || id == M_CAULE || id == M_FLOR || id == M_ALGA || id == M_RAIZ || id == M_MUSGO || id == M_CORAL { s.m[i] = M_ORGANICO }
-	else if id == M_TRONCO { s.m[i] = M_SERRAGEM }
+	else if id == M_TRONCO || id == M_MADEIRA { s.m[i] = M_SERRAGEM }
 	s.ph[i] = POWDER
 	s.ax[i] = 0
 	wake(s, i)

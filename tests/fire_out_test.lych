@@ -1,0 +1,62 @@
+// How fire ends: no oxygen, water, carbon dioxide. All combustibles.
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/phys/heat.lych"
+import "../src/phys/move.lych"
+import "../src/phys/fall.lych"
+import "../src/phys/chunks.lych"
+import "../src/phys/air.lych"
+import "../src/chem/react.lych"
+import "../src/chem/burn.lych"
+import "fire_kit.lych"
+
+test "without oxygen nothing burns but explosives" {
+	s := fire_lab(1)
+	bad := make([]str, 0)
+	for id in fire_fuels(s) {
+		s = fire_lab(id)
+		fire_walls(s)
+		fire_lay(s, id, 16, 48, s.mats.ign[id] + 80.0)
+		for c in 0..s.cn { s.o2[c] = 0.05 }
+		before := fire_left(s, id)
+		for k in 0..300 {
+			fire_run(s, 1)
+			for i in 0..s.n { if s.m[i] == id { s.t[i] = max(s.t[i], min(s.mats.ign[id] + 80.0, min(s.mats.bp[id], s.mats.dec[id]) - 5.0)) } }
+		}
+		n := fire_left(s, id)
+		if own_oxygen(s, id) {
+			if n > 60 { append(bad, "${s.mats.key[id]}: brings its oxygen, ${n} left") }
+		}
+		else if n < 118 && s.mats.bp[id] > s.mats.ign[id] && s.mats.dec[id] > s.mats.ign[id] { append(bad, "${s.mats.key[id]}: burned without air, ${n} left") }
+	}
+	fire_end(bad)
+}
+
+fn _flames(s World) int { return fire_left(s, M_FOGO) }
+
+test "water and carbon dioxide put fire out" {
+	s := fire_lab(1)
+	bad := make([]str, 0)
+	for id in fire_fuels(s) {
+		if own_oxygen(s, id) || s.mats.form[id] == GAS || phase_at(s.mats, id, 20.0) == LIQUID || s.mats.boom[id] > 0.0 { continue }
+		for gas in 0..2 {
+			s = fire_lab(id)
+			fire_walls(s)
+			fire_lay(s, id, 16, 48, 20.0)
+			for x in 16..48 { for y in 41..45 { i := y * 64 + x
+				if s.m[i] == M_AR { flame(s, i, 900.0, id) } else { s.t[i] = s.mats.ign[id] + 60.0 } } }
+			fire_run(s, 25)
+			was := fire_stuff(s)
+			if was < 40 { continue }       // gone before help came
+			for y in 20..42 { for x in 16..48 { i := y * 64 + x
+				if s.ph[i] == GAS { if gas == 1 { put(s, i, M_CO2, 5.0) } else { put(s, i, M_AGUA, 15.0) } } } }
+			if gas == 1 { for c in 0..s.cn { s.o2[c] = 0.1 } }
+			fire_run(s, 400)
+			if _flames(s) > 0 && (gas == 1 || s.mats.dens[id] >= 1.0) { append(bad, "${s.mats.key[id]}: ${_flames(s)} flames, gas ${gas}") }
+			// Fat, wax and foam swim up and go on burning on the water, sugar dissolves in it.
+			if gas == 0 && (s.mats.dens[id] < 1.0 && s.mats.mp[id] < s.mats.ign[id] || s.mats.dens[id] < 0.1 || id == M_ACUCAR) { continue }
+			if fire_stuff(s) < was * 3 / 4 { append(bad, "${s.mats.key[id]}: ${was} > ${fire_stuff(s)} after it was put out, gas ${gas}") }
+		}
+	}
+	fire_end(bad)
+}

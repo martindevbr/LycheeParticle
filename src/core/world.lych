@@ -215,6 +215,20 @@ struct Label {
 	text str
 }
 
+struct Tilt {
+	at []int         // where its cells are now
+	rx []int         // where they began, seen from the pivot: to the falling side, up
+	ry []int
+	id []int
+	px int
+	py int
+	side int
+	a float          // angle in radians, and its speed
+	va float
+	w int            // size of the world for which this holds
+	n int
+}
+
 // A tree or a stalk that is falling over: its cells around the place where it broke (life/topple.lych).
 struct Fell {
 	x float
@@ -335,6 +349,12 @@ struct World {
 	dug_day int      // the day + 1 for which dug_from holds: what was dug out before it
 	dug_from int
 	vel []int        // speed of a falling cell, 256 is one cell per tick; counts when it moved in the last tick
+	veh []int        // the same to the right, for thrown cells (phys/fly.lych)
+	wave []float     // chunks of water: height of the wave in cells, its speed, foam 0..1
+	wave_v []float
+	foam []float
+	waving int       // ticks for which waves still run
+	tilts []Tilt     // pieces that are falling over (phys/fall.lych)
 	germ_way []int   // how each species of microbe moves, from data/microbes.lych
 	germ_home []int  // how many microbes of each species a drop began with; the lake around it sends the lost ones again
 	falls []Fell     // trunks and stalks on their way down (life/topple.lych)
@@ -344,6 +364,18 @@ struct World {
 	spring int       // cells of water that ground water keeps here, 0 for none
 	spring_y int     // and the highest row it reaches
 	wells int        // cells still to come
+	// what rests (each made by the module that uses it)
+	quiet []int      // four chunks side by side, chunk row * bw + block column: 0 looked at always, 1 only its water and poisons settle, 2 nothing happens
+	sour []float     // sum of acids and bases of a chunk, and its poisons, at the last look
+	foul []float
+	calm []int       // blocks: 1 when no heat flows there
+	lit []int        // rows of chunks: how long light other than the sun may still be there
+	breeze []int     // blocks: ticks for which the air there is still worked out at every tick; -1 closed ground
+	stir []float
+	hot []float      // materials: a solid under this temperature and a liquid between these two stay what they are
+	thaw []float
+	boils []float
+	drawn []int      // blocks: 1 changed since the last picture
 }
 
 fn world_new(w int, h int, seed int) World {

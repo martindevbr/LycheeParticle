@@ -1,4 +1,5 @@
 // What happens when two materials touch:  a+b>c+d | chance per contact | from °C | heat °C | message
+// Gas is thin: a rule may not give more solid and liquid cells than it takes.
 // "=" the material stays, "-" it is used up (air), f:Mg.Cl the compound of two elements. Keys are those of materials.lych or symbols of elements.
 fn data_reactions() str {
 	return "cal+agua>cal_hid+-|.2|-|140|CaO + H₂O → Ca(OH)₂: a cal viva reagiu com a água e esquentou muito.
@@ -46,7 +47,7 @@ so2+agua>-+chuva_ac|.08|-|3|SO₂ na água: chuva ácida.
 no2+agua>-+chuva_ac|.08|-|3|NO₂ na água: chuva ácida.
 hcl+nh3>nh4cl+-|.4|-|30|NH₃ + HCl → NH₄Cl: fumaça branca de cristais.
 nh3+nitrico>nitrato+-|.3|-|40|Amônia e ácido nítrico: nitrato de amônio, adubo.
-nh3+acido>nh4cl+agua|.3|-|20|Amônia e ácido formaram cloreto de amônio.
+nh3+acido>-+nh4cl|.3|-|20|Amônia e ácido formaram cloreto de amônio.
 chuva_ac+cal_hid>agua+gesso|.1|-|5|A cal neutralizou a chuva ácida.
 chuva_ac+bicarbonato>agua+co2|.1|-|2|O bicarbonato neutralizou a chuva ácida.
 oleo+soda>sabao+=|.04|-|8|Óleo + soda: saponificação, formou sabão.
@@ -71,7 +72,7 @@ ferrugem+co>Fe+co2|.1|600|10|O CO reduziu o minério de ferro.
 magnetita+carvao>Fe+co2|.05|750|-20|Magnetita e carvão viraram ferro.
 cuo+carvao>Cu+co2|.06|600|0|Óxido de cobre e carvão: cobre, como na Idade do Bronze.
 cuo+C>Cu+co2|.06|600|0|Óxido de cobre e carvão viraram cobre.
-cuo+H>Cu+agua|.1|300|20|O hidrogênio reduziu o óxido de cobre.
+cuo+H>Cu+-|.1|300|20|O hidrogênio reduziu o óxido de cobre.
 Fe+carvao>aco+aco|.03|1150|0|Ferro e carbono: aço.
 Fe+C>aco+aco|.03|1150|0|Ferro e carbono: aço.
 Cu+Sn>bronze+bronze|.05|900|0|Cobre e estanho: bronze.
@@ -120,7 +121,7 @@ permanganato+agua_oxi>Mn+O|.3|-|60|O permanganato arranca o oxigênio da água o
 permanganato+etanol>Mn+vinagre|.04|-|20|O permanganato oxidou o álcool em ácido acético.
 permanganato+acucar>Mn+co2|.03|-|30|O camaleão químico: o açúcar muda a cor do permanganato.
 iodeto+agua_oxi>=+O|.35|-|45|Pasta de dente de elefante: o iodeto solta o oxigênio de uma vez.
-iodeto+Cl>f:K.Cl+I|.2|-|10|O cloro tirou o lugar do iodo.
+iodeto+Cl>I+-|.2|-|10|O cloro tirou o lugar do iodo.
 nitrato_pb+iodeto>iodeto_pb+iodeto_pb|.4|-|1|Pb(NO₃)₂ + 2 KI → PbI₂: a chuva de ouro.
 nitrato_ag+sal>agcl+-|.4|-|1|AgNO₃ + NaCl → AgCl: o pó branco da fotografia.
 nitrato_ag+Cu>Ag+cobre_sulf|.05|-|4|O cobre trocou de lugar com a prata, que cresce em cristais.
@@ -130,7 +131,7 @@ silicato+cloreto_co>=+jardim_q|.12|-|0|Jardim químico: o cobalto cresceu em tub
 silicato+cloreto_ca>=+jardim_q|.12|-|0|Jardim químico: o cálcio cresceu em tubos brancos.
 silicato+sulfato_mg>=+jardim_q|.12|-|0|Jardim químico: o magnésio cresceu em fios.
 silicato+acido>agua+opala|.1|-|3|O ácido fez a sílica virar gel, como na formação da opala.
-silicato+co2>soda_po+opala|.03|-|1|O CO₂ endureceu o vidro líquido.
+silicato+co2>opala+-|.03|-|1|O CO₂ endureceu o vidro líquido.
 soda_po+quartzo>silicato+co2|.02|1000|0|Barrilha e quartzo quentes: vidro líquido.
 agua_sanit+acido>Cl+agua|.3|-|8|Água sanitária com ácido solta cloro, um gás venenoso.
 agua_sanit+vinagre>Cl+agua|.1|-|4|Água sanitária com vinagre solta cloro. Nunca faça isso em casa.
@@ -151,7 +152,7 @@ cal_hid+soda_po>calcario+naoh_s|.05|-|2|Cal e barrilha: a receita antiga da soda
 sulfato_mg+soda>magnesia+agua|.05|-|2|O magnésio virou um pó branco: leite de magnésia.
 magnesia+acido>f:Mg.Cl+agua|.1|-|10|O antiácido neutralizou o ácido.
 magnesia+citrico>agua+-|.05|-|3|A magnésia neutralizou o limão.
-Mg+co2>magnesia+C|.2|500|900|O magnésio queima até dentro do gás carbônico.
+Mg+co2>magnesia+-|.2|500|900|O magnésio queima até dentro do gás carbônico.
 Mg+areia>magnesia+Si|.1|700|600|O magnésio tirou o oxigênio da areia: silício.
 luminol+agua_oxi>brilho_azul+=|.3|-|0|Luminol: luz azul sem calor.
 luminol+sangue>brilho_azul+=|.3|-|0|O ferro do sangue acendeu o luminol: é assim que a perícia encontra vestígios.
