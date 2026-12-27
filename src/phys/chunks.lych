@@ -1,0 +1,166 @@
+// The coarse grid: what each chunk of 4 × 4 cells holds, how open its borders are, how much light
+// passes and starts in it. Everything that works on chunks reads these sums. A quarter of the rows per tick.
+import "../core/world.lych"
+import "gadgets.lych"
+
+fn chunks_step(s World) {
+	for y in 0..s.ch { if (y + s.tick) & 3 == 0 { _chunk_row(s, y) } }
+}
+
+fn chunks_all(s World) {
+	for y in 0..s.ch { _chunk_row(s, y) }
+}
+
+// How much light a cell takes away, for a whole chunk of it.
+fn _opacity(s World, i int) float {
+	id := s.m[i]
+	p := s.ph[i]
+	if id == M_AR { return 0.0004 }
+	if p == GAS {
+		if id == M_FUMACA || id == M_GAS_VULC { return 0.12 }
+		return 0.01
+	}
+	if p == LIQUID {
+		if id == M_AGUA { return 0.012 }
+		if id == M_PETROLEO { return 0.8 }
+		return 0.1
+	}
+	if id == M_VIDRO || id == M_AGUA || id == M_QUARTZO || id == M_DIAMANTE { return 0.05 }
+	if id == M_FOLHA || id == M_CAULE || id == M_FLOR || id == M_ALGA || id == M_CORAL { return 0.16 }
+	if id == M_TRONCO || id == M_FRUTO { return 0.2 }
+	return 0.75
+}
+
+fn _chunk_row(s World, cy int) {
+	w := s.w
+	m := s.m
+	ph := s.ph
+	for cx in 0..s.cw {
+		c := cy * s.cw + cx
+		water := 0
+		solid := 0
+		gas := 0
+		wet := 0.0
+		dark := 0.0
+		temp := 0.0
+		acid := 0.0
+		bad := 0.0
+		er := 0.0
+		eg := 0.0
+		eb := 0.0
+		for y in cy * 4..cy * 4 + 4 {
+			for x in cx * 4..cx * 4 + 4 {
+				i := y * w + x
+				id := m[i]
+				t := s.t[i]
+				temp += t
+				if id == M_AR {
+					gas += 1
+					dark += 0.0004
+				} else {
+					f := s.mats.fl[id]
+					p := ph[i]
+					// The outer wall is a border, not a roof.
+					if x > 0 && x < w - 1 && y > 0 { dark += _opacity(s, i) }
+					if p == GAS { gas += 1 }
+					else if p == LIQUID {
+						if f & F_WATERY != 0 { water += 1 }
+						if f & F_ACID != 0 { acid -= 1.0 }
+						if f & F_BASE != 0 { acid += 1.0 }
+						if id == M_VINAGRE || id == M_CHUVA_AC || id == M_CITRICO { acid -= 0.4 }
+						if s.ax[i] == M_ANTIBIOTICO { s.abx[c] = min(4.0, s.abx[c] + 0.01) }
+					} else {
+						solid += 1
+						if p == POWDER && (id == M_TERRA || id == M_HUMUS) { wet += float(s.ax[i]) * 0.01 }
+					}
+					if f & F_TOXIC != 0 && id != M_ACIDO { bad += 1.0 }
+					if s.ax[i] > 0 && p == LIQUID && s.mats.fl[s.ax[i]] & F_TOXIC != 0 { bad += 0.5 }
+					if id == M_FOGO {
+						er += 0.16
+						eg += 0.08
+						eb += 0.02
+					} else if id == M_PLASMA {
+						er += 0.14
+						eg += 0.1
+						eb += 0.22
+					} else if s.tick - s.el[i] < 16 && (id == M_LAMPADA || id == M_NEON_L) {
+						if id == M_LAMPADA {
+							er += 0.5
+							eg += 0.46
+							eb += 0.36
+						} else {
+							er += 0.5
+							eg += 0.1
+							eb += 0.2
+						}
+					} else if s.tick - s.el[i] < 16 && is_led(id) {
+						if id == M_LED_R { er += 0.4 }
+						else if id == M_LED_G { eg += 0.36 }
+						else if id == M_LED_B {
+							eb += 0.5
+							eg += 0.06
+						} else {
+							er += 0.12
+							eb += 0.4
+						}
+					} else if id == M_BRILHO_AZUL {
+						eb += 0.12
+						eg += 0.05
+					} else if f & F_RADIO != 0 && id > 118 {
+						eg += 0.02
+					}
+				}
+				if t > 550.0 && id != M_FOGO {
+					k := min(1.0, (t - 550.0) / 900.0) * 0.2
+					if id == M_AR { k = k * 0.2 }
+					er += k
+					eg += k * 0.45
+					if t > 1400.0 { eb += k * min(0.8, (t - 1400.0) / 2500.0) }
+				}
+			}
+		}
+		s.n_water[c] = water
+		s.n_solid[c] = solid
+		s.n_gas[c] = gas
+		s.temp[c] = temp / 16.0
+		s.trans[c] = clampf(1.0 - dark / 4.0, 0.05, 1.0)
+		s.er[c] = min(er, 1.6)
+		s.eg[c] = min(eg, 1.4)
+		s.eb[c] = min(eb, 1.4)
+		if water > 0 {
+			target := 7.0 + clampf(acid / float(water) * 7.0, -7.0, 7.0) - clampf((s.co2[c] - 1.0) * 0.25, -0.5, 1.6)
+			s.ph_c[c] = s.ph_c[c] + (clampf(target, 0.0, 14.0) - s.ph_c[c]) * 0.2
+		} else { s.ph_c[c] = 7.0 }
+		s.tox[c] = s.tox[c] + (min(1.0, bad * 0.12) - s.tox[c]) * 0.15
+		_borders(s, c, cx, cy)
+	}
+}
+
+fn _borders(s World, c int, cx int, cy int) {
+	free := 0
+	if cx < s.cw - 1 {
+		for k in 0..4 {
+			i := (cy * 4 + k) * s.w + cx * 4 + 3
+			if s.ph[i] == GAS || s.ph[i] == LIQUID { if s.ph[i + 1] == GAS || s.ph[i + 1] == LIQUID { free += 1 } }
+		}
+	}
+	s.open_r[c] = float(free) * 0.25
+	free = 0
+	if cy < s.ch - 1 {
+		for k in 0..4 {
+			i := (cy * 4 + 3) * s.w + cx * 4 + k
+			if s.ph[i] == GAS || s.ph[i] == LIQUID { if s.ph[i + s.w] == GAS || s.ph[i + s.w] == LIQUID { free += 1 } }
+		}
+	}
+	s.open_d[c] = float(free) * 0.25
+}
+
+test "sums of a chunk" {
+	s := world_new(64, 48, 2)
+	for x in 20..24 { for y in 20..24 { put(s, y * 64 + x, M_AGUA, 20.0) } }
+	for y in 20..24 { put(s, y * 64 + 24, M_ACO, 20.0) }
+	chunks_all(s)
+	c := chunk_at(s, 21, 21)
+	assert s.n_water[c] == 16 && s.n_solid[c + 1] == 4
+	assert s.open_r[c] == 0.0 && s.open_r[c - 1] == 1.0
+}

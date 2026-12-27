@@ -1,0 +1,31 @@
+// The world does not end at the edge of the window: flying animals that belong to a landscape come in
+// again from outside when few of them are left. Closed tanks get no visitors.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+
+const VISIT_EVERY = 500
+
+fn visit_step(s World) {
+	if s.sealed || len(s.pop) != len(s.fauna) { return }
+	if len(s.native) == 0 {
+		s.native = make([]int, len(s.pop))
+		for i, n in s.pop { s.native[i] = n }
+	}
+	if s.tick % VISIT_EVERY != 0 || len(s.native) != len(s.pop) { return }
+	from := rnd(s) % len(s.pop)
+	for q in 0..len(s.pop) {
+		k := (from + q) % len(s.pop)
+		f := s.fauna[k]
+		if s.native[k] < 2 || f.mode != FLY || s.pop[k] * 3 > s.native[k] { continue }
+		if s.base_temp < f.cold || s.base_temp > f.hot { continue }
+		x := 5.0
+		if rnd(s) & 1 == 0 { x = float(s.w) - 6.0 }
+		for try in 0..12 {
+			y := between(s, 6.0, float(s.h) * 0.7)
+			if s.m[cell_at(s, x, y)] != M_AR { continue }
+			for one in 0..2 + rnd(s) % 3 { animal_add(s, k, x, y + float(one)) }
+			return
+		}
+	}
+}

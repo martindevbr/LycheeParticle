@@ -1,0 +1,214 @@
+// The body of an animal: birth, growth, hunger and thirst, cold, poison, illness, death and what is left.
+// Decisions are in mind.lych, movement in walk.lych.
+import "../core/world.lych"
+import "../phys/light.lych"
+import "bio.lych"
+import "breed.lych"
+
+const STARVE = 0.00007         // hunger per tick at rest: two days without food, less for the small
+const YOUNG = 0.25             // part of life until adult
+const LARVA = 0.15
+const EGG = 0.04
+
+fn animal_new(s World, sp int, x float, y float) Animal {
+	f := s.fauna[sp]
+	a := Animal{
+		id: s.next_id, sp: sp, x: x, y: y, e: between(s, 0.5, 0.9), hp: 1.0, size: between(s, 0.9, 1.1), spd: between(s, 0.9, 1.1), sight: between(s, 0.9, 1.1),
+		dir: (rnd(s) & 1) * 2 - 1, tx: x, ty: y, sex: rnd(s) & 1, taste: rnd(s) % len(f.kinds), home_x: x, think: rnd(s) & 15, thirst: rndf(s) * 0.4
+	}
+	s.next_id += 1
+	return a
+}
+
+// A grown one, as the user or a scene places it.
+fn animal_add(s World, sp int, x float, y float) {
+	if len(s.animals) >= MAX_ANIMALS || !inside(s, int(x), int(y)) { return }
+	a := animal_new(s, sp, x, y)
+	a.age = int(s.fauna[sp].life * DAY_TICKS * between(s, 0.26, 0.6))
+	append(s.animals, a)
+	s.by_id[a.id] = a
+}
+
+fn age01(s World, a Animal) float { return float(a.age) / (s.fauna[a.sp].life * DAY_TICKS) }
+
+fn is_larva(s World, a Animal) bool { return s.fauna[a.sp].birth == 'm' && age01(s, a) < LARVA }
+
+// Length in cells now.
+fn length(s World, a Animal) float {
+	k := age01(s, a) / YOUNG
+	return s.fauna[a.sp].size * a.size * (0.35 + 0.65 * min(1.0, k))
+}
+
+// How it moves now: a caterpillar walks, a tadpole swims.
+fn mode_of(s World, a Animal) int {
+	f := s.fauna[a.sp]
+	if is_larva(s, a) {
+		if f.nymph { return SWIM }
+		return WALK
+	}
+	return f.mode
+}
+
+fn cell_at(s World, x float, y float) int {
+	return clampi(int(y), 1, s.h - 2) * s.w + clampi(int(x), 1, s.w - 2)
+}
+
+// One tick of being alive. False when it died.
+fn live(s World, a Animal, f Fauna) bool {
+	a.age += 1
+	if a.cool > 0 { a.cool -= 1 }
+	if a.fear > 0 { a.fear -= 1 }
+	if a.state == 5 {
+		_egg(s, a, f)
+		return a.hp > 0.0
+	}
+	k := 1.0
+	if a.state == 4 { k = 0.45 }
+	if a.state == 2 { k = 2.2 }
+	if a.state == 4 && _winter_sleep(s, a, f) { k = 0.06 }
+	k = k * clampf(1.35 - f.size * 0.06, 0.75, 1.3)
+	a.e -= STARVE * k
+	if f.mode != SWIM && f.home != 'S' { a.thirst = min(1.0, a.thirst + 0.00008 * k) }
+	if a.preg > 1 || a.preg == 1 && f.birth == 'v' {      // ripe eggs wait for a nest at 1
+		a.preg -= 1
+		a.e -= STARVE * 0.5
+		if a.preg == 0 { give_birth(s, a, f) }
+	}
+	if (s.tick + a.id) & 7 != 0 { return a.hp > 0.0 }
+	return _feel(s, a, f)
+}
+
+fn _winter_sleep(s World, a Animal, f Fauna) bool {
+	return s.t[cell_at(s, a.x, a.y)] < f.cold + 6.0 && one_of(f.shape, "bear snake lizard frog turtle hedgehog snail bat ladybug salamander axolotl croc bug waterbug spider waterspider ant")
+}
+
+fn _egg(s World, a Animal, f Fauna) {
+	i := cell_at(s, a.x, a.y)
+	t := s.t[i]
+	if t > 48.0 || t < -8.0 { a.hp = 0.0 }
+	if s.ph[i] == LIQUID && f.mode != SWIM && f.home != 'B' && !f.nymph { a.hp -= 0.002 }     // eggs of the land drown
+	// Eggs sink or fall until something holds them.
+	if s.ph[i + s.w] == GAS || (s.ph[i + s.w] == LIQUID && s.ph[i] == LIQUID) { a.y += 0.5 }
+	if age01(s, a) > EGG {
+		a.state = 0
+		a.e = 0.55
+		s.births += 1
+		if f.birth == 'm' { say(s, "larva" + f.key, "Ovos de ${lower(f.name)} eclodiram: saíram larvas, que ainda vão se transformar.") }
+	}
+}
+
+// Every 8 ticks: air, heat, poison, illness.
+fn _feel(s World, a Animal, f Fauna) bool {
+	i := cell_at(s, a.x, a.y)
+	c := chunk_of(s, i)
+	mode := mode_of(s, a)
+	hurt := 0.0
+	t := s.t[i]
+	if t < f.cold - 3.0 && !_winter_sleep(s, a, f) { hurt += min(0.05, (f.cold - 3.0 - t) * 0.0008) }
+	if t > f.hot + 6.0 { hurt += min(0.3, (t - f.hot - 6.0) * 0.002) }
+	if a.e <= 0.0 {
+		a.e = 0.0
+		hurt += 0.004
+		say(s, "fome" + f.key, "${f.name} está morrendo de fome.")
+	}
+	if a.thirst >= 1.0 { hurt += 0.004 }
+	// Breath.
+	wet := s.ph[i] == LIQUID
+	use := 0.00004 * f.size
+	s.o2[c] = max(0.0, s.o2[c] - use)
+	s.co2[c] = min(20.0, s.co2[c] + use)
+	if s.o2[c] < 0.3 { hurt += (0.3 - s.o2[c]) * 0.03 }
+	if s.co2[c] > 6.0 { hurt += 0.004 }
+	if mode == SWIM && !wet && s.n_water[c] < 3 && f.home != 'B' && !one_of(f.shape, "whale dolphin seal") { hurt += 0.012 }
+	if mode != SWIM && f.home != 'B' && wet {
+		head := cell_at(s, a.x, a.y - length(s, a) * 0.3 - 1.0)
+		if s.ph[head] == LIQUID { hurt += 0.012 }
+	}
+	if is_larva(s, a) && wet && !f.nymph { hurt += 0.006 }
+	if mode == BURROW && s.ph[i] == GAS && s.n_gas[c] > 15 { hurt += 0.0004 }
+	// Those of the bottom pick crumbs too small to see out of the sand.
+	if wet && f.eats & EAT_ORGANIC != 0 && a.e < 0.8 && a.state != 4 && s.org[c] > 0.02 {
+		a.e += 0.0012
+		s.org[c] -= 0.0015
+	}
+	hurt += s.tox[c] * 0.006 + max(0.0, s.rad[c] - 0.4) * 0.006
+	if mode == SWIM { hurt += max(0.0, abs(s.ph_c[c] - 7.2) - 2.2) * 0.006 }
+	// What it stands in.
+	id := s.m[i]
+	if id != M_AR && id != M_AGUA {
+		b := bio_of(s, id)
+		hurt += b.animal * 0.04
+		if wet { a.drunk = min(1.0, a.drunk + b.drunk * 0.02) }
+		if s.mats.fl[id] & (F_ACID | F_BASE) != 0 { hurt += 0.05 }
+	}
+	else if wet && s.ax[i] != 0 {
+		b := bio_of(s, s.ax[i])
+		hurt += b.animal * 0.01
+		a.metal = min(1.0, a.metal + b.metal * 0.002)
+	}
+	if a.metal > 0.35 {
+		hurt += (a.metal - 0.35) * 0.004
+		if a.metal > 0.6 { say(s, "metal" + f.key, "${f.name}: metal pesado acumulado no corpo. Ele sobe pela cadeia alimentar e fica mais forte em quem está no topo.") }
+	}
+	if a.drunk > 0.0 { a.drunk = max(0.0, a.drunk - 0.0015)
+		if a.drunk > 0.9 { hurt += 0.01 } }
+	_illness(s, a, f, c)
+	if a.sick > 0 { hurt += 0.0011 }
+	if age01(s, a) > a.size * 0.1 + 0.9 { hurt += 0.01 }
+	if hurt > 0.0 { a.hp -= hurt }
+	else if a.e > 0.3 { a.hp = min(1.0, a.hp + 0.002) }
+	return a.hp > 0.0
+}
+
+// Germs of microbes.lych in the same chunk infect; the ill spread them; who gets well is immune.
+fn _illness(s World, a Animal, f Fauna, c int) {
+	if a.sick > 0 {
+		a.sick -= 8
+		if rnd(s) % 30 == 0 && len(s.microbes) < MAX_MICROBES {
+			append(s.microbes, Microbe{sp: a.germ - 1, x: a.x + between(s, -2.0, 2.0), y: a.y - 1.0, e: 0.9, heat: 25.0, spd: 0.6})
+		}
+		if a.sick <= 0 {
+			a.sick = 0
+			a.immune = true
+			say(s, "imune" + f.key, "${f.name} venceu a infecção e agora tem anticorpos.")
+		}
+		return
+	}
+	if a.immune { return }
+	j := s.head[c]
+	for q in 0..8 {
+		if j < 0 || j >= len(s.microbes) { return }
+		m := s.microbes[j]
+		if s.germs[m.sp].role == R_GERM && m.e > 0.0 && rnd(s) % 12 == 0 {
+			a.sick = 2600
+			a.germ = m.sp + 1
+			m.e = -9.0
+			say(s, "doente" + f.key, "${f.name} pegou ${lower(s.germs[m.sp].name)}.")
+			return
+		}
+		j = s.next[j]
+	}
+}
+
+// What is left goes back into the food web.
+fn carcass(s World, a Animal, f Fauna, part float) {
+	s.deaths += 1
+	size := length(s, a)
+	n := clampi(int(size * size * 0.06 * part), 1, 40)
+	small := size < 6.0
+	placed := 0
+	for q in 0..n * 4 {
+		if placed >= n { return }
+		x := a.x + between(s, -size * 0.4, size * 0.4)
+		y := a.y + between(s, -size * 0.25, size * 0.2)
+		if !inside(s, int(x), int(y)) { continue }
+		i := cell_at(s, x, y)
+		if s.m[i] != M_AR && s.m[i] != M_AGUA { continue }
+		id := M_CARNE
+		if small || f.group == "solo" { id = M_ORGANICO }
+		else if placed % 5 == 4 { id = M_OSSO }
+		put(s, i, id, 20.0)
+		if id == M_CARNE && a.metal > 0.3 { s.ax[i] = 80 }       // the poison stays in the meat
+		placed += 1
+	}
+}

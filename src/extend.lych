@@ -1,0 +1,329 @@
+// Makes the world larger on any side while it runs. The new strip at the left or right goes on with the
+// ground and the water of its neighbour, seen as in a mirror; above there is air, below more rock.
+import "core/world.lych"
+import "sim.lych"
+import "phys/chunks.lych"
+import "phys/light.lych"
+import "life/grow.lych"
+import "scene/land.lych"
+
+const MOST_W = 2048
+const MOST_H = 768
+
+struct _Shift {
+	w int            // old size
+	h int
+	dx int           // cells added at the left and at the top
+	dy int
+}
+
+// side: left right up down. False when the world has its largest size.
+fn extend(s World, side str, cells int) bool {
+	n := clampi(cells / 16 * 16, 16, 512)
+	o := _Shift{w: s.w, h: s.h}
+	nw := s.w
+	nh := s.h
+	if side == "left" || side == "right" { nw = min(MOST_W, s.w + n) }
+	else if side == "up" || side == "down" { nh = min(MOST_H, s.h + n) }
+	if nw == s.w && nh == s.h { return false }
+	if side == "left" { o.dx = nw - s.w }
+	if side == "up" { o.dy = nh - s.h }
+	_cells(s, o, nw, nh)
+	_chunks(s, o)
+	_things(s, o)
+	s.grown = [o.dx, o.dy]
+	chunks_all(s)
+	if side == "left" { _plants(s, o, 1, o.dx) }
+	if side == "right" { _plants(s, o, o.w - 1, nw - 1) }
+	chunks_all(s)
+	light_all(s)
+	count_all(s)
+	return true
+}
+
+// The old column that column x of the new world is made from.
+fn _from(x int, w int) int {
+	if x < 1 { return clampi(1 - x, 1, w - 2) }
+	if x > w - 2 { return clampi(2 * w - 3 - x, 1, w - 2) }
+	return x
+}
+
+fn _cells(s World, o _Shift, nw int, nh int) {
+	m := s.m
+	t := s.t
+	ph := s.ph
+	ax := s.ax
+	v := s.v
+	el := s.el
+	n := nw * nh
+	s.w = nw
+	s.h = nh
+	s.n = n
+	s.m = make([]int, n)
+	s.t = make([]float, n, s.base_temp)
+	s.ph = make([]int, n, GAS)
+	s.ax = make([]int, n)
+	s.v = make([]int, n)
+	s.el = make([]int, n, -99)
+	s.mv = make([]int, n, -1)
+	s.bw = nw / 16
+	s.bh = nh / 16
+	s.bn = s.bw * s.bh
+	s.awake = make([]int, s.bn, AWAKE)
+	s.warm = make([]int, s.bn, 8)
+	for x in 0..nw {
+		ox := x - o.dx
+		fx := _from(ox, o.w)
+		new := ox < 1 || ox > o.w - 2
+		open := true         // false above something that people built
+		for back in 0..nh {
+			y := nh - 1 - back
+			i := y * nw + x
+			s.v[i] = rnd(s) & 255
+			if x == 0 || y == 0 || x == nw - 1 || y == nh - 1 {
+				put(s, i, M_PAREDE, 22.0)
+				continue
+			}
+			oy := y - o.dy
+			if oy < 1 { continue }
+			if oy > o.h - 2 {
+				_deeper(s, i, x, y, m[(o.h - 2) * o.w + fx], ph[(o.h - 2) * o.w + fx], t[(o.h - 2) * o.w + fx], ax[(o.h - 2) * o.w + fx])
+				continue
+			}
+			j := oy * o.w + fx
+			id := m[j]
+			if new {
+				if _built(s, id) { open = false }
+				if !open { continue }
+				if ph[j] == RIGID && id >= M_RAIZ && id <= M_CORAL {
+					_without_plant(s, i, m, ph, j, o.w)
+					continue
+				}
+			}
+			s.m[i] = id
+			s.t[i] = t[j]
+			s.ph[i] = ph[j]
+			s.ax[i] = ax[j]
+			s.v[i] = v[j]
+			s.el[i] = el[j]
+		}
+	}
+	for i in 0..n { if s.m[i] == M_AR && s.t[i] < -200.0 { s.t[i] = s.base_temp } }
+}
+
+fn _built(s World, id int) bool {
+	g := s.mats.group[id]
+	return g == "dispositivos" || g == "construcao" || g == "nuclear" || g == "explosivos"
+}
+
+// What was there before the plant: soil for a root, else the water or air beside it.
+fn _without_plant(s World, i int, m []int, ph []int, j int, w int) {
+	if m[j] == M_RAIZ {
+		put(s, i, M_TERRA, s.base_temp)
+		s.ax[i] = 40
+		return
+	}
+	for d in 1..12 { for k in [j - d, j + d, j - d * w] {
+		if k < 1 || k >= len(m) { continue }
+		if ph[k] == LIQUID {
+			put(s, i, m[k], s.base_temp)
+			return
+		}
+		if m[k] == M_AR { return }
+	} }
+}
+
+// Below the old floor: water stays water, air stays air, ground becomes rock with ores.
+fn _deeper(s World, i int, x int, y int, id int, ph int, t float, ax int) {
+	if ph == GAS { return }
+	if ph == LIQUID {
+		put(s, i, id, t)
+		s.ax[i] = ax
+		return
+	}
+	r := noise2(float(x) / 9.0, float(y) / 6.0, 77)
+	base := M_GRANITO
+	if id == M_CALCARIO || id == M_BASALTO || id == M_MARMORE { base = id }
+	rock := base
+	if r > 0.94 { rock = [M_CARVAO, M_FERRUGEM, M_QUARTZO, M_MALAQUITA, M_BAUXITA][int(noise1(float(x) / 60.0 + float(y) / 23.0, 5) * 4.99)] }
+	put(s, i, rock, t)
+	if t < 1000.0 { s.ph[i] = RIGID }
+	if rock == base && t < 500.0 { paint(s, i, mix_color(mix_color(s.mats.c_solid[base], 0x1c1820, 0.18), s.mats.c_solid[base], noise1(float(y) / 6.0 + noise1(float(x) / 40.0, 9) * 3.0, 8))) }
+}
+
+fn _field(a []float, s World, o _Shift, first float) []float {
+	b := make([]float, s.cn, first)
+	cw := o.w / 4
+	ch := o.h / 4
+	for cy in 0..s.ch {
+		oy := cy - o.dy / 4
+		if oy < 0 || oy >= ch { continue }
+		for cx in 0..s.cw {
+			ox := cx - o.dx / 4
+			if ox < 0 { ox = -1 - ox }
+			if ox >= cw { ox = 2 * cw - 1 - ox }
+			b[cy * s.cw + cx] = a[oy * cw + clampi(ox, 0, cw - 1)]
+		}
+	}
+	return b
+}
+
+fn _chunks(s World, o _Shift) {
+	s.cw = s.w / 4
+	s.ch = s.h / 4
+	s.cn = s.cw * s.ch
+	s.p = _field(s.p, s, o, 0.0)
+	s.vx = _field(s.vx, s, o, 0.0)
+	s.vy = _field(s.vy, s, o, 0.0)
+	s.o2 = _field(s.o2, s, o, 1.0)
+	s.co2 = _field(s.co2, s, o, 1.0)
+	s.hum = _field(s.hum, s, o, 0.2)
+	s.nut = _field(s.nut, s, o, 0.0)
+	s.org = _field(s.org, s, o, 0.0)
+	s.abx = _field(s.abx, s, o, 0.0)
+	s.tox = _field(s.tox, s, o, 0.0)
+	s.rad = _field(s.rad, s, o, 0.0)
+	s.ph_c = _field(s.ph_c, s, o, 7.0)
+	s.temp = _field(s.temp, s, o, s.base_temp)
+	s.sun = make([]float, s.cn, 1.0)
+	s.lr = make([]float, s.cn)
+	s.lg = make([]float, s.cn)
+	s.lb = make([]float, s.cn)
+	s.er = make([]float, s.cn)
+	s.eg = make([]float, s.cn)
+	s.eb = make([]float, s.cn)
+	s.open_r = make([]float, s.cn, 1.0)
+	s.open_d = make([]float, s.cn, 1.0)
+	s.trans = make([]float, s.cn, 1.0)
+	s.n_water = make([]int, s.cn)
+	s.n_solid = make([]int, s.cn)
+	s.n_gas = make([]int, s.cn, 16)
+	s.head = make([]int, s.cn, -1)
+}
+
+fn _moved(xs []int, s World, o _Shift) []int {
+	out := make([]int, 0, len(xs))
+	for i in xs { append(out, (i / o.w + o.dy) * s.w + i % o.w + o.dx) }
+	return out
+}
+
+fn _things(s World, o _Shift) {
+	dx := float(o.dx)
+	dy := float(o.dy)
+	for p in s.plants {
+		p.x += o.dx
+		p.y += o.dy
+		p.cells = _moved(p.cells, s, o)
+		p.leaves = _moved(p.leaves, s, o)
+		p.roots = _moved(p.roots, s, o)
+		for t in p.tips {
+			t.x += dx
+			t.y += dy
+		}
+	}
+	for q in s.organs {
+		q.x += o.dx
+		q.y += o.dy
+		q.cells = _moved(q.cells, s, o)
+	}
+	for a in s.animals {
+		a.x += dx
+		a.y += dy
+		a.tx += dx
+		a.ty += dy
+		a.home_x += dx
+	}
+	for m in s.microbes {
+		m.x += dx
+		m.y += dy
+	}
+	for b in s.bodies {
+		b.x += dx
+		b.y += dy
+	}
+	for r in s.rays {
+		r.x += dx
+		r.y += dy
+	}
+	for l in s.labels {
+		l.x += o.dx
+		l.y += o.dy
+	}
+	s.pulses = _moved(s.pulses, s, o)
+	s.bolts = make([]int, 0)
+	s.tornado_x += dx
+}
+
+// The plants of the neighbouring strip have cousins in the new one.
+fn _plants(s World, o _Shift, x0 int, x1 int) {
+	known := len(s.plants)
+	for k in 0..known {
+		p := s.plants[k]
+		if !p.alive || len(s.plants) > MAX_PLANTS - 60 { continue }
+		x := 0
+		if o.dx > 0 { x = 2 * o.dx + 1 - p.x } else { x = 2 * o.w - 3 - p.x }
+		x += rnd(s) % 5 - 2
+		if x < max(3, x0) || x > min(s.w - 4, x1) || rnd(s) % 5 == 0 { continue }
+		y := clampi(p.y, 2, s.h - 3)
+		while y > 2 && s.ph[y * s.w + x] != GAS && s.ph[y * s.w + x] != LIQUID { y -= 1 }
+		while y < s.h - 3 && (s.ph[(y + 1) * s.w + x] == GAS || s.ph[(y + 1) * s.w + x] == LIQUID) { y += 1 }
+		if _is_plant(s, y * s.w + x) || _is_plant(s, (y + 1) * s.w + x) { continue }
+		grow_now(s, p.sp, x, y, 1.0)
+	}
+}
+
+fn _is_plant(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] > M_RAIZ && s.m[i] <= M_CORAL }
+
+fn _alive(s World) int {
+	n := 0
+	for p in s.plants { if p.alive { n += 1 } }
+	return n
+}
+
+// Leaves of the first plants that no longer know their plant.
+fn _lost(s World, known int) int {
+	n := 0
+	for k in 0..known {
+		p := s.plants[k]
+		if p.alive && p.age > 0 { for i in p.leaves { if s.ax[i] % OWNER != k { n += 1 } } }
+	}
+	return n
+}
+
+test "a world grows on every side and lives on" {
+	s := land_make(_line("jardim"), 3)
+	for k in 0..40 { sim_step(s) }
+	w := s.w
+	h := s.h
+	for side in ["left", "right", "up", "down"] {
+		before := _alive(s)
+		known := len(s.plants)
+		lost := _lost(s, known)
+		a := s.animals[0]
+		x := a.x
+		assert extend(s, side, 64)
+		if side == "left" { assert a.x == x + 64.0 && s.grown[0] == 64 }
+		if side == "left" || side == "right" { assert _alive(s) > before }
+		// Every cell of a plant still knows it.
+		for k, p in s.plants { if p.alive { for i in p.cells { assert i > 0 && i < s.n } } }
+		assert _lost(s, known) <= lost + 60     // a new crown may reach into an old one
+		for k in 0..60 { sim_step(s) }
+	}
+	assert s.w == w + 128 && s.h == h + 128
+	assert len(s.animals) > 20
+}
+
+test "there is a largest size" {
+	s := sim_new(64, 48, 1)
+	for k in 0..12 { extend(s, "right", 512) }
+	assert s.w == MOST_W
+	assert !extend(s, "right", 64)
+	for k in 0..8 { extend(s, "down", 512) }
+	assert s.h == MOST_H
+	assert !extend(s, "up", 16)
+}
+
+fn _line(key str) str {
+	for l in scene_lines() { if split(l, "|")[0] == key { return l } }
+	return ""
+}

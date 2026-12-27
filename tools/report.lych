@@ -1,0 +1,46 @@
+// Runs a scene for some days and tells how life went: populations, plants, air and time for each tick.
+//   lychee run tools/report.lych SCENE DAYS [SEED]
+import "../src/sim.lych"
+import "../src/commands.lych"
+
+fn main() {
+	a := args()
+	key := "aquario"
+	if len(a) > 0 { key = a[0] }
+	days := 1.0
+	if len(a) > 1 { days = parse_float(a[1]) or 1.0 }
+	seed := 1
+	if len(a) > 2 { seed = parse_int(a[2]) or 1 }
+	t0 := time_ms()
+	s := scene_make(key, seed)
+	println("${key}: ${s.w} x ${s.h}, made in ${time_ms() - t0} ms")
+	_line(s)
+	first := make([]int, 0)
+	for n in s.pop { append(first, n) }
+	parts := 4
+	for q in 0..parts {
+		t := time_ms()
+		n := int(days * DAY_TICKS) / parts
+		for k in 0..n {
+			sim_step(s)
+			for x in s.news { println("  day ${float(s.tick * 100 / int(DAY_TICKS)) / 100.0}: ${x}") }
+			s.news = make([]str, 0)
+		}
+		println("${float(time_ms() - t) / float(n)} ms per tick")
+		_line(s)
+	}
+	for i, n in s.pop { if n > 0 || first[i] > 0 { print("${s.fauna[i].key} ${first[i]}>${n}  ") } }
+	println("")
+	for i, n in s.germ_pop { if n > 0 { print("${s.germs[i].key} ${n}  ") } }
+	println("")
+}
+
+fn _line(s World) {
+	n := 0
+	leaves := 0
+	for p in s.plants { if p.alive { n += 1
+		leaves += len(p.leaves) } }
+	awake := 0
+	for b in s.awake { if b > 0 { awake += 1 } }
+	println("plants ${n} leaves ${leaves} organs ${len(s.organs)} animals ${len(s.animals)} microbes ${len(s.microbes)} births ${s.births} deaths ${s.deaths} o2 ${sum(s.o2) / float(s.cn)} co2 ${sum(s.co2) / float(s.cn)} water ${s.count[M_AGUA]} hum ${sum(s.hum)} awake ${awake}/${s.bn} organic ${s.count[M_ORGANICO]}")
+}

@@ -1,0 +1,152 @@
+// Starts the page and runs its loop: each picture moves the view, asks the engine for the next steps
+// and draws the cells (gl.js) and what moves over them (overlay.js). Also the map, the card of the
+// lens, the photo and the messages of failure. ?mock uses mock.js, ?scene=KEY opens a landscape.
+import { S, $, on, esc, formula, num, clamp, toast, phone, indoors } from "./state.js";
+import { link, start, send, tick } from "./link.js";
+import { makeRenderer } from "./gl.js";
+import { makeOverlay } from "./overlay.js";
+import { makePlants } from "./plants.js";
+import { learn } from "./species.js";
+import { buildPalette, hold, find, paints } from "./palette.js";
+import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from "./panels.js";
+import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges } from "./input.js";
+
+const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
+let renderer, overlay, sharp = 1, slow = 0, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false;
+
+function fail(title, text) {
+  if (failed) return; failed = true;
+  const box = $("#loading"); box.hidden = false; box.className = "failed";
+  box.innerHTML = `<h2>${esc(title)}</h2><p>O mundo parou aqui. Recarregar a página abre outro.</p><pre>${esc(text)}</pre><button>Recarregar</button>`;
+  $("button", box).onclick = () => location.reload();
+}
+
+try { renderer = makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
+if (!renderer && !failed) fail("Este navegador não tem WebGL2", "Atualize o navegador ou ligue a aceleração gráfica nas configurações.");
+const plants = makePlants(); let slender = true;      // near enough to see blades
+overlay = makeOverlay(over, plants, cells);
+cells.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("A placa de vídeo reiniciou", "O contexto gráfico foi perdido."); });
+
+const dress = f => { const pix = plants.strip(f, S.view === "normal", slender); return { ...f, pix, surface: plants.surface }; };
+const ratio = () => Math.min(2, devicePixelRatio || 1);
+function resize() {
+  const r = ratio(), { w: W, h: H } = S.box = { w: $("#world").clientWidth, h: $("#world").clientHeight };
+  over.width = Math.round(W * r); over.height = Math.round(H * r);
+  cells.width = Math.round(W * r * sharp); cells.height = Math.round(H * r * sharp);
+  if (S.world.w) keepInside();
+  if (S.frame && renderer && !failed) paint(performance.now());      // a new size clears both pictures
+}
+new ResizeObserver(resize).observe($("#world"));
+
+// ---- from the engine ----
+
+link.oncatalog = c => {
+  S.catalog = c; learn(c); overlay.setCatalog(c); renderer.setWater(c.materials.find(m => m.key === "agua").color);
+  buildPalette(c); buildPanels(); buildInput();
+  hold(find("matter", "agua") || find("matter", c.materials[0]?.key));
+  const wanted = query.get("scene"), scene = c.scenes.find(s => s.key === wanted) || c.scenes.find(s => s.key === "aquario") || c.scenes[0];
+  openScene(scene ? scene.key : "aquario");
+};
+link.onframe = (f, now) => {
+  const size = f.w !== S.world.w || f.h !== S.world.h;
+  S.world = { w: f.w, h: f.h }; S.info = f.info; S.frame = f;
+  renderer.upload(dress(f));
+  // below 1x the whole picture runs on a slower clock, so that what moves glides from tick to tick
+  if (f.steps || fresh || size || link.paused || link.speed >= 1) overlay.push(f, clock);
+  const g = f.info.grown;
+  if (g && !fresh) { S.cam.x += g[0]; S.cam.y += g[1]; if (S.pin) S.pin = [S.pin[0] + g[0], S.pin[1] + g[1]]; keepInside(); shapeMap(); }
+  else if (size || fresh) { fresh = false; firstLook(); follow = null; $("#loading").hidden = true; if (size) shapeMap(); }
+  newFrame(f.info);
+  if (f.info.probe) { card(f.info.probe); }
+  probed(f.info.probe);
+  if (frames++ % 20 === 0) drawMap();
+};
+link.onsave = saved;
+link.collect = collect;
+link.onerror = text => { console.error(text); pause(true); fail("O motor parou", text); };
+on("scene", () => { fresh = true; overlay.clear(); $("#card").hidden = true; });
+on("follow", key => { const k = S.catalog.animals.findIndex(a => a.key === key), list = S.info.animals.filter(a => a[1] === k); if (list.length) { follow = list[Math.random() * list.length | 0][0]; S.cam.z = Math.max(S.cam.z, 7); } });
+over.addEventListener("pointerdown", () => { follow = null; }); over.addEventListener("wheel", () => { follow = null; }, { passive: true });
+
+// ---- the card of the lens ----
+
+function card(p) {
+  if (S.tool !== "lens" && !S.pin) return;
+  const c = $("#card"); c.hidden = false;
+  c.innerHTML = `<header><i style="background:${esc(p.color)}"></i><b>${esc(p.title)}</b>${p.formula ? `<span>${formula(p.formula)}</span>` : ""}</header>${p.lines.map(l => `<p>${esc(l)}</p>`).join("")}`;
+}
+function placeCard() {
+  const c = $("#card"); if (c.hidden) return;
+  let x = pointer.x, y = pointer.y;
+  if (S.pin) { x = (S.pin[0] - S.cam.x) * S.cam.z + S.box.w / 2; y = (S.pin[1] - S.cam.y) * S.cam.z + S.box.h / 2; } else if (!pointer.inside && !phone()) { c.hidden = true; return; }
+  const w = c.offsetWidth, h = c.offsetHeight; const out = S.tool === "lens" ? (phone() ? 70 : 92) : 18; x += x + w + out + 10 > S.box.w ? -w - out : out; y += S.tool === "lens" ? -h / 2 : y + h + 100 > S.box.h ? -h - 12 : 16;
+  c.style.transform = `translate(${clamp(x, 8, S.box.w - w - 8) | 0}px,${clamp(y, 8, S.box.h - h - 8) | 0}px)`;
+}
+
+// ---- the map ----
+
+const small = document.createElement("canvas"); let image;
+function shapeMap() { const k = S.world.w > 700 ? 4 : 2; small.width = S.world.w / k; small.height = S.world.h / k; image = small.getContext("2d").createImageData(small.width, small.height); map.width = 416; map.height = Math.round(416 * S.world.h / S.world.w); }
+function drawMap() {
+  const f = S.frame, k = f.w / small.width, d = image.data, day = 0.35 + 0.65 * f.info.day;
+  for (let y = 0, o = 0; y < small.height; y++) for (let x = 0; x < small.width; x++, o += 4) {
+    const i = (y * k * f.w + x * k) * 4, c = f.pix[i + 3] >> 5, s = y / small.height, v = c === 4 || c === 7 ? 1 : day;
+    if (c === 0 || c === 3) { const sun = f.light[((y * k >> 2) * f.cw + (x * k >> 2)) * 4] / 255; d[o] = (70 + 110 * s) * day * sun + 26 * (1 - sun); d[o + 1] = (130 + 85 * s) * day * sun + 20 * (1 - sun); d[o + 2] = (180 + 45 * s) * (day * 0.8 + 0.2) * sun + 22 * (1 - sun); }
+    else { d[o] = f.pix[i] * v; d[o + 1] = f.pix[i + 1] * v; d[o + 2] = f.pix[i + 2] * v; }
+    d[o + 3] = 255;
+  }
+  small.getContext("2d").putImageData(image, 0, 0);
+}
+function paintMap() {
+  const box = $("#map"), g = map.getContext("2d"), { w, h } = S.world, { cam } = S, k = map.width / w, hw = S.box.w / 2 / cam.z, hh = S.box.h / 2 / cam.z;
+  box.hidden = Math.max(w * cam.z / S.box.w, h * cam.z / S.box.h) < (phone() ? 2.6 : 1.7);      // only when much is out of view
+  if (box.hidden) return;
+  g.imageSmoothingEnabled = true; g.drawImage(small, 0, 0, map.width, map.height);
+  g.fillStyle = "rgba(6,24,28,.5)"; const x = (cam.x - hw) * k, y = (cam.y - hh) * k, W = hw * 2 * k, H = hh * 2 * k;
+  g.beginPath(); g.rect(0, 0, map.width, map.height); g.rect(x, y, W, H); g.fill("evenodd"); g.strokeStyle = "#eaf6f4"; g.lineWidth = 3; g.strokeRect(Math.max(1.5, x), Math.max(1.5, y), Math.min(W, map.width - 3), Math.min(H, map.height - 3));
+}
+const jump = e => { if (e.buttons || e.type === "pointerdown") { const r = map.getBoundingClientRect(); S.cam.x = (e.clientX - r.left) / r.width * S.world.w; S.cam.y = (e.clientY - r.top) / r.height * S.world.h; follow = null; keepInside(); } };
+map.addEventListener("pointerdown", e => { map.setPointerCapture(e.pointerId); jump(e); }); map.addEventListener("pointermove", jump);
+useMap(() => small.width > 1 && small);
+
+// ---- the photo ----
+
+on("photo", () => {
+  paint(performance.now());
+  const c = document.createElement("canvas"); c.width = over.width; c.height = over.height;
+  const g = c.getContext("2d"); g.drawImage(cells, 0, 0, c.width, c.height); g.drawImage(over, 0, 0);
+  c.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `lychee-${S.scene || "mundo"}-${S.info.tick}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast("Foto salva."); });
+});
+
+// ---- the loop ----
+
+function paint(now) {
+  if (slender !== S.cam.z > 3.4) { slender = !slender; renderer.upload(dress(S.frame)); }
+  const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
+  renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors());
+  overlay.draw(S.cam, over.width / S.box.w, clock, t, { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null }, link.paused);
+}
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (failed) return;
+  const ms = Math.min(100, now - last); last = now;
+  clock += ms * (link.paused ? 1 : Math.min(1, link.speed));
+  tick(now);
+  if (!S.frame) return;
+  moveView(ms); placeEdges();
+  if (follow != null) { const a = S.info.animals.find(a => a[0] === follow); if (a) { S.cam.x += (a[2] - S.cam.x) * 0.08; S.cam.y += (a[3] - S.cam.y) * 0.08; keepInside(); } else follow = null; }
+  paint(now); placeCard();
+  pictures++;
+  if (now - counted > 700) {
+    fps = pictures / (now - counted) * 1000; pictures = 0; counted = now;
+    paintMap();
+    $("#rate").textContent = `${num(fps)} quadros por segundo, ${num(link.stepMs, 1)} ms por passo` + "."; reach();
+    // a slow graphics card gets fewer pixels for the cells, never the other way more than once
+    slow = fps < 45 ? slow + 1 : 0;
+    if (slow > 3 && sharp > 0.7 && !document.hidden) { sharp -= 0.2; slow = 0; resize(); }
+  } else if (pictures % 6 === 0) paintMap();
+}
+
+resize();
+if (!failed) { start(query.has("mock") ? "mock.js" : "worker.js"); requestAnimationFrame(loop); }
+if (query.has("debug")) window.lychee = { renderer, plants, overlay, S, link, send, setTool, fps: () => fps };

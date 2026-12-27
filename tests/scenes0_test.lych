@@ -1,0 +1,30 @@
+// A third of the scenes runs for 150 ticks. The other parts are in the files beside this one.
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/save.lych"
+import "../src/scene/land.lych"
+import "../src/scene/labs.lych"
+import "../src/view/render.lych"
+import "../src/view/state.lych"
+
+fn _scene_keys() []str {
+	out := make([]str, 0)
+	for line in scene_lines() { append(out, split(line, "|")[0]) }
+	for line in split(data_labs(), "\n") { append(out, split(line, "|")[0]) }
+	return out
+}
+
+fn run_scenes(part int) {
+	for n, key in _scene_keys() {
+		if n % 3 != part { continue }
+		s := scene_make(key, 3)
+		f := frame_new(s)
+		for k in 0..150 { sim_step(s) }
+		render(s, f)
+		assert len(info(s, true, "")) > 100
+		for i in 0..s.w { assert s.m[i] == M_PAREDE }
+		for x in s.t { assert x > -300.0 && x < 20000.0 }
+	}
+}
+
+test "scenes, part 0" { run_scenes(0) }

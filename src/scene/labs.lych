@@ -1,0 +1,370 @@
+// Scenes built by hand: laboratory, reactor, circuit, Petri dish, volcano, vents, blast furnace ...
+// Each function gets an empty world of the size in LABS and fills it.
+import "../core/world.lych"
+import "../sim.lych"
+import "../life/body.lych"
+import "../life/microbes.lych"
+import "../life/grow.lych"
+import "../phys/bodies.lych"
+import "land.lych"
+import "tanks.lych"
+
+// key | name | size | description
+fn data_labs() str {
+	return "laboratorio|Laboratório|480x272|Bancada com metais, ácidos, água, sais e fogo para misturar à vontade.
+vulcao|Vulcão|896x352|A lava sobe pela chaminé, encontra o mar e vira obsidiana.
+reator|Reator nuclear|448x272|Barras de urânio em água, com bronze de cádmio para frear. Tire as barras com cuidado.
+circuito|Circuito elétrico|448x256|Bateria, solar, interruptor, lâmpadas, resistência, eletrólise e detonador.
+petri|Placa de Petri|384x256|Bactérias, um antibiótico, vírus e a evolução da resistência em minutos.
+fundo_mar|Fontes hidrotermais|640x320|Vida sem sol: bactérias comem enxofre no escuro do fundo do mar.
+sopa|Sopa primordial|512x288|Raios, gases vulcânicos e as primeiras células.
+siderurgica|Siderúrgica|448x288|Minério, carvão e calor: ferro, aço, bronze e termita.
+aquario|Aquário|192x112|Poucos bichos, vistos de perto, num mundo fechado em vidro. As plantas fazem o oxigênio que os peixes gastam.
+aquario_recife|Aquário de recife|240x144|Rocha viva, corais e quarenta bichos pequenos: cada um com seu jeito de nadar, comer e se esconder.
+aquario_amazonico|Aquário amazônico|240x144|Cardumes de neons e rodóstomos entre plantas vermelhas, troncos e um gramado submerso.
+playground|Parque da física|512x288|Bolas, água, óleo, mercúrio, hélio, pólvora e gravidade para mexer.
+vazio|Vazio|512x288|Um mundo vazio, só seu."
+}
+
+fn lab_make(key str, w int, h int, seed int) World {
+	s := sim_new(w, h, seed)
+	s.swing = 0.0
+	s.base_temp = 21.0
+	s.wind = 0.0
+	s.time = 0.45
+	if key == "laboratorio" { _laboratory(s) }
+	else if key == "vulcao" { _volcano(s) }
+	else if key == "reator" { _reactor(s) }
+	else if key == "circuito" { _circuit(s) }
+	else if key == "petri" { _petri(s) }
+	else if key == "fundo_mar" { _vents(s) }
+	else if key == "sopa" { _soup(s) }
+	else if key == "siderurgica" { _foundry(s) }
+	else if key == "aquario" { _aquarium(s) }
+	else if key == "aquario_recife" { tank_reef(s) }
+	else if key == "aquario_amazonico" { tank_river(s) }
+	else if key == "playground" { _playground(s) }
+	else { s.run_time = false }
+	settle(s)
+	return s
+}
+
+fn box(s World, id int, x0 int, y0 int, x1 int, y1 int, t float) {
+	for y in max(1, y0)..min(s.h - 1, y1 + 1) { for x in max(1, x0)..min(s.w - 1, x1 + 1) { put(s, y * s.w + x, id, t) } }
+}
+
+// A solid block of something that is a powder in the brush.
+fn block(s World, id int, x0 int, y0 int, x1 int, y1 int, t float) {
+	box(s, id, x0, y0, x1, y1, t)
+	for y in max(1, y0)..min(s.h - 1, y1 + 1) { for x in max(1, x0)..min(s.w - 1, x1 + 1) { s.ph[y * s.w + x] = RIGID } }
+}
+
+// An open vessel with something in it.
+fn vessel(s World, wall int, x0 int, y0 int, x1 int, y1 int, id int, fill float, t float) {
+	box(s, wall, x0, y0, x0 + 1, y1, 20.0)
+	box(s, wall, x1 - 1, y0, x1, y1, 20.0)
+	box(s, wall, x0, y1 - 1, x1, y1, 20.0)
+	if id > 0 { box(s, id, x0 + 2, y1 - 1 - int(float(y1 - y0 - 2) * fill), x1 - 2, y1 - 2, t) }
+}
+
+fn many(s World, key str, n int, x0 int, y0 int, x1 int, y1 int) {
+	for q in 0..n {
+		x := x0 + rnd(s) % (x1 - x0)
+		y := y0 + rnd(s) % (y1 - y0)
+		for i, f in s.fauna { if f.key == key { animal_add(s, i, float(x), float(y)) } }
+	}
+}
+
+fn germs(s World, key str, n int, x0 int, y0 int, x1 int, y1 int) {
+	for i, g in s.germs { if g.key == key {
+		for q in 0..n { microbe_new(s, i, between(s, float(x0), float(x1)), between(s, float(y0), float(y1))) }
+	} }
+}
+
+fn _laboratory(s World) {
+	w := s.w
+	h := s.h
+	s.run_time = false
+	box(s, M_CONCRETO, 1, h - 14, w - 2, h - 2, 20.0)
+	box(s, M_MADEIRA, 1, h - 60, w - 2, h - 57, 20.0)
+	for x in 0..5 { box(s, M_ACO, 30 + x * 100, h - 56, 33 + x * 100, h - 15, 20.0) }
+	liquids := [M_AGUA, M_ACIDO, M_SODA, M_OLEO, M_AGUA_REGIA, M_AGUA_OXI, M_ETANOL, 80]
+	for k, id in liquids { vessel(s, M_VIDRO, 12 + k * 57, h - 96, 50 + k * 57, h - 61, id, 0.7, 20.0) }
+	// Shelf with powders and metals.
+	box(s, M_MADEIRA, 20, h - 140, w - 21, h - 138, 20.0)
+	solids := [11, 12, 26, 29, 30, 13, 47, 79, M_SAL, M_CAL, M_FERRUGEM, M_COBRE_SULF, M_BICARBONATO, 16]
+	for k, id in solids {
+		x := 26 + k * 31
+		vessel(s, M_VIDRO, x, h - 158, x + 22, h - 141, 0, 0.0, 20.0)
+		box(s, id, x + 3, h - 152, x + 19, h - 143, 20.0)
+	}
+}
+
+fn _volcano(s World) {
+	w := s.w
+	h := s.h
+	s.wind = 0.3
+	cx := w / 2 + 40
+	sea := h * 60 / 100
+	for x in 1..w - 1 {
+		d := abs(x - cx)
+		n := noise1(float(x) / 40.0, 3) * 22.0 + noise1(float(x) / 11.0, 4) * 6.0
+		top := h * 80 / 100 - int(n)
+		if d < 260 { top = min(top, h * 18 / 100 + int(float(d) * 0.86 + n * 0.5)) }
+		if d < 16 { top = h * 23 / 100 }
+		for y in top..h - 1 {
+			i := y * w + x
+			id := M_BASALTO
+			if y - top < 5 && top > sea - 4 { id = M_AREIA } else if y - top < 7 && top < sea && d > 120 { id = M_TERRA }
+			put(s, i, id, 40.0)
+			if id == M_BASALTO { s.ph[i] = RIGID }
+			if id == M_TERRA { s.ax[i] = 50 }
+		}
+		for y in sea..top { put(s, y * w + x, M_AGUA, 22.0) }
+	}
+	// Chamber and chimney.
+	for y in h * 24 / 100..h - 3 {
+		r := 5 + int(noise1(float(y) / 13.0, 8) * 5.0)
+		if y > h * 72 / 100 { r = 12 + (y - h * 72 / 100) * 2 }
+		for x in cx - min(r, 90)..cx + min(r, 90) { put(s, y * w + x, M_BASALTO, 1350.0) }
+	}
+	for k in 0..5 { block(s, M_AQUECEDOR, cx - 60 + k * 28, h - 4, cx - 56 + k * 28, h - 3, 400.0) }
+	for q in 0..160 {
+		x := 8 + rnd(s) % (w - 16)
+		y := 2
+		while y < h - 2 && s.m[y * w + x] == M_AR { y += 1 }
+		if s.m[y * w + x] == M_TERRA { grow_now(s, plant_of(s, ["grama", "palmeira", "samambaia", "capim"][rnd(s) % 4]), x, y - 1, 1.0) }
+	}
+	many(s, "andorinha", 2, 30, 20, 200, 60)
+	many(s, "lambari", 14, 20, sea + 10, 140, sea + 30)
+	germs(s, "ciano", 200, 10, sea + 4, 200, h * 72 / 100)
+	germs(s, "termo", 80, 10, sea + 4, 200, h * 72 / 100)
+}
+
+fn _reactor(s World) {
+	w := s.w
+	h := s.h
+	x0 := w / 2 - 74
+	x1 := w / 2 + 74
+	y0 := h - 150
+	y1 := h - 24
+	box(s, M_CONCRETO, 1, h - 22, w - 2, h - 2, 20.0)
+	box(s, M_CONCRETO, x0 - 12, y0 - 34, x0 - 1, y1 + 10, 20.0)
+	box(s, M_CONCRETO, x1 + 1, y0 - 34, x1 + 12, y1 + 10, 20.0)
+	box(s, 82, x0 - 1, y0 - 34, x0, y1, 20.0)
+	box(s, 82, x1, y0 - 34, x1 + 1, y1, 20.0)
+	box(s, M_CONCRETO, x0 - 12, y1 + 1, x1 + 12, h - 22, 20.0)
+	box(s, M_AGUA_PESADA, x0 + 1, y0, x1 - 1, y1, 30.0)
+	for k in 0..6 {
+		x := x0 + 14 + k * 23
+		box(s, M_UO2, x, y0 + 26, x + 3, y1 - 12, 40.0)
+		if k < 5 { block(s, 48, x + 11, y0 - 20, x + 15, y1 - 6, 20.0) }     // cadmium drinks neutrons
+	}
+	vessel(s, M_VIDRO, 14, h - 74, 90, h - 22, M_LIXO_RAD, 0.3, 40.0)
+	many(s, "besouro", 4, 100, h - 40, 130, h - 26)
+}
+
+fn _circuit(s World) {
+	w := s.w
+	h := s.h
+	box(s, M_TIJOLO, 1, h - 16, w - 2, h - 2, 20.0)
+	y := h / 3
+	box(s, M_BATERIA, 24, y - 6, 34, y + 6, 20.0)
+	box(s, M_FIO, 35, y, w - 40, y + 1, 20.0)
+	box(s, M_INTERRUPTOR, 60, y - 1, 66, y + 2, 20.0)
+	for k in 0..5 {
+		x := 96 + k * 60
+		box(s, M_FIO, x, y + 2, x + 1, y + 40, 20.0)
+		id := [M_LAMPADA, M_RESISTENCIA, M_VENTILADOR, M_NEON_L, M_RESFRIADOR][k]
+		box(s, id, x - 6, y + 41, x + 7, y + 48, 20.0)
+	}
+	vessel(s, M_VIDRO, 140, y + 12, 172, y + 40, 0, 0.0, 20.0)
+	// Water that the resistor heats.
+	vessel(s, M_ACO, 144, y + 49, 170, y + 78, M_AGUA, 0.6, 20.0)
+	// Splitting salt water.
+	box(s, M_BATERIA, 24, h - 70, 32, h - 62, 20.0)
+	box(s, M_FIO, 33, h - 67, 56, h - 66, 20.0)
+	vessel(s, M_VIDRO, 48, h - 62, 104, h - 17, M_AGUA, 0.8, 20.0)
+	for i in 0..s.n { if s.m[i] == M_AGUA && s.ph[i] == LIQUID && i % w < 110 { s.ax[i] = M_SAL } }
+	box(s, M_FIO, 55, h - 66, 56, h - 30, 20.0)
+	box(s, M_SOLAR, w - 120, h - 70, w - 80, h - 67, 20.0)
+	box(s, M_FIO, w - 100, h - 66, w - 99, h - 40, 20.0)
+	box(s, M_LAMPADA, w - 106, h - 40, w - 93, h - 34, 20.0)
+	box(s, M_DETONADOR, w - 36, y, w - 34, y + 1, 20.0)
+	box(s, M_INTERRUPTOR, w - 48, y - 1, w - 42, y + 2, 20.0)
+}
+
+fn _petri(s World) {
+	w := s.w
+	h := s.h
+	s.run_time = false
+	s.time = 0.5
+	s.base_temp = 34.0
+	vessel(s, M_VIDRO, 20, h / 2 - 50, w - 21, h - 30, M_AGUA, 0.86, 35.0)
+	for y in h / 2 - 40..h - 32 { for x in 24..w - 24 { if (x & 3) == 0 && (y & 3) == 0 {
+		c := chunk_at(s, x, y)
+		s.org[c] = 2.4
+		s.nut[c] = 0.8
+		if x > w * 60 / 100 { s.abx[c] = 0.7 }
+	} } }
+	germs(s, "ecoli", 260, 30, h / 2, w / 2, h - 36)
+	germs(s, "bacilo", 120, 30, h / 2, w / 2, h - 36)
+	germs(s, "fago", 6, w / 4, h / 2, w / 3, h - 40)
+	germs(s, "ameba", 5, 30, h / 2, w / 2, h - 40)
+	germs(s, "paramecio", 6, 30, h / 2, w / 2, h - 40)
+	vessel(s, M_VIDRO, w / 2 - 20, 16, w / 2 + 20, 40, M_ANTIBIOTICO, 0.5, 20.0)
+}
+
+fn _vents(s World) {
+	w := s.w
+	h := s.h
+	s.base_temp = 6.0
+	for x in 1..w - 1 {
+		g := h - 40 - int(noise1(float(x) / 47.0, 5) * 34.0 + noise1(float(x) / 12.0, 6) * 8.0)
+		for y in 6..h - 1 {
+			i := y * w + x
+			if y < g { put(s, i, M_AGUA, 5.0)
+				if rnd(s) % 9 == 0 { s.ax[i] = M_SAL } }
+			else {
+				id := M_BASALTO
+				if y < g + 4 { id = M_AREIA }
+				put(s, i, id, 10.0)
+			}
+		}
+	}
+	for k in 0..3 {
+		x := w * (2 * k + 1) / 6 + rnd(s) % 30
+		g := h - 60
+		for y in g - 44..h - 8 {
+			r := 3 + (y - g + 44) / 9
+			for q in x - r..x + r + 1 { put(s, y * w + q, M_BASALTO, 60.0) }
+			// Real chimneys are made of sulfides, the food of the white mats.
+			put(s, y * w + x - r, M_PIRITA, 60.0)
+			put(s, y * w + x + r, M_PIRITA, 60.0)
+			put(s, y * w + x, M_AR, 90.0)
+			if y > g - 40 { put(s, y * w + x, M_PIRITA, 110.0) }
+		}
+		block(s, M_AQUECEDOR, x - 1, h - 9, x + 1, h - 8, 400.0)
+		put(s, (g - 34) * w + x, M_AQUECEDOR, 400.0)     // one cell: more would boil the sea
+		box(s, M_CLONADOR, x, g - 45, x, g - 45, 90.0)
+		s.ax[(g - 45) * w + x] = M_H2S + 1
+		germs(s, "beggiatoa", 120, x - 14, g - 48, x + 14, g - 10)
+		germs(s, "termo", 260, x - 10, g - 52, x + 10, g - 20)
+		germs(s, "rotifero", 20, x - 40, g - 60, x + 40, g - 20)
+		many(s, "camarao", 10, x - 40, g - 40, x + 40, g - 14)
+		many(s, "siri", 3, x - 40, g - 30, x + 40, g - 14)
+	}
+	many(s, "polvo", 1, w / 2, h / 2, w / 2 + 40, h / 2 + 20)
+	many(s, "medusa", 6, 30, 40, w - 30, h / 2)
+}
+
+fn _soup(s World) {
+	w := s.w
+	h := s.h
+	s.base_temp = 38.0
+	s.weather = 4
+	s.sealed = true
+	for x in 1..w - 1 {
+		g := h - 34 - int(noise1(float(x) / 60.0, 9) * 60.0)
+		for y in g..h - 1 { put(s, y * w + x, M_BASALTO, 60.0) }
+		for y in h - 78..g { put(s, y * w + x, M_AGUA, 45.0) }
+	}
+	for c in 0..s.cn {
+		s.o2[c] = 0.02
+		s.co2[c] = 5.0
+		s.org[c] = 0.6
+		s.nut[c] = 0.4
+	}
+	for q in 0..700 {
+		i := (4 + rnd(s) % (h / 2)) * w + 4 + rnd(s) % (w - 8)
+		if s.m[i] == M_AR { put(s, i, [M_METANO, M_NH3, 1, M_H2S, M_GAS_VULC][rnd(s) % 5], 38.0) }
+	}
+	germs(s, "termo", 120, 10, h - 70, w - 10, h - 40)
+	germs(s, "metano_b", 160, 10, h - 70, w - 10, h - 40)
+	germs(s, "ciano", 60, 10, h - 76, w - 10, h - 60)
+}
+
+fn _foundry(s World) {
+	w := s.w
+	h := s.h
+	box(s, M_CONCRETO, 1, h - 16, w - 2, h - 2, 20.0)
+	// Blast furnace in walls that hold the heat.
+	box(s, M_CERAMICA, 60, h - 150, 68, h - 17, 900.0)
+	box(s, M_CERAMICA, 122, h - 150, 130, h - 17, 900.0)
+	box(s, M_CERAMICA, 60, h - 24, 130, h - 17, 900.0)
+	for y in h - 130..h - 24 { for x in 69..122 {
+		id := M_CARVAO
+		if (y / 8) & 1 == 0 { id = M_FERRUGEM }
+		put(s, y * w + x, id, 980.0)
+	} }
+	box(s, M_FIO, 134, h - 40, 200, h - 39, 20.0)
+	vessel(s, M_CERAMICA, 160, h - 60, 210, h - 17, 29, 0.5, 1180.0)
+	box(s, 50, 168, h - 90, 202, h - 78, 20.0)
+	vessel(s, M_CERAMICA, 240, h - 70, 300, h - 17, M_TERMITA, 0.6, 20.0)
+	box(s, M_ESTOPIM, 270, h - 130, 271, h - 48, 20.0)
+	vessel(s, M_CERAMICA, 330, h - 60, 390, h - 17, 26, 0.6, 1650.0)
+	box(s, M_FERRUGEM, 400, h - 40, 440, h - 17, 20.0)
+}
+
+// The scene of the first look: the tank is the whole world, with little in it.
+fn _aquarium(s World) {
+	w := s.w
+	h := s.h
+	s.sealed = true
+	s.base_temp = 25.0
+	top := h * 26 / 100
+	for x in 1..w - 1 {
+		g := h - 9 - int(noise1(float(x) / 30.0, 12) * 7.0)
+		for y in top..h - 1 {
+			if y < g { put(s, y * w + x, M_AGUA, 25.0) } else { put(s, y * w + x, M_AREIA, 25.0) }
+		}
+	}
+	// Plants in groups, with open water between them.
+	keys := ["espada_amazonica", "valisneria", "rotala", "vallisneria_g", "elodea", "ludwigia"]
+	for k, x in [12, 17, 23, 28, 50, 55, 60, 126, 131, 136, 162, 168, 173, 179] {
+		y := h - 22
+		while y < h - 2 && s.m[y * w + x] == M_AGUA { y += 1 }
+		sp := plant_of(s, keys[(k * 5 + k / 4) % 6])
+		if sp >= 0 { grow_now(s, sp, x, y - 1, 1.0) }
+	}
+	// A lawn of short grass, and a stone from which bubbles rise.
+	for x in 30..48 { if x % 2 == 0 {
+		y := h - 22
+		while y < h - 2 && s.m[y * w + x] == M_AGUA { y += 1 }
+		sp := plant_of(s, "eleocharis")
+		if sp >= 0 { grow_now(s, sp, x, y - 1, 1.0) }
+	} }
+	y := h - 22
+	while y < h - 2 && s.m[y * w + 100] == M_AGUA { y += 1 }
+	for x in 99..102 { put(s, y * w + x, M_AERADOR, 25.0) }
+	for c in 0..s.cn {
+		s.nut[c] = 0.7
+		s.org[c] = 0.3
+	}
+	for kn in [["palhaco", "2"], ["cirurgiao", "1"], ["donzela", "2"], ["neon", "5"], ["kinguio", "1"]] { many(s, kn[0], parse_int(kn[1]) or 1, 24, top + 14, w - 24, h - 30) }
+	many(s, "medusa", 1, w * 3 / 4, top + 16, w * 3 / 4 + 6, top + 22)
+	many(s, "siri", 1, w / 2, h - 18, w / 2 + 10, h - 14)
+	many(s, "caramujo_agua", 2, 30, h - 20, w - 30, h - 14)
+	germs(s, "ciano", 60, 6, top + 6, w - 6, h - 24)
+	germs(s, "dafnia", 12, 6, top + 6, w - 6, h - 24)
+	germs(s, "bacilo", 60, 6, h - 22, w - 6, h - 12)
+}
+
+fn _playground(s World) {
+	w := s.w
+	h := s.h
+	s.run_time = false
+	box(s, M_CONCRETO, 1, h - 12, w - 2, h - 2, 20.0)
+	vessel(s, M_VIDRO, 20, h - 100, 150, h - 13, M_AGUA, 0.75, 20.0)
+	box(s, M_OLEO, 22, h - 88, 148, h - 78, 20.0)
+	vessel(s, M_VIDRO, 170, h - 60, 230, h - 13, 80, 0.6, 20.0)
+	for k in 0..90 { box(s, M_ACO, 250 + k, h - 100 + k * 80 / 90, 251 + k, h - 98 + k * 80 / 90, 20.0) }
+	box(s, M_MADEIRA, 380, h - 70, 383, h - 13, 20.0)
+	box(s, M_MADEIRA, 440, h - 70, 443, h - 13, 20.0)
+	box(s, M_MADEIRA, 376, h - 74, 448, h - 71, 20.0)
+	box(s, M_POLVORA, 400, h - 20, 424, h - 13, 20.0)
+	box(s, M_ESTOPIM, 425, h - 14, 438, h - 13, 20.0)
+	for k in 0..KINDS { body_new(s, k, 40.0 + float(k) * 34.0, 40.0) }
+	body_new(s, 2, 262.0, float(h - 130))
+	body_new(s, 1, 200.0, 60.0)
+}

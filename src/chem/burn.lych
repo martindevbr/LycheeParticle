@@ -1,0 +1,129 @@
+// Fire: what is hot enough, touches gas and has oxygen in its chunk burns, uses that oxygen up and
+// heats its neighbours. Explosives bring their own oxygen.
+import "../core/world.lych"
+import "../phys/blast.lych"
+
+const O2_FIRE = 0.35      // below this part of normal air fire goes out
+
+fn own_oxygen(s World, id int) bool { return s.mats.group[id] == "explosivos" || id == M_DETONADOR }
+
+// Called for a cell with F_BURNS that is above its ignition point.
+fn burn(s World, i int) {
+	id := s.m[i]
+	q := s.mats
+	c := chunk_of(s, i)
+	own := own_oxygen(s, id)
+	air := -1
+	if s.ph[i] == GAS { air = i }
+	else { for k in 0..4 {
+		j := near4(s, i, k)
+		if s.m[j] == M_AR || s.m[j] == M_FOGO || s.m[j] == 8 { air = j }
+	} }
+	if air < 0 && !own { return }
+	if rnd(s) % 100 >= q.rate[id] { return }
+	rich := 1.0
+	if !own {
+		oc := chunk_of(s, air)
+		if s.o2[oc] < O2_FIRE {
+			if rnd(s) & 7 == 0 && s.ph[i] != GAS && s.m[air] == M_AR { put(s, air, M_FUMACA, s.t[i] * 0.5) }
+			s.t[i] = s.t[i] * 0.97
+			say(s, "abafa", "Sem oxigênio por perto, o fogo se apaga.")
+			return
+		}
+		s.o2[oc] = max(0.0, s.o2[oc] - 0.016)
+		s.co2[c] += 0.05
+		rich = 0.7 + 0.3 * min(3.0, s.o2[oc])
+	}
+	heat := q.heat[id] * rich
+	for k in 0..4 {
+		j := near4(s, i, k)
+		if s.t[j] < heat * 3.0 + 300.0 { s.t[j] = s.t[j] + heat * 0.22 / max(0.4, q.cap[s.m[j]]) }
+		if s.m[j] == M_AR && rnd(s) & 1 == 0 { flame(s, j, 500.0 + heat, id) }
+	}
+	boom := q.boom[id]
+	ash := q.ash[id]
+	to := q.to[id]
+	t := s.t[i] + heat
+	if boom >= 5.0 {
+		clear(s, i)
+		// One big blast in place of hundreds: neighbours of the same sort go with it.
+		n := 1
+		for k in 0..80 {
+			j := i + (rnd(s) % 13 - 6) * s.w + rnd(s) % 13 - 6
+			if j > 0 && j < s.n && s.m[j] == id {
+				flame(s, j, 1800.0, id)
+				n += 1
+			}
+		}
+		explode(s, i % s.w, i / s.w, boom * sqrt(float(n)) * 0.6)
+		say(s, "boom" + q.key[id], "${q.name[id]} explodiu.")
+		return
+	}
+	if boom > 0.0 { s.p[c] += boom * 0.8 }
+	if ash != 0 && rnd(s) % 100 < 28 { put(s, i, ash, min(t, 700.0)) }
+	else if to == 26 { put(s, i, 26, 2300.0) }
+	else if to != 0 && rnd(s) % 100 < 45 { put(s, i, to, min(t, 1500.0)) }
+	else { flame(s, i, min(t, 2200.0), id) }
+	say(s, "fogo" + q.key[id], "${q.name[id]} pegou fogo.")
+}
+
+// Fire keeps the number of its fuel in v, which gives the colour of the flame.
+fn flame(s World, i int, t float, fuel int) {
+	put(s, i, M_FOGO, clampf(t, 500.0, 3200.0))
+	s.ax[i] = 10 + rnd(s) % 26
+	s.v[i] = fuel & 0xffff
+}
+
+fn fire_cell(s World, i int) {
+	s.ax[i] = s.ax[i] - 3
+	c := chunk_of(s, i)
+	j := near4(s, i, rnd(s))
+	o := s.m[j]
+	if s.ax[i] <= 0 || s.o2[c] < 0.2 || o == M_CO2 || o == 7 || o == 18 || o == 2 {
+		t := s.t[i]
+		if rnd(s) % 100 < 14 { put(s, i, M_FUMACA, t * 0.35) } else { clear(s, i)
+			s.t[i] = t * 0.45 }
+		return
+	}
+	if o != M_AR && o != M_FOGO {
+		if s.t[j] < s.t[i] { s.t[j] = s.t[j] + min(60.0, (s.t[i] - s.t[j]) * 0.1) / s.mats.cap[o]
+			warm_xy(s, j % s.w, j / s.w) }
+		if s.ph[j] == LIQUID && s.mats.fl[o] & F_WATERY != 0 {
+			clear(s, i)
+			s.t[i] = 90.0
+		}
+	}
+	s.t[i] = max(500.0, s.t[i] * 0.985)
+}
+
+// Smoke thins out.
+fn smoke_cell(s World, i int) {
+	if rnd(s) % 260 == 0 {
+		c := chunk_of(s, i)
+		s.co2[c] += 0.1
+		if rnd(s) & 15 == 0 { put(s, i, M_FULIGEM, s.t[i]) } else { clear(s, i) }
+	}
+}
+
+fn plasma_cell(s World, i int) {
+	s.ax[i] = s.ax[i] + 1
+	if s.ax[i] > 60 { clear(s, i) }
+	j := near4(s, i, rnd(s))
+	if s.m[j] != M_PAREDE { s.t[j] = min(9000.0, s.t[j] + 400.0) }
+}
+
+test "wood burns in air and not without it" {
+	for closed in 0..2 {
+		s := world_new(64, 48, 9)
+		for y in 20..30 { for x in 20..30 { put(s, y * 64 + x, M_MADEIRA, 600.0) } }
+		if closed == 1 { for c in 0..s.cn { s.o2[c] = 0.1 } }
+		for k in 0..12000 {
+			i := (20 + rnd(s) % 10) * 64 + 20 + rnd(s) % 10
+			if s.m[i] == M_MADEIRA && s.t[i] > 300.0 { burn(s, i) }
+			for c in 0..s.cn { if closed == 0 { s.o2[c] = 1.0 } }
+		}
+		left := 0
+		for i in 0..s.n { if s.m[i] == M_MADEIRA { left += 1 } }
+		if closed == 0 { assert left < 60 } else { assert left == 100 }
+	}
+}

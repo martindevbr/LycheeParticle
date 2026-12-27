@@ -1,0 +1,35 @@
+// Random commands never stop the program.
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/save.lych"
+import "../src/scene/land.lych"
+import "../src/scene/labs.lych"
+import "../src/view/render.lych"
+import "../src/view/state.lych"
+
+test "random commands" {
+	a := app_new()
+	command(a, "scene jardim 2")
+	names := ["paint", "tool", "plant", "animal", "microbe", "body", "grab", "drag", "click", "event", "set", "probe", "view", "load"]
+	tools := ["heat", "cool", "stir", "wind", "spark", "neutron", "laser", "water", "fertilize"]
+	events := ["raio", "meteoro", "terremoto", "tornado", "vulcao", "tsunami", "eclipse", "praga"]
+	for k in 0..700 {
+		s := a.s
+		x := rnd(s) % (s.w + 40) - 20
+		y := rnd(s) % (s.h + 40) - 20
+		c := names[rnd(s) % len(names)]
+		r := rnd(s) % 9
+		if c == "paint" { command(a, "paint ${s.mats.key[rnd(s) % 260]} - ${rnd(s) & 1} ${r} ${x} ${y} ${x + 9} ${y}") }
+		else if c == "tool" { command(a, "tool ${tools[rnd(s) % 9]} ${r} ${x} ${y} 1.5 -2") }
+		else if c == "plant" { command(a, "plant ${s.flora[rnd(s) % len(s.flora)].key} ${x} ${y}") }
+		else if c == "animal" { command(a, "animal ${s.fauna[rnd(s) % len(s.fauna)].key} 3 ${x} ${y}") }
+		else if c == "microbe" { command(a, "microbe ${s.germs[rnd(s) % len(s.germs)].key} 9 ${x} ${y}") }
+		else if c == "event" { if k % 6 == 0 { command(a, "event ${events[rnd(s) % 8]} ${x} ${y}") } }
+		else if c == "set" { command(a, "set gravity ${rnd(s) % 30 - 5}") }
+		else { command(a, "${c} ${x} ${y}") }
+		sim_step(a.s)
+	}
+	for line in ["", "paint", "paint x", "tool", "scene", "load {", "load", "set", "event", "body 99 5 5", "new 99999 99999", "plant", "probe -5 1e300", "drag nan nan"] { command(a, line) }
+	sim_step(a.s)
+}
+

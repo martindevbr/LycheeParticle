@@ -1,0 +1,30 @@
+// A picture of a scene as a PPM file, without the page: lychee run tools/snapshot.lych SCENE TICKS out.ppm
+import "std/fs"
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/view/render.lych"
+
+fn main() {
+	a := args()
+	s := scene_make(a[0], 1)
+	for k in 0..(parse_int(a[1]) or 0) { sim_step(s) }
+	f := frame_new(s)
+	render(s, f)
+	out := bytes("P6 ${s.w} ${s.h} 255\n")
+	for i in 0..s.n {
+		class := int(f.pix[i * 4 + 3]) >> 5
+		k := 0.35 + 0.65 * s.sun[chunk_of(s, i)]
+		for q in 0..3 {
+			v := float(int(f.pix[i * 4 + q])) * k
+			if class == 0 { v = [150.0, 190.0, 225.0][q] * k }
+			append(out, byte(int(v)))
+		}
+	}
+	for x in s.animals { for d in 0..max(1, int(s.fauna[x.sp].size)) {
+		o := len(out) - s.n * 3 + cell_at(s, x.x - s.fauna[x.sp].size * 0.5 + float(d), x.y) * 3
+		out[o] = 255
+		out[o + 1] = 0
+		out[o + 2] = 90
+	} }
+	write_file(a[2], str(out)) catch e { println("cannot write ${a[2]}: ${e}") }
+}

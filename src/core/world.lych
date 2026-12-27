@@ -1,0 +1,514 @@
+// The state of the simulation and the few operations that every module uses on it.
+//
+// Three grids lie over each other:
+//   cells   w × h        material, temperature, phase ...            index i = y * w + x
+//   chunks  4 × 4 cells  air, light, dissolved gases, nutrients ...  index c = (y >> 2) * cw + (x >> 2)
+//   blocks  16 × 16      which parts are awake (move) or warm        index b = (y >> 4) * bw + (x >> 4)
+// The outermost cells are always M_PAREDE, so neighbours of any other cell exist.
+import "mats.lych"
+import "ids.lych"
+import "../life/flora.lych"
+import "../life/species.lych"
+
+const DAY_TICKS = 7200.0       // two minutes at normal speed
+const AWAKE = 24
+const MAX_MICROBES = 6000
+const MAX_RAYS = 1500
+const MAX_ANIMALS = 700
+const MAX_PLANTS = 1800
+
+struct Microbe {
+	sp int
+	x float
+	y float
+	e float          // energy; divides at 1, dies at 0
+	heat float       // gene: best temperature
+	res float        // gene: resistance to antibiotic, 0..1
+	spd float        // gene: speed
+	age int
+	phage int        // ticks until a virus bursts it, 0 when healthy
+	virus int        // species of that virus
+	turn float       // where it is heading, in radians
+	wall bool        // gene: a coat to which no virus sticks
+}
+
+struct Animal {
+	id int
+	sp int
+	x float
+	y float
+	vx float
+	vy float
+	e float
+	hp float
+	age int
+	size float       // gene
+	spd float        // gene
+	sight float      // gene
+	gen int
+	dir int
+	tx float
+	ty float
+	cool int
+	sick int         // ticks of illness left
+	immune bool
+	state int        // 0 wander, 1 eat, 2 flee, 3 mate, 4 sleep, 5 egg, 6 drink
+	thirst float     // 0 fine, 1 dies
+	taste int        // gene: place of its favourite in the food of the species
+	prey int         // id of the animal it is after
+	metal float
+	drunk float
+	seeds int        // plant species + 1 of the seeds or pollen it carries
+	sex int          // 0 female, 1 male
+	mother int       // id, 0 for none
+	fear int         // ticks it stays alarmed
+	preg int         // ticks until birth, 0 when not pregnant
+	father []float   // his genes: size, spd, sight, taste
+	avoid int        // 1 + place in the menu of a food that made it ill
+	meals int
+	germ int         // species + 1 of the microbe that made it ill
+	home_x float
+	think int        // ticks until it decides again
+	ground bool
+}
+
+struct Tip {
+	x float
+	y float
+	a float          // angle, 0 is up
+	left int         // steps to go
+	thick float
+	order int        // 0 trunk, 1 branch, 2 twig; 9 root
+}
+
+// A flower, fruit or trap with a life of its own: data/organs.lych has its stages.
+struct Organ {
+	alive bool
+	plant int
+	stage int        // place in World.stages
+	age int
+	x int
+	y int
+	cells []int
+	prey int         // species + 1 of the animal inside
+	meals int
+	pollen int       // plant species + 1
+}
+
+struct Stage {
+	organ str
+	name str
+	days float
+	next int         // place of the stage, -1 none
+	touch int
+	act str
+	color int        // -1: that of the species
+	text str
+}
+
+// What a substance does to life, from its elements and properties: life/bio.lych.
+struct Bio {
+	plant float      // poison for each, 0..1
+	animal float
+	germ float
+	feed float       // nitrogen, phosphorus, potassium ...
+	salt float       // draws water out
+	metal float      // heavy metal: stays in the body and goes up the food chain
+	drunk float
+	eat int          // for whom it is food: bits of Fauna.eats
+}
+
+struct Plant {
+	alive bool
+	sp int
+	x int
+	y int
+	e float
+	water float
+	age int
+	grown int        // steps grown
+	size float       // gene
+	tone int         // gene: colour
+	cells []int
+	leaves []int
+	roots []int
+	tips []Tip
+	fruits int
+	salt float
+	metal float
+	hunger float     // lack of nutrients, 0..1
+	done bool        // full size
+}
+
+struct Ray {
+	kind int         // 0 neutron, 1 gamma, 2 alpha, 3 beta, 4 light
+	x float
+	y float
+	vx float
+	vy float
+	life int
+}
+
+struct Body {
+	kind int
+	x float
+	y float
+	vx float
+	vy float
+	r float
+	dens float
+	a float
+	bounce float
+}
+
+// What happens when two materials touch, from data/reactions.lych.
+struct Rule {
+	a int
+	b int
+	to_a int         // -1: stays
+	to_b int
+	chance float
+	heat float       // needs this temperature
+	dt float
+	text str
+}
+
+struct Label {
+	x int
+	y int
+	text str
+}
+
+struct World {
+	w int
+	h int
+	n int
+	cw int
+	ch int
+	cn int
+	bw int
+	bh int
+	bn int
+	// cells
+	m []int
+	t []float
+	ph []int
+	ax []int         // solute of water, moisture of soil, owner and species of a plant cell, life of fire
+	v []int          // low 8 bits: grain; above them a colour of its own + 1; for fire the fuel
+	el []int         // tick of the last electric pulse
+	mv []int         // tick of the last move
+	// chunks
+	p []float        // air pressure over the normal one
+	vx []float
+	vy []float
+	o2 []float       // 1 is the normal air, also in water
+	co2 []float
+	hum []float      // cells of water as vapour
+	nut []float      // nitrogen, phosphorus
+	org []float      // dissolved organic matter
+	abx []float      // antibiotic
+	tox []float
+	rad []float
+	ph_c []float     // 7 is neutral
+	sun []float      // sunlight 0..1
+	lr []float       // light of fire, lamps, lava
+	lg []float
+	lb []float
+	er []float       // where that light starts
+	eg []float
+	eb []float
+	open_r []float   // how open the border to the right and the lower chunk is, 0..1
+	open_d []float
+	trans []float    // how much light passes through the chunk
+	n_water []int    // cells of each sort in the chunk
+	n_solid []int
+	n_gas []int
+	temp []float
+	head []int       // first microbe of the chunk, then next
+	next []int
+	// blocks
+	awake []int
+	warm []int
+	// things
+	mats Mats
+	flora []Flora
+	fauna []Fauna
+	germs []Germ
+	rules map[int]int     // a * MAX_MATS + b to the place in rule
+	rule []Rule
+	microbes []Microbe
+	animals []Animal
+	plants []Plant
+	organs []Organ
+	stages []Stage
+	stage_of map[str]int
+	bio []Bio
+	rays []Ray
+	bodies []Body
+	pulses []int     // cells with an electric pulse now
+	labels []Label
+	news []str
+	said map[str]int
+	count []int      // cells of each material, renewed now and then
+	bolts []int      // points x, y of the last lightning; -1 between two
+	// settings and clock
+	tick int
+	seed int
+	gravity float
+	base_temp float
+	time float       // 0 midnight, 0.5 noon
+	run_time bool
+	sealed bool      // nothing leaves through the sky
+	season int
+	swing float      // how much the seasons matter here: 0 tropics, 1 temperate
+	wind float
+	weather int      // 0 natural, 1 clear, 2 rain, 3 snow, 4 storm
+	life_on bool
+	next_id int
+	tornado int
+	tornado_x float
+	quake int
+	eclipse int      // ticks left
+	native []int     // how many of each species the landscape began with
+	pop []int        // living animals of each species
+	by_id map[int]Animal
+	germ_pop []int
+	fissions int
+	births int
+	deaths int
+	pace float       // how lively animals move, 1 as in life
+	dug int          // cells of earth taken out by animals
+	held []int       // 1: hangs here on purpose (fall.lych)
+	mark []int       // of hold.lych and fall.lych
+	marks int
+	grown []int      // cells just added at the left and at the top, for the page
+}
+
+fn world_new(w int, h int, seed int) World {
+	n := w * h
+	cw := w / 4
+	ch := h / 4
+	cn := cw * ch
+	bn := (w / 16) * (h / 16)
+	s := World{
+		w: w, h: h, n: n, cw: cw, ch: ch, cn: cn, bw: w / 16, bh: h / 16, bn: bn,
+		m: make([]int, n), t: make([]float, n, 22.0), ph: make([]int, n, GAS), ax: make([]int, n), v: make([]int, n), el: make([]int, n, -99), mv: make([]int, n, -1),
+		p: make([]float, cn), vx: make([]float, cn), vy: make([]float, cn), o2: make([]float, cn, 1.0), co2: make([]float, cn, 1.0),
+		hum: make([]float, cn, 0.2), nut: make([]float, cn), org: make([]float, cn), abx: make([]float, cn), tox: make([]float, cn),
+		rad: make([]float, cn), ph_c: make([]float, cn, 7.0), sun: make([]float, cn, 1.0), lr: make([]float, cn), lg: make([]float, cn),
+		lb: make([]float, cn), er: make([]float, cn), eg: make([]float, cn), eb: make([]float, cn), open_r: make([]float, cn, 1.0),
+		open_d: make([]float, cn, 1.0), trans: make([]float, cn, 1.0), n_water: make([]int, cn), n_solid: make([]int, cn), n_gas: make([]int, cn, 16), temp: make([]float, cn, 22.0),
+		head: make([]int, cn, -1), next: make([]int, MAX_MICROBES), awake: make([]int, bn, AWAKE), warm: make([]int, bn, 8),
+		mats: mats_new(), flora: flora_new(), fauna: fauna_new(), germs: germs_new(), rules: make(map[int]int), by_id: make(map[int]Animal), said: make(map[str]int), count: make([]int, MAX_MATS),
+		seed: seed * 7919 + 12345, gravity: 9.8, pace: 1.0, base_temp: 22.0, swing: 1.0, time: 0.4, run_time: true, life_on: true, next_id: 1
+	}
+	for i in 0..n { s.v[i] = rnd(s) & 255 }
+	for x in 0..w {
+		put(s, x, M_PAREDE, 22.0)
+		put(s, n - w + x, M_PAREDE, 22.0)
+	}
+	for y in 0..h {
+		put(s, y * w, M_PAREDE, 22.0)
+		put(s, y * w + w - 1, M_PAREDE, 22.0)
+	}
+	return s
+}
+
+// ---- chance ----
+
+// 32 random bits.
+fn rnd(s World) int {
+	x := s.seed & 0xffffffff
+	if x == 0 { x = 88172645 }
+	x = x ^ ((x << 13) & 0xffffffff)
+	x = x ^ (x >> 17)
+	x = x ^ ((x << 5) & 0xffffffff)
+	s.seed = x
+	return x
+}
+
+fn rndf(s World) float { return float(rnd(s)) / 4294967296.0 }
+
+fn between(s World, a float, b float) float { return a + (b - a) * rndf(s) }
+
+fn chance(s World, p float) bool { return rndf(s) < p }
+
+fn clampf(x float, a float, b float) float {
+	if x < a { return a }
+	if x > b { return b }
+	return x
+}
+
+fn clampi(x int, a int, b int) int {
+	if x < a { return a }
+	if x > b { return b }
+	return x
+}
+
+// ---- places ----
+
+fn inside(s World, x int, y int) bool { return x > 0 && y > 0 && x < s.w - 1 && y < s.h - 1 }
+
+fn chunk_of(s World, i int) int { return (i / s.w >> 2) * s.cw + (i % s.w >> 2) }
+
+fn chunk_at(s World, x int, y int) int { return (y >> 2) * s.cw + (x >> 2) }
+
+fn wake_xy(s World, x int, y int) {
+	b := (y >> 4) * s.bw + (x >> 4)
+	s.awake[b] = AWAKE
+	k := x & 15
+	if k == 0 && x > 0 { s.awake[b - 1] = AWAKE }
+	if k == 15 && x < s.w - 1 { s.awake[b + 1] = AWAKE }
+	k = y & 15
+	if k == 0 && y > 0 { s.awake[b - s.bw] = AWAKE }
+	if k == 15 && y < s.h - 1 { s.awake[b + s.bw] = AWAKE }
+}
+
+fn wake(s World, i int) { wake_xy(s, i % s.w, i / s.w) }
+
+fn warm_xy(s World, x int, y int) {
+	b := (y >> 4) * s.bw + (x >> 4)
+	s.warm[b] = 10
+}
+
+// ---- cells ----
+
+// Puts a material in a cell, in the phase it has at that temperature.
+fn put(s World, i int, id int, t float) {
+	s.m[i] = id
+	s.t[i] = t
+	s.ph[i] = phase_at(s.mats, id, t)
+	s.ax[i] = 0
+	s.v[i] = rnd(s) & 255
+	s.el[i] = -99
+	if len(s.held) == s.n { s.held[i] = 0 }
+	wake(s, i)
+	warm_xy(s, i % s.w, i / s.w)
+}
+
+// Another material in the same place, with the heat that was there.
+fn turn(s World, i int, id int) { put(s, i, id, s.t[i]) }
+
+fn clear(s World, i int) {
+	s.m[i] = M_AR
+	s.ph[i] = GAS
+	s.ax[i] = 0
+	wake(s, i)
+}
+
+fn is_air(s World, i int) bool { return s.m[i] == M_AR }
+
+fn is_gas(s World, i int) bool { return s.ph[i] == GAS }
+
+fn is_solid(s World, i int) bool { return s.ph[i] == RIGID || s.ph[i] == POWDER }
+
+fn is_water(s World, i int) bool { return s.ph[i] == LIQUID && s.mats.fl[s.m[i]] & F_WATERY != 0 }
+
+fn swap_cells(s World, i int, j int) {
+	swap(s.m, i, j)
+	swap(s.t, i, j)
+	swap(s.ph, i, j)
+	swap(s.ax, i, j)
+	swap(s.v, i, j)
+}
+
+// Gives a cell a colour of its own, over that of its material.
+fn paint(s World, i int, color int) { s.v[i] = (s.v[i] & 255) | (color + 1) << 8 }
+
+fn color_of(s World, i int, other int) int {
+	c := s.v[i] >> 8
+	if c == 0 { return other }
+	return c - 1
+}
+
+fn density(s World, i int) float {
+	if s.ph[i] == GAS { return s.mats.gdens[s.m[i]] }
+	return s.mats.dens[s.m[i]]
+}
+
+// Lets a gas out next to a cell: into air beside it, or in place of the cell when `inside`.
+fn release(s World, i int, gas int, t float) bool {
+	k := rnd(s) & 3
+	for q in 0..4 {
+		j := near4(s, i, k + q)
+		if s.m[j] == M_AR || (is_water(s, j) && q < 3 && rnd(s) & 3 == 0 && s.ax[j] == 0 && _above_free(s, j)) {
+			if s.m[j] != M_AR { s.hum[chunk_of(s, j)] += 1.0 }
+			put(s, j, gas, t)
+			return true
+		}
+	}
+	return false
+}
+
+fn _above_free(s World, j int) bool { return s.ph[j - s.w] == GAS || s.ph[j - s.w] == LIQUID }
+
+fn near4(s World, i int, k int) int {
+	d := k & 3
+	if d == 0 { return i - s.w }
+	if d == 1 { return i + 1 }
+	if d == 2 { return i + s.w }
+	return i - 1
+}
+
+// Heat in a circle, stronger in the middle.
+fn heat_circle(s World, x int, y int, r int, dt float, most float) {
+	for yy in max(1, y - r)..min(s.h - 1, y + r + 1) {
+		for xx in max(1, x - r)..min(s.w - 1, x + r + 1) {
+			d := (xx - x) * (xx - x) + (yy - y) * (yy - y)
+			if d > r * r { continue }
+			i := yy * s.w + xx
+			k := dt * (1.0 - float(d) / float(r * r + 1))
+			if dt > 0.0 && s.t[i] < most { s.t[i] = min(most, s.t[i] + k) }
+			if dt < 0.0 { s.t[i] = max(-272.0, s.t[i] + k) }
+			if (xx & 7) == 0 || xx == x { warm_xy(s, xx, yy)
+				wake_xy(s, xx, yy) }
+		}
+	}
+}
+
+// ---- telling the user ----
+
+fn say(s World, key str, text str) {
+	last := s.said[key] or -9999
+	if s.tick - last < 5000 { return }
+	s.said[key] = s.tick
+	if len(s.news) < 40 { append(s.news, text) }
+}
+
+fn label(s World, i int, text str) {
+	last := s.said["#" + text] or -9999
+	if s.tick - last < 240 || len(s.labels) > 12 { return }
+	s.said["#" + text] = s.tick
+	append(s.labels, Label{x: i % s.w, y: i / s.w, text: text})
+}
+
+// The last ones in a place hide too well to be found, so prey never quite ends.
+fn few(s World, c int) bool {
+	j := s.head[c]
+	if j < 0 || j >= len(s.next) { return true }
+	j = s.next[j]
+	return j < 0 || j >= len(s.next) || s.next[j] < 0
+}
+
+// Sine and cosine good enough for branches and courses.
+fn fast_sin(a float) float {
+	x := a
+	while x > 3.14159265 { x -= 6.2831853 }
+	while x < -3.14159265 { x += 6.2831853 }
+	y := 1.27323954 * x - 0.405284735 * x * abs(x)
+	return 0.225 * (y * abs(y) - y) + y
+}
+
+fn fast_cos(a float) float { return fast_sin(a + 1.57079633) }
+
+test "world" {
+	s := world_new(64, 48, 1)
+	i := 20 * 64 + 20
+	assert s.m[0] == M_PAREDE && s.m[i] == M_AR
+	put(s, i, M_AGUA, 20.0)
+	assert is_water(s, i) && s.mats.key[M_AGUA] == "agua" && s.mats.key[M_ESPORO] == "esporo"
+	swap_cells(s, i, i + 1)
+	assert is_air(s, i) && is_water(s, i + 1)
+	heat_circle(s, 21, 20, 4, 500.0, 300.0)
+	assert s.t[i + 1] > 200.0
+}

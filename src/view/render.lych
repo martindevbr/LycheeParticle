@@ -1,0 +1,275 @@
+// Turns the world into the buffers of docs/PROTOCOL.md: colour and class of each cell, light and air of each chunk.
+import "../core/world.lych"
+import "../phys/gadgets.lych"
+
+const CLASS_SOLID = 1
+const CLASS_LIQUID = 2
+const CLASS_GAS = 3
+const CLASS_GLOW = 4
+const CLASS_LEAF = 5
+const CLASS_GLASS = 6
+const CLASS_RAW = 7
+
+struct Frame {
+	pix []byte
+	light []byte
+	aux []byte
+	microbes []byte
+}
+
+fn frame_new(s World) Frame {
+	return Frame{pix: make([]byte, s.n * 4), light: make([]byte, s.cn * 4), aux: make([]byte, s.cn * 4), microbes: make([]byte, 0)}
+}
+
+fn _to_byte(x float) byte {
+	if x <= 0.0 { return 0 }
+	if x >= 255.0 { return 255 }
+	return byte(int(x))
+}
+
+// Colour of a body that glows at a temperature.
+fn glow_color(t float) int {
+	if t < 800.0 { return 0x8c1a08 }
+	if t < 1100.0 { return mix_color(0xc83008, 0xff6a14, (t - 800.0) / 300.0) }
+	if t < 1500.0 { return mix_color(0xff6a14, 0xffc044, (t - 1100.0) / 400.0) }
+	if t < 2500.0 { return mix_color(0xffc044, 0xfff4d8, (t - 1500.0) / 1000.0) }
+	return mix_color(0xfff4d8, 0xc8dcff, min(1.0, (t - 2500.0) / 4000.0))
+}
+
+fn plant_color(s World, i int, id int) int {
+	sp := s.ax[i] / 4096
+	if sp >= len(s.flora) || s.ph[i] != RIGID { return s.mats.c_solid[id] }
+	f := s.flora[sp]
+	g := s.v[i] & 255
+	c := f.c_leaf
+	if id == M_FOLHA || id == M_ALGA || id == M_MUSGO || id == M_CORAL {
+		c = mix_color(f.c_leaf, f.c_leaf2, float(g) / 255.0)
+		if id == M_FOLHA && f.cold < -5.0 && f.shape != SH_CONIFER && f.shape != SH_UMBRELLA && f.shape != SH_GRASS {
+			if s.season == 2 { c = mix_color(c, [0xd8782c, 0xc84c28, 0xe0a834][g % 3], 0.75) }
+		}
+	}
+	else if id == M_FLOR && f.c_flower >= 0 { c = f.c_flower }
+	else if id == M_FRUTO && f.c_fruit >= 0 { c = f.c_fruit }
+	else if id == M_CAULE || id == M_TRONCO { c = f.c_stem }
+	else if id == M_COGUMELO {
+		c = f.c_leaf
+		if g > 200 { c = f.c_leaf2 }
+	}
+	else { return s.mats.c_solid[id] }
+	return c
+}
+
+fn is_plant(id int) bool { return id >= M_RAIZ && id <= M_CORAL }
+
+fn render(s World, f Frame) {
+	pix := f.pix
+	m := s.m
+	q := s.mats
+	for i in 0..s.n {
+		o := i * 4
+		id := m[i]
+		t := s.t[i]
+		if id == M_AR {
+			if t > 700.0 {      // air that glows
+				c := glow_color(t)
+				pix[o] = byte(c >> 16 & 255)
+				pix[o + 1] = byte(c >> 8 & 255)
+				pix[o + 2] = byte(c & 255)
+				pix[o + 3] = byte(CLASS_GAS << 5 | 8)
+			} else { pix[o + 3] = 0 }
+			continue
+		}
+		p := s.ph[i]
+		grain := float(s.v[i] & 255) / 255.0 - 0.5
+		c := 0
+		class := CLASS_SOLID
+		extra := 0
+		if p == GAS {
+			class = CLASS_GAS
+			c = q.c_gas[id]
+			extra = 9
+			if id == M_FUMACA { extra = 17 }
+			else if id == M_GAS_VULC { extra = 20 }
+			else if id == M_AGUA { extra = 12 }
+			else if id == M_FOGO {
+				class = CLASS_GLOW
+				extra = 24
+				c = flame_color(s, i, t)
+			}
+			else if id == M_PLASMA {
+				class = CLASS_GLOW
+				extra = 31
+			}
+		}
+		else if p == LIQUID {
+			class = CLASS_LIQUID
+			c = q.c_liquid[id]
+			extra = 20
+			if id == M_AGUA {
+				extra = 14
+				a := s.ax[i]
+				if a > 0 && q.tint[a] >= 0 {
+					c = mix_color(c, q.tint[a], 0.6)
+					extra = 19
+				}
+			}
+			else if id == M_BRILHO_AZUL {
+				class = CLASS_GLOW
+				extra = 22
+			}
+			else if q.fl[id] & F_METAL != 0 || id == M_PETROLEO || id == M_LEITE || id == M_BASALTO { extra = 31 }
+			grain = grain * 0.12
+		}
+		else {
+			if p == POWDER { extra = 1 } else if q.fl[id] & F_METAL != 0 { extra = 2 }
+			c = color_of(s, i, -1)
+			if c < 0 {
+				c = q.c_solid[id]
+				if is_plant(id) { c = plant_color(s, i, id) }
+			}
+			if id == M_CORAL && p == RIGID { extra = 3 }
+			if is_plant(id) && p == RIGID && id != M_RAIZ && id != M_CORAL {
+				class = CLASS_LEAF
+				extra = 4
+				k := s.ax[i] % 4096
+				if k < len(s.plants) { extra = clampi((s.plants[k].y - i / s.w) / 3, 0, 30) }
+				if id == M_FLOR || id == M_FRUTO { extra = 31 }
+				if id == M_TRONCO { class = CLASS_SOLID
+					extra = 0 }
+			}
+			else if id == M_AGUA {
+				class = CLASS_GLASS
+				extra = 18
+				if p == POWDER { c = 0xf4f8fc
+					class = CLASS_SOLID
+					extra = 0 }
+			}
+			else if id == M_VIDRO || id == M_DIAMANTE || id == M_QUARTZO || (id >= M_FLUORITA && id <= M_CALCITA) || (id >= M_AMETISTA && id <= M_TOPAZIO) || id == M_AMBAR || id == M_OPALA {
+				class = CLASS_GLASS
+				extra = 9
+			}
+			else if (id == M_TERRA || id == M_HUMUS) && s.ax[i] > 0 { c = mix_color(c, 0x2a1a10, min(0.5, float(s.ax[i]) * 0.006)) }
+			else if s.tick - s.el[i] < 14 && (id == M_LAMPADA || id == M_NEON_L) {
+				class = CLASS_GLOW
+				extra = 28
+				c = 0xfff0c8
+				if id == M_NEON_L { c = 0xff4a70 }
+			}
+			else if s.tick - s.el[i] < 14 && is_led(id) {
+				class = CLASS_GLOW
+				extra = 26
+				c = 0xb070ff
+				if id == M_LED_R { c = 0xff3838 }
+				if id == M_LED_G { c = 0x40f070 }
+				if id == M_LED_B { c = 0x4078ff }
+			}
+			else if s.tick - s.el[i] < 3 { c = mix_color(c, 0xfff8b0, 0.6) }
+			else if q.fl[id] & F_RADIO != 0 && id > 118 { c = mix_color(c, 0xa8ff50, 0.25) }
+			if p == RIGID && q.fl[id] & F_METAL != 0 { grain = grain * 0.35 }
+		}
+		if t > 520.0 && p != GAS {
+			k := min(1.0, (t - 520.0) / 500.0)
+			c = mix_color(c, glow_color(t), k)
+			class = CLASS_GLOW
+			extra = int(k * 26.0)
+		}
+		b := 1.0 + grain * 0.24
+		pix[o] = _to_byte(float(c >> 16 & 255) * b)
+		pix[o + 1] = _to_byte(float(c >> 8 & 255) * b)
+		pix[o + 2] = _to_byte(float(c & 255) * b)
+		pix[o + 3] = byte(class << 5 | extra)
+	}
+	for c in 0..s.cn {
+		o := c * 4
+		f.light[o] = _to_byte(s.sun[c] * 255.0)
+		f.light[o + 1] = _to_byte(s.lr[c] * 159.0)
+		f.light[o + 2] = _to_byte(s.lg[c] * 159.0)
+		f.light[o + 3] = _to_byte(s.lb[c] * 159.0)
+		f.aux[o] = _to_byte(s.hum[c] * 45.0)
+		f.aux[o + 1] = _to_byte(s.rad[c] * 120.0)
+		f.aux[o + 2] = _to_byte(128.0 + s.vx[c] * 16.0)
+		f.aux[o + 3] = _to_byte(128.0 + s.p[c] * 3.0)
+	}
+	f.microbes = make([]byte, len(s.microbes) * 6)
+	for k, b in s.microbes {
+		x := clampi(int(b.x * 32.0), 0, 65535)
+		y := clampi(int(b.y * 64.0), 0, 65535)
+		f.microbes[k * 6] = byte(b.sp)
+		if b.phage > 0 { f.microbes[k * 6 + 1] = 1 }
+		f.microbes[k * 6 + 2] = byte(x & 255)
+		f.microbes[k * 6 + 3] = byte(x >> 8)
+		f.microbes[k * 6 + 4] = byte(y & 255)
+		f.microbes[k * 6 + 5] = byte(y >> 8)
+	}
+}
+
+// Salts colour a flame: sodium yellow, copper green, strontium red, potassium lilac.
+fn flame_color(s World, i int, t float) int {
+	c := glow_color(t + 500.0)
+	z := s.v[i]
+	if z >= s.mats.n { return c }
+	if z > 118 { z = s.mats.cat[z] }
+	if z == 11 { return 0xffc82c }
+	if z == 29 || z == 5 || z == 56 { return 0x4ae88c }
+	if z == 38 || z == 3 { return 0xff3a44 }
+	if z == 19 || z == 37 { return 0xc890ff }
+	if z == 12 || z == 13 { return 0xffffff }
+	if z == 16 { return 0x6080ff }
+	if s.v[i] == M_ETANOL || s.v[i] == M_METANO || s.v[i] == M_PROPANO { return mix_color(c, 0x5a98ff, 0.6) }
+	if s.v[i] == M_FOGOS { return [0xff4060, 0x40ff90, 0x60a0ff, 0xffe040, 0xff70ff][rnd(s) % 5] }
+	return c
+}
+
+// Colour for a value from 0 to 1: blue, green, yellow, red.
+fn scale_color(x float) int {
+	if x < 0.33 { return mix_color(0x141c4c, 0x1c9c9c, max(0.0, x) * 3.0) }
+	if x < 0.66 { return mix_color(0x1c9c9c, 0xf4d840, (x - 0.33) * 3.0) }
+	return mix_color(0xf4d840, 0xe83020, min(1.0, (x - 0.66) * 3.0))
+}
+
+// A view mode: one quantity as colour, solids still visible as a shade.
+fn render_view(s World, f Frame, view str) {
+	render(s, f)
+	pix := f.pix
+	for y in 0..s.h {
+		for x in 0..s.w {
+			i := y * s.w + x
+			c := chunk_at(s, x, y)
+			v := 0.0
+			if view == "temp" { v = clampf((s.t[i] + 30.0) / 130.0, 0.0, 0.66)
+				if s.t[i] > 56.0 { v = 0.66 + min(0.34, (s.t[i] - 56.0) / 3000.0) } }
+			else if view == "pressao" { v = 0.4 + s.p[c] * 0.04 }
+			else if view == "o2" { v = s.o2[c] * 0.5 }
+			else if view == "co2" { v = s.co2[c] * 0.25 }
+			else if view == "nutrientes" { v = s.nut[c] * 0.8 + s.org[c] * 0.2 }
+			else if view == "ph" { v = 1.0 - s.ph_c[c] / 14.0 }
+			else if view == "radiacao" { v = s.rad[c] * 0.6 }
+			else if view == "luz" { v = s.sun[c] * 0.7 + s.lr[c] * 0.5 }
+			else if view == "umidade" { v = s.hum[c] * 0.2
+				if s.m[i] == M_TERRA || s.m[i] == M_HUMUS { v = float(s.ax[i]) * 0.01 } }
+			else if view == "toxinas" { v = s.tox[c] + s.abx[c] * 0.4 }
+			else if view == "eletrica" { v = 0.0
+				if s.tick - s.el[i] < 12 { v = 1.0 - float(s.tick - s.el[i]) * 0.05 } }
+			col := scale_color(v)
+			o := i * 4
+			if s.ph[i] != GAS { col = mix_color(col, 0xffffff, 0.16) }
+			pix[o] = byte(col >> 16 & 255)
+			pix[o + 1] = byte(col >> 8 & 255)
+			pix[o + 2] = byte(col & 255)
+			pix[o + 3] = byte(CLASS_RAW << 5)
+		}
+	}
+}
+
+test "frame" {
+	s := world_new(64, 48, 1)
+	put(s, 20 * 64 + 20, M_AGUA, 20.0)
+	put(s, 21 * 64 + 20, M_BASALTO, 1300.0)
+	f := frame_new(s)
+	render(s, f)
+	assert int(f.pix[(20 * 64 + 20) * 4 + 3]) >> 5 == CLASS_LIQUID
+	assert int(f.pix[(21 * 64 + 20) * 4 + 3]) >> 5 == CLASS_GLOW
+	assert f.pix[(10 * 64 + 20) * 4 + 3] == 0
+	render_view(s, f, "temp")
+	assert int(f.pix[3]) >> 5 == CLASS_RAW
+}

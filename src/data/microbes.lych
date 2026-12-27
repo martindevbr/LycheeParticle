@@ -1,0 +1,85 @@
+// Species of microbes: key | name | role | colour | size µm | speed | best °C | tolerance °C | best pH | description
+// role: light (photosynthesis) rot (decomposes) fix (binds nitrogen) ferment methane chemo (lives on sulfur) hunt (eats
+//   smaller ones) graze (eats plankton) virus (bursts bacteria) germ (makes animals ill) tough
+fn data_microbes() str {
+	return "ciano|Cianobactéria|light|2fae8a|3|.25|24|16|7.5|Inventou a fotossíntese e encheu a Terra de oxigênio.
+diatomea|Diatomácea|light|c8a03c|9|.15|16|14|7.8|Alga com casca de vidro. Faz um quinto do oxigênio do planeta.
+euglena|Euglena|light|5cc04c|8|.6|23|13|7|Faz fotossíntese e nada atrás da luz com um flagelo.
+bacilo|Bacilo decompositor|rot|e0b070|2|.5|28|18|7|Transforma restos em nutrientes. Sem ele nada se recicla.
+ecoli|Escherichia coli|rot|f0d090|2|.9|37|14|7|Divide-se a cada 20 minutos quando há comida.
+rizobio|Rizóbio|fix|b090f0|2|.3|26|13|6.8|Tira nitrogênio do ar e o entrega às plantas.
+levedura|Levedura|ferment|f4e8c8|5|.1|30|14|5|Transforma açúcar em álcool e CO₂.
+lacto|Lactobacilo|ferment|f0f0f8|3|.2|38|14|5.5|Azeda o leite e protege o intestino.
+metano_b|Arqueia metanogênica|methane|7090d0|1|.3|37|25|7|Vive sem oxigênio e solta metano.
+termo|Arqueia das fontes|chemo|ff7050|1|.4|70|45|5|Vive perto da água fervente, comendo enxofre.
+ameba|Ameba|hunt|c0c8d8|30|.35|23|13|7|Engole bactérias com o corpo todo.
+paramecio|Paramécio|hunt|a8d0e8|25|1.4|24|12|7|Nada com milhares de cílios e caça bactérias.
+rotifero|Rotífero|graze|e0e0f0|40|.9|22|13|7.2|Animal menor que uma célula grande. Filtra algas.
+dafnia|Dáfnia|graze|f0c0a0|90|1.1|20|11|7.4|A pulga-d'água, comida preferida dos peixes pequenos.
+tardigrado|Tardígrado|tough|c0a890|50|.2|18|160|7|Aguenta gelo, fervura, radiação e o vácuo.
+fago|Bacteriófago|virus|ff50c0|1|.3|30|40|7|Vírus que injeta seu DNA em bactérias até elas estourarem.
+gripe|Vírus de animais|germ|ff3040|1|.7|32|22|7|Passa de um animal a outro pelo ar e pela água.
+proclorococo|Proclorococo|light|3fb87a|0.8|.1|24|9|8|O ser fotossintético mais numeroso da Terra, descoberto só em 1986.
+nostoc|Nostoc|light|2a7a5a|5|.1|25|22|7.5|Forma colares de células e volta à vida depois de anos seco.
+espirulina|Espirulina|light|1f8a80|8|.3|35|14|9.6|Cresce em lagos alcalinos e dá a cor rosa aos flamingos.
+microcystis|Microcystis|light|6ab83c|4|.15|28|12|8.2|Tinge represas de verde e solta toxinas no verão.
+clorela|Clorela|light|4cc83c|5|.05|26|14|7|Alga verde redonda que dobra de número em menos de um dia.
+volvox|Volvox|light|7ad84c|90|.4|22|11|7.2|Uma bola oca com centenas de células que nadam juntas.
+clamidomonas|Clamidomonas|light|58b848|10|.8|22|14|7|Tem dois flagelos e um ponto que enxerga a luz.
+alga_neve|Alga-da-neve|light|e84860|15|.2|4|8|6.5|Pinta geleiras de vermelho e acelera o derretimento.
+diatomea_polar|Diatomácea-do-gelo|light|b08a30|20|.1|0|7|8|Vive em canais salgados dentro da banquisa e alimenta o krill.
+desmidia|Desmídia|light|38a058|35|.1|20|11|6|Duas metades espelhadas, comum em água limpa e ácida.
+noctiluca|Noctiluca|graze|60a8ff|100|.2|21|10|8|Faísca azul nas ondas quando a água se agita à noite.
+mare_vermelha|Dinoflagelado-da-maré-vermelha|light|d0502c|30|.9|22|9|8|Em grande número avermelha o mar e envenena mariscos.
+zooxantela|Zooxantela|light|a87c2c|10|.2|26|5|8.1|Mora dentro dos corais e os alimenta. No calor é expulsa, e eles branqueiam.
+cocolitoforo|Cocolitóforo|light|d8ece4|7|.1|17|11|8.1|Suas placas de calcário formaram os penhascos brancos de Dover.
+subtilis|Bacillus subtilis|rot|d8a860|4|.6|32|18|7|Quando falta comida, vira um esporo que espera por anos.
+pseudomonas|Pseudomonas|rot|8ad0a0|2.5|1.1|28|18|7|Come quase tudo, até petróleo derramado.
+estreptomices|Streptomyces|rot|b8a8a0|1.5|.05|28|14|7.2|Dá o cheiro de terra molhada e fabrica muitos dos nossos antibióticos.
+mixobacteria|Mixobactéria|rot|e88030|5|.2|30|11|7.2|Caça em bando e constrói torres de esporos quando passa fome.
+psicrobacter|Psychrobacter|rot|c0d8f0|1.5|.2|10|14|7|Decompõe restos no gelo e estraga comida na geladeira.
+celulomonas|Cellulomonas|rot|c8b050|2|.4|30|13|7|Quebra a celulose que sobra das plantas.
+deinococo|Deinococcus radiodurans|tough|e07080|2|.05|30|45|7|Remonta o próprio DNA quebrado por mil vezes a radiação que mataria uma pessoa.
+azotobacter|Azotobacter|fix|c8b0f8|4|.4|28|12|7.2|Captura nitrogênio do ar vivendo solto no solo.
+azospirillum|Azospirillum|fix|a080e0|3|.6|32|12|6.8|Mora junto às raízes do milho e reduz a necessidade de adubo.
+frankia|Frankia|fix|8a70c8|1.5|.05|27|13|6.8|Faz nódulos em amieiros e casuarinas, que assim crescem em solo pobre.
+anabaena|Anabaena|fix|2f9a90|6|.15|27|12|7.5|Reserva algumas células do cordão só para prender nitrogênio.
+levedura_selvagem|Levedura-das-flores|ferment|f8dca0|4|.1|25|13|5|Vive no néctar, e o cheiro que produz atrai abelhas.
+candida|Candida|ferment|f0e4d8|5|.1|35|11|6|Moradora comum da pele que causa sapinho quando a defesa cai.
+acetobacter|Acetobacter|ferment|e8c070|2|.4|29|11|5|Usa oxigênio para transformar álcool em vinagre.
+estreptococo_leite|Streptococcus thermophilus|ferment|f8f0e0|1|.05|42|12|6.3|Trabalha em dupla com o lactobacilo para fazer iogurte.
+clostridio|Clostridium|ferment|a89070|5|.3|36|14|7|Morre com oxigênio. Um parente dele fabrica a toxina botulínica.
+penicillium|Penicillium|rot|5ca898|4|.05|23|12|5.5|O mofo azul que deu ao mundo a penicilina, em 1928.
+aspergillus|Aspergillus|rot|4a5a30|4|.05|32|15|5.8|Mofo que faz molho de soja e ácido cítrico.
+rhizopus|Mofo-do-pão|rot|707078|10|.05|26|12|5.5|Cobre uma fatia úmida em dois dias.
+metanossarcina|Methanosarcina|methane|5a78b8|2.5|.05|37|15|6.9|Produz gás em pântanos e aterros e no estômago do gado.
+metanopirus|Methanopyrus|methane|b04838|3|.3|98|28|6.5|Recordista de calor: já cresceu a 122 °C.
+sulfolobo|Sulfolobus|chemo|f8a030|1|.4|78|16|3|Mora em poças de ácido fervente.
+termofilo|Thermus aquaticus|rot|f09a80|4|.2|70|18|7.8|A enzima dela, resistente ao calor, tornou possível o teste de PCR.
+beggiatoa|Beggiatoa|chemo|f4f4f0|20|.2|18|16|7.3|Tapetes brancos no fundo do mar, cheios de grãos de enxofre.
+ferro_bac|Acidithiobacillus|chemo|c86830|1.5|.4|30|14|2.8|Dissolve pirita e ajuda a extrair cobre de minério.
+halobacterium|Halobacterium|light|e86090|3|.4|42|16|7.4|Arqueia que colore salinas de rosa e colhe luz sem clorofila.
+estentor|Estentor|hunt|50a0b8|100|.4|21|10|7|Trombeta azul que se regenera quando cortada.
+didinium|Didínio|hunt|d0c0a0|70|1.5|22|10|7|Engole paramécios inteiros, maiores que ele.
+vorticela|Vorticela|hunt|c8e8d8|45|.1|21|12|7.2|Presa por uma mola que se encolhe num piscar de olhos.
+heliozoario|Heliozoário|hunt|f0e0b0|50|.05|19|11|7|Parece um sol: os raios grudam no que passa.
+foraminifero|Foraminífero|graze|f0dcc8|80|.1|18|15|8.1|As pirâmides do Egito são feitas de suas conchas.
+radiolario|Radiolário|graze|e8f0ff|70|.1|17|13|8.1|Constrói um esqueleto de vidro cheio de pontas.
+copepode|Copépode|graze|f0a878|100|1.4|14|15|8|Talvez o animal mais numeroso do mar, base da comida dos peixes.
+artemia|Artêmia|graze|f0785c|110|.9|25|13|8.2|Vive em salinas, e seus ovos secos esperam anos pela chuva.
+nematoide|Nematoide|graze|e8d8d0|60|.4|21|13|7|De cada cinco animais da Terra, quatro são deste grupo.
+fago_t4|Fago T4|virus|e040e0|0.2|.3|37|30|7|Pousa como um módulo lunar e injeta DNA na Escherichia coli.
+fago_lambda|Fago lambda|virus|c060ff|0.1|.3|37|28|7|Pode dormir por gerações dentro do DNA da bactéria.
+cianofago|Cianófago|virus|60e0c0|0.1|.3|24|18|8|Mata cianobactérias do mar e controla sua quantidade.
+raiva|Vírus da raiva|germ|d02070|0.2|.5|37|16|7.2|Sobe pelos nervos até o cérebro e muda o comportamento do animal.
+aftosa|Vírus da aftosa|germ|ff6a30|0.1|.7|30|20|7.6|Espalha-se pelo vento entre bois, porcos e ovelhas.
+gripe_aviaria|Vírus da gripe aviária|germ|ff4a80|0.1|.7|28|26|7.2|Viaja com aves migratórias e dizima criações.
+quitridio|Fungo quitrídio|germ|a85a90|5|.5|20|8|6.8|Já levou dezenas de espécies de anfíbios à extinção.
+salmonela|Salmonella|germ|e08040|2|.8|37|16|7|Passa de aves e répteis para quem come ovo cru.
+colera|Vibrião da cólera|germ|d0a020|2|1.4|32|12|8|Em forma de vírgula, vive em água salobra presa a copépodes.
+tuberculose|Bacilo da tuberculose|germ|b83028|3|.05|37|9|6.8|Divide-se só uma vez por dia e se esconde nos pulmões.
+leptospira|Leptospira|germ|c89858|10|1.2|29|10|7.3|Espiral fina que chega às enchentes pela urina dos ratos.
+plasmodio|Plasmódio da malária|germ|8a40c0|5|.4|28|9|7.3|Passa parte da vida no mosquito e parte no sangue.
+tripanossomo|Tripanossomo|germ|7050d0|20|1|28|10|7.3|Causa a doença de Chagas e viaja nas fezes do barbeiro.
+giardia|Giárdia|germ|90a840|12|.9|34|16|7|Parece um rosto com dois olhos e se prende ao intestino."
+}

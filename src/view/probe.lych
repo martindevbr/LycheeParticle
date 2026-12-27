@@ -1,0 +1,187 @@
+// What is at a place, in words, for the magnifying glass of the page.
+import "std/json"
+import "../core/world.lych"
+import "../life/body.lych"
+import "../life/bio.lych"
+import "../life/grow.lych"
+
+struct Probe {
+	title str
+	formula str
+	lines []str
+	color str
+	key str
+}
+
+// One digit after the comma, as Brazilians write it.
+fn num(x float) str {
+	k := int(abs(x) * 10.0 + 0.5)
+	sign := ""
+	if x < 0.0 && k > 0 { sign = "-" }
+	if k % 10 == 0 { return "${sign}${k / 10}" }
+	return "${sign}${k / 10},${k % 10}"
+}
+
+fn hex(c int) str {
+	digits := "0123456789abcdef"
+	out := "#"
+	for k in 0..6 {
+		d := c >> (20 - k * 4) & 15
+		out += digits[d..d + 1]
+	}
+	return out
+}
+
+fn percent(x float) str { return "${int(x * 100.0 + 0.5)}%" }
+
+fn probe(s World, x int, y int) str {
+	if !inside(s, x, y) { return "" }
+	i := y * s.w + x
+	best := 9.0
+	who := 0
+	for a in s.animals {
+		d := (abs(a.x - float(x)) + abs(a.y - float(y))) / max(1.0, length(s, a) * 0.1)
+		if abs(a.x - float(x)) < length(s, a) * 0.6 + 1.0 && abs(a.y - float(y)) < length(s, a) * 0.5 + 1.0 && d < best * 3.0 {
+			best = d / 3.0
+			who = a.id
+		}
+	}
+	if who > 0 && has(s.by_id, who) { return _animal(s, s.by_id[who]) }
+	near := _microbe(s, x, y)
+	if s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL && s.ax[i] % OWNER < len(s.plants) && s.plants[s.ax[i] % OWNER].alive { return _plant_info(s, i) }
+	return _cell(s, i, near)
+}
+
+fn _microbe(s World, x int, y int) str {
+	j := s.head[chunk_at(s, x, y)]
+	n := 0
+	names := make([]str, 0)
+	while j >= 0 && j < len(s.microbes) && n < 60 {
+		g := s.germs[s.microbes[j].sp]
+		if !contains_text(names, g.name) { append(names, g.name) }
+		n += 1
+		j = s.next[j]
+	}
+	if n == 0 { return "" }
+	return "Micróbios aqui: ${n} (${join(names, ", ")})"
+}
+
+fn _cell(s World, i int, near str) str {
+	id := s.m[i]
+	q := s.mats
+	c := chunk_of(s, i)
+	lines := make([]str, 0)
+	append(lines, "Temperatura: ${num(s.t[i])} °C")
+	title := "Ar"
+	formula := "N₂ + O₂"
+	color := 0x7fa8c8
+	key := "ar"
+	if id != M_AR {
+		title = q.name[id]
+		formula = subscript(q.formula[id])
+		key = q.key[id]
+		color = q.c_solid[id]
+		if s.ph[i] == LIQUID { color = q.c_liquid[id] }
+		if s.ph[i] == GAS { color = q.c_gas[id] }
+		append(lines, "Estado: " + ["pó ou grãos", "líquido", "gás", "sólido"][s.ph[i]])
+		append(lines, "Densidade: ${num(q.dens[id])} g/cm³")
+		if q.mp[id] < NEVER { append(lines, "Funde a ${num(q.mp[id])} °C") }
+		if q.bp[id] < NEVER { append(lines, "Ferve a ${num(q.bp[id])} °C") }
+		if q.fl[id] & F_BURNS != 0 { append(lines, "Pega fogo a ${num(q.ign[id])} °C") }
+		if s.ph[i] == LIQUID && s.ax[i] > 0 && s.ax[i] < q.n { append(lines, "Dissolvido: ${lower(q.name[s.ax[i]])}") }
+		if id == M_TERRA || id == M_HUMUS { append(lines, "Umidade: ${s.ax[i]}%") }
+		if id == M_SEMENTE && s.ax[i] > 0 && s.ax[i] <= len(s.flora) { append(lines, "Semente de ${lower(s.flora[s.ax[i] - 1].name)}") }
+		b := bio_of(s, id)
+		bad := make([]str, 0)
+		if b.animal >= 0.1 { append(bad, "animais") }
+		if b.plant >= 0.1 { append(bad, "plantas") }
+		if b.germ >= 0.2 { append(bad, "micróbios") }
+		if len(bad) > 0 { append(lines, "Faz mal a ${join(bad, ", ")}") }
+		if b.feed >= 0.2 { append(lines, "Aduba as plantas") }
+		if b.metal > 0.0 { append(lines, "Metal pesado: acumula no corpo") }
+		if q.fl[id] & F_CONDUCT != 0 { append(lines, "Conduz eletricidade") }
+		if q.fl[id] & F_RADIO != 0 { append(lines, "Radioativo") }
+	}
+	append(lines, "O₂ ${percent(s.o2[c])} · CO₂ ${percent(s.co2[c])} do normal")
+	if s.n_water[c] > 4 { append(lines, "pH ${num(s.ph_c[c])} · nutrientes ${num(s.nut[c])}") }
+	if s.rad[c] > 0.05 { append(lines, "Radiação: ${num(s.rad[c])}") }
+	if s.abx[c] > 0.02 { append(lines, "Antibiótico: ${num(s.abx[c])}") }
+	if near != "" { append(lines, near) }
+	return json_encode(Probe{title: title, formula: formula, lines: lines, color: hex(color), key: key})
+}
+
+fn _plant_info(s World, i int) str {
+	p := s.plants[s.ax[i] % OWNER]
+	f := s.flora[p.sp]
+	lines := ["Parte: ${lower(s.mats.name[s.m[i]])}", "Energia: ${percent(p.e)}", "Água: ${percent(p.water)}", "Idade: ${num(float(p.age) / DAY_TICKS)} de ${num(f.life)} dias"]
+	if p.hunger > 0.4 { append(lines, "Faltam nutrientes") }
+	if p.salt > 0.3 { append(lines, "Sofrendo com sal") }
+	if p.metal > 0.3 { append(lines, "Contaminada por metal pesado") }
+	x := i % s.w
+	y := i / s.w
+	for o in s.organs {
+		if !o.alive || o.plant != s.ax[i] % OWNER || abs(o.x - x) > 3 || abs(o.y - y) > 3 { continue }
+		st := s.stages[o.stage]
+		t := "${_organ(st.organ)}: ${replace(st.name, "_", " ")}"
+		if st.days > 0.0 { t += ", mais ${num(max(0.0, st.days - float(o.age) / DAY_TICKS))} dia" }
+		append(lines, t)
+		if o.prey > 0 { append(lines, "Dentro: ${lower(s.fauna[o.prey - 1].name)}") }
+		if o.meals > 0 { append(lines, "Refeições: ${o.meals} de 3") }
+		break
+	}
+	append(lines, f.desc)
+	return json_encode(Probe{title: f.name, formula: "", lines: lines, color: hex(f.c_leaf), key: f.key})
+}
+
+fn _organ(k str) str {
+	return _pick("flor:Flor,noturna:Flor noturna,fruto:Fruto,armadilha:Armadilha,gota:Folha pegajosa,jarro:Jarro,sensivel:Folhas sensíveis,regia:Flor da vitória-régia", k, k)
+}
+
+fn _animal(s World, a Animal) str {
+	f := s.fauna[a.sp]
+	doing := ["andando", "procurando comida", "fugindo", "namorando", "dormindo", "dentro do ovo", "procurando água"][a.state]
+	if a.state == 1 && a.prey > 0 && has(s.by_id, a.prey) { doing = "caçando ${lower(s.fauna[s.by_id[a.prey].sp].name)}" }
+	if is_larva(s, a) && a.state != 5 { doing = "larva"
+		if a.state == 4 { doing = "em metamorfose" } }
+	sex := "fêmea"
+	if a.sex == 1 { sex = "macho" }
+	lines := ["${sex}, ${doing}", _hunger(a), "Vida: ${percent(a.hp)}", "Idade: ${num(float(a.age) / DAY_TICKS)} de ${num(f.life)} dias"]
+	if a.thirst > 0.4 { append(lines, "Sede: ${percent(a.thirst)}") }
+	if a.gen > 0 { append(lines, "Geração ${a.gen}") }
+	if a.preg > 0 { append(lines, "Grávida") }
+	if a.preg > 0 && f.birth != 'v' { append(lines, "Carregando ovos") }
+	append(lines, "Comida favorita: ${food_name(s, f, a.taste)}")
+	if a.avoid > 0 { append(lines, "Aprendeu a evitar: ${food_name(s, f, a.avoid - 1)}") }
+	if a.sick > 0 { append(lines, "Doente: ${lower(s.germs[max(0, a.germ - 1)].name)}") }
+	if a.immune { append(lines, "Imune") }
+	if a.metal > 0.1 { append(lines, "Metal no corpo: ${percent(a.metal)}") }
+	append(lines, f.desc)
+	return json_encode(Probe{title: f.name, formula: "", lines: lines, color: hex(f.c1), key: f.key})
+}
+
+fn _hunger(a Animal) str {
+	n := percent(1.0 - a.e)
+	if a.e > 0.72 { return "Fome: ${n}, satisfeito" }
+	if a.e > 0.35 { return "Fome: ${n}, procurando comida" }
+	if a.e > 0.0 { return "Fome: ${n}, faminto" }
+	return "Fome: ${n}, morrendo de fome"
+}
+
+fn food_name(s World, f Fauna, k int) str {
+	if k < 0 || k >= len(f.menu) { return "de tudo" }
+	if f.kinds[k] < 0 { return lower(s.fauna[-1 - f.kinds[k]].name) }
+	return _pick("folha:folhas,alga:algas,musgo:musgo,semente:sementes,fruto:frutos,flor:flores e néctar,plancton:plâncton,organico:restos orgânicos,carne:carne,madeira:madeira,raiz:raízes", f.menu[k], f.menu[k])
+}
+
+fn _pick(table str, key str, other str) str {
+	for q in split(table, ",") {
+		i := find(q, ":")
+		if q[..i] == key { return q[i + 1..] }
+	}
+	return other
+}
+
+fn contains_text(xs []str, x str) bool {
+	for v in xs { if v == x { return true } }
+	return false
+}

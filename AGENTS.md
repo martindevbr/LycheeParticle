@@ -1,0 +1,54 @@
+# Working on LycheeParticle
+
+A world of cells in Lychee, compiled to WebAssembly, and a page in plain JavaScript that draws it. Read this file, then only the file you need: each one starts with a comment that says what it is for.
+
+```
+lychee test FILE.lych          tests of that file and of what it imports (a second or two)
+lychee run build.lych serve    builds dist/ and serves http://localhost:8080
+lychee run tools/report.lych savana 2      populations, air and time per tick over 2 days
+lychee run tools/snapshot.lych savana 300 out.ppm      a picture without the page
+```
+
+Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
+
+## What to change where
+
+| To ... | go to |
+|---|---|
+| add a plant, animal, microbe | one line in `src/data/plants.lych`, `animals.lych`, `microbes.lych` |
+| add a material | one line in `src/data/materials.lych` (at the end), then `lychee run tools/ids.lych` |
+| add a reaction between two materials | one line in `src/data/reactions.lych` |
+| change the life of a flower, fruit or trap | `src/data/organs.lych`, a table of stages |
+| bring back a large animal | move its line from `src/data/animals_large.txt` to `animals.lych` |
+| add a component (pump, magnet, sensor ...) | `src/phys/gadgets.lych`; sources and logic in `src/phys/electric.lych` |
+| change how the world is made larger | `src/extend.lych` |
+| change where eggs are laid | `src/life/nest.lych` |
+| change digging and galleries | `src/life/gallery.lych` |
+| keep plants from hanging in the air, floating leaves | `src/life/hold.lych` |
+| change which animals come in from outside | `src/life/visit.lych` |
+| add a landscape | one line in `src/data/scenes.lych` |
+| add a built scene | a function in `src/scene/labs.lych` and its line in `data_labs` |
+| change what a substance does to living things | `data_bio` in `src/life/bio.lych` |
+| add a command of the page | `src/commands.lych`, `docs/PROTOCOL.md` |
+| change colours or what the page gets | `src/view/render.lych`, `state.lych`, `probe.lych` |
+| add an animal shape | `web/sprites.js`, `docs/PROTOCOL.md` |
+
+## Parts
+
+- `src/sim.lych`: the order of a tick. Start here.
+- `src/core/`: `world.lych` has the state (all structs) and the basic operations; `mats.lych` the registry of materials; `ids.lych` is generated.
+- `src/phys/`: movement, heat, chunks (sums of 4 × 4 cells), air, light, weather, electricity, nuclear, explosions, bodies.
+- `src/chem/`: `react.lych` sends each contact to who handles it; `pairs.lych` computes the compound of any two elements; `elements.lych` water, acids, displacement, precipitation; `burn.lych` fire.
+- `src/life/`: plants (`plants`, `grow`, `grow_special`, `organs`), animals (`animals`, `body`, `mind`, `feed`, `breed`, `walk`), `microbes`, `bio`.
+- `src/page.lych`: the program for the browser. `web/`: the page.
+- `tests/`: whole worlds. Each scene runs, random commands stop nothing, a saved world comes back, the control rods hold the reactor.
+
+## Rules
+
+- Data in `src/data/`, code elsewhere. Before writing an `if` for one species or one substance, look for a column.
+- Inner loops (`move`, `heat`, `chunks`, `render`) see 300,000 cells per tick: plain numbers, no texts, no new lists.
+- What acts on air, light, nutrients or poison works on chunks, not on cells.
+- Ordered output is not needed, but the same seed must give the same world: chance comes only from `rnd(s)`.
+- A cell of a living plant has `ax = place in World.plants + species * 4096`; when the cell is taken away the plant notices by itself.
+- Commands and saved worlds come from outside: check every number (`tests/fuzz_test.lych`).
+- Texts for the user are in Portuguese, code and comments in English.

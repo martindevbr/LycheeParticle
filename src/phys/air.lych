@@ -1,0 +1,183 @@
+// Air pressure and wind, and the spreading of what is dissolved in air and water: oxygen, carbon
+// dioxide, vapour, nutrients, organic matter, antibiotic. All of it on chunks.
+import "../core/world.lych"
+
+fn air_step(s World) {
+	_pressure(s)
+	k := s.tick & 7
+	if k == 0 { _gases(s, s.o2) }
+	if k == 1 { _dissolved(s, s.nut, 0.10) }
+	if k == 2 { _gases(s, s.co2) }
+	if k == 3 { _dissolved(s, s.org, 0.07) }
+	if k == 4 { _vapour(s) }
+	if k == 5 { _dissolved(s, s.abx, 0.08)
+		for i, a in s.abx { if a > 0.0 { s.abx[i] = a * 0.9995 } } }
+	if k == 6 { _wind(s) }
+	if k == 7 { _sky(s) }
+}
+
+// First the wind from the differences of pressure, then the pressure from the wind: in one pass it
+// would swing up by itself.
+fn _pressure(s World) {
+	cw := s.cw
+	p := s.p
+	u := s.vx
+	v := s.vy
+	for cy in 0..s.ch {
+		for cx in 0..cw {
+			c := cy * cw + cx
+			loss := 0.985
+			if s.n_water[c] > 8 { loss = 0.94 }
+			a := u[c] * loss
+			b := v[c] * loss
+			if cx < cw - 1 && s.open_r[c] > 0.0 { a += (p[c] - p[c + 1]) * 0.18 * s.open_r[c] } else { a = a * 0.5 }
+			if cy < s.ch - 1 && s.open_d[c] > 0.0 { b += (p[c] - p[c + cw]) * 0.18 * s.open_d[c] } else { b = b * 0.5 }
+			u[c] = clampf(a, -8.0, 8.0)
+			v[c] = clampf(b, -8.0, 8.0)
+		}
+	}
+	for cy in 0..s.ch {
+		for cx in 0..cw {
+			c := cy * cw + cx
+			a := p[c]
+			if cx < cw - 1 && s.open_r[c] > 0.0 {
+				q := u[c] * 0.22 * s.open_r[c]
+				a -= q
+				p[c + 1] = p[c + 1] + q
+			}
+			if cy < s.ch - 1 && s.open_d[c] > 0.0 {
+				q := v[c] * 0.22 * s.open_d[c]
+				a -= q
+				p[c + cw] = p[c + cw] + q
+			}
+			p[c] = a * 0.992
+		}
+	}
+	if !s.sealed { for x in 0..cw { p[x] = p[x] * 0.6 } }
+}
+
+// Quick in air, slow in water, slower in soil.
+fn _gas_rate(s World, a int, b int, open float) float {
+	k := 0.004
+	if s.n_solid[a] == 16 && s.n_solid[b] == 16 { k = 0.0015 }
+	if open > 0.0 {
+		if s.n_gas[a] > 8 && s.n_gas[b] > 8 { k = 0.22 * open } else { k = 0.05 * open + 0.004 }
+	}
+	return k
+}
+
+fn _gases(s World, f []float) {
+	cw := s.cw
+	for cy in 0..s.ch {
+		for cx in 0..cw {
+			c := cy * cw + cx
+			if cx < cw - 1 {
+				q := (f[c] - f[c + 1]) * _gas_rate(s, c, c + 1, s.open_r[c])
+				f[c] = f[c] - q
+				f[c + 1] = f[c + 1] + q
+			}
+			if cy < s.ch - 1 {
+				q := (f[c] - f[c + cw]) * _gas_rate(s, c, c + cw, s.open_d[c])
+				f[c] = f[c] - q
+				f[c + cw] = f[c + cw] + q
+			}
+		}
+	}
+}
+
+fn _dissolved(s World, f []float, rate float) {
+	cw := s.cw
+	for cy in 0..s.ch {
+		for cx in 0..cw {
+			c := cy * cw + cx
+			a := f[c]
+			if cx < cw - 1 && (a > 0.0 || f[c + 1] > 0.0) {
+				k := _carry(s, c, c + 1) * rate
+				q := (a - f[c + 1]) * k
+				a -= q
+				f[c + 1] = f[c + 1] + q
+			}
+			if cy < s.ch - 1 && (a > 0.0 || f[c + cw] > 0.0) {
+				k := _carry(s, c, c + cw) * rate
+				q := (a - f[c + cw]) * k
+				a -= q
+				f[c + cw] = f[c + cw] + q
+			}
+			f[c] = a
+		}
+	}
+}
+
+fn _carry(s World, a int, b int) float {
+	wa := s.n_water[a]
+	wb := s.n_water[b]
+	if wa > 4 && wb > 4 { return 1.0 + min(1.0, abs(s.vx[a]) + abs(s.vy[a])) }
+	if (wa > 4 || s.n_solid[a] > 8) && (wb > 4 || s.n_solid[b] > 8) { return 0.06 }
+	return 0.0
+}
+
+// Vapour spreads and rises; clouds are chunks high up with much of it.
+fn _vapour(s World) {
+	_gases(s, s.hum)
+	cw := s.cw
+	top := s.ch / 6
+	for cy in 1..s.ch {
+		for cx in 0..cw {
+			c := cy * cw + cx
+			if s.hum[c] > 0.05 && s.open_d[c - cw] > 0.0 && s.n_gas[c] > 8 && cy > top {
+				q := s.hum[c] * 0.12
+				s.hum[c] -= q
+				s.hum[c - cw] += q
+			}
+		}
+	}
+}
+
+fn _wind(s World) {
+	if s.wind == 0.0 { return }
+	for cy in 0..s.ch {
+		k := 0.05 * (1.0 - float(cy) / float(s.ch) * 0.7)
+		for cx in 0..s.cw {
+			c := cy * s.cw + cx
+			if s.n_gas[c] == 16 && s.sun[c] > 0.25 { s.vx[c] += (s.wind - s.vx[c]) * k }
+		}
+	}
+}
+
+// The open sky brings the air back to normal.
+fn _sky(s World) {
+	if s.sealed { return }
+	for c in 0..s.cw * 3 {
+		s.o2[c] += (1.0 - s.o2[c]) * 0.2
+		s.co2[c] += (1.0 - s.co2[c]) * 0.2
+	}
+	for c in 0..s.cn {
+		if s.n_gas[c] == 16 && s.sun[c] > 0.5 {
+			s.o2[c] += (1.0 - s.o2[c]) * 0.02
+			s.co2[c] += (1.0 - s.co2[c]) * 0.02
+		}
+	}
+}
+
+test "gases stay the same in sum" {
+	s := world_new(64, 48, 2)
+	s.sealed = true
+	s.o2[100] = 40.0
+	before := sum(s.o2)
+	for k in 0..400 {
+		s.tick += 1
+		air_step(s)
+	}
+	assert abs(sum(s.o2) - before) < 0.001
+	assert s.o2[100] < 3.0
+}
+
+test "pressure settles" {
+	s := world_new(64, 48, 2)
+	s.p[90] = 60.0
+	for k in 0..1500 {
+		s.tick += 1
+		air_step(s)
+	}
+	assert max_of(s.p) < 0.5 && min_of(s.p) > -0.5
+}

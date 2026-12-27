@@ -1,0 +1,263 @@
+// Finding food and eating it. Each species has a menu in order of liking, each individual a favourite
+// of its own (gene taste) and learns to avoid what made it ill. The hungrier, the less choosy.
+import "../core/world.lych"
+import "bio.lych"
+import "body.lych"
+import "organs.lych"
+
+// How much it likes item k of the menu.
+fn liking(a Animal, f Fauna, k int) float {
+	x := 1.0 - float(k) * 0.12
+	if k == a.taste { x += 0.6 }
+	if k == a.avoid - 1 { x -= 1.2 }
+	if a.e < 0.3 { x = x * 0.4 + 0.7 }
+	return max(0.05, x)
+}
+
+fn _menu_of(f Fauna, bits int) int {
+	for k, b in f.kinds { if b > 0 && b & bits != 0 { return k } }
+	return -1
+}
+
+// Looks around and sets the target. True when something was found.
+fn seek_food(s World, a Animal, f Fauna) bool {
+	see := f.sight * a.sight
+	best := 0.0
+	a.prey = 0
+	if is_larva(s, a) { 
+		if f.nymph && _seek_plankton(s, a, f, see * 0.6, 0.0) { return true }
+		return _seek_cells(s, a, f, EAT_LEAF | EAT_ALGA | EAT_ORGANIC, see * 0.6, 0.0)
+	}
+	if len(f.prey) > 0 && age01(s, a) > YOUNG * 0.6 {
+		for o in s.animals {
+			dx := o.x - a.x
+			dy := o.y - a.y
+			if dx > see || dx < -see || dy > see || dy < -see || o.id == a.id { continue }
+			k := index_in(f.prey, o.sp)
+			if k < 0 { continue }
+			// A fish gets an insect only from just above the water.
+			dry := f.mode == SWIM && s.ph[cell_at(s, o.x, o.y)] != LIQUID
+			top := 0.0
+			if dry {
+				top = _water_below(s, o)
+				if top < 0.0 { continue }
+			}
+			m := 0
+			for q, b in f.kinds { if b == -1 - o.sp { m = q } }
+			v := liking(a, f, m) * (1.5 + min(1.5, length(s, o) / f.size)) / (10.0 + abs(dx) + abs(dy))
+			// The young, the ill and the slow are easier.
+			if o.sick > 0 || age01(s, o) < YOUNG { v = v * 1.5 }
+			if o.state == 5 && !one_of(f.shape, "lizard snake fox crab") { v = v * 0.3 }
+			if v > best {
+				best = v
+				a.prey = o.id
+				a.tx = o.x
+				a.ty = o.y
+				if dry { a.ty = top + 1.0 }
+			}
+		}
+	}
+	if f.eats & EAT_PLANKTON != 0 && _seek_plankton(s, a, f, see, best) { return true }
+	if f.eats != 0 && _seek_cells(s, a, f, f.eats, see, best) { return true }
+	return best > 0.0
+}
+
+// The row of the water under an animal in the air, -1 when it is too high or there is none.
+fn _water_below(s World, o Animal) float {
+	i := cell_at(s, o.x, o.y)
+	for d in 0..14 {
+		if i >= s.n || is_solid(s, i) { return -1.0 }
+		if s.ph[i] == LIQUID { return float(i / s.w) }
+		i += s.w
+	}
+	return -1.0
+}
+
+fn index_in(xs []int, x int) int {
+	for i, v in xs { if v == x { return i } }
+	return -1
+}
+
+fn _seek_plankton(s World, a Animal, f Fauna, see float, best float) bool {
+	found := false
+	top := best
+	for q in 0..14 {
+		x := a.x + between(s, -see, see)
+		y := a.y + between(s, -see, see) * 0.6
+		if !inside(s, int(x), int(y)) { continue }
+		c := chunk_at(s, int(x), int(y))
+		if few(s, c) || s.n_water[c] < 6 { continue }
+		v := liking(a, f, max(0, _menu_of(f, EAT_PLANKTON))) / (10.0 + abs(x - a.x) + abs(y - a.y))
+		if v > top {
+			top = v
+			a.prey = 0
+			a.tx = x
+			a.ty = y
+			found = true
+		}
+	}
+	return found
+}
+
+fn _seek_cells(s World, a Animal, f Fauna, bits int, see float, best float) bool {
+	found := false
+	top := best
+	for q in 0..46 {
+		// More looks near by than far away.
+		r := see * rndf(s)
+		x := int(a.x + between(s, -r, r))
+		y := int(a.y + between(s, -r, r) * 0.7)
+		if !inside(s, x, y) { continue }
+		i := y * s.w + x
+		if s.m[i] >= len(s.bio) { continue }
+		e := s.bio[s.m[i]].eat & bits
+		if e == 0 { continue }
+		if f.mode == SWIM && s.ph[i - s.w] != LIQUID && s.ph[i - 1] != LIQUID && s.ph[i + 1] != LIQUID { continue }
+		if f.mode == WALK && !f.climbs && !_reach(s, a, f, x, y) { continue }
+		k := max(0, _menu_of(f, e))
+		v := liking(a, f, k) / (10.0 + abs(float(x) - a.x) + abs(float(y) - a.y) * 1.5)
+		if v > top {
+			top = v
+			a.prey = 0
+			a.tx = float(x)
+			a.ty = float(y)
+			found = true
+		}
+	}
+	return found
+}
+
+// A walker reaches as high as its neck goes.
+fn _reach(s World, a Animal, f Fauna, x int, y int) bool {
+	up := length(s, a) * 0.8 + 3.0
+	if f.shape == "giraffe" || f.shape == "elephant" { up = length(s, a) * 1.6 }
+	for d in 0..int(up) + 1 {
+		yy := y + d
+		if yy >= s.h - 1 { return true }
+		i := yy * s.w + x
+		if s.ph[i] == POWDER || (s.ph[i] == RIGID && (s.m[i] < M_RAIZ || s.m[i] > M_CORAL)) { return true }
+	}
+	return false
+}
+
+// At the target: eats what is there. False when nothing was.
+fn eat_here(s World, a Animal, f Fauna) bool {
+	size := length(s, a)
+	if a.prey > 0 && !is_larva(s, a) { return _bite(s, a, f, size) }
+	r := max(1, int(size * 0.35))
+	bits := f.eats
+	if is_larva(s, a) { bits = EAT_LEAF | EAT_ALGA | EAT_ORGANIC
+		if f.nymph { bits = bits | EAT_PLANKTON } }
+	if bits & EAT_PLANKTON != 0 && _filter(s, a, size) { return true }
+	bites := 1 + int(size) / 14
+	done := 0
+	for q in 0..14 {
+		x := int(a.tx) + rnd(s) % (2 * r + 1) - r
+		y := int(a.ty) + rnd(s) % (2 * r + 1) - r
+		if q == 0 { x = int(a.tx)
+			y = int(a.ty) }
+		if !inside(s, x, y) { continue }
+		i := y * s.w + x
+		if s.m[i] >= len(s.bio) || s.bio[s.m[i]].eat & bits == 0 { continue }
+		_swallow(s, a, f, i, size)
+		done += 1
+		if done >= bites || a.e > 0.97 { break }
+	}
+	return done > 0
+}
+
+fn _filter(s World, a Animal, size float) bool {
+	c := chunk_of(s, cell_at(s, a.tx, a.ty))
+	if few(s, c) { return false }
+	j := s.head[c]
+	n := 0
+	while j >= 0 && j < len(s.microbes) && n < 2 + int(size) / 4 {
+		m := s.microbes[j]
+		if m.e > 0.0 && s.germs[m.sp].role != R_VIRUS {
+			m.e = -9.0
+			a.e = min(1.0, a.e + 1.1 / size)
+			n += 1
+		}
+		j = s.next[j]
+	}
+	return n > 0
+}
+
+fn _swallow(s World, a Animal, f Fauna, i int, size float) {
+	id := s.m[i]
+	b := s.bio[id]
+	k := _menu_of(f, b.eat)
+	worth := [0.5, 0.6, 0.35, 1.6, 1.6, 0.6, 1.0, 0.8, 2.2, 0.4, 0.8]
+	gain := 0.6
+	for q, w in worth { if b.eat & (1 << q) != 0 { gain = w } }
+	// Nectar is taken without harm to the flower.
+	if id == M_FLOR && one_of(f.shape, "bee butterfly hummingbird fly bat bug firefly ladybug") {
+		a.e = min(1.0, a.e + 0.18)
+		return
+	}
+	a.e = min(1.0, a.e + gain * 2.4 / size)
+	a.thirst = max(0.0, a.thirst - 0.6 / size)
+	if id == M_FRUTO || id == M_SEMENTE {
+		// Seeds go along in the belly and come out somewhere else.
+		if s.ph[i] == RIGID { a.seeds = s.ax[i] / 4096 + 1 } else if s.ax[i] > 0 { a.seeds = s.ax[i] }
+	}
+	bad := b.animal
+	if id == M_CARNE && s.ax[i] > 0 { a.metal = min(1.0, a.metal + 0.08) }
+	if s.ph[i] == RIGID && id == M_COGUMELO {
+		sp := s.ax[i] / 4096
+		if sp < len(s.flora) && contains(lower(s.flora[sp].desc), "venen") { bad = 0.6 }
+	}
+	if bad > 0.05 {
+		a.hp -= bad * 0.4
+		a.avoid = k + 1
+		say(s, "averso" + f.key, "${f.name} passou mal com a comida e aprendeu a evitá-la.")
+	}
+	a.drunk = min(1.0, a.drunk + b.drunk)
+	if s.ph[i - s.w] == LIQUID && is_water(s, i - s.w) { put(s, i, M_AGUA, s.t[i]) } else { clear(s, i) }
+	a.meals += 1
+	if a.meals % 6 == 0 { _dung(s, a, f, size) }
+}
+
+// Dung feeds the soil and plants the seeds it carries.
+fn _dung(s World, a Animal, f Fauna, size float) {
+	i := cell_at(s, a.x - float(a.dir) * size * 0.4, a.y)
+	if s.m[i] == M_AR || s.m[i] == M_AGUA {
+		if a.seeds > 0 && size > 5.0 {
+			put(s, i, M_SEMENTE, 20.0)
+			s.ax[i] = a.seeds
+			a.seeds = 0
+			say(s, "semeia" + f.key, "${f.name} espalhou sementes do que comeu.")
+		} else if size > 4.0 { put(s, i, M_ORGANICO, 20.0) }
+	}
+	s.nut[chunk_of(s, i)] += 0.02
+	if one_of(f.shape, "cow sheep deer giraffe") && s.m[i] != M_AR { release(s, i - s.w, M_METANO, 30.0) }
+}
+
+fn _bite(s World, a Animal, f Fauna, size float) bool {
+	if !has(s.by_id, a.prey) { return false }
+	o := s.by_id[a.prey]
+	if o.hp <= 0.0 { return false }
+	g := s.fauna[o.sp]
+	os := length(s, o)
+	d := abs(o.x - a.x) + abs(o.y - a.y)
+	if d > size * 0.5 + os * 0.4 + 2.0 { return false }
+	// Big prey fights back, a mother most of all.
+	if os > size * 1.3 && rnd(s) % 5 == 0 { a.hp -= 0.12 }
+	o.fear = 300
+	if rndf(s) > 0.3 + 0.2 * size / os { o.hp -= 0.15
+		return true }
+	o.hp = -1.0
+	food := min(1.0 - a.e, os / size * 0.9)
+	a.e = min(1.0, a.e + food)
+	a.thirst = max(0.0, a.thirst - 0.3)
+	a.metal = min(1.0, a.metal + o.metal * 0.5 * min(1.0, os / size))
+	if o.sick > 0 && !a.immune && rnd(s) & 3 == 0 { a.sick = 2000
+		a.germ = o.germ }
+	left := 1.0 - food * size / max(1.0, os)
+	if left > 0.25 { carcass(s, o, g, left) } else { s.deaths += 1 }
+	// A pack shares.
+	if f.social { for c in s.animals { if c.sp == a.sp && c.id != a.id && abs(c.x - a.x) < 40.0 { c.e = min(1.0, c.e + os / size * 0.3) } } }
+	a.prey = 0
+	say(s, "caca" + f.key + g.key, "${f.name} capturou ${lower(g.name)}.")
+	return true
+}

@@ -1,0 +1,118 @@
+// Explosions and lightning: heat, pressure, broken walls and thrown cells.
+import "../core/world.lych"
+
+fn explode(s World, x int, y int, power float) {
+	r := int(clampf(sqrt(power) * 3.0, 3.0, 56.0))
+	for yy in max(1, y - r)..min(s.h - 1, y + r + 1) {
+		for xx in max(1, x - r)..min(s.w - 1, x + r + 1) {
+			d2 := (xx - x) * (xx - x) + (yy - y) * (yy - y)
+			if d2 > r * r { continue }
+			i := yy * s.w + xx
+			f := power * 9.0 / (float(d2) * 0.35 + 3.0)
+			s.t[i] = min(4000.0, s.t[i] + min(900.0, f * 14.0))
+			if s.ph[i] == RIGID && s.mats.hard[s.m[i]] < f { shatter(s, i) }
+			if (xx & 7) == 0 && (yy & 7) == 0 {
+				wake_xy(s, xx, yy)
+				warm_xy(s, xx, yy)
+			}
+		}
+	}
+	cx := x >> 2
+	cy := y >> 2
+	cr := r / 4 + 1
+	for yy in max(1, cy - cr)..min(s.ch - 1, cy + cr + 1) {
+		for xx in max(1, cx - cr)..min(s.cw - 1, cx + cr + 1) {
+			d := sqrt(float((xx - cx) * (xx - cx) + (yy - cy) * (yy - cy)))
+			c := yy * s.cw + xx
+			k := power * 0.35 / (d + 1.0)
+			if d < float(cr) { s.p[c] += min(k * 2.0, 40.0) }
+			s.vx[c] = clampf(s.vx[c] + float(xx - cx) / (d + 0.5) * k, -8.0, 8.0)
+			s.vy[c] = clampf(s.vy[c] + float(yy - cy) / (d + 0.5) * k, -8.0, 8.0)
+		}
+	}
+	for a in s.animals {
+		dx := a.x - float(x)
+		dy := a.y - float(y)
+		d := sqrt(dx * dx + dy * dy)
+		if d < float(r) * 1.3 {
+			a.hp -= power * 0.12 / (d * 0.3 + 1.0)
+			a.vx += dx / (d + 1.0) * 1.5
+			a.vy += dy / (d + 1.0) * 1.5 - 0.5
+		}
+	}
+	for b in s.bodies {
+		dx := b.x - float(x)
+		dy := b.y - float(y)
+		d := sqrt(dx * dx + dy * dy) + 1.0
+		if d < float(r) * 1.6 {
+			b.vx += dx / d * power * 0.25 / b.dens / d
+			b.vy += dy / d * power * 0.25 / b.dens / d
+		}
+	}
+}
+
+// A rigid cell breaks into what falls.
+fn shatter(s World, i int) {
+	id := s.m[i]
+	if s.mats.hard[id] > 50000.0 { return }
+	if id == M_GRANITO || id == M_BASALTO || id == M_CONCRETO || id == M_CALCARIO || id == M_TIJOLO || id == M_MARMORE || id == M_OBSIDIANA { s.m[i] = M_CASCALHO }
+	else if id == M_FOLHA || id == M_CAULE || id == M_FLOR || id == M_ALGA || id == M_RAIZ || id == M_MUSGO || id == M_CORAL { s.m[i] = M_ORGANICO }
+	else if id == M_TRONCO { s.m[i] = M_SERRAGEM }
+	s.ph[i] = POWDER
+	s.ax[i] = 0
+	wake(s, i)
+}
+
+// From the sky to the ground at x, along a crooked path; below row `to` when it is not negative.
+fn lightning(s World, x0 int, to int) {
+	x := clampi(x0, 4, s.w - 5)
+	y := 2
+	append(s.bolts, x)
+	append(s.bolts, y)
+	while y < s.h - 3 {
+		i := y * s.w + x
+		if s.ph[i] == RIGID || s.ph[i] == POWDER || (s.ph[i] == LIQUID && y >= to) { break }
+		if y & 3 == 0 {
+			s.nut[chunk_at(s, x, y)] += 0.04
+			if s.m[i] == M_AR && rnd(s) & 15 == 0 { put(s, i, M_O3, 40.0) }
+		}
+		x = clampi(x + rnd(s) % 5 - 2, 3, s.w - 4)
+		y += 1 + rnd(s) % 2
+		if y & 3 == 0 {
+			append(s.bolts, x)
+			append(s.bolts, y)
+		}
+	}
+	append(s.bolts, x)
+	append(s.bolts, y)
+	append(s.bolts, -1)
+	append(s.bolts, -1)
+	heat_circle(s, x, y, 4, 1500.0, 9000.0)
+	i := y * s.w + x
+	for k in 0..5 {
+		j := i + rnd(s) % 5 - 2
+		if j > 0 && j < s.n && s.mats.fl[s.m[j]] & F_CONDUCT != 0 {
+			s.el[j] = s.tick
+			append(s.pulses, j)
+		}
+	}
+	for a in s.animals {
+		d := abs(a.x - float(x)) + abs(a.y - float(y))
+		if d < 9.0 { a.hp -= 1.2 }
+	}
+	// Bolts bind nitrogen of the air, which feeds the soil.
+	s.nut[chunk_at(s, x, y)] += 0.5
+	s.p[chunk_at(s, x, y)] += 6.0
+}
+
+test "a blast breaks glass and not steel" {
+	s := world_new(96, 64, 2)
+	for y in 20..40 {
+		put(s, y * 96 + 40, M_VIDRO, 20.0)
+		put(s, y * 96 + 56, M_ACO, 20.0)
+	}
+	explode(s, 48, 30, 30.0)
+	assert s.ph[30 * 96 + 40] != RIGID
+	assert s.ph[21 * 96 + 56] == RIGID
+	assert s.m[0] == M_PAREDE && s.ph[0] == RIGID
+}

@@ -1,0 +1,26 @@
+// Makes the website in dist/: the engine as WebAssembly and the files of web/.
+//   lychee run build.lych            then serve dist/ with any static server
+//   lychee run build.lych serve      builds, then serves it at http://localhost:8080
+import "std/fs"
+import "std/http"
+
+fn main() !{
+	make_dir("dist")?
+	for e in read_dir("web")? { if !is_dir("web/" + e.name) { copy_file("web/" + e.name, "dist/" + e.name)? } }
+	r := run(["lychee", "build", "--target", "wasm", "src/page.lych", "-o", "dist/sim.wasm"])?
+	print(r.out + r.err)
+	if r.code != 0 { fail "the engine does not compile" }
+	a := args()
+	if len(a) > 0 && a[0] == "serve" {
+		println("http://localhost:8080")
+		http_serve(8080, _file)?
+	}
+}
+
+fn _file(q Request) !Response {
+	name := path_name(q.path)
+	if name == "" { name = "index.html" }
+	kinds := {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".svg": "image/svg+xml"}
+	if !file_exists("dist/" + name) { return Response{status: 404, type: "text/plain", body: "not found"} }
+	return Response{status: 200, type: kinds[path_ext(name)] or "application/octet-stream", file: "dist/" + name}
+}

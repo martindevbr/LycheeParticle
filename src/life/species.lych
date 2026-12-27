@@ -1,0 +1,152 @@
+// The tables of animals and microbes as structs.
+import "../data/animals.lych"
+import "../data/microbes.lych"
+import "../core/mats.lych"
+
+// Food that is not an animal, as bits of Fauna.eats.
+const EAT_LEAF = 1
+const EAT_ALGA = 2
+const EAT_MOSS = 4
+const EAT_SEED = 8
+const EAT_FRUIT = 16
+const EAT_FLOWER = 32
+const EAT_PLANKTON = 64
+const EAT_ORGANIC = 128
+const EAT_MEAT = 256
+const EAT_WOOD = 512
+const EAT_ROOT = 1024
+
+const WALK = 0
+const SWIM = 1
+const FLY = 2
+const BURROW = 3
+
+const R_LIGHT = 0
+const R_ROT = 1
+const R_FIX = 2
+const R_FERMENT = 3
+const R_METHANE = 4
+const R_CHEMO = 5
+const R_HUNT = 6
+const R_GRAZE = 7
+const R_TOUGH = 8
+const R_VIRUS = 9
+const R_GERM = 10
+
+struct Fauna {
+	key str
+	name str
+	home int        // a byte: 'W' 'L' 'A' 'B' 'S'
+	shape str
+	eats int
+	menu []str      // all the food in order, the first is what the species likes best
+	prey []int
+	kinds []int     // for each of the menu: a bit EAT_..., or -1 - species for prey
+	mode int        // how it moves: WALK ...
+	climbs bool
+	nymph bool      // the larva lives in water
+	size float
+	speed float
+	sight float
+	litter int
+	life float
+	cold float
+	hot float
+	c1 int
+	c2 int
+	group str
+	awake int       // a byte: 'D' 'N' 'C' 'T'
+	social bool
+	birth int       // a byte: 'o' 'v' 'm'
+	season int
+	desc str
+}
+
+struct Germ {
+	key str
+	name str
+	role int
+	color int
+	size float
+	speed float
+	best float
+	tol float
+	acid float
+	desc str
+}
+
+fn food_bit(k str) int {
+	for i, x in ["folha", "alga", "musgo", "semente", "fruto", "flor", "plancton", "organico", "carne", "madeira", "raiz"] { if x == k { return 1 << i } }
+	return 0
+}
+
+fn fauna_new() []Fauna {
+	out := make([]Fauna, 0)
+	lines := split(data_animals(), "\n")
+	place := make(map[str]int)
+	for i, line in lines { place[split(line, "|")[0]] = i }
+	for line in lines {
+		p := split(line, "|")
+		t := split(p[10], ",")
+		c := split(p[11], ",")
+		h := p[13]
+		f := Fauna{
+			key: p[0], name: p[1], home: int(p[2][0]), shape: p[3], menu: split(p[4], ","),
+			size: parse_float(p[5]) or 5.0, speed: parse_float(p[6]) or 0.5, sight: parse_float(p[7]) or 40.0,
+			litter: parse_int(p[8]) or 2, life: parse_float(p[9]) or 10.0, cold: parse_float(t[0]) or 0.0, hot: parse_float(t[1]) or 40.0,
+			c1: hex_color(c[0]), c2: hex_color(c[1]), group: p[12], awake: int(h[0]), social: h[1] == 'g', birth: int(h[2]), season: int(h[3]) - 48, desc: p[14]
+		}
+		for m in f.menu {
+			b := food_bit(m)
+			if b != 0 { f.eats = f.eats | b } else { append(f.prey, place[m]) }
+			if b != 0 { append(f.kinds, b) } else { append(f.kinds, -1 - place[m]) }
+		}
+		if f.home == 'W' { f.mode = SWIM }
+		if f.home == 'A' { f.mode = FLY }
+		if f.home == 'S' { f.mode = BURROW }
+		f.climbs = one_of(f.shape, "monkey ape sloth squirrel ant spider waterspider bug waterbug ladybug snail lizard snake cat jaguar mantis grasshopper caterpillar scorpion centipede slug")
+		f.nymph = f.birth == 'm' && (f.home == 'B' && f.shape != "crab" || f.shape == "dragonfly" || starts_with(f.key, "mosquito"))
+		append(out, f)
+	}
+	return out
+}
+
+// Lives on the floor of the water, some of them fixed to it.
+fn is_rooted(f Fauna) bool { return one_of(f.shape, "fanworm gardeneel") }
+fn on_floor(f Fauna) bool {
+	return is_rooted(f) || one_of(f.shape, "crab lobster star urchin clam slug snail flatfish octopus isopod") || (f.shape == "shrimp" && f.menu[0] != "plancton")
+}
+
+fn fauna_find(f []Fauna, key str) int {
+	for i, x in f { if x.key == key { return i } }
+	return 0
+}
+
+fn germs_new() []Germ {
+	roles := ["light", "rot", "fix", "ferment", "methane", "chemo", "hunt", "graze", "tough", "virus", "germ"]
+	out := make([]Germ, 0)
+	for line in split(data_microbes(), "\n") {
+		p := split(line, "|")
+		role := 0
+		for i, x in roles { if x == p[2] { role = i } }
+		append(out, Germ{
+			key: p[0], name: p[1], role: role, color: hex_color(p[3]), size: parse_float(p[4]) or 1.0, speed: parse_float(p[5]) or 0.3,
+			best: parse_float(p[6]) or 25.0, tol: parse_float(p[7]) or 12.0, acid: parse_float(p[8]) or 7.0, desc: p[9]
+		})
+	}
+	return out
+}
+
+fn germ_find(g []Germ, key str) int {
+	for i, x in g { if x.key == key { return i } }
+	return 0
+}
+
+test "species tables" {
+	f := fauna_new()
+	assert len(f) >= 45
+	for x in f { assert x.size <= 12.0 && len(x.kinds) > 0 }     // small life, seen from near
+	j := f[fauna_find(f, "siri")]
+	assert j.mode == SWIM
+	assert germs_new()[0].role == R_LIGHT
+}

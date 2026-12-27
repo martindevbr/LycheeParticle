@@ -1,0 +1,443 @@
+// The registry of materials: one list per property, indexed by the number of the material, so the
+// inner loops read plain numbers. 0 is air, 1..118 the elements, then data/materials.lych in order,
+// then compounds that reactions create while the program runs (mat_compound).
+import "../data/materials.lych"
+import "../chem/pairs.lych"
+
+// How a cell is now (World.ph).
+const POWDER = 0
+const LIQUID = 1
+const GAS = 2
+const RIGID = 3
+
+// Flags (Mats.fl).
+const F_METAL = 1
+const F_TOXIC = 2
+const F_RADIO = 4
+const F_ACID = 8
+const F_BASE = 16
+const F_SOLUBLE = 32
+const F_CONDUCT = 64
+const F_ORGANIC = 128
+const F_WATERY = 256
+const F_BURNS = 512
+const F_ELEMENT = 1024
+const F_RULE = 2048       // has a line in data/reactions.lych
+
+const NEVER = 1000000.0
+const MAX_MATS = 4096
+
+struct Mats {
+	n int
+	known int         // from here on they were made by reactions
+	key []str
+	name []str
+	formula []str
+	group []str
+	desc []str
+	form []int
+	dens []float      // solid and liquid, g/cm³
+	gdens []float     // as a gas, g/cm³
+	mp []float
+	bp []float
+	cond []float
+	cap []float
+	visc []int
+	ign []float
+	heat []float
+	rate []int
+	boom []float
+	to []int
+	ash []int
+	sol []int
+	dec []float
+	dec_to []int
+	dec_gas []int
+	hard []float
+	fl []int
+	c_solid []int
+	c_liquid []int
+	c_gas []int
+	tint []int        // colour that it gives to water, -1 for none
+	wat []str         // what water does to it, see water_effect
+	cat []int         // elements of a compound of two, else 0
+	an []int
+	acid []float      // speed at which an acid eats it
+	pot []float       // electrode potential of a metal, 9 for none
+	by_key map[str]int
+	by_formula map[str]int
+	chem Chem
+}
+
+fn hex_color(s str) int {
+	v := 0
+	for b in lower(s) {
+		if b == '#' { continue }
+		d := int(b) - 48
+		if b >= 'a' { d = int(b) - 87 }
+		v = v * 16 + d
+	}
+	return v
+}
+
+fn mix_color(a int, b int, k0 float) int {
+	k := min(1.0, max(0.0, k0))
+	r := float(a >> 16 & 255) * (1.0 - k) + float(b >> 16 & 255) * k
+	g := float(a >> 8 & 255) * (1.0 - k) + float(b >> 8 & 255) * k
+	l := float(a & 255) * (1.0 - k) + float(b & 255) * k
+	return (int(r) << 16) | (int(g) << 8) | int(l)
+}
+
+// Adds a material with usual values; the caller changes what differs.
+fn mat_add(q Mats, key str, name str, formula str, group str) int {
+	i := q.n
+	q.n += 1
+	append(q.key, key)
+	append(q.name, name)
+	append(q.formula, formula)
+	append(q.group, group)
+	append(q.desc, "")
+	append(q.form, POWDER)
+	append(q.dens, 2.0)
+	append(q.gdens, 0.003)
+	append(q.mp, NEVER)
+	append(q.bp, NEVER)
+	append(q.cond, 0.05)
+	append(q.cap, 1.0)
+	append(q.visc, 0)
+	append(q.ign, NEVER)
+	append(q.heat, 0.0)
+	append(q.rate, 0)
+	append(q.boom, 0.0)
+	append(q.to, 0)
+	append(q.ash, 0)
+	append(q.sol, i)
+	append(q.dec, NEVER)
+	append(q.dec_to, 0)
+	append(q.dec_gas, 0)
+	append(q.hard, 4.0)
+	append(q.fl, 0)
+	append(q.c_solid, 0x888888)
+	append(q.c_liquid, 0x888888)
+	append(q.c_gas, 0xb0b0b8)
+	append(q.tint, -1)
+	append(q.wat, "")
+	append(q.cat, 0)
+	append(q.an, 0)
+	append(q.acid, 0.0)
+	append(q.pot, 9.0)
+	q.by_key[key] = i
+	if formula != "" && !has(q.by_formula, formula) { q.by_formula[formula] = i }
+	return i
+}
+
+fn is_radioactive(z int) bool { return z == 43 || z == 61 || (z >= 84 && z <= 118) }
+
+fn _elements(q Mats) {
+	c := q.chem
+	for z in 1..119 {
+		e := c.el[z]
+		i := mat_add(q, e.sym, e.name, e.sym, "elementos")
+		f := F_ELEMENT
+		k := z * 37 % 23 - 11
+		col := ((176 + k) << 16) | ((182 + k) << 8) | (188 + k / 2)
+		if h := c.ecol[e.sym] { col = hex_color(h) }
+		q.c_solid[i] = col
+		q.c_liquid[i] = col
+		q.c_gas[i] = mix_color(col, 0xc8d0dc, 0.6)
+		q.mp[i] = c.mp[e.sym] or 1500.0
+		q.bp[i] = c.bp[e.sym] or max(q.mp[i] * 1.7, q.mp[i] + 400.0)
+		if e.sym == "W" { q.bp[i] = 5555.0 }
+		if e.sym == "Fe" { q.bp[i] = 2862.0 }
+		if e.sym == "Mg" { q.bp[i] = 1090.0 }
+		if e.sym == "Pb" { q.bp[i] = 1749.0 }
+		q.dens[i] = e.dens
+		if e.gas {
+			q.form[i] = GAS
+			q.gdens[i] = e.dens / 1000.0
+			q.dens[i] = 0.9
+			q.cond[i] = 0.02
+			q.cap[i] = 0.3
+			q.bp[i] = pick("H:-253 He:-269 N:-196 O:-183 F:-188 Ne:-246 Cl:-34 Ar:-186 Kr:-153 Xe:-108 Rn:-62", e.sym, -100.0)
+			q.mp[i] = pick("H:-259 He:-272 N:-210 O:-218 F:-220 Ne:-249 Cl:-101 Ar:-189 Kr:-157 Xe:-112 Rn:-71", e.sym, -120.0)
+			q.c_gas[i] = hex_color(_gas_color(e.sym))
+			q.c_liquid[i] = mix_color(q.c_gas[i], 0xb8d8f0, 0.5)
+			q.c_solid[i] = 0xe0ecf4
+		}
+		if e.liquid { q.form[i] = LIQUID
+			if e.sym != "Br" && e.sym != "Hg" { q.mp[i] = -50.0 } }
+		if is_metal(e) {
+			f = f | F_METAL | F_CONDUCT
+			q.cond[i] = 0.14
+			if one_of(e.sym, "Cu Ag Au Al") { q.cond[i] = 0.23 }
+			q.hard[i] = 80.0
+			q.pot[i] = c.pot[e.sym] or 9.0
+			if e.sym == "W" || e.sym == "Ti" || e.sym == "Cr" { q.hard[i] = 200.0 }
+		}
+		if e.sym == "C" { f = f | F_CONDUCT }
+		if one_of(e.sym, "Be F P Cl Cu As Br Cd Hg Tl Pb") { f = f | F_TOXIC }
+		if is_radioactive(z) { f = f | F_RADIO }
+		q.fl[i] = f
+		q.acid[i] = c.acid[e.sym] or 0.0
+		if e.fam == "l" { q.acid[i] = 0.004 }
+		if s := c.ion[e.sym] { q.tint[i] = hex_color(s) }
+		q.desc[i] = c.notes[e.sym] or ""
+	}
+}
+
+fn _gas_color(s str) str {
+	return pick_text("H:dfe6f4 He:f0e6d8 N:c4ccd8 O:c8dcf0 F:e8e8a0 Ne:f0c8b8 Cl:b8d860 Ar:d4cce8 Kr:d8e0dc Xe:c0d0f0 Rn:d0f0b0", s, "ccd0d8")
+}
+
+fn pick_text(table str, key str, other str) str {
+	for q in split(table, " ") {
+		i := find(q, ":")
+		if q[..i] == key { return q[i + 1..] }
+	}
+	return other
+}
+
+fn _num(s str, other float) float {
+	if s == "-" { return other }
+	return parse_float(s) or other
+}
+
+fn _flags(s str) int {
+	f := 0
+	for b in s {
+		if b == 'm' { f = f | F_METAL }
+		if b == 't' { f = f | F_TOXIC }
+		if b == 'r' { f = f | F_RADIO }
+		if b == 'a' { f = f | F_ACID }
+		if b == 'b' { f = f | F_BASE }
+		if b == 's' { f = f | F_SOLUBLE }
+		if b == 'c' { f = f | F_CONDUCT }
+		if b == 'o' { f = f | F_ORGANIC }
+		if b == 'w' { f = f | F_WATERY }
+	}
+	return f
+}
+
+fn _color(s str, other int) int {
+	if s == "-" { return other }
+	return hex_color(s)
+}
+
+fn _ref(q Mats, key str) int {
+	if key == "-" || key == "" { return 0 }
+	return q.by_key[key]
+}
+
+fn _table(q Mats) {
+	rows := split(data_materials(), "\n")
+	for r in rows {
+		p := split(r, "|")
+		mat_add(q, p[0], p[1], p[2], p[3])
+	}
+	for r in rows {
+		p := split(r, "|")
+		i := q.by_key[p[0]]
+		q.desc[i] = p[10]
+		form := p[4]
+		if form == "R" { q.form[i] = RIGID }
+		if form == "L" { q.form[i] = LIQUID }
+		if form == "G" { q.form[i] = GAS }
+		d := parse_float(p[5]) or 1.0
+		q.dens[i] = d
+		never := NEVER
+		if form == "L" || form == "G" { never = -NEVER }
+		q.mp[i] = _num(p[6], never)
+		q.bp[i] = NEVER
+		if form == "G" {
+			q.dens[i] = 1.2
+			q.gdens[i] = d / 1000.0
+			q.bp[i] = _num(p[7], never)
+			q.cap[i] = 0.3
+		} else { q.bp[i] = _num(p[7], NEVER) }
+		cols := split(p[8], ",")
+		first := _color(cols[0], 0x909090)
+		if cols[0] == "-" { first = _color(cols[2], 0x909090) }
+		q.c_solid[i] = first
+		q.c_liquid[i] = _color(cols[1], first)
+		q.c_gas[i] = _color(cols[2], mix_color(first, 0xd0d4dc, 0.6))
+		for o in split(p[9], " ") {
+			e := find(o, "=")
+			if e < 0 { continue }
+			_option(q, i, o[..e], o[e + 1..])
+		}
+	}
+	w := q.by_key["agua"]
+	q.gdens[w] = 0.0007
+	q.gdens[q.by_key["agua_pesada"]] = 0.0008
+	q.cat[q.by_key["sal"]] = 11
+	q.an[q.by_key["sal"]] = 17
+	q.cat[q.by_key["ferrugem"]] = 26
+	q.an[q.by_key["ferrugem"]] = 8
+	q.cat[q.by_key["cuo"]] = 29
+	q.an[q.by_key["cuo"]] = 8
+	q.cat[q.by_key["agcl"]] = 47
+	q.an[q.by_key["agcl"]] = 17
+	q.cat[q.by_key["bauxita"]] = 13
+	q.an[q.by_key["bauxita"]] = 8
+	q.cat[q.by_key["cal"]] = 20
+	q.an[q.by_key["cal"]] = 8
+	q.tint[q.by_key["cobre_sulf"]] = 0x2f8fe0
+	q.tint[q.by_key["antibiotico"]] = 0x58b0e8
+	q.by_formula["H2O"] = w
+	q.by_formula["C"] = 6
+}
+
+fn _option(q Mats, i int, k str, v str) {
+	x := parse_float(v) or 0.0
+	if k == "k" { q.cond[i] = x }
+	else if k == "cap" { q.cap[i] = x }
+	else if k == "v" { q.visc[i] = int(x) }
+	else if k == "ign" {
+		q.ign[i] = x
+		q.fl[i] = q.fl[i] | F_BURNS
+	}
+	else if k == "h" { q.heat[i] = x }
+	else if k == "rate" { q.rate[i] = int(x) }
+	else if k == "boom" { q.boom[i] = x }
+	else if k == "hard" { q.hard[i] = x }
+	else if k == "to" { q.to[i] = _ref(q, v) }
+	else if k == "ash" { q.ash[i] = _ref(q, v) }
+	else if k == "sol" { q.sol[i] = _ref(q, v) }
+	else if k == "fl" {
+		q.fl[i] = q.fl[i] | _flags(v)
+		if contains(v, "s") { q.wat[i] = "sol" }
+	}
+	else if k == "dec" {
+		d := split(v, ":")
+		q.dec[i] = parse_float(d[0]) or NEVER
+		q.dec_to[i] = _ref(q, d[1])
+		q.dec_gas[i] = _ref(q, d[2])
+	}
+}
+
+fn mats_new() Mats {
+	q := Mats{chem: chem_new()}
+	mat_add(q, "ar", "Ar", "N2+O2", "ar")
+	q.form[0] = GAS
+	q.gdens[0] = 0.00129
+	q.dens[0] = 0.00129
+	q.cond[0] = 0.025
+	q.cap[0] = 0.3
+	q.mp[0] = -NEVER
+	q.bp[0] = -NEVER
+	_elements(q)
+	_table(q)
+	q.known = q.n
+	return q
+}
+
+// How the material is at a temperature when it leaves the brush.
+fn phase_at(q Mats, id int, t float) int {
+	if t >= q.bp[id] { return GAS }
+	if t >= q.mp[id] { return LIQUID }
+	f := q.form[id]
+	if f == LIQUID { return RIGID }
+	if f == GAS { return POWDER }
+	return f
+}
+
+// The material of a compound of two elements, made when first needed.
+fn mat_compound(q Mats, p Pair) int {
+	if i := q.by_formula[p.f] { return i }
+	if q.n >= MAX_MATS { return 6 }
+	c := q.chem
+	a := p.cat
+	b := p.an
+	first := p.name[..1]
+	i := mat_add(q, "f:" + p.f, upper(first) + p.name[1..], p.f, "compostos")
+	fam := c.el[a].fam
+	sym := c.el[a].sym
+	an := c.el[b].sym
+	gas := has(c.cgas, p.f)
+	liquid := has(c.cliq, p.f) || p.f == "Na-K" || p.f == "Ga-In"
+	col := 0xecece8
+	if s := c.ccol[p.f] { col = hex_color(s) }
+	else if p.alloy { col = mix_color(q.c_solid[a], q.c_solid[b], 0.45) }
+	else if an == "O" {
+		col = 0x706660
+		if is_nonmetal(c.el[a]) || contains("abl", fam) { col = 0xeeeee8 }
+	}
+	else if one_of(an, "S Se Te As Sb P") {
+		col = 0x46444c
+		if contains("ab", fam) { col = 0xe2dcc4 }
+	}
+	else if one_of(an, "N C B Si") { col = 0x545258 }
+	else if has(c.ion, sym) { col = mix_color(hex_color(c.ion[sym]), 0xffffff, 0.25) }
+	q.c_solid[i] = col
+	q.c_liquid[i] = mix_color(col, 0xffa050, 0.2)
+	q.c_gas[i] = mix_color(col, 0xd0d8e0, 0.5)
+	if s := c.ion[sym] { q.tint[i] = hex_color(s) }
+	q.cat[i] = a
+	q.an[i] = b
+	q.wat[i] = water_effect(c, p)
+	q.dens[i] = max(1.3, (q.dens[a] + q.dens[b]) * 0.42)
+	q.mp[i] = 720.0
+	if is_nonmetal(c.el[a]) || fam == "g" { q.mp[i] = 300.0 }
+	else if an == "O" { q.mp[i] = 1900.0 }
+	else if one_of(an, "N C B Si") { q.mp[i] = 2600.0 }
+	else if one_of(an, "S Se Te") { q.mp[i] = 1150.0 }
+	q.bp[i] = q.mp[i] + 1500.0
+	f := 0
+	if p.alloy {
+		q.mp[i] = max(-20.0, min(q.mp[a], min(q.mp[b], 3000.0)) * 0.9)
+		q.bp[i] = max(q.mp[i] + 600.0, 1800.0)
+		q.dens[i] = (q.dens[a] + q.dens[b]) / 2.0
+		q.cond[i] = 0.14
+		q.hard[i] = 90.0
+		f = F_METAL | F_CONDUCT
+		q.acid[i] = min(q.acid[a], q.acid[b])
+	}
+	if liquid {
+		q.form[i] = LIQUID
+		q.mp[i] = -60.0
+		q.bp[i] = 90.0
+		if p.alloy { q.bp[i] = 780.0 }
+		q.dens[i] = 1.35
+	}
+	if gas {
+		q.form[i] = GAS
+		q.mp[i] = -120.0
+		q.bp[i] = -60.0
+		q.gdens[i] = 0.0025
+		q.cond[i] = 0.02
+		q.cap[i] = 0.3
+	}
+	if (q.fl[a] & F_TOXIC != 0 && an != "S" && sym != "P") || one_of(p.f, "HF HBr HI PH3 H2Se NO") { f = f | F_TOXIC }
+	if (q.fl[a] | q.fl[b]) & F_RADIO != 0 { f = f | F_RADIO }
+	if q.wat[i] == "sol" { f = f | F_SOLUBLE }
+	q.fl[i] = f
+	if p.f == "PH3" { _burnable(q, i, 38.0, 400.0, 40, "agua") }
+	q.desc[i] = equation(c, p)
+	return i
+}
+
+fn _burnable(q Mats, i int, ign float, heat float, rate int, to str) {
+	q.ign[i] = ign
+	q.heat[i] = heat
+	q.rate[i] = rate
+	q.to[i] = q.by_key[to]
+	q.fl[i] = q.fl[i] | F_BURNS
+}
+
+test "materials" {
+	q := mats_new()
+	assert q.key[0] == "ar"
+	assert q.key[26] == "Fe"
+	w := q.by_key["agua"]
+	assert w == 119
+	assert phase_at(q, w, -5.0) == RIGID
+	assert phase_at(q, w, 20.0) == LIQUID
+	assert phase_at(q, w, 120.0) == GAS
+	assert phase_at(q, q.by_key["co2"], 20.0) == GAS
+	assert phase_at(q, q.by_key["co2"], -90.0) == POWDER
+	n := q.n
+	i := mat_compound(q, pair_of(q.chem, 30, 8))
+	assert i == n && q.formula[i] == "ZnO"
+	assert mat_compound(q, pair_of(q.chem, 12, 8)) == q.by_key["magnesia"]
+	assert mat_compound(q, pair_of(q.chem, 11, 17)) == q.by_key["sal"]
+}

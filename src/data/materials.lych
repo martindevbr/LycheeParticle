@@ -1,0 +1,268 @@
+// Every material that is not a pure element, one per line (new ones go at the end: the order gives the numbers):
+//   key | name | formula | group | form | density | melts °C | boils °C | colours solid,liquid,gas | options | description
+// form: P powder, R rigid, L liquid, G gas (as it leaves the brush). "-" is "never".
+// options: k conductivity, cap heat capacity, v viscosity 0-9, ign ignition °C, h heat of burning, rate burning speed 1-99,
+//   boom pressure, to what it burns into, ash what may stay, sol what it solidifies as, hard strength,
+//   dec temperature:product:gas, fl flags: m metal, t toxic, r radioactive, a acid, b base, s soluble, c conductor, o organic, w watery.
+// Numbers of materials follow this order: run tools/ids.lych after a change.
+fn data_materials() str {
+	return "agua|Água|H2O|liquidos|L|1|0|100|cfe8f4,2f8fc4,e6f0f4|k=.08 cap=2.5 fl=w|Congela a 0 °C, ferve a 100 °C e dissolve muita coisa. A base de toda a vida daqui.
+sal|Sal de cozinha|NaCl|quimicos|P|2.16|801|1465|f4f4f6,e8c8b0,f0f0f0|k=.06 fl=s|Dissolve na água, faz a água conduzir eletricidade e baixa o ponto de congelamento.
+acido|Ácido clorídrico|HCl|quimicos|L|1.1|-30|108|cfe8d0,86cf94,dcecd8|k=.08 cap=2 fl=acwt|Corrói metais soltando hidrogênio. Não ataca ouro nem prata.
+soda|Soda cáustica|NaOH|quimicos|L|1.2|-15|120|e0e4f4,7c9fe0,e6e8f4|k=.08 cap=2 fl=bcwt|Base forte. Neutraliza ácidos e transforma óleo em sabão.
+oleo|Óleo vegetal|C57H104O6|liquidos|L|.9|-10|-|e8d890,e8b93a,f0e0a0|k=.03 v=3 ign=320 h=420 rate=8 to=fumaca fl=o|Mais leve que a água, flutua. Queima acima de 320 °C.
+mel|Mel|C6H12O6|liquidos|L|1.42|-40|-|d89020,d07a14,-|k=.03 v=8 ign=400 h=200 rate=4 to=fumaca ash=carvao fl=os|Denso e muito viscoso. Alimento concentrado.
+areia|Areia|SiO2|rochas|P|1.65|1710|2230|dcc086,ffb050,-|k=.03 sol=vidro hard=2|Quartzo moído. Derretida e resfriada, vira vidro.
+basalto|Basalto|SiO2+FeO|rochas|R|2.9|1100|2500|4c464a,ff5a1c,-|k=.05 cap=1.4 v=6 hard=40|Rocha vulcânica. Acima de 1.100 °C é lava.
+granito|Granito|SiO2+KAlSi3O8|rochas|R|2.7|1240|2600|8d8583,ff6a24,-|k=.05 cap=1.3 v=7 hard=55 sol=basalto|Rocha dura do interior dos continentes.
+obsidiana|Obsidiana|SiO2|rochas|R|2.4|1050|2500|1e1a26,ff6428,-|k=.04 v=7 hard=14|Vidro vulcânico, formado quando a lava esfria de repente.
+cascalho|Cascalho|SiO2|rochas|P|2.3|1200|2500|8c8780,ff6a24,-|k=.04 v=6 hard=20 sol=basalto|Pedra quebrada por explosões, terremotos ou gelo.
+calcario|Calcário|CaCO3|rochas|R|2.7|-|-|ddd6c2,-,-|k=.05 dec=840:cal:co2 hard=25|Conchas antigas prensadas. Efervesce no ácido e vira cal no forno.
+marmore|Mármore|CaCO3|rochas|R|2.7|-|-|ece9ea,-,-|k=.06 dec=860:cal:co2 hard=35|Calcário transformado por calor e pressão.
+cal|Cal viva|CaO|quimicos|P|3.3|2613|2850|efeee6,fff0c0,-|k=.04 fl=t|Reage com a água e esquenta muito.
+cal_hid|Cal hidratada|Ca(OH)2|quimicos|P|2.2|-|-|f4f4ee,-,-|k=.03 dec=580:cal:agua|Absorve CO₂ do ar e volta a ser calcário.
+argila|Argila|Al2Si2O5(OH)4|rochas|P|1.8|-|-|a8694a,-,-|k=.03 dec=900:ceramica:agua hard=3|Queimada a 900 °C vira cerâmica.
+ceramica|Cerâmica|Al2O3+SiO2|construcao|R|2.4|1750|2600|c4704a,ff9040,-|k=.02 hard=16|Isolante, dura e resistente ao calor.
+terra|Terra|húmus+minerais|rochas|P|1.3|1300|2500|5e4330,ff6a24,-|k=.02 cap=1.2 sol=basalto hard=2 fl=o|Guarda umidade e nutrientes. As plantas crescem nela.
+turfa|Turfa|C+H2O|rochas|P|1.08|-|-|3a2a20,-,-|k=.02 ign=280 h=260 rate=3 to=fumaca ash=cinza fl=o|Vegetação parcialmente decomposta em pântanos.
+gesso|Gesso|CaSO4|construcao|P|2.3|1460|2500|eeece8,ffe0b0,-|k=.03|Endurece com água.
+gesso_duro|Gesso endurecido|CaSO4·2H2O|construcao|R|2.3|-|-|f2f0ec,-,-|k=.02 dec=170:gesso:agua hard=5|Volta a ser pó quando aquecido.
+cimento|Cimento|Ca3SiO5|construcao|P|3.1|1450|2600|a9a8a4,ff8040,-|k=.03|Misture com água para fazer concreto.
+concreto|Concreto|CaSiO3·H2O|construcao|R|2.4|1500|2600|97968f,ff8040,-|k=.04 cap=1.3 hard=45|Cimento que reagiu com a água.
+tijolo|Tijolo|SiO2+Al2O3|construcao|R|1.9|1600|2600|a4482f,ff8040,-|k=.02 hard=28|Argila queimada em bloco.
+vidro|Vidro|SiO2|construcao|R|2.5|1400|2230|b9d8de,ffb060,-|k=.03 v=7 hard=6|Transparente e frágil. O ácido fluorídrico o corrói.
+quartzo|Quartzo|SiO2|rochas|R|2.65|1710|2230|e6dff0,ffc070,-|k=.05 hard=30 sol=vidro|Cristal de sílica.
+diamante|Diamante|C|rochas|R|3.51|3550|4800|dff4fa,ffffff,-|k=.24 ign=900 h=500 rate=1 to=co2 hard=400|Carbono sob pressão extrema. Conduz calor melhor que qualquer metal.
+rubi|Rubi|Al2O3|rochas|R|4|2044|2977|c4123e,ff6080,-|k=.08 hard=120|Alumina com traços de cromo.
+esmeralda|Esmeralda|Be3Al2Si6O18|rochas|R|2.7|1500|2900|1f9a5c,80ffa0,-|k=.05 hard=60|Berilo com traços de cromo.
+pirita|Pirita|FeS2|rochas|P|5|-|-|c9b257,-,-|k=.06 ign=400 h=300 rate=3 to=so2 ash=ferrugem|O ouro de tolo. Queimada, solta dióxido de enxofre.
+ferrugem|Ferrugem (hematita)|Fe2O3|rochas|P|5.2|1565|2900|9c4022,ff7030,-|k=.04|Óxido de ferro. Com alumínio em pó, é termita.
+magnetita|Magnetita|Fe3O4|rochas|P|5.2|1597|2900|2c2a30,ff7030,-|k=.05 fl=c|Minério de ferro magnético.
+bauxita|Bauxita|Al2O3|rochas|P|3.9|2072|2977|b4643c,ffc080,-|k=.05|Minério de alumínio.
+malaquita|Malaquita|Cu2CO3(OH)2|rochas|P|4|-|-|1f9468,-,-|k=.04 dec=300:cuo:co2|Minério de cobre. Aquecida com carvão dá cobre.
+cuo|Óxido de cobre|CuO|quimicos|P|6.3|1326|2000|2a2625,ff7040,-|k=.04|Com carvão quente vira cobre metálico.
+carvao|Carvão mineral|C|combustiveis|P|1.3|-|-|211f22,-,-|k=.03 ign=420 h=430 rate=2 to=co2 ash=cinza|Floresta antiga soterrada. Queima devagar e muito quente.
+cinza|Cinzas|K2CO3|quimicos|P|.7|-|-|a9a6a2,-,-|k=.02 fl=o|Restos minerais do fogo. Adubam o solo.
+fuligem|Fuligem|C|quimicos|P|.4|-|-|18171a,-,-|k=.02 ign=600 h=250 rate=3 to=co2|Carbono fino de combustão com pouco oxigênio.
+asfalto|Asfalto|C80H160|construcao|R|2.1|120|480|26252a,17161a,503828|k=.03 v=8 ign=400 h=350 rate=2 to=fumaca ash=fuligem hard=18|Resto pesado do petróleo.
+agua_pesada|Água pesada|D2O|nuclear|L|1.11|3.8|101|cfdcf4,3f78c4,e6eaf4|k=.08 cap=2.5 fl=w|Água com deutério. Freia nêutrons sem os absorver.
+petroleo|Petróleo|CnH2n|combustiveis|L|.87|-40|-|1c1612,1a1410,-|k=.03 v=4 ign=250 h=480 rate=9 to=fumaca ash=fuligem dec=380:gasolina:propano fl=ot|Aquecido sem ar, se separa em gasolina e gás.
+gasolina|Gasolina|C8H18|combustiveis|L|.74|-60|150|f0e0a0,e8d070,f0e8c0|k=.03 ign=250 h=600 rate=40 boom=1 to=co2 fl=t|Evapora fácil. O vapor explode.
+diesel|Diesel|C12H23|combustiveis|L|.83|-20|300|e0c070,cda83c,e8d8a0|k=.03 v=1 ign=210 h=520 rate=14 to=fumaca fl=t|Pega fogo por compressão.
+etanol|Etanol|C2H6O|combustiveis|L|.79|-114|78|e6f0f6,b8d4e8,e8f0f4|k=.04 cap=1.6 ign=365 h=420 rate=25 to=co2 fl=t|Álcool que as leveduras fazem do açúcar. Mata micróbios.
+acetona|Acetona|C3H6O|quimicos|L|.78|-95|56|eaf2f4,cfe0e6,eef2f4|k=.03 ign=465 h=420 rate=30 to=co2 fl=t|Solvente. Dissolve plástico.
+cera|Cera|C31H64|combustiveis|R|.93|62|370|efe2c0,f0dca0,f4ecd0|k=.02 v=3 ign=250 h=330 rate=5 to=co2|Vela: derrete, sobe pelo pavio e queima.
+borracha|Borracha|C5H8|construcao|R|1.1|-|-|2c2a2e,-,-|k=.01 ign=320 h=350 rate=3 to=fumaca ash=fuligem hard=60|Isolante elétrico e elástico.
+plastico|Plástico|C2H4|construcao|R|.94|130|-|e05a7a,d84a6c,-|k=.01 v=7 ign=350 h=380 rate=5 to=fumaca hard=12|Polietileno. Derrete, queima e quase nada o decompõe.
+isopor|Isopor|C8H8|construcao|R|.05|-|-|f6f6f4,-,-|k=.002 ign=350 h=250 rate=20 to=fumaca hard=1|Quase só ar. Ótimo isolante térmico.
+polvora|Pólvora|KNO3+C+S|explosivos|P|1.7|-|-|3c3a3a,-,-|k=.03 ign=300 h=700 rate=70 boom=6 to=fumaca|Traz o próprio oxigênio. Queima em instantes.
+tnt|TNT|C7H5N3O6|explosivos|R|1.65|80|-|c43a30,d8603a,-|k=.02 ign=240 h=900 rate=99 boom=34 to=fumaca hard=12|Explosivo estável. Precisa de calor ou de um choque.
+nitro|Nitroglicerina|C3H5N3O9|explosivos|L|1.6|13|-|f0e8b0,e4d880,-|k=.03 v=1 ign=50 h=900 rate=99 boom=28 to=fumaca fl=t|Explode com calor, fogo ou pancada.
+termita|Termita|Fe2O3+Al|explosivos|P|2.8|-|-|8c5a4c,-,-|k=.05 ign=700 h=2200 rate=30 to=Fe|Queima a mais de 2.000 °C e deixa ferro derretido.
+estopim|Estopim|KNO3+C|explosivos|R|1.1|-|-|8a7a48,-,-|k=.01 ign=180 h=300 rate=25 to=fumaca ash=cinza hard=6|Leva o fogo até onde você quiser.
+fogos|Fogos de artifício|Sr+Ba+Cu|explosivos|P|1.4|-|-|d048b8,-,-|k=.02 ign=200 h=500 rate=60 boom=5 to=fumaca|Sais metálicos que colorem a chama.
+acucar|Açúcar|C12H22O11|quimicos|P|1.59|186|-|fbfaf4,c87820,-|k=.03 v=6 ign=350 h=260 rate=5 to=fumaca ash=carvao fl=so|Derrete em caramelo. As leveduras o transformam em álcool.
+amido|Farinha|C6H10O5|quimicos|P|.6|-|-|f0e6cc,-,-|k=.02 ign=380 h=380 rate=45 boom=1 to=co2 fl=o|Espalhada no ar, explode com uma faísca.
+bicarbonato|Bicarbonato|NaHCO3|quimicos|P|2.2|-|-|f6f6f8,-,-|k=.03 dec=150:soda_po:co2 fl=s|Com vinagre, borbulha CO₂.
+soda_po|Barrilha|Na2CO3|quimicos|P|2.5|851|1600|f0f0f2,ffe0c0,-|k=.03 fl=s|Carbonato de sódio, usado para fazer vidro.
+vinagre|Vinagre|C2H4O2|quimicos|L|1.01|-2|101|f0ead0,e8dca8,f0ecdc|k=.08 cap=2.4 fl=wo|Ácido acético diluído. Feito por bactérias a partir do álcool.
+leite|Leite|água+gordura+caseína|liquidos|L|1.03|-1|101|f8f6f0,f6f3ea,f0f0ec|k=.08 cap=2.4 fl=wo|Coalha com ácido e com bactérias.
+coalhada|Coalhada|caseína|vida|P|1.1|-|-|f4eed8,-,-|k=.03 ign=400 h=150 rate=2 to=fumaca ash=carvao fl=o|Leite que azedou.
+sabao|Sabão|C18H35NaO2|quimicos|P|1|230|-|bfe0d0,a8d8c4,-|k=.02 v=4 fl=s|Rompe a membrana das bactérias.
+sulfurico|Ácido sulfúrico|H2SO4|quimicos|L|1.84|10|337|e8e8d0,d8d49a,f0f0e0|k=.08 v=3 fl=acwt|Tira a água do açúcar e deixa só carvão.
+nitrico|Ácido nítrico|HNO3|quimicos|L|1.5|-42|83|f0e8c0,ecd060,d88030|k=.07 fl=acwt|Ataca até cobre e prata.
+fluoridrico|Ácido fluorídrico|HF|quimicos|L|1.15|-35|105|e0f0f0,a8dcd8,e4f4f4|k=.07 fl=acwt|O ácido que dissolve vidro e areia.
+agua_regia|Água régia|HNO3+3HCl|quimicos|L|1.2|-42|108|f0b070,ea8a30,f0a050|k=.07 fl=acwt|A mistura que dissolve ouro e platina.
+agua_oxi|Água oxigenada|H2O2|quimicos|L|1.4|-1|150|e4eef8,a4c8ea,eef4f8|k=.08 cap=2 fl=wt|Solta oxigênio em contato com ferrugem ou manganês.
+naoh_s|Hidróxido de sódio|NaOH|quimicos|P|2.13|318|1388|f8f8fa,f0e0d0,-|k=.04 fl=t|Escamas que dissolvem na água e esquentam.
+nh4cl|Cloreto de amônio|NH4Cl|quimicos|P|1.53|-|-|f6f8f6,-,-|k=.03 dec=338:nh3:hcl fl=s|A fumaça branca de amônia com HCl.
+nitrato|Nitrato de amônio|NH4NO3|quimicos|P|1.72|-|-|f0efe8,-,-|k=.03 dec=210:agua:n2o fl=s|Fertilizante. As plantas adoram.
+agcl|Cloreto de prata|AgCl|quimicos|P|5.6|455|1547|e8e4ec,e0c0a0,-|k=.03|Escurece na luz: a base da fotografia.
+cobre_sulf|Sulfato de cobre|CuSO4|quimicos|P|3.6|-|-|1f6fd8,-,-|k=.03 dec=650:cuo:so2 fl=st|Cristais azuis. Tóxico para algas e fungos.
+fosforo_v|Fósforo vermelho|P4|quimicos|P|2.3|-|-|8c2424,-,-|k=.02 ign=260 h=600 rate=40 to=fumaca|A cabeça do palito de fósforo.
+co2|Gás carbônico|CO2|gases|G|1.98|-79|-78|f0f4f6,e0f0f4,b8c4cc|k=.02|Alimento das plantas. Mais pesado que o ar, apaga o fogo.
+co|Monóxido de carbono|CO|gases|G|1.25|-205|-191|e0e4f0,d8e0f0,c4c0cc|k=.02 ign=609 h=350 rate=30 to=co2 fl=t|Sai de fogo abafado. Venenoso e sem cheiro.
+so2|Dióxido de enxofre|SO2|gases|G|2.93|-72|-10|f0eed0,e8e4a0,dcd890|k=.02 fl=t|Sai dos vulcões. Com água faz chuva ácida.
+no2|Dióxido de nitrogênio|NO2|gases|G|3.4|-11|21|d89050,a04818,b8602c|k=.02 fl=t|Gás castanho da poluição e dos raios.
+n2o|Gás hilariante|N2O|gases|G|1.98|-91|-88|e8eef4,e0ecf4,d0dce8|k=.02|Alimenta o fogo quase como o oxigênio.
+nh3|Amônia|NH3|gases|G|.73|-78|-33|e8f0f0,d0e4ea,ccdcd4|k=.02 ign=651 h=250 rate=12 to=agua fl=t|Vem da decomposição. Vira nutriente na água.
+h2s|Gás sulfídrico|H2S|gases|G|1.36|-85|-60|e8ecc0,e0e8a0,ccd490|k=.02 ign=232 h=300 rate=25 to=so2 fl=t|Cheiro de ovo podre. Bactérias de vulcão vivem dele.
+o3|Ozônio|O3|gases|G|2.14|-193|-112|4050c0,3040c0,98a8ec|k=.02 fl=t|Oxigênio triplo, criado por raios e ultravioleta.
+hcl|Cloreto de hidrogênio|HCl|gases|G|1.49|-114|-85|e8f0e8,e0f0e0,cfe0c8|k=.02 fl=t|Gás que vira ácido ao tocar a água.
+metano|Metano|CH4|gases|G|.66|-182|-161|e0f0f0,c8e4ec,c0d8dc|k=.02 ign=537 h=600 rate=45 boom=1 to=co2|Gás dos pântanos e do estômago das vacas.
+propano|Propano|C3H8|gases|G|1.88|-188|-42|e0ecf0,c8dce8,c8d4e0|k=.02 ign=470 h=650 rate=45 boom=1 to=co2|O gás de cozinha. Acumula no chão.
+acetileno|Acetileno|C2H2|gases|G|1.1|-81|-80|f0f0e0,e8ecd8,dcdcc8|k=.02 ign=305 h=950 rate=70 boom=2 to=co2|Chama de solda, a mais de 2.500 °C.
+fumaca|Fumaça|C+CO|gases|G|1.1|-|-|-,-,4c4a50|k=.02 fl=t|Partículas de carbono no ar.
+gas_vulc|Cinza vulcânica|SiO2|gases|G|1.35|-|-|-,-,6a625e|k=.02 fl=t|Nuvem fina de rocha pulverizada.
+fogo|Fogo|chama|energia|G|.3|-|-|-,-,ff9a30|k=.12|Precisa de combustível, calor e oxigênio.
+plasma|Plasma|íons+elétrons|energia|G|.2|-|-|-,-,c89cff|k=.2 fl=c|Matéria tão quente que os átomos perdem elétrons.
+madeira|Madeira|celulose+lignina|construcao|R|.65|-|-|7d5433,-,-|k=.01 ign=300 h=330 rate=4 to=fumaca ash=carvao hard=20 fl=o|Queima, boia e um dia apodrece.
+serragem|Serragem|celulose|combustiveis|P|.3|-|-|c39a62,-,-|k=.01 ign=270 h=330 rate=20 to=fumaca ash=cinza fl=o|Madeira em pó. Pega fogo bem mais rápido.
+papel|Papel|celulose|combustiveis|R|.7|-|-|eee8da,-,-|k=.01 ign=233 h=260 rate=25 to=fumaca ash=cinza hard=2 fl=o|Pega fogo a 233 °C, ou 451 °F.
+algodao|Algodão|celulose|combustiveis|R|.2|-|-|f6f5f1,-,-|k=.005 ign=210 h=240 rate=35 to=fumaca ash=cinza hard=1 fl=o|Fibra leve, bom isolante.
+organico|Matéria orgânica|C6H12O6+N|vida|P|1.05|-|-|5a4426,-,-|k=.03 ign=330 h=200 rate=3 to=fumaca ash=cinza fl=o|Restos de seres vivos. Bactérias, fungos e minhocas a reciclam.
+humus|Húmus|C+N+P|vida|P|1.15|-|-|2f2118,-,-|k=.02 cap=1.3 ign=400 h=150 rate=1 to=fumaca ash=cinza fl=o|Terra preta cheia de nutrientes.
+semente|Semente|embrião+amido|vida|P|1.02|-|-|b08a4a,-,-|k=.02 ign=300 h=250 rate=6 to=fumaca ash=cinza fl=o|Germina com umidade e temperatura amena.
+raiz|Raiz|celulose|vida|R|1|-|-|a98a66,-,-|k=.02 ign=420 h=200 rate=2 to=fumaca ash=carvao hard=20 fl=o|Suga água e nutrientes do solo.
+caule|Caule|celulose|vida|R|.95|-|-|4f8a3a,-,-|k=.02 ign=340 h=240 rate=5 to=fumaca ash=cinza hard=8 fl=o|Leva água para cima e açúcar para baixo.
+tronco|Tronco vivo|lignina|vida|R|.8|-|-|6a452a,-,-|k=.01 ign=330 h=330 rate=2 to=fumaca ash=carvao hard=30 fl=o|Madeira viva, protegida pela casca.
+folha|Folha|clorofila|vida|R|.8|-|-|3f9a3c,-,-|k=.02 ign=290 h=220 rate=14 to=fumaca ash=cinza hard=2 fl=o|Transforma luz, água e CO₂ em açúcar e oxigênio.
+flor|Flor|celulose+pigmentos|vida|R|.7|-|-|e85a9c,-,-|k=.02 ign=290 h=200 rate=14 to=fumaca ash=cinza hard=2 fl=o|Atrai abelhas e borboletas.
+fruto|Fruto|açúcar+água|vida|R|1|-|-|e0382c,-,-|k=.03 ign=420 h=180 rate=3 to=fumaca ash=carvao hard=3 fl=o|Leva sementes e alimenta os animais.
+alga|Alga|clorofila|vida|R|1.01|-|-|2c7a46,-,-|k=.05 ign=500 h=120 rate=3 to=fumaca ash=cinza hard=2 fl=o|Produz boa parte do oxigênio do planeta.
+musgo|Musgo|clorofila|vida|R|.6|-|-|5f8f2c,-,-|k=.01 ign=300 h=150 rate=8 to=fumaca ash=cinza hard=2 fl=o|Cobre pedras úmidas e quebra a rocha aos poucos.
+micelio|Micélio|quitina|vida|R|.8|-|-|e6ddcc,-,-|k=.02 ign=330 h=180 rate=5 to=fumaca ash=cinza hard=3 fl=o|A rede do fungo dentro do solo.
+cogumelo|Cogumelo|quitina|vida|R|.7|-|-|d8b48c,-,-|k=.02 ign=330 h=180 rate=5 to=fumaca ash=cinza hard=2 fl=o|A parte visível do fungo. Decompõe madeira e restos.
+coral|Coral|CaCO3|vida|R|1.6|-|-|ee7a6a,-,-|k=.03 dec=840:cal:co2 hard=12 fl=o|Animais que constroem calcário. Branqueiam acima de 31 °C.
+carne|Carne|proteína|vida|P|1.06|-|-|b8504c,-,-|k=.03 ign=380 h=220 rate=2 to=fumaca ash=carvao fl=o|Restos de animal. Apodrece ou alimenta alguém.
+osso|Osso e concha|Ca5(PO4)3OH|vida|P|1.9|-|-|ece6d4,-,-|k=.03 dec=1000:cal:agua hard=10|Cálcio e fósforo que voltam ao solo.
+sangue|Sangue|hemoglobina|vida|L|1.06|-1|100|8c1c20,a8161c,-|k=.08 cap=2.3 v=1 fl=wo|Leva oxigênio com ferro.
+antibiotico|Antibiótico|C16H18N2O4S|vida|P|1.4|-|-|58b0e8,-,-|k=.03 dec=200:fumaca:- fl=s|Mata bactérias. As mutantes resistentes sobram.
+biofilme|Biofilme|polissacarídeos|vida|R|1.05|-|-|7fae8a,-,-|k=.05 ign=400 h=80 rate=2 to=fumaca hard=1 fl=o|Cidade de bactérias grudada numa superfície.
+bateria|Bateria|Zn+MnO2|dispositivos|R|3|-|-|3a9a58,-,-|k=.05 hard=30 fl=c|Fonte de corrente. Encoste um fio.
+fio|Fio de cobre|Cu|dispositivos|R|8.9|1085|2562|d2773c,ff9050,-|k=.2 hard=60 fl=c|Leva a corrente. Derrete a 1.085 °C.
+lampada|Lâmpada|W+Ar|dispositivos|R|2.5|3000|-|b8b096,ffffff,-|k=.03 hard=10 fl=c|Acende com corrente e ilumina as plantas à noite.
+resistencia|Resistência|Ni+Cr|dispositivos|R|8.4|2400|-|a8746a,ffa060,-|k=.15 hard=60 fl=c|Transforma corrente em calor.
+resfriador|Resfriador|Bi2Te3|dispositivos|R|7.7|2000|-|6fa8cc,ffa060,-|k=.15 hard=60 fl=c|Pastilha termoelétrica. Esfria com corrente.
+ventilador|Ventilador|motor|dispositivos|R|3|1400|-|8894a4,ffa060,-|k=.05 hard=40 fl=c|Sopra para cima quando recebe corrente.
+solar|Painel solar|Si|dispositivos|R|2.3|1414|-|20386c,ffa060,-|k=.05 hard=12 fl=c|Gera corrente com a luz do Sol.
+interruptor|Interruptor aberto|Cu|dispositivos|R|5|1085|-|8c5a5a,ff9050,-|k=.05 hard=30|Clique com a lupa para fechar.
+interruptor_on|Interruptor fechado|Cu|dispositivos|R|5|1085|-|5ac06a,ff9050,-|k=.05 hard=30 fl=c|Clique com a lupa para abrir.
+sensor|Sensor de calor|termistor|dispositivos|R|4|1600|-|c8b040,ffa060,-|k=.2 hard=30 fl=c|Dá corrente quando passa de 60 °C.
+detonador|Detonador|azida|dispositivos|R|3|-|-|e8c020,-,-|k=.05 ign=350 h=600 rate=99 boom=12 to=fumaca hard=20 fl=c|Explode quando recebe corrente.
+fonte|Fonte de água|∞|dispositivos|R|5|-|-|2f6fae,-,-|k=0 hard=900|Solta água sem parar.
+ralo|Ralo|∅|dispositivos|R|5|-|-|1c1c22,-,-|k=0 hard=900|Engole líquidos, pós e gases.
+clonador|Clonador|∞|dispositivos|R|5|-|-|b48ae0,-,-|k=0 hard=900|Copia sem parar a primeira coisa que o toca.
+aquecedor|Aquecedor fixo|∞|dispositivos|R|5|-|-|d8502c,-,-|k=.2 hard=900|Fica sempre a 400 °C.
+gelador|Gelador fixo|∞|dispositivos|R|5|-|-|58b8e8,-,-|k=.2 hard=900|Fica sempre a -60 °C.
+parede|Parede indestrutível|∞|dispositivos|R|99|-|-|34323c,-,-|k=.02 hard=99999|Nada passa, nada quebra.
+isolante|Isolante perfeito|aerogel|dispositivos|R|1|-|-|8c7ea8,-,-|k=0 hard=200|Não deixa passar calor nem corrente.
+uo2|Combustível nuclear|UO2|nuclear|R|10.9|2865|3500|4a5a34,c8ff60,-|k=.05 hard=80 fl=rt|Urânio enriquecido. Junte bastante com um moderador e vigie.
+lixo_rad|Lixo radioativo|Cs+Sr+I|nuclear|P|4|900|-|7a8a2c,d0ff40,-|k=.04 fl=rt|Produtos da fissão. Radioativos por muito tempo.
+antimateria|Antimatéria|p̄+e⁺|nuclear|P|1|-|-|f060ff,-,-|k=0|Aniquila qualquer matéria que tocar.
+buraco|Buraco negro|singularidade|nuclear|R|99|-|-|050308,-,-|k=0 hard=99999|Puxa e engole tudo em volta.
+aco|Aço|Fe+C|construcao|R|7.85|1450|2862|8b949c,ffa050,-|k=.16 hard=160 fl=mc|Ferro com um pouco de carbono. Forte.
+bronze|Bronze|Cu+Sn|construcao|R|8.8|950|2500|b07a3c,ffa050,-|k=.15 hard=90 fl=mc|A liga que deu nome a uma era.
+chuva_ac|Chuva ácida|H2SO4+H2O|quimicos|L|1.01|-1|100|dce8d0,7fb09c,e4ece4|k=.08 cap=2.4 fl=w|Água com enxofre ou nitrogênio dissolvidos. Corrói calcário e faz mal à vida.
+neon_l|Letreiro de neon|Ne|dispositivos|R|1|1400|-|5a3038,ffa060,-|k=.03 hard=8 fl=c|Tubo de gás que brilha com corrente.
+cera_abelha|Colmeia|cera+mel|vida|R|.95|64|-|e0a030,e8b040,-|k=.01 v=5 ign=250 h=300 rate=6 to=fumaca hard=5 fl=o|Casa das abelhas.
+esporo|Esporos|quitina|vida|P|.2|-|-|c8b8a0,-,-|k=.02 ign=300 h=80 rate=10 to=fumaca fl=o|Sementes de fungo, levadas pelo vento.
+grafite|Grafite|C|minerios|R|2.2|3650|4800|3a3b40,ffffff,-|k=.2 hard=8 fl=c|Carbono em folhas que escorregam. Conduz corrente e freia nêutrons.
+galena|Galena|PbS|minerios|P|7.6|1118|1500|6c7480,ff8040,-|k=.05 dec=900:Pb:so2 fl=t|O principal minério de chumbo, em cubos brilhantes.
+cinabrio|Cinábrio|HgS|minerios|P|8.1|-|-|c0202c,-,-|k=.04 dec=580:Hg:so2 fl=t|Pigmento vermelho antigo. Aquecido, solta mercúrio.
+calcopirita|Calcopirita|CuFeS2|minerios|P|4.2|-|-|b8923c,-,-|k=.05 dec=1000:Cu:so2|De onde sai a maior parte do cobre do mundo.
+esfalerita|Esfalerita|ZnS|minerios|P|4|-|-|7a5a34,-,-|k=.05 dec=1100:Zn:so2|Minério de zinco. Brilha quando riscado.
+cassiterita|Cassiterita|SnO2|minerios|P|6.9|1630|2600|4a3a30,ff8040,-|k=.05|Minério de estanho, metade da receita do bronze.
+rutilo|Rutilo|TiO2|minerios|P|4.2|1843|2972|a83c28,ffc080,-|k=.05|Dióxido de titânio, o branco das tintas quando purificado.
+uraninita|Uraninita|UO2|minerios|P|10|2800|3500|2c3028,c8ff60,-|k=.05 fl=rt|O minério em que Marie Curie encontrou o rádio e o polônio.
+fluorita|Fluorita|CaF2|minerios|R|3.2|1418|2533|7ad0c0,ffd0a0,-|k=.05 hard=14|Cristal que brilha no ultravioleta e deu nome à fluorescência.
+calcita|Calcita|CaCO3|minerios|R|2.7|-|-|f4ead0,-,-|k=.05 dec=840:cal:co2 hard=10|Cristal que mostra tudo em dobro. Forma as estalactites.
+magnesita|Magnesita|MgCO3|minerios|P|3|-|-|ece8e0,-,-|k=.05 dec=540:magnesia:co2|Aquecida, vira magnésia, que aguenta fornos de aço.
+talco|Talco|Mg3Si4O10(OH)2|minerios|P|2.7|1500|2600|dfe8e0,ff9040,-|k=.03 hard=1|O mineral mais macio que existe.
+ametista|Ametista|SiO2+Fe|minerios|R|2.65|1710|2230|9a5cc8,ffc070,-|k=.05 hard=30 sol=vidro|Quartzo roxo por causa de um pouco de ferro.
+safira|Safira|Al2O3+Ti|minerios|R|4|2044|2977|2448c0,80a0ff,-|k=.08 hard=120|O mesmo mineral do rubi, com ferro e titânio.
+topazio|Topázio|Al2SiO4F2|minerios|R|3.5|1750|2800|f0b050,ffd090,-|k=.05 hard=70|Gema dourada de Minas Gerais.
+turquesa|Turquesa|CuAl6(PO4)4|minerios|R|2.7|-|-|3cb8b0,-,-|k=.04 dec=400:cuo:agua hard=12|O azul-esverdeado vem do cobre.
+jade|Jade|NaAlSi2O6|minerios|R|3.3|1000|2400|4c9a68,ffa060,-|k=.05 hard=90|Fibras entrelaçadas a tornam mais difícil de quebrar que o aço.
+lapis_lazuli|Lápis-lazúli|Na3CaAl3Si3O12S|minerios|R|2.4|1100|2400|2040a0,ff9040,-|k=.04 hard=12|O azul-ultramar das pinturas antigas.
+opala|Opala|SiO2·H2O|minerios|R|2.1|-|-|d8e8e8,-,-|k=.03 dec=300:quartzo:agua hard=10|Esferas de sílica que decompõem a luz em cores.
+ambar|Âmbar|C10H16O|minerios|R|1.07|250|-|d88a20,e8a030,-|k=.01 v=7 ign=330 h=300 rate=4 to=fumaca hard=6|Resina de árvore de milhões de anos, às vezes com um inseto dentro.
+resina|Resina|C10H16O|vida|L|1.05|-|-|d09030,d8982c,-|k=.02 v=8 ign=300 h=320 rate=8 to=fumaca fl=o|A árvore a usa para fechar feridas. Endurece em âmbar.
+arenito|Arenito|SiO2|rochas|R|2.3|1700|2230|c89a62,ffb050,-|k=.04 hard=14 sol=vidro|Areia antiga colada pela pressão.
+xisto|Xisto|argila+mica|rochas|R|2.6|1200|2500|5a5c64,ff6a24,-|k=.04 hard=18 sol=basalto|Lama prensada em lâminas.
+folhelho|Folhelho betuminoso|argila+querogênio|rochas|R|2.1|-|-|3c342c,-,-|k=.03 dec=420:petroleo:propano hard=14|Rocha que solta petróleo quando aquecida.
+pedra_pomes|Pedra-pomes|SiO2+ar|rochas|R|.6|1100|2500|c8c4b8,ff6a24,-|k=.008 hard=4 sol=obsidiana|Espuma de lava que esfriou. É tão leve que boia.
+silte|Silte|SiO2|rochas|P|1.5|1500|2300|a08c6c,ffb050,-|k=.03 sol=vidro|Grãos entre a areia e a argila, trazidos pelos rios.
+lodo|Lodo|argila+H2O|rochas|L|1.5|-|-|5c4a34,54442e,-|k=.05 cap=2 v=8 dec=140:argila:agua fl=o|Lama do fundo de lagos e mangues, cheia de vida.
+caulim|Caulim|Al2Si2O5(OH)4|rochas|P|1.7|-|-|f0ece4,-,-|k=.03 dec=1000:porcelana:agua|Argila branca. Queimada, vira porcelana.
+sal_rosa|Sal rosa|NaCl+Fe|minerios|R|2.16|801|1465|f0a898,ffc0a0,-|k=.06 hard=5|Um mar evaporado há centenas de milhões de anos.
+gelo_metano|Gelo combustível|CH4·6H2O|minerios|R|.9|-|-|e8f4f8,-,-|k=.03 dec=12:agua:metano hard=3|Metano preso em gelo no fundo do mar. Pega fogo com um fósforo.
+guano|Guano|N+P|vida|P|1.1|-|-|d8d0b8,-,-|k=.02 dec=250:cinza:nh3 fl=o|Fezes de aves e morcegos, adubo natural riquíssimo.
+latao|Latão|Cu+Zn|construcao|R|8.5|920|2400|d0a840,ffa050,-|k=.18 hard=80 fl=mc|Cobre e zinco: instrumentos musicais e torneiras.
+inox|Aço inoxidável|Fe+Cr+Ni|construcao|R|7.9|1450|2862|b8c0c6,ffa050,-|k=.1 hard=180 fl=mc|O cromo forma uma película que impede a ferrugem.
+duraluminio|Duralumínio|Al+Cu+Mg|construcao|R|2.8|640|2470|c4ccd4,ffb080,-|k=.2 hard=130 fl=mc|Leve e forte: o metal dos aviões.
+solda|Solda|Sn+Pb|construcao|R|8.4|183|1800|9aa0a8,c8d0d8,-|k=.12 hard=15 fl=mct|Derrete a 183 °C e une fios.
+nicromo|Constantan|Cu+Ni|construcao|R|8.9|1220|2700|c09a80,ffa050,-|k=.05 hard=90 fl=mc|Liga usada para medir temperatura.
+amalgama|Amálgama|Hg+Ag|construcao|R|11|300|600|b0b4bc,c0c8d0,-|k=.12 hard=20 fl=mct|Mercúrio com prata, o antigo material das obturações.
+tungstenio_c|Carbeto de tungstênio|WC|construcao|R|15.6|2870|6000|5c6064,ffe0b0,-|k=.2 hard=500|Quase tão duro quanto o diamante. Pontas de broca.
+porcelana|Porcelana|Al6Si2O13|construcao|R|2.4|1840|2700|f8f6f2,ffd0a0,-|k=.02 hard=22|Cerâmica branca e fina, inventada na China.
+tijolo_r|Tijolo refratário|MgO+Al2O3|construcao|R|2.6|2600|3600|d8b880,ffe0a0,-|k=.008 hard=40|Reveste fornos de aço por dentro.
+magnesia|Magnésia|MgO|quimicos|P|3.6|2852|3600|fafafa,ffffff,-|k=.05|O pó branco que sobra do magnésio queimado.
+fibra_vidro|Lã de vidro|SiO2|construcao|R|.1|1400|2230|f0e8a0,ffb060,-|k=.001 hard=1|Fios finos com ar no meio: isolante térmico.
+fibra_carbono|Fibra de carbono|C|construcao|R|1.8|3600|4800|2a2c30,ffffff,-|k=.1 hard=300 fl=c|Cinco vezes mais leve que o aço e mais forte.
+couro|Couro|colágeno|vida|R|.9|-|-|8a5430,-,-|k=.01 ign=400 h=150 rate=2 to=fumaca ash=carvao hard=15 fl=o|Pele curtida com casca de árvore.
+la|Lã|queratina|vida|R|.3|-|-|f0e8d8,-,-|k=.003 ign=570 h=150 rate=3 to=fumaca ash=cinza hard=2 fl=o|Pelo que guarda ar e calor. Quase não pega fogo.
+seda|Seda|fibroína|vida|R|.4|-|-|f8f0dc,-,-|k=.005 ign=400 h=180 rate=6 to=fumaca ash=cinza hard=9 fl=o|Fio do bicho-da-seda e das aranhas.
+perola|Pérola|CaCO3|vida|P|2.7|-|-|f4eef0,-,-|k=.03 dec=840:cal:co2 hard=12|A ostra cobre um grão de areia com camadas de calcário.
+agar|Ágar|C12H18O9|vida|R|1.03|88|-|e8d8a0,e4d08c,-|k=.06 v=6 hard=1 fl=o|Gelatina de algas vermelhas onde se cultivam bactérias.
+racao|Ração de peixe|proteína+algas|vida|P|1.02|-|-|c06a30,-,-|k=.02 ign=300 h=200 rate=5 to=fumaca ash=cinza fl=o|Flocos que se desfazem na água e viram comida.
+potassa|Potassa cáustica|KOH|quimicos|P|2|360|1327|f6f4f0,f0e0d0,-|k=.04 fl=t|Base forte. Com gordura, faz sabão mole.
+salitre|Salitre|KNO3|quimicos|P|2.1|334|-|f2f2ee,f0e8d8,-|k=.03 v=1 dec=600:O:O fl=s|Solta oxigênio quando aquecido. Também é adubo.
+permanganato|Permanganato|KMnO4|quimicos|P|2.7|-|-|4a1050,-,-|k=.03 dec=240:Mn:O fl=st|Cristais roxos. Uma pitada tinge um balde de água.
+dicromato|Dicromato de amônio|(NH4)2Cr2O7|quimicos|P|2.1|-|-|f07018,-,-|k=.02 ign=180 h=260 rate=18 to=N ash=oxido_cromo fl=t|Aceso, vira um pequeno vulcão de cinza verde.
+oxido_cromo|Óxido de cromo|Cr2O3|quimicos|P|1.2|2435|4000|2c7a3c,ffc080,-|k=.03|Pó verde e fofo, pigmento de tintas.
+iodeto|Iodeto de potássio|KI|quimicos|P|3.1|681|1330|f8f6f0,ffe0c0,-|k=.03 fl=s|Protege a tireoide do iodo radioativo.
+iodeto_pb|Iodeto de chumbo|PbI2|quimicos|P|6.2|402|950|f8c818,f0a020,-|k=.03 fl=t|A chuva de ouro: flocos amarelos que se formam na água.
+nitrato_pb|Nitrato de chumbo|Pb(NO3)2|quimicos|P|4.5|-|-|f4f6f8,-,-|k=.03 dec=470:Pb:no2 fl=st|Com iodeto, forma a chuva de ouro.
+nitrato_ag|Nitrato de prata|AgNO3|quimicos|P|4.4|212|-|eceef0,e8e8e8,-|k=.03 dec=440:Ag:no2 fl=st|Com sal, forma um pó branco que escurece na luz.
+cloreto_ca|Cloreto de cálcio|CaCl2|quimicos|P|2.1|772|1935|f4f6f6,ffe8d0,-|k=.03 fl=s|Derrete neve e puxa a umidade do ar.
+cloreto_co|Cloreto de cobalto|CoCl2|quimicos|P|3.4|735|1049|3868d8,ff80a0,-|k=.03 fl=st|Azul quando seco, rosa quando úmido.
+sulfato_mg|Sal de Epsom|MgSO4|quimicos|P|2.7|1124|-|f2f6f8,ffe8d0,-|k=.03 fl=s|Magnésio para as plantas, que o usam na clorofila.
+silicato|Vidro líquido|Na2SiO3|quimicos|L|1.4|-|-|dce4e8,c8d8e0,-|k=.05 v=6|Sais coloridos crescem nele como um jardim químico.
+jardim_q|Jardim químico|silicatos|quimicos|R|1.6|-|-|58b0a0,-,-|k=.03 hard=2|Tubos que crescem quando um sal toca o vidro líquido.
+agua_sanit|Água sanitária|NaClO|quimicos|L|1.05|-6|111|e8f0c8,d8e8a0,e8f0d0|k=.08 cap=2.3 fl=wt|Mata micróbios. Nunca se mistura com ácido.
+amoniaco|Amoníaco|NH3+H2O|quimicos|L|.93|-58|38|e0f0f0,c0e0e8,d0e4e0|k=.07 cap=2.4 fl=wbt|Amônia dissolvida em água, dos produtos de limpeza.
+citrico|Suco de limão|C6H8O7|quimicos|L|1.03|-2|102|f4f0a0,e8e070,f0f0d0|k=.08 cap=2.4 fl=wo|Ácido fraco. Faz espuma com bicarbonato.
+fosforico|Ácido fosfórico|H3PO4|quimicos|L|1.7|42|213|e8f0ec,c8dcd0,-|k=.07 v=4 fl=acw|Transforma ferrugem em uma camada que protege o ferro.
+metanol|Metanol|CH3OH|combustiveis|L|.79|-98|65|e4f0f8,b0d0f0,e8f0f4|k=.04 ign=385 h=380 rate=24 to=co2 fl=t|Queima com chama quase invisível.
+querosene|Querosene|C12H26|combustiveis|L|.81|-47|200|e8e4c0,d8d490,e8e8d0|k=.03 ign=220 h=560 rate=18 to=fumaca fl=t|O combustível dos aviões e dos lampiões.
+biodiesel|Biodiesel|C19H36O2|combustiveis|L|.88|-5|340|e8c860,d8a830,-|k=.03 v=2 ign=260 h=460 rate=12 to=co2 fl=o|Feito de óleo vegetal e álcool.
+butano|Butano|C4H10|gases|G|2.5|-138|-1|e4eef0,c8dce4,c8d4dc|k=.02 ign=405 h=640 rate=40 boom=1 to=co2|O gás dos isqueiros. Vira líquido sob pressão.
+etileno|Etileno|C2H4|gases|G|1.18|-169|-104|e4f0e8,c8e0d0,c8dccc|k=.02 ign=450 h=620 rate=45 boom=1 to=co2|O gás que as frutas soltam para amadurecer.
+sf6|Hexafluoreto de enxofre|SF6|gases|G|6.2|-64|-63|d8dce8,c0c8e0,b8c0d8|k=.01|Cinco vezes mais pesado que o ar: coisas leves boiam nele.
+cloroformio|Clorofórmio|CHCl3|quimicos|L|1.49|-64|61|e4ecec,c4d8dc,dce4e4|k=.03 fl=t|Solvente pesado que afunda na água.
+glicerina|Glicerina|C3H8O3|quimicos|L|1.26|18|290|f4f4f0,ecece0,-|k=.04 v=6 ign=370 h=300 rate=4 to=fumaca fl=s|Sobra da fabricação de sabão. Em contato com permanganato, pega fogo.
+luminol|Luminol|C8H7N3O2|quimicos|P|1.4|-|-|e8e0a0,-,-|k=.02 dec=320:fumaca:-|Com água oxigenada e ferro, solta luz azul fria.
+brilho_azul|Luz fria|quimiluminescência|energia|L|1|-1|100|40a0ff,40b0ff,-|k=.08 cap=2.3|Reação que gera luz sem gerar calor.
+tritio|Trítio|³H|nuclear|G|.27|-254|-248|e0f0ff,d0e8ff,c8e8e0|k=.02 fl=r|Hidrogênio com dois nêutrons. Radioativo, brilha em mostradores.
+deuterio|Deutério|²H|nuclear|G|.18|-254|-250|e0e8ff,d0dcff,ccd8f0|k=.03|Hidrogênio pesado. Combustível da fusão nuclear.
+cobalto60|Cobalto-60|⁶⁰Co|nuclear|R|8.9|1495|2927|5870a8,c0c8ff,-|k=.14 hard=80 fl=mcrt|Fonte de raios gama usada contra o câncer.
+cesio137|Césio-137|¹³⁷Cs|nuclear|P|1.9|28|671|80c8ff,60b8ff,-|k=.1 fl=rt|O pó que brilhava em azul no acidente de Goiânia, em 1987.
+aerador|Pedra porosa|O2|dispositivos|R|3|-|-|7a90a8,-,-|k=.02 hard=40|Solta bolhas de ar: oxigênio e correnteza para o aquário.
+filtro|Filtro biológico|carvão+bactérias|dispositivos|R|3|-|-|3c4c50,-,-|k=.02 hard=40|Limpa toxinas, restos e excesso de nutrientes da água em volta.
+alimentador|Alimentador|ração|dispositivos|R|3|-|-|c87838,-,-|k=.02 hard=40|Deixa cair ração de tempos em tempos.
+bomba|Bomba d'água|motor|dispositivos|R|4|-|-|2878b8,-,-|k=.05 hard=60|Puxa o líquido de baixo e solta em cima.
+esteira_d|Esteira para a direita|borracha|dispositivos|R|3|-|-|4c5058,-,-|k=.02 hard=50|Leva o que está em cima para a direita.
+esteira_e|Esteira para a esquerda|borracha|dispositivos|R|3|-|-|585048,-,-|k=.02 hard=50|Leva o que está em cima para a esquerda.
+ima|Ímã|Nd2Fe14B|dispositivos|R|7.5|1300|-|c83040,ffa060,-|k=.1 hard=30 fl=c|Atrai ferro, aço em pó, magnetita, níquel e cobalto.
+aspersor|Aspersor|H2O|dispositivos|R|4|-|-|48a0a8,-,-|k=.02 hard=40|Rega o solo em volta.
+valvula|Válvula|aço|dispositivos|R|6|1450|-|a88848,ffa060,-|k=.1 hard=90 fl=c|Com corrente, deixa líquido e gás passarem de cima para baixo.
+led_r|LED vermelho|AlGaAs|dispositivos|R|3|1200|-|702028,ffa060,-|k=.05 hard=10 fl=c|Acende em vermelho e quase não esquenta.
+led_g|LED verde|InGaN|dispositivos|R|3|1200|-|1c6030,ffa060,-|k=.05 hard=10 fl=c|Acende em verde.
+led_b|LED azul|InGaN|dispositivos|R|3|1200|-|1c3480,ffa060,-|k=.05 hard=10 fl=c|O LED que rendeu um Nobel em 2014.
+lampada_uv|Lâmpada ultravioleta|Hg+Ar|dispositivos|R|3|1200|-|5c3c90,ffa060,-|k=.05 hard=8 fl=c|Com corrente, mata micróbios em volta.
+diodo|Diodo|Si|dispositivos|R|2.3|1414|-|384048,ffa060,-|k=.05 hard=12|A corrente só passa da esquerda para a direita.
+porta_e|Porta E|Si|dispositivos|R|2.3|1414|-|385868,ffa060,-|k=.05 hard=12|Só deixa passar quando a corrente chega por dois lados.
+porta_nao|Porta NÃO|Si|dispositivos|R|2.3|1414|-|683858,ffa060,-|k=.05 hard=12|Dá corrente enquanto não recebe nenhuma.
+temporizador|Temporizador|quartzo|dispositivos|R|2.6|1414|-|786838,ffa060,-|k=.05 hard=12|Repete a corrente um segundo depois.
+sensor_luz|Sensor de luz|CdS|dispositivos|R|4|1600|-|d0b060,ffa060,-|k=.05 hard=20|Dá corrente quando está claro.
+sensor_agua|Sensor de água|Cu|dispositivos|R|4|1085|-|60a0c0,ffa060,-|k=.05 hard=20|Dá corrente quando encosta em um líquido.
+sensor_vida|Sensor de movimento|infravermelho|dispositivos|R|4|1600|-|a0c060,ffa060,-|k=.05 hard=20|Dá corrente quando um animal passa perto.
+turbina|Turbina|dínamo|dispositivos|R|6|1450|-|8098a8,ffa060,-|k=.05 hard=80|Gera corrente com vento, vapor ou água em movimento.
+termogerador|Termogerador|PbTe|dispositivos|R|7|900|-|987090,ffa060,-|k=.15 hard=30|Gera corrente quando um lado está quente e o outro frio."
+}
+
+// Ready-made items for the palette: key | name | material | temperature | group | description
+fn data_presets() str {
+	return "gelo|Gelo|agua|-18|liquidos|Água sólida. Menos densa que a líquida, por isso boia.
+neve|Neve|agua|-8|liquidos|Cristais de gelo soltos.
+vapor|Vapor|agua|140|gases|Água em gás. Condensa quando esfria.
+lava|Lava|basalto|1300|rochas|Rocha derretida a 1.300 °C.
+vidro_l|Vidro derretido|vidro|1550|construcao|Pronto para ser moldado.
+ferro_l|Ferro derretido|Fe|1650|energia|Sai do alto-forno a 1.650 °C.
+gelo_seco|Gelo seco|co2|-95|gases|CO₂ sólido. Vira gás sem passar pelo líquido.
+nit_liq|Nitrogênio líquido|N|-198|liquidos|A -196 °C, congela tudo que toca.
+oxi_liq|Oxigênio líquido|O|-190|liquidos|Azulado. Faz qualquer coisa queimar com fúria.
+hid_liq|Hidrogênio líquido|H|-255|combustiveis|Combustível de foguete.
+caramelo|Caramelo|acucar|200|liquidos|Açúcar derretido."
+}

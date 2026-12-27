@@ -1,0 +1,96 @@
+// Shapes of the plants that act: flytrap, sundew, pitcher plant, sensitive plant, giant water lily.
+// Their arms end in organs, which organs.lych runs.
+import "../core/world.lych"
+import "grow.lych"
+import "organs.lych"
+
+fn special_sprout(s World, p Plant, f Flora, x float, y float) {
+	sh := f.shape
+	if sh == SH_ROSETTE || sh == SH_SUNDEW {
+		for q in 0..5 { grow_tip(p, x, y, (float(q) - 2.0) * 0.62, 3 + int(p.size) / 3 + rnd(s) % 2, 1.0, 7) }
+		return
+	}
+	grow_tip(p, x, y, 0.0, int(p.size), 1.0, 0)
+}
+
+fn special_tip(s World, k int, p Plant, f Flora, t Tip) bool {
+	x := int(t.x)
+	y := int(t.y)
+	sh := f.shape
+	if sh == SH_PAD { return _pad(s, k, p, f, t, x, y) }
+	id := M_CAULE
+	if t.order == 7 { id = M_FOLHA }
+	if !grow_cell(s, k, p, x, y, id) && t.order == 0 && p.y - y > 1 { return true }
+	at := p.y - y
+	if t.order == 7 {
+		if t.left <= 0 { _arm(s, k, p, sh, x, y) }
+	}
+	else if sh == SH_PITCHER {
+		if at % 5 == 3 {
+			d := (at / 5 % 2) * 2 - 1
+			for q in 1..f.spread / 2 + 1 { grow_cell(s, k, p, x + d * q, y - 1, M_FOLHA) }
+			_jar(s, k, p, x + d * (f.spread / 2 + 1), y)
+		}
+	}
+	else if sh == SH_MIMOSA {
+		if at % 2 == 1 && at > 0 {
+			i := (y - 1) * s.w + x
+			if s.m[i] == M_AR && grow_cell(s, k, p, x, y - 1, M_FOLHA) { organ_new(s, k, "sensivel", "aberta", x, y - 1, [i]) }
+		}
+		if t.left <= 0 { flower(s, k, p, x, y - 3, 1, "botao") }
+	}
+	t.x += fast_sin(t.a)
+	t.y -= fast_cos(t.a)
+	if t.order == 7 { t.a = t.a * 1.1 }
+	return false
+}
+
+fn _arm(s World, k int, p Plant, sh int, x int, y int) {
+	if !inside(s, x, y - 1) { return }
+	i := (y - 1) * s.w + x
+	if !grow_cell(s, k, p, x, y - 1, M_FLOR) { return }
+	if sh == SH_ROSETTE { organ_new(s, k, "armadilha", "aberta", x, y - 1, [i]) }
+	else { organ_new(s, k, "gota", "pegajosa", x, y - 1, [i]) }
+}
+
+fn _jar(s World, k int, p Plant, x int, y int) {
+	cells := make([]int, 0)
+	for dy in 0..4 {
+		for dx in -1..2 {
+			if (dy == 3 && dx != 0) || !grow_cell(s, k, p, x + dx, y + dy, M_FOLHA) { continue }
+			append(cells, (y + dy) * s.w + x + dx)
+		}
+	}
+	if len(cells) > 2 { organ_new(s, k, "jarro", "aberto", x, y, cells) }
+}
+
+// A stalk up to the surface, then one great leaf on it with the flower.
+fn _pad(s World, k int, p Plant, f Flora, t Tip, x int, y int) bool {
+	if !inside(s, x, y - 1) { return true }
+	i := y * s.w + x
+	if s.ph[i - s.w] != GAS {
+		if s.m[i] == M_AGUA { grow_cell(s, k, p, x, y, M_ALGA) }
+		t.y -= 1.0
+		t.left = max(t.left, 2)
+		return s.ph[i] != LIQUID && s.m[i] != M_ALGA
+	}
+	for d in -f.spread..f.spread + 1 { grow_cell(s, k, p, x + d, y, M_FOLHA) }
+	for d in 0..2 {
+		e := (x + (d * 2 - 1) * (f.spread + 1))
+		if inside(s, e, y - 1) && s.m[(y - 1) * s.w + e] == M_AR {
+			put(s, (y - 1) * s.w + e, M_FOLHA, s.t[i])
+			s.ph[(y - 1) * s.w + e] = RIGID
+			s.ax[(y - 1) * s.w + e] = k + p.sp * OWNER
+			append(p.cells, (y - 1) * s.w + e)
+		}
+	}
+	j := (y - 1) * s.w + x + 2
+	if s.m[j] == M_AR {
+		put(s, j, M_FLOR, s.t[j])
+		s.ph[j] = RIGID
+		s.ax[j] = k + p.sp * OWNER
+		append(p.cells, j)
+		organ_new(s, k, "regia", "botao", x + 2, y - 1, [j])
+	}
+	return true
+}

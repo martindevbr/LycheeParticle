@@ -1,0 +1,65 @@
+// What may never happen: sleep in the air, plants without a hold, land larvae in the water. And what
+// must happen: fishes catch insects, animals get hungry, mate and lay.
+import "../src/commands.lych"
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/life/species.lych"
+import "../src/life/body.lych"
+import "../src/life/mind.lych"
+import "../src/life/hold.lych"
+
+fn _check(s World) str {
+	for a in s.animals {
+		f := s.fauna[a.sp]
+		if a.state == 4 && mode_of(s, a) == FLY && !is_held(s, a) && a.think > 1 { return "${f.name} sleeps in the air at ${int(a.x)}, ${int(a.y)}" }
+	}
+	return ""
+}
+
+fn _night(key str, seed int) World {
+	s := scene_make(key, seed)
+	s.time = 0.7
+	bad := 0
+	for t in 0..4200 {
+		sim_step(s)
+		if t % 50 == 49 && _check(s) != "" { bad += 1 }
+	}
+	if bad > 0 { print(_check(s)) }
+	assert bad == 0
+	loose := 0
+	for k, p in s.plants { if p.alive { loose += drop_loose(s, k, p) } }
+	assert loose < 25          // cut off since the last look
+	dry := 0
+	for k, p in s.plants { if p.alive && s.flora[p.sp].shape == SH_PAD {
+		row := 0
+		for i in p.cells { if s.m[i] == M_FOLHA && owns(s, k, i) { row = max(row, i / s.w) } }
+		if row == 0 { continue }
+		n := 0
+		air := 0
+		for i in p.cells { if i / s.w == row && s.m[i] == M_FOLHA && owns(s, k, i) {
+			n += 1
+			if s.ph[i + s.w] == GAS { air += 1 }
+		} }
+		if air * 2 > n { dry += 1 }
+	} }
+	assert dry <= 1
+	return s
+}
+
+test "a night in the swamp" { _night("pantano", 1) }
+test "a night in the garden" { _night("jardim", 2) }
+
+test "a hungry fish takes a mosquito from above the water" {
+	caught := 0
+	for seed in 1..9 {
+		s := sim_new(96, 96, seed)
+		for y in 60..95 { for x in 1..95 { put(s, y * 96 + x, M_AGUA, 24.0) } }
+		animal_add(s, fauna_find(s.fauna, "acara_bandeira"), 40.0, 68.0)
+		fish := s.animals[0]
+		fish.e = 0.3
+		for k in 0..8 { animal_add(s, fauna_find(s.fauna, "mosquito"), 24.0 + float(k) * 6.0, 54.0) }
+		for t in 0..2500 { sim_step(s) }
+		if fish.hp > 0.0 && fish.e > 0.4 { caught += 1 }
+	}
+	assert caught >= 5
+}

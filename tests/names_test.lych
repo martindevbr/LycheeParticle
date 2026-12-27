@@ -1,0 +1,66 @@
+// Every species named in a scene exists; a saved world comes back.
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/save.lych"
+import "../src/scene/land.lych"
+import "../src/scene/labs.lych"
+import "../src/view/render.lych"
+import "../src/view/state.lych"
+
+test "names in the scenes exist" {
+	s := sim_new(64, 48, 1)
+	bad := 0
+	for line in scene_lines() {
+		p := split(line, "|")
+		assert len(p) == 10
+		for q in [5, 6] { for kv in key_counts(p[q]) { if plant_of(s, kv[0]) < 0 { print("${p[0]}: no plant ${kv[0]}\n")
+			bad += 1 } } }
+		for kv in key_counts(p[7]) {
+			ok := false
+			for f in s.fauna { if f.key == kv[0] { ok = true } }
+			if !ok { print("${p[0]}: no animal ${kv[0]}\n")
+				bad += 1 }
+		}
+		for kv in key_counts(p[8]) {
+			ok := false
+			for g in s.germs { if g.key == kv[0] { ok = true } }
+			if !ok { print("${p[0]}: no microbe ${kv[0]}\n")
+				bad += 1 }
+		}
+	}
+	assert bad == 0
+}
+
+test "a saved world comes back" {
+	s := scene_make("jardim", 4)
+	for k in 0..200 { sim_step(s) }
+	text := save_world(s)
+	if b := load_world(text) {
+		assert b.w == s.w && len(b.animals) == len(s.animals)
+		same := 0
+		for i in 0..s.n { if s.m[i] == b.m[i] && s.ph[i] == b.ph[i] { same += 1 } }
+		assert same == s.n
+		for k in 0..100 { sim_step(b) }
+	} else { assert false }
+	assert load_world("{}") == none
+	assert load_world(text[..len(text) / 2]) == none
+}
+
+test "a world saved while it burns comes back" {
+	s := sim_new(320, 192, 1)
+	for y in 100..190 { for x in 40..280 { put(s, y * s.w + x, M_AGUA, 20.0) } }
+	for x in 100..200 { for y in 92..100 { put(s, y * s.w + x, 11, 20.0) } }
+	flames := 0
+	for k in 0..300 {
+		sim_step(s)
+		if s.count[M_FOGO] > 0 && k % 20 == 0 {
+			flames += 1
+			if b := load_world(save_world(s)) {
+				f := frame_new(b)
+				render_view(b, f, "normal")
+				for q in 0..5 { sim_step(b) }
+			} else { assert false }
+		}
+	}
+	assert flames > 0
+}

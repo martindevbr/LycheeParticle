@@ -1,0 +1,545 @@
+// Chemistry of any two elements: which compound they form, at which temperature and how violently.
+// The rules follow charges and families; the tables in data/elements.lych hold what the rules get wrong.
+import "../data/elements.lych"
+
+const K_NONE = 0
+const K_COLD = 1
+const K_HEAT = 2
+const K_ALLOY = 3
+const K_UNKNOWN = 4
+
+struct El {
+	z int
+	sym str
+	name str
+	fam str
+	dens float
+	gas bool
+	liquid bool
+}
+
+struct Pair {
+	kind int
+	f str
+	name str
+	act float
+	ex int
+	cat int
+	an int
+	alloy bool
+	est bool
+}
+
+struct Part {
+	sym str
+	n int
+}
+
+struct Chem {
+	el []El
+	z map[str]int
+	mp map[str]float
+	bp map[str]float
+	acid map[str]float
+	fx map[str]str
+	nn map[str]str
+	alloy map[str]str
+	immis map[str]bool
+	qm map[str]int
+	qa map[str]int
+	aname map[str]str
+	pot map[str]float
+	cgas map[str]bool
+	cliq map[str]bool
+	ccol map[str]str
+	ion map[str]str
+	ecol map[str]str
+	wreact map[str]str
+	notes map[str]str
+	cache map[int]Pair
+}
+
+fn table(s str, sep str, eq str) map[str]str {
+	m := make(map[str]str)
+	for q in split(s, sep) {
+		i := find(q, eq)
+		if i >= 0 { m[q[..i]] = q[i + 1..] }
+	}
+	return m
+}
+
+fn table_float(s str) map[str]float {
+	m := make(map[str]float)
+	for k, v in table(s, " ", ":") { m[k] = parse_float(v) or 0.0 }
+	return m
+}
+
+fn table_int(s str) map[str]int {
+	m := make(map[str]int)
+	for k, v in table(s, " ", ":") { m[k] = parse_int(v) or 0 }
+	return m
+}
+
+fn word_set(s str) map[str]bool {
+	m := make(map[str]bool)
+	for q in split(s, " ") { m[q] = true }
+	return m
+}
+
+fn one_of(s str, list str) bool {
+	return contains(" " + list + " ", " " + s + " ")
+}
+
+fn chem_new() Chem {
+	c := Chem{
+		mp: table_float(data_melting()),
+		bp: table_float(data_boiling()),
+		acid: table_float(data_acid_rate()),
+		fx: table(data_formulas(), " ", "="),
+		nn: table(data_nonmetals(), ";", "="),
+		alloy: table(data_alloys(), ";", "="),
+		immis: word_set(data_immiscible()),
+		qm: table_int(data_charges()),
+		qa: table_int(data_anions()),
+		aname: table(data_anion_names(), " ", ":"),
+		pot: table_float(data_potentials()),
+		cgas: word_set(data_compound_gases()),
+		cliq: word_set(data_compound_liquids()),
+		ccol: table(data_compound_colors(), " ", ":"),
+		ion: table(data_ion_colors(), " ", ":"),
+		ecol: table(data_element_colors(), " ", ":"),
+		wreact: table(data_water_reactions(), " ", ":"),
+		notes: table(data_notes(), "|", "=")
+	}
+	append(c.el, El{sym: "?"})
+	for i, q in split(data_elements(), " ") {
+		p := split(q, ":")
+		append(c.el, El{z: i + 1, sym: p[0], name: p[1], fam: p[2], dens: parse_float(p[3]) or 1.0, gas: p[4] == "1", liquid: p[5] == "1"})
+		c.z[p[0]] = i + 1
+	}
+	return c
+}
+
+fn is_metal(e El) bool { return contains("abtmlc", e.fam) }
+
+fn is_nonmetal(e El) bool { return one_of(e.sym, "H C N O F P S Cl Se Br I At") }
+
+fn is_semi(e El) bool { return one_of(e.sym, "B Si Ge As Sb Te") }
+
+fn low(s str) str { return lower(s) }
+
+fn formula_parts(f str) []Part {
+	out := make([]Part, 0)
+	i := 0
+	while i < len(f) {
+		if f[i] < 'A' || f[i] > 'Z' {
+			i += 1
+			continue
+		}
+		s := chr(f[i])
+		i += 1
+		if i < len(f) && f[i] >= 'a' && f[i] <= 'z' {
+			s += chr(f[i])
+			i += 1
+		}
+		n := 0
+		while i < len(f) && f[i] >= '0' && f[i] <= '9' {
+			n = n * 10 + int(f[i]) - 48
+			i += 1
+		}
+		if n == 0 { n = 1 }
+		seen := false
+		for p in out {
+			if p.sym == s {
+				p.n += n
+				seen = true
+			}
+		}
+		if !seen { append(out, Part{sym: s, n: n}) }
+	}
+	return out
+}
+
+fn part_of(ps []Part, s str) int {
+	for p in ps { if p.sym == s { return p.n } }
+	return 0
+}
+
+fn pick(table str, key str, other float) float {
+	for q in split(table, " ") {
+		i := find(q, ":")
+		if q[..i] == key { return parse_float(q[i + 1..]) or other }
+	}
+	return other
+}
+
+fn gcd_of(a int, b int) int {
+	if b == 0 { return a }
+	return gcd_of(b, a % b)
+}
+
+fn charge(c Chem, e El) int {
+	if e.sym == "" { return 2 }
+	d := 2
+	if e.fam == "l" || e.fam == "c" { d = 3 }
+	return c.qm[e.sym] or d
+}
+
+fn count_text(n int) str {
+	if n > 1 { return str(n) }
+	return ""
+}
+
+fn roman(n int) str {
+	return ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"][n]
+}
+
+fn _no() Pair { return Pair{kind: K_NONE} }
+
+fn _heat_kind(p Pair) Pair {
+	p.kind = K_HEAT
+	if p.act <= 25.0 { p.kind = K_COLD }
+	return p
+}
+
+// A metal or semimetal M with the anion A.
+fn binary(c Chem, em El, ea El) ?Pair {
+	m := em.sym
+	a := ea.sym
+	g := em.fam
+	f := ""
+	if has(c.fx, m + "+" + a) { f = c.fx[m + "+" + a]
+		if f == "" { return none } }
+	else if has(c.fx, a + "+" + m) { f = c.fx[a + "+" + m]
+		if f == "" { return none } }
+	if f == "" {
+		if a == "H" {
+			if !(g == "a" || (g == "b" && m != "Be") || g == "l" || one_of(m, "Ti Zr Hf Sc Y Th Pu Np Am")) { return none }
+			f = m + "H2"
+			if g == "a" { f = m + "H" }
+		} else if a == "N" {
+			if g == "a" && m != "Li" { return none }
+			if g == "b" || m == "Li" { f = "" }
+			else if g == "l" || g == "c" || one_of(m, "Al Sc Y Ti Zr Hf V Nb Ta Cr") { f = m + "N" }
+			else { return none }
+		} else if a == "C" {
+			if g != "l" { return none }
+			f = m + "C2"
+		} else if a == "Si" || a == "B" {
+			if g == "a" || one_of(m, "Be Cu Ag Au Hg Zn Cd Pb Tl Bi Sn In Ga Al Po") { return none }
+			f = m + "Si2"
+			if a == "B" {
+				f = m + "B2"
+				if g == "b" || g == "l" { f = m + "B6" }
+			}
+		}
+		if f == "" {
+			q := charge(c, em)
+			if one_of(a, "P As Sb") && g != "a" && g != "b" { q = 3 }
+			n := c.qa[a] or 1
+			d := gcd_of(q, n)
+			f = m + count_text(n / d) + a + count_text(q / d)
+		}
+	}
+	act := 600.0
+	ex := 0
+	late := one_of(m, "Ru Rh Pd Ag Os Ir Pt Au")
+	semi := is_semi(em)
+	if a == "F" {
+		act = 20.0
+		if g == "t" || g == "m" { act = 120.0 }
+		if late { act = 350.0 }
+		ex = 2
+		if late { ex = 0 }
+		if g == "a" { ex = 3 }
+	} else if a == "Cl" {
+		if g == "a" { act = 20.0 }
+		else if semi { act = pick("B:500 Si:350 Ge:100 As:20 Sb:20 Te:50", m, 250.0) }
+		else if g == "b" || g == "l" { act = 200.0 }
+		else if late {
+			act = 300.0
+			if m == "Ag" { act = 25.0 }
+		}
+		else if m == "Al" { act = 100.0 }
+		else if m == "Hg" { act = 25.0 }
+		else { act = 250.0 }
+		ex = 1
+		if late { ex = 0 }
+		if g == "a" { ex = 2 }
+	} else if a == "Br" || a == "At" {
+		if one_of(m, "K Rb Cs Fr Al Sb As") { act = 20.0 }
+		else if g == "a" { act = 100.0 }
+		else if g == "b" { act = 150.0 }
+		else if late { act = 200.0 }
+		else if semi { act = 300.0 }
+		else { act = 250.0 }
+		ex = 1
+		if m == "Al" || g == "a" { ex = 2 }
+		if one_of(m, "K Rb Cs Fr") { ex = 3 }
+	} else if a == "I" {
+		act = 250.0
+		if late { act = 400.0 }
+		if g == "a" { act = 120.0 }
+		if m == "Al" { act = 120.0 }
+		if m == "Hg" { act = 25.0 }
+		if one_of(m, "K Rb Cs Fr") { act = 60.0 }
+		if g == "a" || m == "Al" { ex = 2 }
+	} else if a == "O" {
+		if one_of(m, "Au Pt Ag") { return none }
+		d := 600.0
+		if g == "l" { d = 300.0 }
+		act = pick("Li:190 Na:130 K:75 Rb:20 Cs:20 Fr:20 Be:900 Mg:473 Ca:350 Sr:300 Ba:180 Ra:200 Al:900 Ti:700 Zr:500 Hf:600 Zn:500 Fe:400 Cu:300 Hg:350 Pb:350 Sn:400 Bi:400 U:170 Pu:200 Th:270 Ce:160 La:300 Pr:290 Nd:310 Eu:150 Ru:800 Rh:700 Pd:600 Os:300 Ir:800 B:700 Si:1100 Ge:700 As:250 Sb:600 Te:450 W:500 Mo:500 Cr:900 Ni:700 Co:600 Mn:450", m, d)
+		if g == "b" || one_of(m, "Ti Zr U Ce Zn B") { ex = 1 }
+		if g == "a" || m == "Mg" { ex = 2 }
+	} else if a == "S" {
+		if m == "Au" { return none }
+		act = pick("Cu:250 Fe:400 Zn:420 Al:600 Mg:500 Pb:350 Sn:300", m, 500.0)
+		if g == "a" { act = 110.0 }
+		if m == "Hg" || m == "Ag" { act = 20.0 }
+		if m == "Fe" { ex = 1 }
+		if one_of(m, "Zn Al Mg") { ex = 2 }
+		if g == "a" { ex = 3 }
+	} else if a == "Se" || a == "Te" {
+		if m == "Au" && a == "Se" { return none }
+		act = 500.0
+		if g == "a" { act = 250.0
+			ex = 2 }
+		if m == "Hg" { act = 25.0 }
+	} else if a == "N" {
+		act = 1000.0
+		if g == "b" { act = 550.0 }
+		if m == "Li" { act = 25.0 }
+	} else if a == "H" {
+		act = 300.0
+		if m == "Pd" { act = 25.0 }
+		if m == "U" { act = 250.0 }
+		if g == "b" { act = 350.0 }
+		if g == "a" { act = 320.0 }
+	} else if a == "C" {
+		act = 1500.0
+		if g == "b" { act = 1900.0 }
+		if g == "a" { act = 800.0 }
+	} else if a == "Si" || a == "B" { act = 1200.0 }
+	else {
+		act = 700.0
+		if g == "a" { act = 200.0 }
+	}
+	name := "${c.aname[a] or low(ea.name)} de ${low(em.name)}"
+	if f == "Na2O2" || f == "BaO2" { name = "peróxido de " + low(em.name) }
+	else if one_of(f, "KO2 RbO2 CsO2") { name = "superóxido de " + low(em.name) }
+	else if one_of(m, "Ti V Cr Mn Fe Co Ni Cu Ge As Nb Mo Tc Ru Rh Pd Sn Sb Ce Pr Eu Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po Pa U Np Pu Am") && one_of(a, "F O Cl Br I S Se") {
+		ps := formula_parts(f)
+		total := part_of(ps, a) * (c.qa[a] or 1)
+		n := max(part_of(ps, m), 1)
+		if total % n == 0 && total / n < 9 { name += "(${roman(total / n)})" }
+	}
+	return Pair{f: f, name: name, act: act, ex: ex}
+}
+
+fn _rank(s str) int {
+	if s == "H" { return 1000 }
+	for i, x in split("F O Cl Br I At N S Se C P Te As Sb Si B Ge", " ") { if x == s { return i } }
+	return -1
+}
+
+fn _mix(m map[str]str, a str, b str) str {
+	return m[a + "+" + b] or (m[b + "+" + a] or "")
+}
+
+fn pair_calc(c Chem, z1 int, z2 int) Pair {
+	a := c.el[z1]
+	b := c.el[z2]
+	if z1 == z2 { return _no() }
+	if z1 >= 104 || z2 >= 104 { return Pair{kind: K_UNKNOWN} }
+	nn := _mix(c.nn, a.sym, b.sym)
+	if nn != "" {
+		v := split(nn, ":")
+		ps := formula_parts(v[0])
+		second := ps[0].sym
+		if len(ps) > 1 { second = ps[1].sym }
+		an := b.z
+		if a.sym == second { an = a.z }
+		return _heat_kind(Pair{f: v[0], act: parse_float(v[1]) or 0.0, ex: parse_int(v[2]) or 0, name: v[3], an: an, cat: a.z + b.z - an})
+	}
+	if a.fam == "g" || b.fam == "g" { return _no() }
+	m1 := is_metal(a)
+	m2 := is_metal(b)
+	if m1 && m2 {
+		nm := _mix(c.alloy, a.sym, b.sym)
+		im := has(c.immis, a.sym + "+" + b.sym) || has(c.immis, b.sym + "+" + a.sym)
+		hg := a.sym == "Hg" || b.sym == "Hg"
+		o := a
+		if a.sym == "Hg" { o = b }
+		if im { return _no() }
+		if nm == "" && !hg {
+			tr := b
+			if a.fam == "t" { tr = a }
+			if (a.fam == "a") != (b.fam == "a") && (a.fam == "t" || b.fam == "t") && !one_of(tr.sym, "Au Zn Cd Ag") { return _no() }
+			if a.fam == "a" || b.fam == "a" {
+				al := b
+				ot := a
+				if a.fam == "a" {
+					al = a
+					ot = b
+				}
+				if contains("lc", ot.fam) { return _no() }
+				if al.sym == "Li" { if one_of(ot.sym, "K Rb Cs Fr") { return _no() } }
+				else if one_of(ot.sym, "Be Mg Al Li") { return _no() }
+			}
+		}
+		l := min(c.mp[a.sym] or 1200.0, c.mp[b.sym] or 1200.0)
+		name := nm
+		if nm == "" {
+			name = "liga de ${low(a.name)} e ${low(b.name)}"
+			if hg { name = "amálgama de " + low(o.name) }
+		}
+		ex := 0
+		if hg && o.fam == "a" { ex = 2 }
+		return Pair{kind: K_ALLOY, f: a.sym + "-" + b.sym, name: name, act: max(20.0, l), ex: ex, cat: a.z, an: b.z, alloy: true, est: nm == "" && !hg}
+	}
+	s1 := is_nonmetal(a)
+	s2 := is_nonmetal(b)
+	if s1 && s2 { return _no() }
+	m := a
+	n := b
+	if m1 != m2 {
+		if m2 {
+			m = b
+			n = a
+		}
+	} else {
+		x := _rank(a.sym)
+		y := _rank(b.sym)
+		if x == 1000 || y == 1000 { return _no() }
+		if x < y {
+			m = b
+			n = a
+		}
+	}
+	if m.sym == "Fe" && n.sym == "C" { return Pair{kind: K_ALLOY, f: "Fe-C", name: "aço", act: 1150.0, cat: 26, an: 6, alloy: true} }
+	if n.sym == "Ge" || (!has(c.qa, n.sym) && !has(c.aname, n.sym)) {
+		if !m1 && !m2 { return _no() }
+		return Pair{kind: K_ALLOY, f: m.sym + "-" + n.sym, name: "fase metálica de ${low(m.name)} e ${low(n.name)}", act: 938.0, cat: m.z, an: n.z, alloy: true, est: true}
+	}
+	if !is_metal(m) && !has(c.qa, n.sym) {
+		return Pair{kind: K_ALLOY, f: m.sym + "-" + n.sym, name: "liga de ${low(m.name)} e ${low(n.name)}", act: 1000.0, cat: m.z, an: n.z, alloy: true, est: true}
+	}
+	if r := binary(c, m, n) {
+		r.cat = m.z
+		r.an = n.z
+		r.est = m.z >= 99 || one_of(m.sym, "Fr Po") || n.sym == "At" || (!has(c.fx, m.sym + "+" + n.sym) && one_of(n.sym, "P As Sb Se Te Si B C N H") && !one_of(m.sym, "Li Na K Mg Ca Al Ga In Zn Cd Pb Ti Zr U"))
+		return _heat_kind(r)
+	}
+	return _no()
+}
+
+fn pair_of(c Chem, z1 int, z2 int) Pair {
+	a := min(z1, z2)
+	b := max(z1, z2)
+	key := a * 200 + b
+	if p := c.cache[key] { return p }
+	p := pair_calc(c, a, b)
+	c.cache[key] = p
+	return p
+}
+
+// What a compound does in water: "" nothing, "sol" dissolves, "acido", "base", "HX" fumes, or the gas it gives.
+fn water_effect(c Chem, p Pair) str {
+	f := p.f
+	if p.alloy || f == "H2O" || f == "" { return "" }
+	e := c.el[p.cat]
+	g := e.fam
+	m := e.sym
+	q := c.el[p.an].sym
+	if one_of(f, "HF HCl HBr HI H2S H2Se CO2 SO2 P4O10 SeO2 SO3") { return "acido" }
+	if f == "NH3" { return "base" }
+	if !(is_metal(e) || is_semi(e) || is_nonmetal(e)) && m != "" { return "" }
+	if q == "O" {
+		if g == "a" || one_of(m, "Ca Sr Ba Ra") { return "base" }
+		if one_of(f, "OsO4 Re2O7 Tc2O7 B2O3 As2O3") { return "sol" }
+		return ""
+	}
+	if q == "H" {
+		if g == "a" || (g == "b" && m != "Mg" && m != "Be") { return "H2" }
+		return ""
+	}
+	if q == "N" {
+		if g == "a" || g == "b" { return "NH3" }
+		return ""
+	}
+	if q == "P" {
+		if g == "a" || g == "b" || m == "Al" || m == "Zn" { return "PH3" }
+		return ""
+	}
+	if q == "C" {
+		if ends_with(f, "C2") { return "C2H2" }
+		if f == "Al4C3" || f == "Be2C" { return "CH4" }
+		return ""
+	}
+	if one_of(q, "F Cl Br I At") {
+		if one_of(f, "SF6 CF4 SeF6") { return "" }
+		if !is_metal(e) || one_of(f, "TiCl4 SnCl4 VCl4 TiBr4 WF6 MoF6 UF6") { return "HX" }
+		if q == "F" {
+			if (g == "a" && m != "Li") || one_of(m, "Ag Al Be Zr Sn Tl Hg Cu") { return "sol" }
+			return ""
+		}
+		if one_of(m, "Ag Pb Tl Pt Ir Rh Pd Mo Re") || (q == "I" && one_of(m, "Hg Cu Au Bi")) { return "" }
+		return "sol"
+	}
+	if q == "S" {
+		if f == "Al2S3" || one_of(m, "P B Si") { return "H2S" }
+		if g == "a" || g == "b" { return "sol" }
+		return ""
+	}
+	if q == "Se" || q == "Te" {
+		if g == "a" { return "sol" }
+	}
+	return ""
+}
+
+// The balanced equation of the direct reaction of two elements.
+fn equation(c Chem, p Pair) str {
+	if p.f == "" { return "" }
+	a := c.el[p.cat].sym
+	b := c.el[p.an].sym
+	if p.alloy { return "${a} + ${b} → ${p.f}" }
+	ps := formula_parts(p.f)
+	x := part_of(ps, a)
+	y := part_of(ps, b)
+	nx := 1
+	ny := 1
+	if one_of(a, "H N O F Cl Br I At") { nx = 2 }
+	if one_of(b, "H N O F Cl Br I At") { ny = 2 }
+	k := 1
+	while (k * x) % nx != 0 || (k * y) % ny != 0 { k += 1 }
+	return _term(k * x / nx, a, nx) + " + " + _term(k * y / ny, b, ny) + " → " + _term(k, subscript(p.f), 1)
+}
+
+fn _term(n int, s str, atoms int) str {
+	t := s
+	if atoms == 2 { t += "₂" }
+	if n > 1 { return "${n} ${t}" }
+	return t
+}
+
+fn subscript(f str) str {
+	digits := ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"]
+	out := ""
+	for b in f {
+		if b >= '0' && b <= '9' { out += digits[int(b) - 48] }
+		else { out += chr(b) }
+	}
+	return out
+}
+
+test "known reactions" {
+	c := chem_new()
+	assert len(c.el) == 119
+	assert pair_of(c, 11, 17).f == "NaCl"
+	assert pair_of(c, 26, 8).name == "óxido de ferro(III)"
+	assert equation(c, pair_of(c, 1, 8)) == "2 H₂ + O₂ → 2 H₂O"
+	assert equation(c, pair_of(c, 26, 8)) == "4 Fe + 3 O₂ → 2 Fe₂O₃"
+	assert pair_of(c, 29, 50).name == "bronze"
+	assert pair_of(c, 2, 9).kind == K_NONE
+	assert water_effect(c, pair_of(c, 20, 6)) == "C2H2"
+}

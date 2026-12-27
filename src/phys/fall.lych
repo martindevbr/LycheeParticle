@@ -1,0 +1,133 @@
+// Weight of things that hold together: a piece of stone, wood or metal with nothing under it comes down
+// as a whole, and the roof of a hollow in the earth caves in when it is too wide.
+// What hangs when a landscape begins (shelves, lamps, tanks) is held; `held` says where.
+import "../core/world.lych"
+
+const FALL_EVERY = 3
+const ROOF = 6           // a roof of pressed earth holds over so many cells
+
+fn _earth(id int) bool { return id == M_TERRA || id == M_HUMUS || id == M_AREIA || id == M_ARGILA || id == M_ORGANICO }
+
+fn is_plant_cell(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
+
+fn _block(s World, i int) bool {
+	return s.ph[i] == RIGID && s.m[i] != M_AGUA && !_earth(s.m[i]) && !is_plant_cell(s, i)
+}
+
+fn fall_step(s World) {
+	_roofs(s)
+	if s.gravity < 0.05 || s.tick % FALL_EVERY != 0 { return }
+	_pieces(s, true)
+}
+
+// Everything that has no support now is held from here on.
+fn hold_all(s World) {
+	s.held = make([]int, s.n)
+	_pieces(s, false)
+}
+
+fn _pieces(s World, move bool) {
+	if len(s.held) != s.n { hold_all(s)
+		return }
+	if len(s.mark) != s.n { s.mark = make([]int, s.n) }
+	s.marks += 1
+	now := s.marks * 2
+	for i in s.w..s.n - s.w {
+		// Only a block with something light under it can start to fall.
+		if s.ph[i] != RIGID || s.mark[i] == now || s.ph[i + s.w] == RIGID || s.ph[i + s.w] == POWDER { continue }
+		if !_block(s, i) { continue }
+		if move && s.awake[i / s.w / 16 * s.bw + i % s.w / 16] == 0 { continue }
+		piece := [i]
+		s.mark[i] = now
+		held := false
+		at := 0
+		while at < len(piece) {
+			c := piece[at]
+			at += 1
+			x := c % s.w
+			if x < 2 || x >= s.w - 2 || c >= s.n - 2 * s.w || c < 2 * s.w || s.held[c] == 1 || at > 6000 { held = true }
+			for d in [1, -1, s.w, -s.w] {
+				j := c + d
+				if j < 0 || j >= s.n || s.mark[j] == now { continue }
+				if _block(s, j) {
+					s.mark[j] = now
+					append(piece, j)
+				}
+				else if d == s.w && _bears(s, c, j) { held = true }
+			}
+			if held && at > 6000 { break }
+		}
+		if held { continue }
+		if !move { for c in piece { s.held[c] = 1 }
+			continue }
+		sort(piece, fn(a int, b int) bool { return a > b })
+		for c in piece {
+			swap_cells(s, c, c + s.w)
+			s.mark[c + s.w] = now
+			wake(s, c)
+			wake(s, c + s.w)
+		}
+	}
+}
+
+// Does the cell below carry this one?
+fn _bears(s World, c int, j int) bool {
+	if s.ph[j] == GAS { return false }
+	if s.ph[j] == LIQUID { return s.mats.dens[s.m[c]] <= s.mats.dens[s.m[j]] }
+	return true
+}
+
+// Looks at one row in 16 per tick, so each cell is seen about four times a second.
+fn _roofs(s World) {
+	if s.gravity < 0.05 { return }
+	y := s.h - 2 - s.tick % 16
+	while y > 1 {
+		for x in 1..s.w - 1 {
+			i := y * s.w + x
+			if s.ph[i] != RIGID || !_earth(s.m[i]) || s.ph[i + s.w] == RIGID || s.ph[i + s.w] == POWDER { continue }
+			if _arch(s, i, 1) && _arch(s, i, -1) { continue }
+			s.ph[i] = POWDER
+			wake(s, i)
+		}
+		y -= 16
+	}
+}
+
+// Is there firm ground to this side, near enough and joined to the cell?
+fn _arch(s World, i int, side int) bool {
+	for k in 1..ROOF {
+		j := i + k * side
+		if s.ph[j] != RIGID && s.ph[j] != POWDER { return false }
+		if s.ph[j + s.w] == RIGID || s.ph[j + s.w] == POWDER { return true }
+	}
+	return false
+}
+
+test "a stone in the air falls as one piece, a held shelf stays" {
+	s := world_new(64, 64, 2)
+	for y in 20..24 { for x in 10..16 { put(s, y * 64 + x, 26, 20.0)
+		s.ph[y * 64 + x] = RIGID } }
+	hold_all(s)
+	for y in 20..24 { for x in 40..46 { put(s, y * 64 + x, 26, 20.0)
+		s.ph[y * 64 + x] = RIGID
+		s.held[y * 64 + x] = 0 } }
+	for k in 0..200 { s.tick += 1
+		fall_step(s) }
+	for y in 20..24 { for x in 10..16 { assert s.m[y * 64 + x] == 26 } }
+	for y in 20..24 { for x in 40..46 { assert s.m[y * 64 + x] == M_AR } }
+	n := 0
+	for y in 56..63 { for x in 40..46 { if s.m[y * 64 + x] == 26 { n += 1 } } }
+	assert n == 24
+}
+
+test "a wide hollow caves in, a narrow one stays" {
+	s := world_new(96, 64, 2)
+	for y in 20..63 { for x in 1..95 { put(s, y * 96 + x, M_TERRA, 20.0)
+		s.ph[y * 96 + x] = RIGID } }
+	for y in 40..44 { for x in 10..13 { clear(s, y * 96 + x) } }
+	for y in 40..44 { for x in 40..70 { clear(s, y * 96 + x) } }
+	for k in 0..200 { s.tick += 1
+		fall_step(s) }
+	assert s.ph[39 * 96 + 11] == RIGID
+	assert s.ph[39 * 96 + 55] == POWDER
+}

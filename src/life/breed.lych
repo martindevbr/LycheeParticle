@@ -1,0 +1,66 @@
+// Courtship, eggs, pregnancy, birth and the genes that children get.
+import "../core/world.lych"
+import "body.lych"
+
+// The land carries many ants and few elephants.
+fn most_of(s World, f Fauna) int { return clampi(int(300.0 / f.size * float(s.w) / 1000.0), 3, 24) }
+
+// A world has room for so many: a small tank for some twenty.
+fn full(s World) bool {
+	if s.n < 40000 { return len(s.animals) >= 8 + s.n / 1400 }
+	return len(s.animals) >= s.n / 650
+}
+
+fn can_breed(s World, a Animal, f Fauna) bool {
+	return a.e > 0.6 && a.thirst < 0.7 && a.cool == 0 && a.preg == 0 && a.sick == 0 && a.hp > 0.7 && age01(s, a) > YOUNG && (f.season == 9 || f.season == s.season)
+}
+
+fn mate(s World, a Animal, b Animal, f Fauna) {
+	mother := a
+	father := b
+	if a.sex == 1 { mother = b
+		father = a }
+	rest := int(f.life * DAY_TICKS * 0.12)
+	a.cool = rest + rnd(s) % 600
+	b.cool = rest + rnd(s) % 600
+	mother.father = [father.size, father.spd, father.sight, float(father.taste)]
+	mother.e -= 0.2
+	if full(s) || a.sp < len(s.pop) && s.pop[a.sp] >= most_of(s, f) { return }
+	if f.birth == 'v' { mother.preg = int(min(1.0, f.life * 0.04) * DAY_TICKS) }
+	else { mother.preg = int(clampf(f.life * 0.01, 0.03, 0.12) * DAY_TICKS) }      // the eggs ripen
+}
+
+fn give_birth(s World, a Animal, f Fauna) {
+	children(s, a, f, a.x, a.y)
+	s.births += 1
+	say(s, "nasceu" + f.key, "Nasceram filhotes de ${lower(f.name)}.")
+}
+
+fn _gene(s World, a float, b float, k float) float {
+	x := a
+	if rnd(s) & 1 == 0 { x = b }
+	return clampf(x + between(s, -0.05, 0.05) * k, 0.5, 1.8)
+}
+
+fn children(s World, m Animal, f Fauna, x float, y float) {
+	if len(m.father) < 4 { return }
+	n := max(1, f.litter / 2 + rnd(s) % (f.litter / 2 + 1))
+	k := 1.0 + s.rad[chunk_of(s, cell_at(s, m.x, m.y))] * 5.0
+	for q in 0..n {
+		if len(s.animals) >= MAX_ANIMALS { return }
+		c := animal_new(s, m.sp, x + between(s, -1.5, 1.5), y)
+		c.size = _gene(s, m.size, m.father[0], k)
+		c.spd = _gene(s, m.spd, m.father[1], k)
+		c.sight = _gene(s, m.sight, m.father[2], k)
+		c.taste = m.taste
+		if rnd(s) & 1 == 0 { c.taste = int(m.father[3]) }
+		if rnd(s) % 12 == 0 { c.taste = rnd(s) % len(f.kinds) }
+		c.gen = m.gen + 1
+		c.mother = m.id
+		c.metal = m.metal * 0.3
+		c.e = 0.6
+		if f.birth != 'v' { c.state = 5 } else { c.age = int(f.life * DAY_TICKS * EGG) }
+		append(s.animals, c)
+		s.by_id[c.id] = c
+	}
+}

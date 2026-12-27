@@ -1,0 +1,209 @@
+// Reactions that follow from the elements themselves, for any pair of the 118 and for their compounds:
+// synthesis, burning, water, acids, displacement and precipitation.
+import "../core/world.lych"
+import "../phys/blast.lych"
+import "burn.lych"
+
+fn _speed(ex int) float { return [0.012, 0.04, 0.1, 0.25][ex] }
+
+fn _warmth(ex int) float { return [25.0, 160.0, 420.0, 800.0][ex] }
+
+// Two elements in touch.
+fn meet(s World, i int, j int) {
+	c := s.mats.chem
+	p := pair_of(c, s.m[i], s.m[j])
+	if p.f == "" { return }
+	hot := max(s.t[i], s.t[j])
+	if p.act > hot { return }
+	if !chance(s, _speed(p.ex)) { return }
+	if p.alloy && s.ph[i] != LIQUID && s.ph[j] != LIQUID && p.f != "Fe-C" { return }
+	id := mat_compound(s.mats, p)
+	t := min(2800.0, hot + _warmth(p.ex) * 0.6)
+	put(s, i, id, t)
+	if s.mats.form[id] == GAS { clear(s, j)
+		s.t[j] = t } else { put(s, j, id, t) }
+	_flash(s, i, p.ex)
+	label(s, i, subscript(p.f))
+	say(s, "p" + p.f, "${equation(c, p)} (${p.name})")
+}
+
+fn _flash(s World, i int, ex int) {
+	if ex < 1 { return }
+	x := i % s.w
+	y := i / s.w
+	heat_circle(s, x, y, 2 + ex, float(ex) * 90.0, 2400.0)
+	for k in 0..4 {
+		j := near4(s, i, k)
+		if s.m[j] == M_AR { flame(s, j, 900.0 + float(ex) * 300.0, s.m[i]) }
+	}
+	if ex > 2 { s.p[chunk_at(s, x, y)] += 5.0 }
+}
+
+// An element in the air burns when it is hot enough for its oxide.
+fn oxidize(s World, i int) {
+	z := s.m[i]
+	c := s.mats.chem
+	p := pair_of(c, z, 8)
+	if p.f == "" || p.alloy || s.t[i] < p.act { return }
+	k := chunk_of(s, i)
+	if s.o2[k] < O2_FIRE || !chance(s, [0.02, 0.08, 0.16, 0.3][p.ex]) { return }
+	s.o2[k] = max(0.0, s.o2[k] - 0.02)
+	id := mat_compound(s.mats, p)
+	t := min(2900.0, s.t[i] + float(p.ex) * 260.0)
+	if z == 1 {
+		put(s, i, M_AGUA, max(t, 700.0))
+		s.p[k] += 3.5
+	} else { put(s, i, id, t) }
+	if p.ex > 0 || z == 6 || z == 16 { _flash(s, i, max(1, p.ex)) }
+	label(s, i, subscript(p.f))
+	say(s, "o" + p.f, "${equation(c, p)} (${p.name})")
+}
+
+// Element i against water j.
+fn element_in_water(s World, i int, j int) bool {
+	c := s.mats.chem
+	e := c.el[s.m[i]]
+	line := c.wreact[e.sym] or ""
+	if line == "" {
+		if e.sym == "F" { put(s, i, M_FLUORIDRICO, 80.0)
+			return true }
+		return false
+	}
+	q := split(line, ",")
+	if !chance(s, (parse_float(q[0]) or 0.0) * 25.0) { return true }
+	force := parse_int(q[1]) or 0
+	x := i % s.w
+	y := i / s.w
+	put(s, j, M_SODA, s.t[j] + 20.0)
+	put(s, i, 1, 120.0 + float(force) * 260.0)
+	if force > 0 { _flash(s, i, force) }
+	if force > 1 { explode(s, x, y, float(force) * 3.0) }
+	how := "soltando hidrogênio"
+	if force > 1 { how = "reação violenta" }
+	say(s, "r" + e.sym, "${e.name} + água: ${how}.")
+	return true
+}
+
+// Compound or salt i against water j, by its effect (Mats.wat).
+fn compound_in_water(s World, i int, j int) {
+	q := s.mats
+	id := s.m[i]
+	w := q.wat[id]
+	if w == "" || s.ph[j] != LIQUID { return }
+	if w == "sol" {
+		if s.m[j] != M_AGUA || s.ax[j] != 0 || !chance(s, 0.08) { return }
+		s.ax[j] = id
+		clear(s, i)
+		if id == M_NITRATO { s.nut[chunk_of(s, j)] += 2.0 }
+		if id == M_ACUCAR { s.org[chunk_of(s, j)] += 0.6 }
+		say(s, "s" + q.key[id], "${q.name[id]} se dissolveu na água.")
+		return
+	}
+	if !chance(s, 0.15) { return }
+	t := s.t[j]
+	if w == "base" {
+		put(s, j, M_SODA, t + 40.0)
+		clear(s, i)
+		say(s, "b" + q.key[id], "${q.name[id]} + água: formou uma base.")
+	}
+	else if w == "acido" || w == "HX" {
+		put(s, j, M_ACIDO, t + 25.0)
+		if w == "HX" { put(s, i, M_HCL, t + 40.0) } else { clear(s, i) }
+		say(s, "a" + q.key[id], "${q.name[id]} + água: formou um ácido.")
+	}
+	else {
+		gas := 1
+		if w != "H2" { gas = q.by_formula[w] or 1 }
+		if w == "PH3" { gas = mat_compound(q, Pair{f: "PH3", name: "fosfina", cat: 15, an: 1}) }
+		put(s, i, gas, t + 10.0)
+		if contains("ab", q.chem.el[q.cat[id]].fam) { put(s, j, M_SODA, t + 20.0) }
+		say(s, "g" + q.key[id], "${q.name[id]} + água: soltou ${lower(q.name[gas])}.")
+	}
+}
+
+// Metal, oxide or sulfide i in an acid j.
+fn in_acid(s World, i int, j int) {
+	q := s.mats
+	id := s.m[i]
+	if q.acid[id] > 0.0 && q.fl[id] & F_METAL != 0 {
+		if !chance(s, min(0.6, q.acid[id] * 14.0)) { return }
+		z := id
+		if id > 118 { z = q.cat[id] }
+		salt := 0
+		p := pair_of(q.chem, z, 17)
+		if p.f != "" && !p.alloy { salt = mat_compound(q, p) }
+		if rnd(s) & 1 == 0 { put(s, i, 1, s.t[i] + 15.0) }
+		if rnd(s) % 5 < 2 {
+			put(s, j, M_AGUA, s.t[j] + 8.0)
+			if salt != 0 && q.wat[salt] == "sol" { s.ax[j] = salt }
+		}
+		say(s, "ac" + q.key[id], "O ácido está dissolvendo ${lower(q.name[id])} e soltando hidrogênio.")
+		return
+	}
+	if q.cat[id] == 0 || q.fl[id] & F_METAL != 0 || !is_metal(q.chem.el[q.cat[id]]) { return }
+	if q.an[id] != 8 && q.an[id] != 16 { return }
+	if !chance(s, 0.06) { return }
+	p := pair_of(q.chem, q.cat[id], 17)
+	if p.f == "" || p.alloy { return }
+	salt := mat_compound(q, p)
+	put(s, j, M_AGUA, s.t[j] + 10.0)
+	if q.wat[salt] == "sol" { s.ax[j] = salt }
+	if q.an[id] == 16 { put(s, i, M_H2S, s.t[i]) } else { clear(s, i) }
+	say(s, "ox" + q.key[id], "O ácido dissolveu ${lower(q.name[id])} e formou ${p.name}.")
+}
+
+// A metal takes the place of a nobler one that is dissolved.
+fn displace(s World, i int, j int) {
+	q := s.mats
+	salt := s.ax[j]
+	z := s.m[i]
+	c := q.cat[salt]
+	if salt == M_COBRE_SULF { c = 29 }
+	if c == 0 || z > 118 || q.pot[z] > 8.0 || q.pot[c] > 8.0 || q.pot[z] >= q.pot[c] - 0.05 || !chance(s, 0.03) { return }
+	put(s, i, c, s.t[i])
+	an := q.an[salt]
+	s.ax[j] = 0
+	if an != 0 {
+		p := pair_of(q.chem, z, an)
+		if p.f != "" && !p.alloy { s.ax[j] = mat_compound(q, p) }
+	}
+	say(s, "d${z}-${c}", "${q.name[z]} tomou o lugar de ${lower(q.name[c])}, que se depositou como metal.")
+}
+
+// Two solutions, or a solution and a base, may give a solid.
+fn precipitate(s World, i int, j int) {
+	q := s.mats
+	a := s.ax[i]
+	b := s.ax[j]
+	if a == b || q.cat[a] == 0 || q.cat[b] == 0 || q.an[a] == q.an[b] || !chance(s, 0.2) { return }
+	p := pair_of(q.chem, q.cat[a], q.an[b])
+	if p.f == "" || p.alloy || water_effect(q.chem, p) != "" { return }
+	put(s, i, mat_compound(q, p), s.t[i])
+	o := pair_of(q.chem, q.cat[b], q.an[a])
+	s.ax[j] = 0
+	if o.f != "" && !o.alloy { s.ax[j] = mat_compound(q, o) }
+	label(s, i, subscript(p.f))
+	say(s, "pp" + p.f, "Precipitou ${p.name}, ${subscript(p.f)}: um sólido insolúvel.")
+}
+
+test "elements react" {
+	s := world_new(64, 48, 2)
+	i := 20 * 64 + 20
+	put(s, i, 11, 20.0)
+	put(s, i + 1, 17, 20.0)
+	for k in 0..200 { if s.m[i] == 11 { meet(s, i, i + 1) } }
+	assert s.m[i] == M_SAL
+	put(s, i, 12, 900.0)
+	for k in 0..200 { if s.m[i] == 12 { oxidize(s, i) } }
+	assert s.mats.formula[s.m[i]] == "MgO"
+	put(s, i, 30, 20.0)
+	put(s, i + 1, M_AGUA, 20.0)
+	s.ax[i + 1] = mat_compound(s.mats, pair_of(s.mats.chem, 29, 17))
+	for k in 0..500 { if s.m[i] == 30 { displace(s, i, i + 1) } }
+	assert s.m[i] == 29
+	put(s, i, M_AGUA, 20.0)
+	s.ax[i] = mat_compound(s.mats, pair_of(s.mats.chem, 47, 9))
+	s.ax[i + 1] = M_SAL
+	for k in 0..200 { if s.m[i] == M_AGUA { precipitate(s, i, i + 1) } }
+	assert s.mats.formula[s.m[i]] == "AgCl"
+}

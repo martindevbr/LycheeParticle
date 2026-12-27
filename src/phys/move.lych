@@ -1,0 +1,301 @@
+// Movement of cells: powders fall and pile up, liquids spread, gases rise or sink, ice floats.
+// Only awake blocks are visited, from the bottom row up.
+import "../core/world.lych"
+
+fn move_step(s World) {
+	g := s.gravity
+	for by0 in 0..s.bh {
+		by := s.bh - 1 - by0
+		for bx in 0..s.bw {
+			b := by * s.bw + bx
+			if s.awake[b] > 0 { s.awake[b] -= 1 }
+		}
+		for k in 0..16 {
+			y := by * 16 + 15 - k
+			if y < 1 || y >= s.h - 1 { continue }
+			for q in 0..s.bw {
+				bx := q
+				if (s.tick + y) & 1 == 0 { bx = s.bw - 1 - q }
+				if s.awake[by * s.bw + bx] > 0 { _row(s, bx * 16, y, g) }
+			}
+		}
+	}
+}
+
+fn _row(s World, x0 int, y int, g float) {
+	m := s.m
+	ph := s.ph
+	mv := s.mv
+	fwd := rnd(s) & 1 == 0
+	for k in 0..16 {
+		x := x0 + k
+		if !fwd { x = x0 + 15 - k }
+		i := y * s.w + x
+		if m[i] == M_AR || mv[i] == s.tick || x < 1 || x >= s.w - 1 { continue }
+		p := ph[i]
+		if p == RIGID {
+			if m[i] == M_AGUA { _ice(s, i, x, y, g) }
+			continue
+		}
+		if p == GAS { _gas(s, i, x, y, g) }
+		else if p == LIQUID { _liquid(s, i, x, y, g) }
+		else { _powder(s, i, x, y, g) }
+	}
+}
+
+fn _go(s World, i int, j int, x int, y int) {
+	swap_cells(s, i, j)
+	s.mv[j] = s.tick
+	s.mv[i] = s.tick
+	wake_xy(s, x, y)
+	jy := j / s.w
+	wake_xy(s, j - jy * s.w, jy)
+}
+
+// May the heavier cell i take the place of j?
+fn _sinks(s World, i int, j int) bool {
+	p := s.ph[j]
+	if p == GAS { return s.ph[i] != GAS || s.mats.gdens[s.m[i]] > s.mats.gdens[s.m[j]] * 1.02 }
+	if p == LIQUID { return s.ph[i] != GAS && s.mats.dens[s.m[i]] > s.mats.dens[s.m[j]] * 1.01 }
+	return false
+}
+
+// The wind of the chunk pushes: true when the cell moved.
+fn _blown(s World, i int, x int, y int, ease float) bool {
+	c := chunk_at(s, x, y)
+	u := s.vx[c] * ease
+	v := s.vy[c] * ease
+	if abs(u) + abs(v) < 0.25 { return false }
+	dx := 0
+	dy := 0
+	if rndf(s) < abs(u) { dx = 1
+		if u < 0.0 { dx = -1 } }
+	if rndf(s) < abs(v) { dy = 1
+		if v < 0.0 { dy = -1 } }
+	if dx == 0 && dy == 0 { return false }
+	j := i + dy * s.w + dx
+	if s.ph[j] == GAS && s.ph[i] != GAS || (s.ph[j] == s.ph[i] && s.ph[i] != RIGID && s.m[j] != s.m[i]) || (s.ph[j] == LIQUID && s.ph[i] == POWDER) {
+		_go(s, i, j, x, y)
+		return true
+	}
+	return false
+}
+
+fn _powder(s World, i int, x int, y int, g float) {
+	w := s.w
+	light := 0.12
+	if s.mats.dens[s.m[i]] < 1.2 { light = 0.5 }
+	if _blown(s, i, x, y, light) { return }
+	if g < 0.05 { return }
+	d := i + w
+	if s.ph[d] == GAS {
+		// Snow, ash, seeds and spores come down slowly.
+		if (s.m[i] == M_AGUA || s.mats.dens[s.m[i]] < 0.8) && rnd(s) & 3 != 0 {
+			if rnd(s) & 3 == 0 {
+				j := i + 1 - (rnd(s) & 1) * 2
+				if s.ph[j] == GAS { _go(s, i, j, x, y) }
+			}
+			return
+		}
+		_fall(s, i, x, y, g)
+		return
+	}
+	if s.ph[d] == RIGID && s.m[d] > M_RAIZ && s.m[d] <= M_CORAL && s.m[i] != M_AGUA && _sift(s, i, x, y) { return }
+	if s.ph[d] == LIQUID && _sinks(s, i, d) {
+		if rnd(s) & 3 != 0 { _go(s, i, d, x, y) }
+		return
+	}
+	// A powder lighter than the liquid over it floats up.
+	if s.ph[i - w] == LIQUID && s.mats.dens[s.m[i]] < s.mats.dens[s.m[i - w]] {
+		if rnd(s) & 1 == 0 { _go(s, i, i - w, x, y) }
+		return
+	}
+	if rnd(s) & 3 == 0 { return }
+	side := 1 - (rnd(s) & 1) * 2
+	if s.ph[i + side] == GAS || s.ph[i + side] == LIQUID {
+		if _sinks(s, i, d + side) {
+			_go(s, i, d + side, x, y)
+			return
+		}
+	}
+	if (s.ph[i - side] == GAS || s.ph[i - side] == LIQUID) && _sinks(s, i, d - side) { _go(s, i, d - side, x, y) }
+}
+
+// Earth, sand and litter do not lie on leaves: they slip between them to the ground, the nearest free
+// place under the crown.
+fn _sift(s World, i int, x int, y int) bool {
+	for k in 0..25 {
+		cx := x + (k + 1) / 2 * (1 - (k & 1) * 2)
+		if cx < 2 || cx >= s.w - 2 { continue }
+		last := -1
+		for cy in y..s.h - 2 {
+			j := cy * s.w + cx
+			if s.ph[j] == GAS { last = j }
+			else if !(s.ph[j] == RIGID && s.m[j] > M_RAIZ && s.m[j] <= M_CORAL) && j != i { break }
+		}
+		if last < 0 || last / s.w <= y { continue }
+		_go(s, i, last, x, y)
+		return true
+	}
+	return false
+}
+
+// Down through gas, some cells at once when the gravity is strong.
+fn _fall(s World, i int, x int, y int, g float) {
+	most := 2
+	if g > 15.0 { most = 4 }
+	if g < 4.0 { most = 1
+		if rndf(s) > g * 0.3 + 0.1 { return } }
+	j := i
+	for k in 0..most {
+		if s.ph[j + s.w] == GAS && y + k + 1 < s.h - 1 { j += s.w } else { break }
+	}
+	if j != i { _go(s, i, j, x, y) }
+}
+
+fn _liquid(s World, i int, x int, y int, g float) {
+	w := s.w
+	if _blown(s, i, x, y, 0.35) { return }
+	if g < 0.05 { return }
+	d := i + w
+	thick := s.mats.visc[s.m[i]]
+	if thick > 0 && rnd(s) % 10 < thick {
+		if s.ph[d] != GAS || rnd(s) & 1 == 0 { return }
+	}
+	if s.ph[d] == GAS {
+		_fall(s, i, x, y, g)
+		return
+	}
+	if s.ph[d] == LIQUID && s.m[d] != s.m[i] && _sinks(s, i, d) && rnd(s) % 3 != 0 {
+		_go(s, i, d, x, y)
+		return
+	}
+	side := 1 - (rnd(s) & 1) * 2
+	for q in 0..2 {
+		if q == 1 { side = -side }
+		if s.ph[i + side] >= POWDER && s.ph[d + side] == GAS && s.ph[i + side] != RIGID {
+			_go(s, i, d + side, x, y)
+			return
+		}
+	}
+	// Along the surface to a place that is lower, or just free.
+	reach := 10 - thick
+	if reach < 2 { reach = 2 }
+	for q in 0..2 {
+		if q == 1 { side = -side }
+		j := i
+		for k in 1..reach + 1 {
+			o := j + side
+			if s.ph[o] == GAS {
+				j = o
+				if s.ph[o + w] == GAS { break }
+			} else { break }
+		}
+		if j != i {
+			// A thin film on water would wander for ever: it stays when nothing lies on it.
+			if s.ph[j + w] != GAS && s.ph[i - w] == GAS && rnd(s) & 7 != 0 { return }
+			_go(s, i, j, x, y)
+			return
+		}
+		o := i + side
+		if s.ph[o] == LIQUID && s.m[o] != s.m[i] && s.mats.dens[s.m[o]] != s.mats.dens[s.m[i]] && s.ph[o + w] == LIQUID && rnd(s) & 3 == 0 && _sinks(s, i, o + w) {
+			_go(s, i, o + w, x, y)
+			return
+		}
+	}
+	// Solutions mix.
+	if s.ax[i] != 0 && rnd(s) & 3 == 0 {
+		j := near4(s, i, rnd(s))
+		if s.m[j] == s.m[i] && s.ph[j] == LIQUID && s.ax[j] == 0 {
+			s.ax[j] = s.ax[i]
+			s.ax[i] = 0
+		}
+	}
+}
+
+fn _gas(s World, i int, x int, y int, g float) {
+	if y <= 2 && !s.sealed && s.m[i] != M_AGUA {
+		clear(s, i)
+		return
+	}
+	wake_xy(s, x, y)
+	if _blown(s, i, x, y, 0.8) { return }
+	w := s.w
+	// Hot gas is lighter.
+	dens := s.mats.gdens[s.m[i]] * 295.0 / max(40.0, s.t[i] + 273.0)
+	lift := clampf((0.00129 - dens) * 700.0, -0.6, 0.75) * min(1.0, g / 5.0)
+	r := rndf(s)
+	j := i
+	if r < abs(lift) { j = i - w
+		if lift < 0.0 { j = i + w } }
+	else { j = near4(s, i, rnd(s)) }
+	if s.ph[j] == GAS {
+		if s.m[j] != s.m[i] { _go(s, i, j, x, y) }
+		return
+	}
+	// Bubbles rise through a liquid.
+	if s.ph[i - w] == LIQUID {
+		o := i - w - 1 + rnd(s) % 3
+		if s.ph[o] != LIQUID { o = i - w }
+		if rnd(s) & 1 == 0 { _go(s, i, o, x, y) }
+	}
+}
+
+fn _ice(s World, i int, x int, y int, g float) {
+	if g < 0.05 { return }
+	w := s.w
+	if s.ph[i - w] == LIQUID && s.mats.dens[s.m[i - w]] > 0.95 {
+		if rnd(s) & 3 == 0 { _go(s, i, i - w, x, y) }
+		return
+	}
+	// Loose ice falls; ice with a neighbour of ice or rock holds.
+	if s.ph[i + w] == GAS && s.ph[i - 1] != RIGID && s.ph[i + 1] != RIGID && s.ph[i - w] != RIGID { _fall(s, i, x, y, g) }
+}
+
+test "falling and spreading" {
+	s := world_new(64, 48, 3)
+	for y in 10..20 { for x in 28..34 { put(s, y * 64 + x, M_AGUA, 20.0) } }
+	put(s, 5 * 64 + 40, M_AREIA, 20.0)
+	put(s, 40 * 64 + 10, M_CO2, 20.0)
+	for k in 0..600 {
+		s.tick += 1
+		move_step(s)
+	}
+	n := 0
+	for i in 0..s.n { if s.m[i] == M_AGUA { n += 1
+			assert i / 64 >= 45 } }
+	assert n == 60
+	assert s.m[46 * 64 + 40] == M_AREIA || s.m[46 * 64 + 39] == M_AREIA || s.m[46 * 64 + 41] == M_AREIA
+}
+
+test "a lake falls asleep" {
+	s := world_new(64, 48, 3)
+	for y in 30..47 { for x in 1..63 { put(s, y * 64 + x, M_AGUA, 20.0) } }
+	for k in 0..200 {
+		s.tick += 1
+		move_step(s)
+	}
+	assert all(s.awake, a => a == 0)
+}
+
+test "oil floats, mercury sinks" {
+	s := world_new(32, 32, 5)
+	for y in 10..31 { for x in 1..31 {
+		id := M_AGUA
+		if y < 16 { id = 80 }
+		if y > 25 { id = M_OLEO }
+		put(s, y * 32 + x, id, 20.0)
+	} }
+	for k in 0..3000 {
+		s.tick += 1
+		move_step(s)
+	}
+	top := 0
+	low := 0
+	for i in 0..s.n {
+		if s.m[i] == M_OLEO && i / 32 < 16 { top += 1 }
+		if s.m[i] == 80 && i / 32 > 23 { low += 1 }
+	}
+	assert top > 130
+	assert low > 160
+}

@@ -1,0 +1,378 @@
+// Microbes: each one moves, feeds by the role of its species, divides with small changes in its genes
+// and dies. Together they close the cycles of carbon and nitrogen.
+import "../core/world.lych"
+import "../phys/light.lych"
+
+fn microbe_new(s World, sp int, x float, y float) {
+	if len(s.microbes) >= MAX_MICROBES { return }
+	g := s.germs[sp]
+	append(s.microbes, Microbe{sp: sp, x: x, y: y, e: between(s, 0.3, 0.8), heat: g.best + between(s, -2.0, 2.0), res: rndf(s) * 0.05, spd: g.speed, turn: between(s, 0.0, 6.28)})
+}
+
+// Lists the microbes of each chunk, for those who eat them.
+fn microbes_index(s World) {
+	for c in 0..s.cn { s.head[c] = -1 }
+	for i, m in s.microbes {
+		if !inside(s, int(m.x), int(m.y)) {
+			m.e = -9.0
+			continue
+		}
+		c := chunk_at(s, int(m.x), int(m.y))
+		s.next[i] = s.head[c]
+		s.head[c] = i
+	}
+}
+
+fn microbes_step(s World) {
+	if len(s.microbes) == 0 { return }
+	if s.tick & 3 == 0 { microbes_index(s) }
+	day := daylight(s)
+	room := MAX_MICROBES - len(s.microbes)
+	k := s.tick & 1
+	born := make([]Microbe, 0)
+	while k < len(s.microbes) {
+		m := s.microbes[k]
+		if m.e > -5.0 { _live(s, m, s.germs[m.sp], day) }
+		if m.e >= 1.0 {
+			if _crowded(s, m) { m.e = 0.8 } else if len(born) < room { append(born, _divide(s, m)) }
+		}
+		k += 2
+	}
+	// The dead leave what they were made of.
+	if s.tick & 3 == 1 {
+		n := 0
+		for m in s.microbes {
+			if m.e > 0.0 {
+				s.microbes[n] = m
+				n += 1
+			} else if inside(s, int(m.x), int(m.y)) { s.org[chunk_at(s, int(m.x), int(m.y))] += 0.004 }
+		}
+		while len(s.microbes) > n { pop(s.microbes) }
+		microbes_index(s)
+	}
+	for b in born { if len(s.microbes) < MAX_MICROBES { append(s.microbes, b) } }
+}
+
+// More than so many in a chunk do not find room and food.
+fn _crowded(s World, m Microbe) bool {
+	if !inside(s, int(m.x), int(m.y)) { return true }
+	j := s.head[chunk_at(s, int(m.x), int(m.y))]
+	n := 0
+	while j >= 0 && n < 12 {
+		j = s.next[j]
+		n += 1
+	}
+	return n >= 12
+}
+
+fn _divide(s World, m Microbe) Microbe {
+	m.e = 0.45
+	c := chunk_at(s, int(m.x), int(m.y))
+	k := 1.0 + s.rad[c] * 8.0      // radiation changes genes
+	if s.rad[c] > 0.8 && rnd(s) & 1 == 0 { m.e = -1.0 }
+	// One in some hundred is born with a changed coat, and its line outlives the virus.
+	wall := m.wall
+	if rnd(s) % 120 == 0 { wall = !wall }
+	return Microbe{
+		turn: m.turn + 3.1, wall: wall,
+		sp: m.sp, x: m.x + between(s, -0.8, 0.8), y: m.y + between(s, -0.8, 0.8), e: 0.45,
+		heat: m.heat + between(s, -0.4, 0.4) * k, res: clampf(m.res + between(s, -0.03, 0.035) * k, 0.0, 1.0),
+		spd: clampf(m.spd + between(s, -0.03, 0.03) * k, 0.05, 2.5)
+	}
+}
+
+fn _live(s World, m Microbe, g Germ, day float) {
+	x := int(m.x)
+	y := int(m.y)
+	if !inside(s, x, y) {
+		m.e = -9.0
+		return
+	}
+	i := y * s.w + x
+	c := chunk_at(s, x, y)
+	id := s.m[i]
+	wet := s.ph[i] == LIQUID && s.mats.fl[id] & F_WATERY != 0
+	soil := id == M_TERRA || id == M_HUMUS || id == M_ORGANICO || id == M_TURFA || id == M_CARNE || id == M_BIOFILME
+	m.age += 2
+	before := m.e
+	_swim(s, m, g, wet, x, y, c)
+	r := g.role
+	if !wet && !soil && r != R_GERM && r != R_TOUGH {
+		m.e -= 0.012
+		return
+	}
+	// What hurts: heat and cold far from its own, acid, poison, antibiotic, soap.
+	t := s.t[i]
+	off := abs(t - m.heat) - g.tol
+	if off > 0.0 { m.e -= off * 0.002 }
+	sour := abs(s.ph_c[c] - g.acid) - 2.2
+	if sour > 0.0 && r != R_VIRUS { m.e -= sour * 0.01 }
+	if s.tox[c] > 0.1 { m.e -= s.tox[c] * 0.01 }
+	if s.rad[c] > 0.5 && r != R_TOUGH { m.e -= s.rad[c] * 0.004 }
+	if s.abx[c] > 0.02 && g.size < 5.0 && r != R_VIRUS && r != R_LIGHT {
+		if s.abx[c] > m.res * 1.6 { m.e -= 0.05 }
+		else { say(s, "resist", "Bactérias resistentes sobreviveram ao antibiótico e estão se multiplicando.") }
+	}
+	if wet && s.ax[i] == M_SABAO { m.e -= 0.05 }
+	if m.phage > 0 {
+		m.phage -= 2
+		if m.phage <= 0 { _burst(s, m)
+			return }
+	}
+	speed := clampf(1.0 - abs(t - m.heat) / (g.tol * 1.6), 0.0, 1.0)
+	if r == R_LIGHT {
+		l := light_at(s, c, day)
+		food := min(1.0, 0.2 + s.nut[c] * 4.0)
+		gain := l * min(1.2, s.co2[c]) * food * 0.0065 * speed
+		m.e += gain - 0.0002 - l * 0.0008
+		s.o2[c] = min(3.0, s.o2[c] + gain * 0.22)
+		s.co2[c] = max(0.0, s.co2[c] - gain * 0.22)
+		s.nut[c] = max(0.0, s.nut[c] - gain * 0.05)
+	}
+	else if r == R_ROT { _rot(s, m, i, c, speed) }
+	else if r == R_FIX {
+		e := min(0.004, s.org[c] * 0.05) * speed
+		if s.m[near4(s, i, rnd(s))] == M_RAIZ { e = 0.005 }
+		m.e += e - 0.0012
+		s.nut[c] = min(2.0, s.nut[c] + e * 0.5)
+	}
+	else if r == R_FERMENT { _ferment(s, m, g, i, c, speed, wet) }
+	else if r == R_METHANE {
+		if s.o2[c] > 0.55 { m.e -= 0.003 }
+		else {
+			e := min(0.006, s.org[c] * 0.06) * speed
+			m.e += e - 0.0008
+			s.org[c] = max(0.0, s.org[c] - e)
+			if rndf(s) < e * 0.5 { release(s, i, M_METANO, t) }
+		}
+	}
+	else if r == R_CHEMO {
+		e := 0.0
+		if t > 35.0 { e = 0.0026 * speed }
+		j := near4(s, i, rnd(s))
+		if s.m[j] == M_H2S || s.m[j] == 16 || s.m[j] == M_SO2 || s.m[j] == M_PIRITA {
+			e += 0.05
+			if s.ph[j] == GAS { put(s, j, id, t) }
+		}
+		m.e += e - 0.0012
+		s.org[c] += e * 0.2
+	}
+	else if r == R_HUNT || r == R_GRAZE { _hunt(s, m, g, c, speed) }
+	else if r == R_TOUGH { m.e += min(0.0012, s.org[c] * 0.02) - 0.0003 }
+	else if r == R_VIRUS { _infect(s, m, c) }
+	else {
+		m.e -= 0.0009
+		if m.age > 5200 { m.e = -1.0 }
+	}
+	if r != R_VIRUS && r != R_LIGHT && r != R_TOUGH && r != R_METHANE && r != R_FERMENT && r != R_CHEMO && r != R_GERM {
+		s.o2[c] = max(0.0, s.o2[c] - 0.00012)
+		s.co2[c] = min(20.0, s.co2[c] + 0.00012)
+		if s.o2[c] < 0.12 { m.e -= 0.004 }
+	}
+	// The hungry slow down and wait for better times.
+	if off <= 0.0 && m.e < before && before - m.e < 0.004 && m.e < 0.35 {
+		k := 0.2
+		if m.e < 0.12 && r != R_HUNT && r != R_VIRUS { k = 0.02 }     // a spore or a cyst
+		m.e = before - (before - m.e) * k
+	}
+}
+
+fn _swim(s World, m Microbe, g Germ, wet bool, x int, y int, c int) {
+	k := m.spd
+	if !wet { k = k * 0.15 }
+	// Runs and tumbles: it keeps its course, bends it a little, and now and then takes a new one.
+	m.turn += between(s, -0.16, 0.16)
+	if rnd(s) % 90 == 0 { m.turn = between(s, 0.0, 6.28) }
+	dx := fast_cos(m.turn) * k * 0.45
+	dy := fast_sin(m.turn) * k * 0.45
+	if g.role == R_LIGHT && wet && m.spd > 0.2 && c >= s.cw && s.sun[c] < 0.7 { dy -= 0.04 }
+	if g.role == R_GERM {
+		dx = between(s, -0.7, 0.7) + s.vx[c] * 0.5
+		dy = between(s, -0.7, 0.7) + s.vy[c] * 0.5
+	}
+	if wet {
+		dx += s.vx[c] * 0.25
+		dy += s.vy[c] * 0.25
+	}
+	nx := m.x + dx
+	ny := m.y + dy
+	if !inside(s, int(nx), int(ny)) { return }
+	j := int(ny) * s.w + int(nx)
+	if s.ph[j] == RIGID && s.m[j] != M_BIOFILME { return }
+	if wet && s.ph[j] == GAS && g.role != R_GERM { return }
+	if s.ph[j] == POWDER && wet && rnd(s) & 7 != 0 { return }
+	// It turns back where the water gets worse for it: this keeps the ones of the vents near the heat.
+	worse := abs(s.t[j] - m.heat) - g.tol
+	if worse > 0.0 && worse > abs(s.t[y * s.w + x] - m.heat) - g.tol { return }
+	m.x = nx
+	m.y = ny
+	// Out of the water it falls back.
+	if !wet && s.ph[y * s.w + x] == GAS && g.role != R_GERM && s.ph[(y + 1) * s.w + x] != RIGID { m.y += 0.8 }
+}
+
+// Decomposers turn what died into nutrients.
+fn _rot(s World, m Microbe, i int, c int, speed float) {
+	e := min(0.007, s.org[c] * 0.07) * speed
+	s.org[c] = max(0.0, s.org[c] - e)
+	s.nut[c] = min(3.0, s.nut[c] + e * 0.8)
+	j := near4(s, i, rnd(s))
+	o := s.m[j]
+	if (o == M_ORGANICO || o == M_CARNE) && rnd(s) % 60 == 0 {
+		e += 0.08
+		s.org[c] += 0.5
+		if o == M_CARNE && rnd(s) & 3 == 0 && s.ph[j] != RIGID { put(s, j, M_NH3, s.t[j]) }
+		else if rnd(s) & 1 == 0 && s.ph[i] == POWDER { turn(s, j, M_HUMUS) }
+		else { _fill(s, j) }
+		say(s, "decomp", "Bactérias decompõem os restos e devolvem nutrientes.")
+	}
+	if (o == M_MADEIRA || o == M_FOLHA && s.ph[j] == POWDER) && rnd(s) % 4000 == 0 { turn(s, j, M_ORGANICO) }
+	if o == M_LEITE && rnd(s) % 100 == 0 { turn(s, j, M_COALHADA) }
+	m.e += e - 0.0016
+}
+
+// An eaten cell becomes water under water, else air.
+fn _fill(s World, j int) {
+	t := s.t[j]
+	if s.m[j - s.w] == M_AGUA && s.ph[j - s.w] == LIQUID { put(s, j, M_AGUA, clampf(t, 1.0, 90.0))
+		s.hum[chunk_of(s, j)] = max(0.0, s.hum[chunk_of(s, j)] - 1.0) } else { clear(s, j) }
+}
+
+fn _ferment(s World, m Microbe, g Germ, i int, c int, speed float, wet bool) {
+	e := min(0.002, s.org[c] * 0.03) * speed
+	j := near4(s, i, rnd(s))
+	sweet := s.m[j] == M_MEL || s.m[j] == M_FRUTO || s.m[j] == M_ACUCAR
+	if (wet && s.ax[i] == M_ACUCAR) || sweet {
+		e = 0.012 * speed
+		if rnd(s) % 90 == 0 {
+			if wet && s.ax[i] == M_ACUCAR && g.key == "levedura" {
+				put(s, i, M_ETANOL, s.t[i])
+				release(s, i, M_CO2, s.t[i])
+				say(s, "fermenta", "Leveduras transformam açúcar em etanol e CO₂.")
+			}
+		}
+	}
+	if g.key == "lacto" {
+		if s.m[i] == M_LEITE || s.m[j] == M_LEITE {
+			e = 0.01 * speed
+			if rnd(s) % 150 == 0 { turn(s, j, M_COALHADA)
+				say(s, "coalha", "Lactobacilos azedaram o leite: coalhada.") }
+		}
+		if s.m[j] == M_ETANOL && rnd(s) % 60 == 0 { turn(s, j, M_VINAGRE) }
+	}
+	m.e += e - 0.0009
+}
+
+fn _hunt(s World, m Microbe, g Germ, c int, speed float) {
+	m.e -= 0.0013 + m.spd * 0.0004
+	if few(s, c) { return }
+	j := s.head[c]
+	seen := 0
+	while j >= 0 && seen < 14 {
+		if j >= len(s.microbes) { return }
+		o := s.microbes[j]
+		q := s.germs[o.sp]
+		eatable := q.size * 2.5 < g.size && q.role != R_VIRUS && q.role != R_GERM
+		if g.role == R_GRAZE && q.role != R_LIGHT && q.size < 2.5 { eatable = false }
+		if eatable && o.e > 0.0 {
+			dx := o.x - m.x
+			dy := o.y - m.y
+			d := abs(dx) + abs(dy)
+			if d < 1.3 + g.size * 0.012 {
+				if rndf(s) < 0.35 * speed {
+					m.e = min(1.0, m.e + 0.16 + q.size * 0.012)
+					o.e = -9.0
+				}
+				return
+			}
+			m.x += dx * 0.06 * m.spd
+			m.y += dy * 0.06 * m.spd
+			return
+		}
+		j = s.next[j]
+		seen += 1
+	}
+}
+
+fn _infect(s World, m Microbe, c int) {
+	m.e -= 0.0016      // light and heat break a free virus
+	if few(s, c) { return }
+	j := s.head[c]
+	seen := 0
+	while j >= 0 && seen < 10 {
+		if j >= len(s.microbes) { return }
+		o := s.microbes[j]
+		q := s.germs[o.sp]
+		if q.size < 5.0 && q.role != R_VIRUS && q.role != R_GERM && o.phage == 0 && !o.wall && abs(o.x - m.x) + abs(o.y - m.y) < 1.5 {
+			o.phage = 260
+			o.virus = m.sp
+			m.e = -9.0
+			return
+		}
+		j = s.next[j]
+		seen += 1
+	}
+}
+
+fn _burst(s World, m Microbe) {
+	m.e = -9.0
+	for k in 0..7 { microbe_new(s, m.virus, m.x + between(s, -1.5, 1.5), m.y + between(s, -1.5, 1.5)) }
+	s.org[chunk_at(s, int(m.x), int(m.y))] += 0.02
+	say(s, "lise", "Um bacteriófago estourou a bactéria e soltou novos vírus.")
+}
+
+fn _pond(seed int) World {
+	s := world_new(64, 48, seed)
+	s.sealed = true
+	s.time = 0.5
+	for y in 10..47 { for x in 1..63 { put(s, y * 64 + x, M_AGUA, 25.0) } }
+	for c in 0..s.cn { s.n_water[c] = 16 }
+	return s
+}
+
+fn _count(s World, key str) int {
+	sp := germ_find(s.germs, key)
+	n := 0
+	for m in s.microbes { if m.sp == sp { n += 1 } }
+	return n
+}
+
+test "algae grow in light and give oxygen" {
+	s := _pond(3)
+	for c in 0..s.cn { s.nut[c] = 0.5 }
+	for k in 0..40 { microbe_new(s, germ_find(s.germs, "ciano"), 32.0, 25.0) }
+	for k in 0..3000 {
+		s.tick += 1
+		microbes_step(s)
+	}
+	assert _count(s, "ciano") > 80
+	assert sum(s.o2) > float(s.cn) + 0.05
+}
+
+test "an antibiotic selects the resistant" {
+	s := _pond(5)
+	for c in 0..s.cn { s.org[c] = 3.0 }
+	sp := germ_find(s.germs, "bacilo")
+	for k in 0..300 { microbe_new(s, sp, between(s, 5.0, 58.0), between(s, 15.0, 44.0)) }
+	for k in 0..40 { s.microbes[k].res = 0.7 }
+	for c in 0..s.cn { s.abx[c] = 0.6 }
+	for k in 0..1200 {
+		s.tick += 1
+		for c in 0..s.cn { s.org[c] = 3.0 }
+		microbes_step(s)
+	}
+	assert _count(s, "bacilo") > 0
+	low := 0
+	for m in s.microbes { if m.res < 0.3 { low += 1 } }
+	assert low == 0
+}
+
+test "phages burst bacteria" {
+	s := _pond(6)
+	for k in 0..200 { microbe_new(s, germ_find(s.germs, "ecoli"), between(s, 28.0, 36.0), between(s, 20.0, 28.0)) }
+	for k in 0..10 { microbe_new(s, germ_find(s.germs, "fago"), 32.0, 24.0) }
+	for k in 0..900 {
+		s.tick += 1
+		microbes_step(s)
+	}
+	assert _count(s, "fago") > 40
+}

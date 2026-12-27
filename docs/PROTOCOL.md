@@ -1,0 +1,75 @@
+# Page and engine
+
+The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`). The page (`web/`) sends lines of text and gets buffers. No other coupling: the page never knows how anything is simulated, the engine never knows how it is drawn.
+
+## From the engine
+
+`worker.js` posts `{type: "frame", w, h, cw, ch, pix, light, aux, microbes, info}` after each request, and `{type: "catalog", ...}` once, `{type: "save", text}` on demand, `{type: "error", text}` when the program ended.
+
+- `pix`, Uint8, `w * h * 4`, top row first: R G B colour without light, A = `class << 5 | extra` with extra 0..31.
+
+  | class | what | extra |
+  |---|---|---|
+  | 0 | air: the sky or the background shows; RGB undefined | 0 |
+  | 1 | opaque solid | 1 loose grains (sand, salt, soil, metal powder), 2 rigid metal, 3 coral, 0 the rest |
+  | 2 | liquid, translucent | opacity |
+  | 3 | gas or smoke, translucent | opacity |
+  | 4 | gives light itself (fire, lava, plasma, lamp): not darkened, blooms | strength |
+  | 5 | foliage: a solid that sways in the wind | height over the ground, at most 30; 31 is a flower or a fruit |
+  | 6 | glass, ice, crystal: translucent solid with highlights | opacity |
+  | 7 | raw colour of a view mode (temperature ...): no light, no effects | 0 |
+
+- `light`, Uint8, `cw * ch * 4` (one texel per 4 × 4 cells; sample it with linear filtering): R how much sunlight arrives (0..255, without the hour of the day: multiply by `info.day`), G B A light of fire and lamps as red, green, blue (255 is 1.6).
+- `aux`, same size: R vapour (clouds high up where it is over ~70), G radioactivity, B wind x (128 is none, 16 per cell and tick), A air pressure (128 is normal).
+- `microbes`, Uint8, 6 bytes each: species, state (1 infected by a virus), x low, x high, y low, y high; x is in 1/32 cell, y in 1/64.
+- `info`, an object:
+
+```
+w, h (cells), tick, time (0 midnight .. 0.5 noon), day (daylight 0..1), season 0..3 (spring summer autumn winter),
+weather 0 natural 1 clear 2 rain 3 snow 4 storm, wind, gravity, temp (base °C), sealed, clock, swing (how much the seasons matter here, 0..1)
+animals  [[id, species, x, y, dir, size, state, sick, age01], ...]   x, y: middle; size: length in cells now;
+         state 0 wander 1 eat 2 flee 3 mate 4 sleep 5 egg 6 drink; age01 < 0.15 is young, larva where the species has birth "m"
+bodies   [[kind, x, y, r, angle], ...]
+rays     [[kind, x, y, vx, vy], ...]    0 neutron 1 gamma 2 alpha 3 beta 4 light
+labels   [[x, y, text], ...]            new formulas to float over the place; the page animates and drops them
+bolts    [x, y, x, y, -1, -1, ...]      new lightning, -1 between two
+news     [text, ...]                    new messages for the log
+stats    null, or every 30 frames: {animals: {key: n}, microbes: {key: n}, plants: n, o2, co2, water, mean temp as t, fissions, births, deaths}
+probe    null, or the answer to `probe`: {title, formula, lines: [text, ...], color}
+```
+
+- `catalog`: `{materials: [{key, name, formula, group, form, color, desc}], presets: [{key, name, group, color, desc}], elements: [{z, sym, name, fam, desc, gas, color}], plants: [{key, name, group, shape, color, c1, c3 (leaves), stem, desc}], animals: [{key, name, group, shape, c1, c2, birth, size, desc}], microbes: [{key, name, role, color, size, desc}], bodies: [name], scenes: [{key, name, desc}]}`. Colours are `"#rrggbb"`. Elements are materials too, with their symbol as key.
+
+## To the engine
+
+`worker.postMessage({type: "frame", steps, commands: "line\nline"})` runs the commands, then `steps` ticks (60 a second is normal speed; 0 while paused), then answers with a frame. Ask for the next one only after the answer. Coordinates are cells, may be fractions.
+
+```
+scene KEY SEED              a landscape; the size of the world may change
+new W H                     an empty world (multiples of 16)
+grow SIDE N                 adds N cells at the left, right, up or down, at most 2048 x 768; the next info has
+                            grown: [cells added at the left, cells added at the top]
+paint KEY T BLOCK R X0 Y0 X1 Y1   a stroke with radius R; KEY a material, an element or a preset, "ar" erases;
+                            T a temperature or "-" for its own; BLOCK 1 makes a solid that does not fall
+tool NAME R X Y DX DY       held tools, once per frame: heat cool stir wind spark neutron laser water-dry fertilize
+plant KEY X Y               animal KEY N X Y        microbe KEY N X Y        body KIND X Y
+grab X Y / drag X Y / drop  a body or an animal
+click X Y                   toggles a switch, touches a plant
+event NAME X Y              raio meteoro terremoto tornado vulcao tsunami eclipse praga
+set NAME VALUE              gravity temp wind weather season time clock(0/1) sealed(0/1) life(0/1)
+view NAME                   normal temp pressao o2 co2 nutrientes ph radiacao luz umidade eletrica toxinas
+probe X Y                   what is there, in info.probe of this frame
+save / load TEXT
+```
+
+While the program loads, `catalog` comes first, then frames are answered.
+
+## Shapes of animals
+
+The page draws each animal from its `shape`, its two colours, its size and its state; a species is only a line in `src/data/animals.lych`. These are the shapes:
+
+water: `fish predfish flatfish eel ray shark whale dolphin seahorse jelly octopus squid crab lobster shrimp turtle star urchin clam slug seal gardeneel fanworm isopod axolotl waterbug waterspider`
+land: `frog salamander croc lizard snake snail worm centipede ant bug ladybug spider scorpion mantis grasshopper mouse squirrel rabbit hedgehog armadillo capybara pig sheep cow horse zebra deer giraffe elephant rhino hippo tapir anteater sloth monkey ape kangaroo cat jaguar lion wolf fox bear hen ostrich penguin caterpillar tadpole`
+air: `bee butterfly fly firefly dragonfly hummingbird bird parrot toucan owl hawk duck flamingo bat`
+
+A species with birth `m` is drawn as `caterpillar` (land, air) or `tadpole` (water edge) while `age01 < 0.15`, one with birth `o` in state 5 as an egg. An unknown shape is drawn as `bug`.

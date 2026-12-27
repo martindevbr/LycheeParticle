@@ -1,0 +1,244 @@
+// What happens when two materials touch:  a+b>c+d | chance per contact | from °C | heat °C | message
+// "=" the material stays, "-" it is used up (air). Keys are those of materials.lych or symbols of elements.
+fn data_reactions() str {
+	return "cal+agua>cal_hid+-|.2|-|140|CaO + H₂O → Ca(OH)₂: a cal viva reagiu com a água e esquentou muito.
+cal_hid+co2>calcario+-|.05|-|5|Ca(OH)₂ + CO₂ → CaCO₃: a cal absorveu gás carbônico e virou pedra.
+cimento+agua>concreto+-|.06|-|12|O cimento reagiu com a água e endureceu.
+gesso+agua>gesso_duro+-|.05|-|8|O gesso hidratou e endureceu.
+naoh_s+agua>-+soda|.2|-|60|A soda dissolveu e aqueceu a água.
+acido+soda>agua+agua|.4|-|28|HCl + NaOH → NaCl + H₂O: ácido e base se neutralizaram.
+sulfurico+soda>agua+agua|.4|-|40|Ácido sulfúrico e soda se neutralizaram com muito calor.
+nitrico+soda>nitrato+agua|.3|-|30|Ácido nítrico e base formaram um sal fertilizante.
+vinagre+soda>agua+agua|.3|-|12|O vinagre neutralizou a soda.
+vinagre+bicarbonato>agua+co2|.35|-|-6|Vinagre + bicarbonato: borbulhou CO₂.
+acido+bicarbonato>agua+co2|.4|-|2|Ácido + bicarbonato: borbulhou CO₂.
+acido+soda_po>agua+co2|.4|-|2|Ácido + barrilha: borbulhou CO₂.
+acido+calcario>agua+co2|.06|-|4|CaCO₃ + 2 HCl → CaCl₂ + H₂O + CO₂: o calcário efervesce.
+acido+marmore>agua+co2|.05|-|4|O ácido corrói o mármore e solta CO₂.
+acido+coral>agua+co2|.08|-|3|O ácido dissolve o esqueleto do coral.
+acido+osso>agua+co2|.04|-|3|O ácido dissolveu o osso.
+vinagre+calcario>agua+co2|.01|-|1|O vinagre corrói o calcário devagar.
+vinagre+osso>agua+co2|.01|-|1|O vinagre amolece osso e casca de ovo.
+chuva_ac+calcario>agua+co2|.01|-|1|A chuva ácida corrói o calcário.
+chuva_ac+marmore>agua+co2|.008|-|1|A chuva ácida corrói estátuas de mármore.
+chuva_ac+folha>=+organico|.004|-|0|A chuva ácida queima as folhas.
+sulfurico+acucar>agua+carvao|.2|-|160|O ácido sulfúrico tirou a água do açúcar: sobrou uma torre de carvão.
+sulfurico+papel>=+carvao|.05|-|40|O ácido sulfúrico carbonizou o papel.
+sulfurico+madeira>=+carvao|.01|-|40|O ácido sulfúrico carbonizou a madeira.
+sulfurico+agua>chuva_ac+=|.02|-|60|Ácido sulfúrico na água esquenta demais.
+sulfurico+calcario>agua+co2|.05|-|10|O ácido sulfúrico corrói o calcário.
+nitrico+Cu>no2+-|.05|-|40|Cobre em ácido nítrico: gás castanho de NO₂.
+nitrico+Ag>no2+-|.03|-|30|O ácido nítrico dissolve até a prata.
+nitrico+Hg>no2+-|.03|-|30|O ácido nítrico ataca o mercúrio.
+nitrico+fio>no2+-|.04|-|40|O ácido nítrico comeu o fio de cobre.
+nitrico+bronze>no2+-|.03|-|40|O ácido nítrico corrói o bronze.
+nitrico+aco>no2+-|.02|-|40|O ácido nítrico corrói o aço.
+nitrico+acido>agua_regia+agua_regia|.1|-|5|Três partes de HCl e uma de HNO₃: água régia.
+agua_regia+Au>-+-|.05|-|10|A água régia dissolveu o ouro.
+agua_regia+Pt>-+-|.03|-|10|A água régia dissolveu a platina.
+fluoridrico+vidro>-+-|.05|-|10|SiO₂ + 4 HF → SiF₄ + 2 H₂O: o ácido fluorídrico comeu o vidro.
+fluoridrico+areia>-+-|.05|-|10|O ácido fluorídrico dissolveu a areia.
+fluoridrico+quartzo>-+-|.03|-|10|O ácido fluorídrico dissolveu o quartzo.
+fluoridrico+ceramica>-+-|.03|-|10|O ácido fluorídrico corrói a cerâmica.
+acido+aco>-+H|.004|-|10|O ácido corrói o aço e solta hidrogênio.
+hcl+agua>-+acido|.3|-|15|O gás HCl dissolveu na água: ácido clorídrico.
+so2+agua>-+chuva_ac|.08|-|3|SO₂ na água: chuva ácida.
+no2+agua>-+chuva_ac|.08|-|3|NO₂ na água: chuva ácida.
+hcl+nh3>nh4cl+-|.4|-|30|NH₃ + HCl → NH₄Cl: fumaça branca de cristais.
+nh3+nitrico>nitrato+-|.3|-|40|Amônia e ácido nítrico: nitrato de amônio, adubo.
+nh3+acido>nh4cl+agua|.3|-|20|Amônia e ácido formaram cloreto de amônio.
+chuva_ac+cal_hid>agua+gesso|.1|-|5|A cal neutralizou a chuva ácida.
+chuva_ac+bicarbonato>agua+co2|.1|-|2|O bicarbonato neutralizou a chuva ácida.
+oleo+soda>sabao+=|.04|-|8|Óleo + soda: saponificação, formou sabão.
+leite+acido>coalhada+agua|.1|-|0|O ácido coalhou o leite.
+leite+vinagre>coalhada+=|.08|-|0|O vinagre coalhou o leite.
+agua_oxi+Mn>O+=|.1|-|20|O manganês decompõe a água oxigenada em O₂.
+agua_oxi+ferrugem>O+=|.08|-|20|O ferro decompõe a água oxigenada em O₂.
+agua_oxi+sangue>O+=|.15|-|20|A catalase do sangue faz a água oxigenada espumar.
+agua_oxi+organico>O+=|.05|-|15|A água oxigenada oxida a matéria orgânica.
+Fe+agua>ferrugem+=|.0006|-|1|O ferro enferrujou.
+aco+agua>ferrugem+=|.00004|-|0|O aço começou a enferrujar.
+acetona+plastico>=+-|.02|-|0|A acetona dissolveu o plástico.
+acetona+isopor>=+-|.3|-|0|A acetona derrete isopor na hora.
+gasolina+isopor>=+-|.2|-|0|A gasolina dissolve o isopor.
+gasolina+borracha>=+-|.001|-|0|A gasolina estraga a borracha.
+ferrugem+Al>Fe+bauxita|.15|650|1900|Fe₂O₃ + 2 Al → 2 Fe + Al₂O₃: termita.
+magnetita+Al>Fe+bauxita|.12|650|1700|Magnetita e alumínio: termita.
+cuo+Al>Cu+bauxita|.2|600|2000|Termita de cobre.
+ferrugem+C>Fe+co2|.05|750|-20|Carvão tirou o oxigênio do minério: ferro, como num alto-forno.
+ferrugem+carvao>Fe+co2|.05|750|-20|Alto-forno: minério e carvão viraram ferro e CO₂.
+ferrugem+co>Fe+co2|.1|600|10|O CO reduziu o minério de ferro.
+magnetita+carvao>Fe+co2|.05|750|-20|Magnetita e carvão viraram ferro.
+cuo+carvao>Cu+co2|.06|600|0|Óxido de cobre e carvão: cobre, como na Idade do Bronze.
+cuo+C>Cu+co2|.06|600|0|Óxido de cobre e carvão viraram cobre.
+cuo+H>Cu+agua|.1|300|20|O hidrogênio reduziu o óxido de cobre.
+Fe+carvao>aco+aco|.03|1150|0|Ferro e carbono: aço.
+Fe+C>aco+aco|.03|1150|0|Ferro e carbono: aço.
+Cu+Sn>bronze+bronze|.05|900|0|Cobre e estanho: bronze.
+areia+soda_po>vidro+vidro|.03|850|0|Areia e barrilha: vidro a temperatura mais baixa.
+C+co2>=+co|.01|800|-60|C + CO₂ → 2 CO.
+carvao+co2>=+co|.01|800|-60|Carvão quente e CO₂ formam monóxido de carbono.
+metano+Cl>hcl+hcl|.2|250|200|Metano e cloro reagiram.
+O+metano>agua+co2|.3|537|900|CH₄ + 2 O₂ → CO₂ + 2 H₂O.
+o3+folha>O+organico|.02|-|0|O ozônio queima as folhas.
+O+co>co2+-|.2|600|400|2 CO + O₂ → 2 CO₂.
+so2+o3>sulfurico+-|.05|-|10|SO₂ e ozônio: ácido sulfúrico.
+Na+sulfurico>H+-|.3|-|300|O sódio explode no ácido.
+fosforo_v+agua_oxi>acido+-|.05|-|60|Fósforo e água oxigenada formam ácido.
+antibiotico+agua>-+=|.05|-|0|O antibiótico se espalhou na água.
+sangue+agua>=+agua|.002|-|0|O sangue se dilui.
+S+Hg>f:HgS+-|.05|-|10|Enxofre prende o mercúrio derramado.
+basalto+musgo>terra+=|.0001|-|0|O musgo transforma rocha em solo.
+granito+musgo>terra+=|.00006|-|0|O musgo transforma granito em solo.
+cascalho+musgo>terra+=|.0004|-|0|O musgo transforma pedra em solo.
+cascalho+agua>areia+=|.00003|-|0|A água desgasta a pedra até virar areia.
+cinza+terra>-+humus|.002|-|0|As cinzas adubaram a terra.
+osso+terra>-+humus|.0004|-|0|O osso devolveu cálcio e fósforo ao solo.
+organico+terra>humus+=|.0005|-|0|A matéria orgânica virou húmus.
+terra+soda>argila+agua|.01|-|5|A soda destruiu o solo.
+terra+acido>areia+agua|.01|-|5|O ácido destruiu o solo.
+folha+acido>organico+=|.06|-|5|O ácido queimou a planta.
+folha+soda>organico+=|.06|-|5|A soda queimou a planta.
+caule+acido>organico+=|.03|-|5|O ácido queimou a planta.
+alga+acido>organico+=|.05|-|3|O ácido matou a alga.
+alga+soda>organico+=|.05|-|3|A soda matou a alga.
+carne+soda>sabao+=|.02|-|10|A soda transforma gordura em sabão.
+carne+acido>-+=|.02|-|5|O ácido digere a carne.
+organico+sulfurico>carvao+=|.05|-|40|O ácido carbonizou a matéria orgânica.
+vinagre+cinza>agua+co2|.1|-|2|O potássio das cinzas neutralizou o vinagre.
+citrico+bicarbonato>agua+co2|.35|-|-6|Limão e bicarbonato: borbulhou CO₂.
+citrico+soda>agua+agua|.3|-|10|O limão neutralizou a soda.
+citrico+leite>=+coalhada|.08|-|0|O limão talhou o leite.
+citrico+calcario>agua+co2|.01|-|1|O limão mancha e corrói o calcário.
+citrico+marmore>agua+co2|.01|-|1|O limão corrói o mármore.
+citrico+ferrugem>agua+-|.02|-|1|O limão dissolveu a ferrugem.
+potassa+agua>-+soda|.2|-|70|A potassa dissolveu e esquentou a água.
+potassa+oleo>sabao+glicerina|.05|-|8|Potassa e óleo: sabão mole e glicerina.
+naoh_s+oleo>sabao+glicerina|.05|-|8|Soda e óleo: sabão e glicerina.
+permanganato+glicerina>Mn+fogo|.25|-|600|Permanganato e glicerina pegam fogo sozinhos em segundos.
+permanganato+agua_oxi>Mn+O|.3|-|60|O permanganato arranca o oxigênio da água oxigenada.
+permanganato+etanol>Mn+vinagre|.04|-|20|O permanganato oxidou o álcool em ácido acético.
+permanganato+acucar>Mn+co2|.03|-|30|O camaleão químico: o açúcar muda a cor do permanganato.
+iodeto+agua_oxi>=+O|.35|-|45|Pasta de dente de elefante: o iodeto solta o oxigênio de uma vez.
+iodeto+Cl>sal+I|.2|-|10|O cloro tirou o lugar do iodo.
+nitrato_pb+iodeto>iodeto_pb+iodeto_pb|.4|-|1|Pb(NO₃)₂ + 2 KI → PbI₂: a chuva de ouro.
+nitrato_ag+sal>agcl+-|.4|-|1|AgNO₃ + NaCl → AgCl: o pó branco da fotografia.
+nitrato_ag+Cu>Ag+cobre_sulf|.05|-|4|O cobre trocou de lugar com a prata, que cresce em cristais.
+nitrato_ag+fio>Ag+cobre_sulf|.05|-|4|O fio de cobre se cobriu de cristais de prata.
+silicato+cobre_sulf>=+jardim_q|.12|-|0|Jardim químico: o sal de cobre cresceu em tubos.
+silicato+cloreto_co>=+jardim_q|.12|-|0|Jardim químico: o cobalto cresceu em tubos.
+silicato+cloreto_ca>=+jardim_q|.12|-|0|Jardim químico: o cálcio cresceu em tubos brancos.
+silicato+sulfato_mg>=+jardim_q|.12|-|0|Jardim químico: o magnésio cresceu em fios.
+silicato+acido>agua+opala|.1|-|3|O ácido fez a sílica virar gel, como na formação da opala.
+silicato+co2>soda_po+opala|.03|-|1|O CO₂ endureceu o vidro líquido.
+soda_po+quartzo>silicato+co2|.02|1000|0|Barrilha e quartzo quentes: vidro líquido.
+agua_sanit+acido>Cl+agua|.3|-|8|Água sanitária com ácido solta cloro, um gás venenoso.
+agua_sanit+vinagre>Cl+agua|.1|-|4|Água sanitária com vinagre solta cloro. Nunca faça isso em casa.
+agua_sanit+agua_oxi>O+agua|.3|-|15|Água sanitária e água oxigenada: só água, sal e oxigênio.
+agua_sanit+organico>agua+-|.05|-|3|A água sanitária destruiu a matéria orgânica.
+agua_sanit+biofilme>=+-|.2|-|2|A água sanitária desmanchou o biofilme.
+agua_sanit+alga>=+organico|.05|-|1|O cloro matou a alga.
+agua_sanit+musgo>=+organico|.05|-|1|O cloro matou o musgo.
+agua_sanit+carvao>agua+=|.05|-|0|O carvão retirou o cloro da água.
+amoniaco+acido>nh4cl+agua|.3|-|20|Amoníaco e ácido clorídrico: cloreto de amônio.
+amoniaco+nitrico>nitrato+agua|.3|-|30|Amoníaco e ácido nítrico: adubo.
+amoniaco+vinagre>agua+agua|.2|-|8|O vinagre neutralizou o amoníaco.
+amoniaco+cobre_sulf>=+-|.05|-|1|O cobre com amônia fica azul-escuro.
+nh4cl+cal_hid>nh3+cloreto_ca|.1|-|2|Cloreto de amônio e cal soltam amônia.
+cloreto_ca+agua>-+=|.05|-|18|O cloreto de cálcio dissolveu e aqueceu a água.
+cloreto_ca+soda_po>calcario+sal|.1|-|1|Formou-se calcário e sal: assim nascem as conchas de laboratório.
+cal_hid+soda_po>calcario+naoh_s|.05|-|2|Cal e barrilha: a receita antiga da soda cáustica.
+sulfato_mg+soda>magnesia+agua|.05|-|2|O magnésio virou um pó branco: leite de magnésia.
+magnesia+acido>cloreto_ca+agua|.1|-|10|O antiácido neutralizou o ácido.
+magnesia+citrico>agua+-|.05|-|3|A magnésia neutralizou o limão.
+Mg+co2>magnesia+C|.2|500|900|O magnésio queima até dentro do gás carbônico.
+Mg+areia>magnesia+Si|.1|700|600|O magnésio tirou o oxigênio da areia: silício.
+luminol+agua_oxi>brilho_azul+=|.3|-|0|Luminol: luz azul sem calor.
+luminol+sangue>brilho_azul+=|.3|-|0|O ferro do sangue acendeu o luminol: é assim que a perícia encontra vestígios.
+brilho_azul+carvao>agua+=|.05|-|0|A luz fria se apagou.
+galena+carvao>Pb+so2|.05|700|0|Galena e carvão: chumbo, como faziam os romanos.
+galena+Fe>Pb+pirita|.04|900|0|O ferro tirou o enxofre do chumbo.
+calcopirita+areia>Cu+so2|.03|1000|60|Fundição do cobre: o ferro vai para a escória.
+esfalerita+carvao>Zn+so2|.04|900|0|O zinco saiu do minério.
+cassiterita+carvao>Sn+co2|.05|900|0|Cassiterita e carvão: estanho.
+cassiterita+C>Sn+co2|.05|900|0|Cassiterita e carvão: estanho.
+rutilo+Mg>Ti+magnesia|.1|800|300|O magnésio tirou o oxigênio do titânio.
+bauxita+C>Al+co2|.02|950|-10|Do óxido saiu alumínio, com muita energia.
+cinabrio+Fe>Hg+pirita|.05|400|0|O ferro tirou o enxofre do cinábrio: mercúrio.
+Cu+Zn>latao+latao|.05|900|0|Cobre e zinco: latão.
+Sn+Pb>solda+solda|.05|200|0|Estanho e chumbo: solda.
+Cu+Ni>nicromo+nicromo|.05|1200|0|Cobre e níquel: constantan.
+aco+Cr>inox+inox|.03|1400|0|Aço e cromo: inoxidável.
+Al+Cu>duraluminio+duraluminio|.05|660|0|Alumínio e cobre: duralumínio.
+Hg+Ag>amalgama+amalgama|.05|-|2|O mercúrio engoliu a prata: amálgama.
+Hg+Sn>amalgama+amalgama|.05|-|2|Mercúrio e estanho: amálgama.
+W+C>tungstenio_c+tungstenio_c|.04|1400|0|Tungstênio e carbono: um dos materiais mais duros.
+magnesia+bauxita>tijolo_r+tijolo_r|.03|1200|0|Magnésia e alumina: tijolo refratário.
+argila+areia>tijolo+tijolo|.02|900|0|Argila e areia no forno: tijolo.
+lodo+areia>=+silte|.0004|-|0|A lama e a areia se misturaram em silte.
+areia+calcario>arenito+=|.0002|60|0|O calcário colou a areia: arenito.
+silicato+areia>=+arenito|.03|-|0|O vidro líquido colou a areia.
+argila+agua>lodo+-|.004|-|0|A argila encharcou e virou lodo.
+terra+lodo>=+terra|.002|-|0|O lodo virou solo fértil.
+guano+terra>-+humus|.004|-|0|O guano adubou a terra.
+guano+agua>-+=|.004|-|0|O guano se dissolveu na água.
+racao+agua>organico+=|.0008|-|0|A ração se desfez na água.
+salitre+terra>-+humus|.004|-|0|O salitre adubou a terra.
+salitre+carvao>co2+N|.2|330|700|Salitre e carvão queimam sem ar.
+salitre+S>so2+N|.2|330|700|Salitre e enxofre queimam juntos.
+salitre+acucar>co2+fumaca|.2|190|500|Açúcar e salitre: a fumaça das festas de São João.
+oleo+metanol>biodiesel+glicerina|.02|45|2|Óleo e álcool: biodiesel e glicerina.
+oleo+etanol>biodiesel+glicerina|.015|50|2|Óleo e etanol: biodiesel brasileiro.
+deuterio+tritio>He+plasma|.3|4000|6000|Fusão: deutério e trítio viraram hélio, como numa estrela.
+agua_pesada+Na>deuterio+soda|.2|-|200|O sódio tirou o deutério da água pesada.
+etileno+fruto>-+=|.05|-|0|O etileno amadureceu a fruta.
+cloroformio+isopor>=+-|.3|-|0|O clorofórmio dissolveu o isopor.
+cloroformio+plastico>=+-|.05|-|0|O clorofórmio dissolveu o plástico.
+querosene+isopor>=+-|.1|-|0|O querosene dissolveu o isopor.
+acetona+resina>=+-|.05|-|0|A acetona dissolveu a resina.
+etanol+resina>=+-|.03|-|0|O álcool dissolveu a resina e virou verniz.
+resina+areia>ambar+=|.0002|-|0|A resina soterrada endureceu em âmbar.
+fluoridrico+opala>-+-|.05|-|10|O ácido fluorídrico dissolveu a opala.
+sulfurico+fluorita>gesso+fluoridrico|.05|100|5|Fluorita e ácido sulfúrico: assim se produz o ácido fluorídrico.
+sulfurico+sal>=+hcl|.05|100|5|Sal e ácido sulfúrico soltam cloreto de hidrogênio.
+sulfurico+salitre>=+nitrico|.05|80|5|Salitre e ácido sulfúrico: ácido nítrico.
+sulfurico+la>=+carvao|.03|-|30|O ácido carbonizou a lã.
+sulfurico+algodao>=+carvao|.05|-|40|O ácido carbonizou o algodão.
+soda+la>=+organico|.05|-|2|A soda dissolveu a lã.
+soda+seda>=+organico|.05|-|2|A soda dissolveu a seda.
+soda+Al>soda+H|.05|-|60|O alumínio ferve na soda e solta hidrogênio.
+soda+vidro>silicato+=|.0002|-|0|A soda corrói o vidro muito devagar.
+acido+galena>h2s+-|.05|-|2|O ácido tirou o enxofre do minério: cheiro de ovo podre.
+acido+pirita>h2s+=|.01|-|2|O ácido soltou gás sulfídrico da pirita.
+acido+calcita>agua+co2|.08|-|3|A calcita efervesce no ácido: o teste dos geólogos.
+acido+perola>agua+co2|.05|-|2|A pérola dissolveu, como na lenda de Cleópatra.
+vinagre+perola>agua+co2|.01|-|1|O vinagre dissolveu a pérola.
+acido+malaquita>co2+cobre_sulf|.05|-|3|O ácido tirou o cobre da malaquita.
+acido+magnesita>agua+co2|.03|-|2|A magnesita efervesce no ácido.
+h2s+Ag>-+galena|.01|-|0|A prata escureceu com o enxofre do ar.
+h2s+Cu>-+cuo|.01|-|0|O cobre escureceu.
+h2s+cobre_sulf>-+cuo|.1|-|2|O gás sulfídrico escureceu o sal de cobre.
+co2+agua_sanit>-+=|.01|-|0|O CO₂ enfraqueceu a água sanitária.
+Cl+H>hcl+hcl|.3|250|300|Cloro e hidrogênio: cloreto de hidrogênio.
+Cl+organico>hcl+=|.05|-|3|O cloro atacou a matéria orgânica.
+Cl+folha>hcl+organico|.05|-|2|O cloro queimou a folha.
+N+H>nh3+-|.01|400|20|Nitrogênio e hidrogênio: amônia, o processo que alimenta metade do mundo.
+N+O>no2+-|.004|1800|-20|O calor extremo juntou nitrogênio e oxigênio, como num raio.
+S+Fe>pirita+-|.05|400|200|Ferro e enxofre reagiram e ficaram incandescentes.
+S+Zn>esfalerita+-|.1|300|500|Zinco e enxofre: um clarão e fumaça.
+gelo_metano+fogo>agua+=|.3|-|0|O gelo pegou fogo: o metano preso queima.
+borracha+S>=+-|.005|140|0|Vulcanização: o enxofre deixou a borracha firme.
+leite+agua_sanit>coalhada+agua|.05|-|2|O cloro talhou o leite.
+mel+agua>acucar+=|.002|-|0|O mel se dissolveu na água.
+acucar+agua_oxi>co2+=|.01|60|40|A água oxigenada queimou o açúcar.
+sangue+acido>organico+=|.1|-|3|O ácido desmanchou o sangue.
+antibiotico+biofilme>-+organico|.05|-|0|O antibiótico quebrou o biofilme.
+sabao+biofilme>=+organico|.05|-|0|O sabão desmanchou o biofilme.
+sabao+oleo>=+-|.02|-|0|O sabão tirou a gordura.
+etanol+biofilme>=+organico|.08|-|0|O álcool matou o biofilme.
+cobre_sulf+alga>-+organico|.05|-|0|O cobre matou a alga.
+cobre_sulf+Fe>Cu+-|.05|-|8|O ferro trocou de lugar com o cobre.
+cobre_sulf+Zn>Cu+-|.05|-|12|O zinco trocou de lugar com o cobre.
+oxido_cromo+Al>Cr+bauxita|.15|700|1500|Termita de cromo.
+uraninita+nitrico>-+=|.01|-|2|O ácido nítrico dissolveu o minério de urânio."
+}

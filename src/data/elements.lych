@@ -1,0 +1,92 @@
+// Chemistry tables: elements, melting and boiling points, known formulas, alloys and colours.
+
+fn data_elements() str {
+	return "H:Hidrogênio:n:0.0899:1:0 He:Hélio:g:0.1785:1:0 Li:Lítio:a:0.534:0:0 Be:Berílio:b:1.85:0:0 B:Boro:s:2.34:0:0 C:Carbono:n:2.27:0:0 N:Nitrogênio:n:1.251:1:0 O:Oxigênio:n:1.429:1:0 F:Flúor:h:1.696:1:0 Ne:Neônio:g:0.9:1:0 Na:Sódio:a:0.971:0:0 Mg:Magnésio:b:1.74:0:0 Al:Alumínio:m:2.7:0:0 Si:Silício:s:2.33:0:0 P:Fósforo:n:1.82:0:0 S:Enxofre:n:2.07:0:0 Cl:Cloro:h:3.2:1:0 Ar:Argônio:g:1.784:1:0 K:Potássio:a:0.862:0:0 Ca:Cálcio:b:1.55:0:0 Sc:Escândio:t:2.99:0:0 Ti:Titânio:t:4.51:0:0 V:Vanádio:t:6.11:0:0 Cr:Cromo:t:7.15:0:0 Mn:Manganês:t:7.3:0:0 Fe:Ferro:t:7.87:0:0 Co:Cobalto:t:8.9:0:0 Ni:Níquel:t:8.91:0:0 Cu:Cobre:t:8.96:0:0 Zn:Zinco:t:7.13:0:0 Ga:Gálio:m:5.91:0:0 Ge:Germânio:s:5.32:0:0 As:Arsênio:s:5.73:0:0 Se:Selênio:n:4.81:0:0 Br:Bromo:h:3.1:0:1 Kr:Criptônio:g:3.749:1:0 Rb:Rubídio:a:1.53:0:0 Sr:Estrôncio:b:2.64:0:0 Y:Ítrio:t:4.47:0:0 Zr:Zircônio:t:6.51:0:0 Nb:Nióbio:t:8.57:0:0 Mo:Molibdênio:t:10.2:0:0 Tc:Tecnécio:t:11:0:0 Ru:Rutênio:t:12.4:0:0 Rh:Ródio:t:12.4:0:0 Pd:Paládio:t:12:0:0 Ag:Prata:t:10.5:0:0 Cd:Cádmio:t:8.65:0:0 In:Índio:m:7.31:0:0 Sn:Estanho:m:7.29:0:0 Sb:Antimônio:s:6.69:0:0 Te:Telúrio:s:6.24:0:0 I:Iodo:h:4.93:0:0 Xe:Xenônio:g:5.894:1:0 Cs:Césio:a:1.93:0:0 Ba:Bário:b:3.51:0:0 La:Lantânio:l:6.15:0:0 Ce:Cério:l:6.77:0:0 Pr:Praseodímio:l:6.77:0:0 Nd:Neodímio:l:7.01:0:0 Pm:Promécio:l:7.26:0:0 Sm:Samário:l:7.52:0:0 Eu:Európio:l:5.24:0:0 Gd:Gadolínio:l:7.9:0:0 Tb:Térbio:l:8.23:0:0 Dy:Disprósio:l:8.55:0:0 Ho:Hólmio:l:8.8:0:0 Er:Érbio:l:9.07:0:0 Tm:Túlio:l:9.32:0:0 Yb:Itérbio:l:6.97:0:0 Lu:Lutécio:l:9.84:0:0 Hf:Háfnio:t:13.3:0:0 Ta:Tântalo:t:16.7:0:0 W:Tungstênio:t:19.3:0:0 Re:Rênio:t:21:0:0 Os:Ósmio:t:22.6:0:0 Ir:Irídio:t:22.6:0:0 Pt:Platina:t:21.5:0:0 Au:Ouro:t:19.3:0:0 Hg:Mercúrio:t:13.5:0:1 Tl:Tálio:m:11.9:0:0 Pb:Chumbo:m:11.3:0:0 Bi:Bismuto:m:9.78:0:0 Po:Polônio:m:9.2:0:0 At:Astato:h:6.4:0:0 Rn:Radônio:g:9.73:1:0 Fr:Frâncio:a:2.5:0:0 Ra:Rádio:b:5.5:0:0 Ac:Actínio:c:10:0:0 Th:Tório:c:11.7:0:0 Pa:Protactínio:c:15.4:0:0 U:Urânio:c:19.1:0:0 Np:Netúnio:c:20.5:0:0 Pu:Plutônio:c:19.8:0:0 Am:Amerício:c:12:0:0 Cm:Cúrio:c:13.5:0:0 Bk:Berquélio:c:14.8:0:0 Cf:Califórnio:c:15.1:0:0 Es:Einstênio:c:8.84:0:0 Fm:Férmio:c:9.7:0:0 Md:Mendelévio:c:10.3:0:0 No:Nobélio:c:9.9:0:0 Lr:Laurêncio:c:15:0:0 Rf:Rutherfórdio:t:17:0:0 Db:Dúbnio:t:21.6:0:0 Sg:Seabórgio:t:23.5:0:0 Bh:Bóhrio:t:26:0:0 Hs:Hássio:t:28:0:0 Mt:Meitnério:t:27:0:0 Ds:Darmstádtio:t:26:0:0 Rg:Roentgênio:t:23:0:0 Cn:Copernício:t:14:0:1 Nh:Nihônio:m:16:0:0 Fl:Fleróvio:m:11.4:0:1 Mc:Moscóvio:m:13.5:0:0 Lv:Livermório:m:12.9:0:0 Ts:Tenesso:h:7.2:0:0 Og:Oganessônio:g:7:0:0"
+}
+
+// melting
+fn data_melting() str {
+	return "Li:181 Be:1287 B:2076 C:3550 Na:98 Mg:650 Al:660 Si:1414 P:44 S:115 K:63.5 Ca:842 Sc:1541 Ti:1668 V:1910 Cr:1907 Mn:1246 Fe:1538 Co:1495 Ni:1455 Cu:1085 Zn:420 Ga:29.8 Ge:938 As:817 Se:221 Br:-7 Rb:39 Sr:777 Y:1526 Zr:1855 Nb:2477 Mo:2623 Tc:2157 Ru:2334 Rh:1964 Pd:1555 Ag:962 Cd:321 In:157 Sn:232 Sb:631 Te:450 I:114 Cs:28.5 Ba:727 La:920 Ce:798 Pr:931 Nd:1021 Pm:1042 Sm:1072 Eu:822 Gd:1313 Tb:1356 Dy:1412 Ho:1474 Er:1529 Tm:1545 Yb:824 Lu:1663 Hf:2233 Ta:3017 W:3422 Re:3186 Os:3033 Ir:2446 Pt:1768 Au:1064 Hg:-39 Tl:304 Pb:327 Bi:271 Po:254 Ra:700 Ac:1050 Th:1750 Pa:1568 U:1132 Np:644 Pu:640 Am:1176 Cm:1340 Bk:986 Cf:900 Es:860"
+}
+
+// boiling
+fn data_boiling() str {
+	return "P:280 S:445 I:184 Br:59 Hg:357 As:615 Se:685 Cs:671 K:759 Na:883 Zn:907 Cd:767 Rb:688"
+}
+
+// acid_rate
+fn data_acid_rate() str {
+	return "Mg:0.008 Al:0.0012 Zn:0.002 Fe:0.0008 Mn:0.003 Cr:0.0004 Co:0.0003 Ni:0.0002 Sn:0.0002 Cd:0.0004 In:0.0003 Ga:0.0004 Be:0.001 Sc:0.003 Y:0.003 U:0.0003 Th:0.0002 Li:0.01 Na:0.02 K:0.03 Rb:0.04 Cs:0.05 Fr:0.05 Ca:0.02 Sr:0.02 Ba:0.02 Ra:0.02"
+}
+
+// formulas
+fn data_formulas() str {
+	return "Li+O=Li2O Na+O=Na2O2 K+O=KO2 Rb+O=RbO2 Cs+O=CsO2 Ba+O=BaO2 V+O=V2O5 Mn+O=MnO2 Fe+O=Fe2O3 Co+O=Co3O4 Nb+O=Nb2O5 Mo+O=MoO3 Tc+O=Tc2O7 Ru+O=RuO2 W+O=WO3 Re+O=Re2O7 Os+O=OsO4 Ir+O=IrO2 Ce+O=CeO2 Pr+O=Pr6O11 Tb+O=Tb4O7 Pa+O=Pa2O5 U+O=U3O8 Pu+O=PuO2 Am+O=AmO2 Bk+O=BkO2 Cm+O=CmO2 Pb+O=PbO V+F=VF5 Mn+F=MnF3 Co+F=CoF3 Mo+F=MoF6 Tc+F=TcF6 Ru+F=RuF5 W+F=WF6 Re+F=ReF7 Os+F=OsF6 Ir+F=IrF6 Pt+F=PtF6 Ag+F=AgF2 Pb+F=PbF2 Bi+F=BiF5 Sb+F=SbF5 As+F=AsF5 Te+F=TeF6 Ce+F=CeF4 Tb+F=TbF3 U+F=UF6 Np+F=NpF6 Pu+F=PuF6 Tl+F=TlF3 Pa+F=PaF5 V+Cl=VCl4 Mo+Cl=MoCl5 W+Cl=WCl6 Re+Cl=ReCl5 Sb+Cl=SbCl5 Pa+Cl=PaCl5 V+Br=VBr3 Mo+Br=MoBr3 W+Br=WBr5 Re+Br=ReBr3 Ta+I=TaI5 Cu+I=CuI Fe+I=FeI2 Ti+I=TiI4 V+I=VI3 Mo+I=MoI3 W+I=WI2 Au+I=AuI Os+I=OsI3 Fe+S=FeS Fe+Se=FeSe Fe+Te=FeTe Cu+S=Cu2S Cu+Se=Cu2Se Ti+S=TiS2 V+S=V2S3 Nb+S=NbS2 Nb+Se=NbSe2 Nb+Te=NbTe2 Ta+S=TaS2 Ta+Se=TaSe2 Ta+Te=TaTe2 Ru+S=RuS2 Ru+Se=RuSe2 Ru+Te=RuTe2 Sn+S=SnS Sn+Se=SnSe Sn+Te=SnTe Pt+S=PtS Ir+S=IrS2 Po+H= Rh+S=Rh2S3 Pr+Cl=PrCl3 Eu+S=EuS Eu+Se=EuSe Eu+Te=EuTe Eu+H=EuH2 Yb+H=YbH2 U+S=US2 U+H=UH3 Al+C=Al4C3 Be+C=Be2C Li+C=Li2C2 Na+C=Na2C2 Ca+C=CaC2 Sr+C=SrC2 Ba+C=BaC2 Ti+C=TiC Zr+C=ZrC Hf+C=HfC V+C=VC Nb+C=NbC Ta+C=TaC W+C=WC Mo+C=Mo2C Cr+C=Cr3C2 Mn+C=Mn3C Sc+C=ScC Y+C=YC2 Th+C=ThC U+C=UC Pu+C=PuC Np+C=NpC Mg+Si=Mg2Si Ca+Si=CaSi2 Fe+P=Fe3P Ni+P=Ni3P Cu+P=Cu3P Co+P=Co2P Mn+P=MnP Cr+P=CrP Zn+Sb=ZnSb Cd+Sb=CdSb Mn+N=Mn4N Mo+N=Mo2N W+N=W2N Fe+N=Fe4N Al+B=AlB2 Fe+B=Fe2B Ni+B=Ni2B Co+B=Co2B Pd+H=PdH V+H=VH2 Nb+H=NbH Ta+H=TaH Mn+As=MnAs Fe+As=FeAs Ni+As=NiAs Co+As=CoAs Cu+As=Cu3As Cr+As=CrAs Cr+Sb=CrSb Mn+Sb=MnSb Fe+Sb=FeSb Ni+Sb=NiSb Co+Sb=CoSb Hg+P= Pb+P= Tl+P= Bi+P= Ag+P= Au+P= Pb+As= Tl+As= Bi+As= Ag+As= Au+As= Hg+As= Te+S= Hg+Sb= Pb+Sb= Tl+Sb= Bi+Sb= Zn+P=Zn3P2 Cd+P=Cd3P2 Zn+As=Zn3As2 Cd+As=Cd3As2"
+}
+
+// nonmetals
+fn data_nonmetals() str {
+	return "H+F=HF:20:3:fluoreto de hidrogênio;H+Cl=HCl:240:3:cloreto de hidrogênio;H+Br=HBr:350:1:brometo de hidrogênio;H+I=HI:400:0:iodeto de hidrogênio;H+O=H2O:550:3:água;H+S=H2S:300:0:sulfeto de hidrogênio;H+Se=H2Se:350:0:seleneto de hidrogênio;H+N=NH3:450:0:amônia;H+C=CH4:800:0:metano;C+O=CO2:700:1:dióxido de carbono;C+S=CS2:850:0:dissulfeto de carbono;C+F=CF4:400:2:tetrafluoreto de carbono;N+O=NO:2000:0:óxido nítrico;P+O=P4O10:34:2:pentóxido de fósforo;S+O=SO2:232:1:dióxido de enxofre;Se+O=SeO2:350:1:dióxido de selênio;P+F=PF5:20:3:pentafluoreto de fósforo;P+Cl=PCl3:20:2:tricloreto de fósforo;P+Br=PBr3:20:2:tribrometo de fósforo;P+I=PI3:20:1:triiodeto de fósforo;P+S=P4S10:300:1:pentassulfeto de fósforo;P+Se=P4Se3:300:0:sesquisseleneto de fósforo;S+F=SF6:20:2:hexafluoreto de enxofre;S+Cl=S2Cl2:130:0:dicloreto de dienxofre;S+Br=S2Br2:100:0:dibrometo de dienxofre;Se+F=SeF6:20:2:hexafluoreto de selênio;Se+Cl=SeCl4:20:1:tetracloreto de selênio;Se+Br=SeBr4:20:0:tetrabrometo de selênio;I+F=IF5:20:2:pentafluoreto de iodo;Br+F=BrF3:20:2:trifluoreto de bromo;Cl+F=ClF3:250:1:trifluoreto de cloro;Cl+Br=BrCl:20:0:monocloreto de bromo;Cl+I=ICl:20:0:monocloreto de iodo;Br+I=IBr:20:0:monobrometo de iodo;Xe+F=XeF4:400:0:tetrafluoreto de xenônio;Rn+F=RnF2:400:0:difluoreto de radônio;B+N=BN:1200:0:nitreto de boro;Si+C=SiC:1700:0:carbeto de silício;B+C=B4C:2000:0:carbeto de boro;Si+N=Si3N4:1300:0:nitreto de silício;B+P=BP:1000:0:fosfeto de boro;Si+P=SiP:900:0:fosfeto de silício;Si+B=SiB6:1400:0:hexaboreto de silício;B+As=BAs:800:0:arsenieto de boro;Ge+P=GeP:750:0:fosfeto de germânio;Ge+As=GeAs:750:0:arsenieto de germânio;Si+As=SiAs:1000:0:arsenieto de silício;As+Te=As2Te3:400:0:telureto de arsênio;Sb+Te=Sb2Te3:620:0:telureto de antimônio;Ge+Te=GeTe:750:0:telureto de germânio;Si+Te=Si2Te3:900:0:telureto de silício;Ge+Se=GeSe2:600:0:seleneto de germânio"
+}
+
+// alloys
+fn data_alloys() str {
+	return "Cu+Sn=bronze;Cu+Zn=latão;Fe+Cr=aço inoxidável (base);Au+Ag=eletro (ouro verde);Au+Cu=ouro rosa;Sn+Pb=solda;Ni+Cu=cuproníquel;Al+Cu=duralumínio;Ti+Ni=nitinol, liga com memória;Nb+Ti=supercondutor Nb-Ti;Nb+Sn=supercondutor Nb3Sn;Fe+Nd=ímã de neodímio (com boro);Sm+Co=ímã samário-cobalto;Cr+Ni=nicromo;Fe+Ni=invar;Pt+Ir=platina-irídio;Na+K=NaK, liga líquida;Ga+In=liga líquida de gálio;Ag+Cu=prata de lei;Al+Mg=magnálio;Al+Ni=níquel-alumínio;W+Re=tungstênio-rênio;Au+Pd=ouro branco;Au+Ni=ouro branco;Bi+Sn=liga de baixa fusão;Bi+Pb=liga de baixa fusão;Zn+Al=zamac (base);La+Ni=esponja de hidrogênio;Ce+Fe=pedra de isqueiro;Pu+Ga=plutônio estabilizado;Mn+Fe=aço manganês;Mo+Fe=ferromolibdênio;W+Fe=ferrotungstênio;V+Fe=ferrovanádio;Be+Cu=cobre-berílio;Cu+Al=bronze de alumínio;Au+Al=praga púrpura"
+}
+
+fn data_immiscible() str {
+	return "Fe+Pb Fe+Ag Fe+Bi Fe+Mg Fe+Hg Al+Pb Al+Bi Al+Cd Al+Tl Al+In Cu+Pb Cu+W Cu+Mo Zn+Pb Zn+Bi W+Hg Ta+Hg Mo+Hg Co+Hg Cr+Hg Nb+Hg Os+Hg Re+Hg Ag+W Ag+Ni Ag+Co Ag+Cr Ag+Mo Ni+Pb Cr+Pb Co+Pb Cr+Sn Cr+Bi W+Zn W+Pb Ga+Hg Ga+Pb Fe+Cd Fe+Tl Fe+In V+Hg Mg+Ti Au+W"
+}
+
+// compound_colors
+fn data_compound_colors() str {
+	return "Fe2O3:#9c3f22 CuO:#2a2625 Cu2O:#a83a2a Cu2S:#2f3140 FeS:#4a4032 ZnO:#f3f3ec MgO:#fafafa CaO:#f2f0ea Al2O3:#f1f1f1 TiO2:#ffffff Cr2O3:#3f7f4a MnO2:#2b2523 V2O5:#e08a2a Co3O4:#26252c NiO:#6f9f62 WO3:#e4d23c MoO3:#e6ecd8 HgO:#e2622a PbO:#e3c14a U3O8:#3f4730 CeO2:#efe6b4 Pr6O11:#3a2a22 Nd2O3:#b9b4dc Er2O3:#f0b6c4 HgS:#b3202a CdS:#f2c51a ZnS:#eef2e6 As2S3:#f0c222 Sb2S3:#5a4a48 PbS:#4a4d55 Ag2S:#24242a SnS:#4d443e MoS2:#3e4350 WS2:#3c4048 NiS:#28262a Al2S3:#c9c6b8 AgCl:#e6e2e8 AgBr:#ece2ae AgI:#f0e27a AgF2:#6b5a4a PbI2:#f5cf1c HgI2:#d8321e CuI:#efe6d6 CuCl2:#8a7430 CuBr2:#2c2f36 FeCl3:#3a4a2c FeBr3:#6a2a20 CoCl2:#4a7fd0 NiCl2:#d8b24a NiBr2:#b88a3a CrCl3:#8d4fa0 MnCl2:#f0c0cc AuCl3:#a03a22 PtCl2:#6f6a3a SbCl3:#f2f2f2 BiI3:#3a3034 SnI4:#d8662a TiCl4:#e8ecd0 VCl4:#a02a2a BrF3:#e8dc9a S2Cl2:#e6b83a ICl:#7a2f1e IBr:#3a2026 Li3N:#6f2a3a Na2O2:#f0ecc4 KO2:#ecc640 RbO2:#c8a030 CsO2:#e0a030 CaC2:#6b6864 SiC:#3c4a52 WC:#5a5e64 B4C:#2c2c30 TiN:#c9a04a GaAs:#54525c P4S10:#e8e08a SeCl4:#efe8c0 PI3:#a02a24 UF6:#f6f6f6 CuF2:#e8f0f4 Cu(OH)2:#4fa8d8 Fe(OH)3:#a2512a Ni(OH)2:#8fd09a Co(OH)2:#d890b0 Cr(OH)3:#7fa890 CaCO3:#f1ede2"
+}
+
+// ion_colors
+fn data_ion_colors() str {
+	return "Cu:#2f8fe0 Co:#e07aa0 Ni:#45b878 Fe:#d8a040 Cr:#5a8a72 Mn:#e8c8d4 V:#5a80b8 Ti:#b8a0d8 U:#c8dc40 Nd:#c8a8e0 Pr:#a8d880 Er:#f0b0c0 Ho:#e8d0a0 Au:#e8c030 Pt:#e0a840 Ru:#a05030 Rh:#d86070 Ir:#a08040 Pd:#b07030"
+}
+
+// potentials
+fn data_potentials() str {
+	return "Li:-3.04 Cs:-3.03 Rb:-2.98 K:-2.93 Ba:-2.91 Sr:-2.9 Ca:-2.87 Na:-2.71 La:-2.38 Mg:-2.37 Y:-2.37 Ce:-2.34 Nd:-2.32 Sc:-2.08 Be:-1.85 Al:-1.66 Ti:-1.63 Mn:-1.18 V:-1.13 Zn:-0.76 Cr:-0.74 Ga:-0.55 Fe:-0.44 Cd:-0.4 In:-0.34 Tl:-0.34 Co:-0.28 Ni:-0.25 Sn:-0.14 Pb:-0.13 H:0 Sb:0.15 Bi:0.31 Cu:0.34 Rh:0.76 Ag:0.8 Hg:0.85 Pd:0.95 Ir:1.16 Pt:1.2 Au:1.5"
+}
+
+// element_colors
+fn data_element_colors() str {
+	return "Li:#c9cdd0 B:#54433a C:#2c2c30 Mg:#c6cccf Al:#cfd5d9 Si:#5d6675 P:#f3eecb S:#f4d820 Cr:#c3ced6 Mn:#9a9296 Fe:#8f8b88 Co:#8e97a6 Ni:#c2bba6 Cu:#cb7338 Zn:#a9b6c0 Ge:#8b8f8c As:#6f7377 Se:#5c5661 Br:#8f2411 Nb:#a3a7b5 Ag:#e6e9ec Te:#a9a59a I:#43305e Cs:#e3c46e Ta:#8b93a5 W:#8a8d90 Os:#8ca6c4 Au:#f2c02c Hg:#cfd6db Pb:#666d76 Bi:#d3afb3 U:#7c8073 Th:#8b8b86 At:#3a3340 Ts:#4a4452"
+}
+
+// charges
+fn data_charges() str {
+	return "Li:1 Be:2 B:3 Na:1 Mg:2 Al:3 Si:4 K:1 Ca:2 Sc:3 Ti:4 V:3 Cr:3 Mn:2 Fe:3 Co:2 Ni:2 Cu:2 Zn:2 Ga:3 Ge:4 As:3 Rb:1 Sr:2 Y:3 Zr:4 Nb:5 Mo:4 Tc:4 Ru:3 Rh:3 Pd:2 Ag:1 Cd:2 In:3 Sn:4 Sb:3 Te:4 Cs:1 Ba:2 Hf:4 Ta:5 W:4 Re:4 Os:4 Ir:3 Pt:2 Au:3 Hg:2 Tl:1 Pb:2 Bi:3 Po:4 Fr:1 Ra:2 Ac:3 Th:4 Pa:4 U:4 Np:4 Pu:3 No:2"
+}
+
+// anions
+fn data_anions() str {
+	return "F:1 O:2 Cl:1 Br:1 I:1 At:1 S:2 Se:2 Te:2 N:3 P:3 As:3 Sb:3 H:1"
+}
+
+// anion_names
+fn data_anion_names() str {
+	return "F:fluoreto O:óxido Cl:cloreto Br:brometo I:iodeto At:astateto S:sulfeto Se:seleneto Te:telureto N:nitreto P:fosfeto As:arsenieto Sb:antimoneto H:hidreto C:carbeto Si:silicieto B:boreto"
+}
+
+// water_reactions
+fn data_water_reactions() str {
+	return "Li:0.0005,0,#ff5a6a Na:0.0016,1,#ffc23a K:0.003,1,#c79bff Rb:0.006,2,#e06ad0 Cs:0.011,3,#8fa6ff Fr:0.013,3,#8fa6ff Ca:0.0004,0,- Sr:0.0006,0,- Ba:0.0008,0,- Ra:0.0009,0,- Eu:0.0002,0,-"
+}
+
+// notes
+fn data_notes() str {
+	return "Au=O ácido não o ataca, mas o mercúrio sim.|Fe=Enferruja. Boia no mercúrio.|Cu=Ganha pátina verde.|Hg=Forma amálgama com o ouro.|Ga=Derrete na mão.|P=Fósforo branco: pega fogo no ar, seguro sob a água.|S=Queima com chama azul.|Mg=Queima com luz branca intensa.|H=Explode com fogo.|O=Alimenta o fogo.|Zn=O ácido o dissolve.|Al=Reage com bromo.|W=O metal com maior ponto de fusão.|I=Aquecido, vira vapor violeta.|Cl=Com sódio, forma sal.|Br=Evapora fácil. Reage com alumínio.|C=Grafite: queima acima de 700 °C.|Pb=Derrete na lava.|K=A chama lilás acende o hidrogênio."
+}
+
+fn data_compound_gases() str {
+	return "HF HCl HBr HI H2S H2Se NH3 PH3 CH4 CO2 SO2 NO SiF4 BF3 PF5 SF6 SeF6 TeF6 ClF3 CF4 GeF4 BCl3 WF6 BrCl AsF5 C2H2 CO"
+}
+
+fn data_compound_liquids() str {
+	return "SiCl4 PCl3 S2Cl2 GeCl4 SnCl4 TiCl4 AsCl3 PBr3 SiBr4 BBr3 CS2 S2Br2 VCl4 SbCl5 SbF5 IF5 BrF3 MoF6 ReF7"
+}

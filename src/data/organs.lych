@@ -1,0 +1,52 @@
+// The life of each organ of a plant as a table of stages:
+//   organ | stage | days | next stage | stage when an insect touches it | what happens on entering | colour | message
+// "-" none; days 0: stays until something else happens. Colour "-" is that of the species.
+// what happens (life/organs.lych): shut open eat free shed fruit ripe drop die seed
+fn data_organs() str {
+	return "flor|botao|.5|aberta|-|shut|6f9a48|
+flor|aberta|1.8|murcha|polinizada|open|-|
+flor|polinizada|.6|vira_fruto|-|-|-|Um inseto levou o pólen de uma flor à outra.
+flor|vira_fruto|0|-|-|fruit|-|
+flor|murcha|.7|cai|-|shed|a88a50|
+flor|cai|0|-|-|drop|8a6a3c|
+noturna|botao|.4|espera|-|shut|6f9a48|
+noturna|espera|0|aberta|-|-|8fb060|
+noturna|aberta|.45|murcha|polinizada|open|-|A flor do mandacaru abriu para uma única noite.
+noturna|polinizada|.4|vira_fruto|-|-|-|
+noturna|vira_fruto|0|-|-|fruit|-|
+noturna|murcha|.3|cai|-|shed|a88a50|
+noturna|cai|0|-|-|drop|8a6a3c|
+fruto|verde|1.4|maduro|-|-|6f9a3c|
+fruto|maduro|2.2|caindo|-|ripe|-|
+fruto|caindo|0|-|-|drop|-|
+armadilha|crescendo|.3|aberta|-|shut|6fa040|
+armadilha|aberta|0|-|tocada|open|d84a50|
+armadilha|tocada|.012|aberta|fechada|-|e8707a|O primeiro toque nos pelos só arma a dioneia. O segundo, em seguida, a fecha.
+armadilha|fechada|.05|digerindo|-|shut|8fae48|A dioneia fechou sobre a presa em um décimo de segundo.
+armadilha|digerindo|3|reabrindo|-|eat|a8a048|
+armadilha|reabrindo|.3|aberta|-|open|c8605a|A dioneia terminou de digerir e reabriu: sobrou só a casca do inseto.
+armadilha|morta|.5|crescendo|-|die|3a2c20|Depois de três refeições, a armadilha escurece e outra nasce no lugar.
+gota|pegajosa|0|-|presa|open|e04858|
+gota|presa|.12|digerindo|-|shut|c83848|A drósera prendeu o inseto nas gotas de cola e se enrola nele.
+gota|digerindo|1.5|pegajosa|-|eat|a05048|
+gota|morta|.5|pegajosa|-|die|4a3426|
+jarro|crescendo|.5|aberto|-|shut|7fa850|
+jarro|aberto|0|-|afogando|open|b8583c|
+jarro|afogando|.1|digerindo|-|-|a04830|O inseto escorregou na borda e caiu no líquido da nepentes.
+jarro|digerindo|2|aberto|-|eat|8a5038|
+jarro|morta|.5|crescendo|-|die|4a3426|
+sensivel|aberta|0|-|fechada|open|-|
+sensivel|fechada|.06|aberta|-|shut|5a8048|A dormideira fechou as folhas ao ser tocada.
+regia|botao|.5|espera|-|shut|8a9a78|
+regia|espera|0|branca|-|-|a8b090|
+regia|branca|.5|prende|prende|open|fdfdf6|Primeira noite: a flor da vitória-régia abre branca, quente e perfumada para atrair besouros.
+regia|prende|.45|rosa|-|shut|f4d8e4|A flor se fechou com o besouro dentro e está trocando de sexo.
+regia|rosa|.5|murcha|-|free|e86aa8|Segunda noite: a flor reabre cor-de-rosa e solta o besouro coberto de pólen.
+regia|murcha|.6|cai|-|shed|9a5a78|
+regia|cai|0|-|-|seed|6a4a58|"
+}
+
+// Which organ a species bears in place of a plain flower.
+fn data_special_organs() str {
+	return "cacto:noturna regia:regia"
+}

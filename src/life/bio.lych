@@ -1,0 +1,97 @@
+// What any substance does to living things. It follows from the elements in its formula and its
+// properties, so a compound made a second ago has an effect too. data_bio holds what chemistry does not tell.
+import "../core/world.lych"
+
+// key : plant animal germ feed salt drunk food(bits by name, joined with +)
+fn data_bio() str {
+	return "sal:.0,.02,.1,0,1,0,-;acucar:0,0,0,0,.15,0,fruto+flor+organico;mel:0,0,.05,0,.1,0,fruto+flor+organico;leite:0,0,0,.1,.05,0,organico+carne;coalhada:0,0,0,.3,0,0,organico+carne;amido:0,0,0,.1,0,0,semente+organico;sangue:0,0,0,.6,.1,0,carne;osso:0,0,0,.5,0,0,-;cinza:0,0,0,.6,.1,0,-;nitrato:0,.2,0,1,.2,0,-;humus:0,0,0,.8,0,0,-;etanol:.4,.05,.7,0,.2,1,-;acetona:.7,.3,.8,0,0,.4,-;n2o:0,.02,0,0,0,.8,-;co:0,.9,0,0,0,0,-;co2:0,.05,0,0,0,.1,-;h2s:.1,.8,0,0,0,0,-;nh3:.3,.4,.2,.8,0,0,-;so2:.6,.4,.2,0,0,0,-;no2:.5,.5,.2,.3,0,0,-;o3:.5,.5,.7,0,0,0,-;hcl:.8,.8,.8,0,0,0,-;sabao:.1,.05,.9,0,0,0,-;antibiotico:0,0,1,0,0,0,-;cobre_sulf:.5,.4,.9,.05,.2,0,-;oleo:.25,.03,0,0,0,0,organico;petroleo:.7,.6,.3,0,0,.1,-;gasolina:.9,.6,.6,0,0,.3,-;diesel:.8,.5,.5,0,0,.2,-;agua_oxi:.2,.2,.9,0,0,0,-;vinagre:.6,.02,.5,0,0,0,organico;chuva_ac:.2,.05,.1,0,0,0,-;cal:.5,.4,.8,.1,.1,0,-;cal_hid:.1,.1,.4,.3,0,0,-;bicarbonato:.1,0,.2,0,.4,0,-;soda_po:.3,.1,.3,0,.4,0,-;fumaca:.05,.12,.1,0,0,0,-;gas_vulc:.15,.3,.1,0,0,0,-;plastico:0,.02,0,0,0,0,-;turfa:0,0,0,.4,0,0,organico;agcl:0,.02,.7,0,0,0,-;lixo_rad:.3,.5,.3,0,0,0,-;papel:0,0,0,0,0,0,madeira;serragem:0,0,0,.05,0,0,madeira;algodao:0,0,0,0,0,0,madeira;madeira:0,0,0,0,0,0,madeira;tronco:0,0,0,0,0,0,madeira;tnt:.3,.4,.2,.1,0,0,-;polvora:.1,.1,0,.4,.3,0,-;gesso:0,0,0,.2,.05,0,-"
+}
+
+fn _from_elements(s World, id int) Bio {
+	q := s.mats
+	b := Bio{}
+	c := q.chem
+	for p in formula_parts(q.formula[id]) {
+		z := c.z[p.sym] or 0
+		if z == 0 { continue }
+		sym := p.sym
+		if one_of(sym, "Pb Hg Cd As Tl Be Sb Ba Cr Ni Co Te Ag Cu Sn Bi") || z >= 84 {
+			k := 0.25
+			if one_of(sym, "Pb Hg Cd As Tl Be") || z >= 84 { k = 0.6 }
+			b.metal = max(b.metal, k)
+			b.animal = max(b.animal, k * 0.5)
+			b.plant = max(b.plant, k * 0.4)
+			b.germ = max(b.germ, k * 0.6)
+			if one_of(sym, "Ag Cu") { b.germ = 0.9 }
+		}
+		if one_of(sym, "N P K") { b.feed += 0.3 }
+		if one_of(sym, "Ca Mg S Fe Zn Mn B Mo") { b.feed += 0.1 }
+		if one_of(sym, "F Cl Br") && id <= 118 {
+			b.plant = 0.9
+			b.animal = 0.9
+			b.germ = 1.0
+		}
+		if sym == "F" && id > 118 { b.animal = max(b.animal, 0.4) }
+	}
+	f := q.fl[id]
+	if q.wat[id] == "sol" { b.salt = 0.6 }
+	if f & (F_ACID | F_BASE) != 0 {
+		b.plant = 0.9
+		b.animal = 0.6
+		b.germ = 1.0
+	}
+	if f & F_TOXIC != 0 {
+		b.animal = max(b.animal, 0.35)
+		b.plant = max(b.plant, 0.25)
+		b.germ = max(b.germ, 0.3)
+	}
+	if id == 7 { b.feed = 0.0 }
+	b.feed = min(1.0, b.feed)
+	return b
+}
+
+fn bio_of(s World, id int) Bio {
+	while len(s.bio) <= id { append(s.bio, _from_elements(s, len(s.bio))) }
+	return s.bio[id]
+}
+
+fn bio_setup(s World) {
+	bits := {"folha": 1, "alga": 2, "musgo": 4, "semente": 8, "fruto": 16, "flor": 32, "plancton": 64, "organico": 128, "carne": 256, "madeira": 512}
+	bio_of(s, s.mats.n - 1)
+	for line in split(data_bio(), ";") {
+		i := find(line, ":")
+		v := split(line[i + 1..], ",")
+		b := s.bio[s.mats.by_key[line[..i]]]
+		b.plant = parse_float(v[0]) or 0.0
+		b.animal = parse_float(v[1]) or 0.0
+		b.germ = parse_float(v[2]) or 0.0
+		b.feed = parse_float(v[3]) or 0.0
+		b.salt = parse_float(v[4]) or 0.0
+		b.drunk = parse_float(v[5]) or 0.0
+		for k in split(v[6], "+") { b.eat = b.eat | (bits[k] or 0) }
+	}
+	// Living and organic matter.
+	s.bio[M_FOLHA].eat = 1
+	s.bio[M_RAIZ].eat = 1024
+	s.bio[M_CAULE].eat = 1
+	s.bio[M_ALGA].eat = 2
+	s.bio[M_MUSGO].eat = 4
+	s.bio[M_SEMENTE].eat = 8
+	s.bio[M_FRUTO].eat = 16
+	s.bio[M_FLOR].eat = 32
+	s.bio[M_ORGANICO].eat = 128
+	s.bio[M_CARNE].eat = 256
+	s.bio[M_COGUMELO].eat = 128
+	s.bio[M_CORAL].metal = 0.0
+}
+
+test "every material has an effect" {
+	s := world_new(32, 32, 1)
+	bio_setup(s)
+	assert len(s.bio) == s.mats.n
+	assert s.bio[82].metal > 0.5                     // lead
+	assert s.bio[M_NITRATO].feed == 1.0
+	assert s.bio[79].animal == 0.0                   // gold is harmless
+	id := mat_compound(s.mats, pair_of(s.mats.chem, 48, 17))
+	assert bio_of(s, id).metal > 0.5 && bio_of(s, id).salt > 0.0
+}

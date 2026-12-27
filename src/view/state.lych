@@ -1,0 +1,165 @@
+// The info and catalog objects of docs/PROTOCOL.md as JSON.
+import "std/json"
+import "../core/world.lych"
+import "../phys/light.lych"
+import "../phys/bodies.lych"
+import "../life/body.lych"
+import "../scene/land.lych"
+import "../scene/labs.lych"
+import "probe.lych"
+
+fn _r(x float) str {
+	k := int(x * 100.0)
+	return str(float(k) / 100.0)
+}
+
+fn info(s World, stats bool, probe_text str) str {
+	out := make([]str, 0)
+	append(out, "{\"w\":${s.w},\"h\":${s.h},\"tick\":${s.tick},\"time\":${s.time},\"day\":${_r(daylight(s))},\"season\":${s.season},\"weather\":${s.weather},\"wind\":${_r(s.wind)},\"gravity\":${_r(s.gravity)},\"temp\":${_r(s.base_temp)},\"sealed\":${s.sealed},\"clock\":${s.run_time},\"swing\":${_r(s.swing)},\"pace\":${_r(s.pace)}")
+	xs := make([]str, 0)
+	for a in s.animals {
+		sick := 0
+		if a.sick > 0 { sick = 1 }
+		append(xs, "[${a.id},${a.sp},${_r(a.x)},${_r(a.y)},${a.dir},${_r(length(s, a))},${a.state},${sick},${_r(age01(s, a))}]")
+	}
+	append(out, ",\"animals\":[${join(xs, ",")}]")
+	xs = make([]str, 0)
+	for b in s.bodies { append(xs, "[${b.kind},${_r(b.x)},${_r(b.y)},${_r(b.r)},${_r(b.a)}]") }
+	append(out, ",\"bodies\":[${join(xs, ",")}]")
+	xs = make([]str, 0)
+	for r in s.rays { append(xs, "[${r.kind},${_r(r.x)},${_r(r.y)},${_r(r.vx)},${_r(r.vy)}]") }
+	append(out, ",\"rays\":[${join(xs, ",")}]")
+	xs = make([]str, 0)
+	for l in s.labels { append(xs, "[${l.x},${l.y},${json_quote(l.text)}]") }
+	append(out, ",\"labels\":[${join(xs, ",")}]")
+	append(out, ",\"bolts\":${json_encode(s.bolts)},\"news\":${json_encode(s.news)}")
+	if len(s.grown) == 2 { append(out, ",\"grown\":${json_encode(s.grown)}") }
+	s.grown = make([]int, 0)
+	s.labels = make([]Label, 0)
+	s.bolts = make([]int, 0)
+	s.news = make([]str, 0)
+	if stats { append(out, ",\"stats\":" + _stats(s)) } else { append(out, ",\"stats\":null") }
+	if probe_text != "" { append(out, ",\"probe\":" + probe_text) } else { append(out, ",\"probe\":null") }
+	append(out, "}")
+	return join(out, "")
+}
+
+fn _stats(s World) str {
+	animals := make(map[str]int)
+	for i, n in s.pop { if n > 0 { animals[s.fauna[i].key] = n } }
+	microbes := make(map[str]int)
+	for i, n in s.germ_pop { if n > 0 { microbes[s.germs[i].key] = n } }
+	plants := make(map[str]int)
+	total := 0
+	for p in s.plants { if p.alive {
+		k := s.flora[p.sp].key
+		plants[k] = (plants[k] or 0) + 1
+		total += 1
+	} }
+	n := float(s.cn)
+	return "{\"animals\":${json_encode(animals)},\"microbes\":${json_encode(microbes)},\"species\":${json_encode(plants)},\"plants\":${total},\"o2\":${_r(sum(s.o2) / n)},\"co2\":${_r(sum(s.co2) / n)},\"water\":${s.count[M_AGUA]},\"t\":${_r(sum(s.temp) / n)},\"fissions\":${s.fissions},\"births\":${s.births},\"deaths\":${s.deaths}}"
+}
+
+struct CatMat {
+	key str
+	name str
+	formula str
+	group str
+	form int
+	color str
+	desc str
+}
+
+struct CatElement {
+	z int
+	sym str
+	name str
+	fam str
+	desc str
+	gas bool
+	color str
+}
+
+struct CatLife {
+	key str
+	name str
+	group str
+	shape str
+	c1 str
+	c2 str
+	c3 str        // plants: the second colour of the leaves
+	stem str
+	color str
+	birth str
+	role str
+	size float
+	desc str
+}
+
+struct CatScene {
+	key str
+	name str
+	desc str
+}
+
+struct Catalog {
+	materials []CatMat
+	presets []CatMat
+	elements []CatElement
+	plants []CatLife
+	animals []CatLife
+	microbes []CatLife
+	bodies []str
+	scenes []CatScene
+}
+
+fn _look(q Mats, i int) str {
+	if q.form[i] == GAS { return hex(q.c_gas[i]) }
+	if q.form[i] == LIQUID { return hex(q.c_liquid[i]) }
+	return hex(q.c_solid[i])
+}
+
+fn catalog(s World) str {
+	q := s.mats
+	c := Catalog{}
+	for i in 119..q.n {
+		if q.name[i] == "" { continue }
+		append(c.materials, CatMat{key: q.key[i], name: q.name[i], formula: subscript(q.formula[i]), group: q.group[i], form: q.form[i], color: _look(q, i), desc: q.desc[i]})
+	}
+	for line in split(data_presets(), "\n") {
+		p := split(line, "|")
+		id := q.by_key[p[2]] or (q.chem.z[p[2]] or 0)
+		t := parse_float(p[3]) or 0.0
+		color := hex(q.c_solid[id])
+		if phase_at(q, id, t) == LIQUID { color = hex(q.c_liquid[id]) }
+		append(c.presets, CatMat{key: p[0], name: p[1], formula: subscript(q.formula[id]), group: p[4], color: color, desc: p[5]})
+	}
+	for z in 1..119 {
+		e := q.chem.el[z]
+		append(c.elements, CatElement{z: z, sym: e.sym, name: e.name, fam: e.fam, desc: q.desc[z], gas: q.form[z] == GAS, color: _look(q, z)})
+	}
+	shapes := ["grass", "stalk", "tree", "conifer", "palm", "bush", "fern", "cactus", "kelp", "mushroom", "moss", "coral", "willow", "umbrella", "rosette", "sundew", "pitcher", "mimosa", "pad"]
+	for f in s.flora {
+		x := hex(f.c_leaf)
+		if f.c_flower >= 0 { x = hex(f.c_flower) }
+		append(c.plants, CatLife{key: f.key, name: f.name, group: f.group, shape: shapes[f.shape], color: hex(f.c_leaf), c1: hex(f.c_leaf), c2: x, c3: hex(f.c_leaf2), stem: hex(f.c_stem), size: float(f.high), desc: f.desc})
+	}
+	for f in s.fauna {
+		b := "o"
+		if f.birth == 'm' { b = "m" }
+		if f.birth == 'v' { b = "v" }
+		append(c.animals, CatLife{key: f.key, name: f.name, group: f.group, shape: f.shape, c1: hex(f.c1), c2: hex(f.c2), color: hex(f.c1), birth: b, size: f.size, desc: f.desc})
+	}
+	roles := ["light", "rot", "fix", "ferment", "methane", "chemo", "hunt", "graze", "tough", "virus", "germ"]
+	for g in s.germs { append(c.microbes, CatLife{key: g.key, name: g.name, role: roles[g.role], color: hex(g.color), size: g.size, desc: g.desc}) }
+	for k in 0..KINDS { append(c.bodies, body_name(k)) }
+	for line in scene_lines() {
+		p := split(line, "|")
+		append(c.scenes, CatScene{key: p[0], name: p[1], desc: p[9]})
+	}
+	for line in split(data_labs(), "\n") {
+		p := split(line, "|")
+		append(c.scenes, CatScene{key: p[0], name: p[1], desc: p[3]})
+	}
+	return json_encode(c)
+}

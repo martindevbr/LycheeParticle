@@ -1,0 +1,151 @@
+// Glass tanks seen from near: a living reef and a planted river tank. To change one, edit its lists.
+import "../core/world.lych"
+import "../sim.lych"
+import "../life/body.lych"
+import "../life/species.lych"
+import "../life/microbes.lych"
+import "../life/grow.lych"
+import "../life/plants.lych"
+import "land.lych"
+
+fn tank_reef(s World) {
+	_fill(s, 26.0, M_AREIA)
+	_mound(s, 38, 36, 33)
+	_mound(s, 78, 18, 13)
+	_mound(s, 192, 46, 44)
+	_mound(s, 146, 15, 10)
+	_plants_at(s, "coral_chifre:22 coral_cerebro:33 anemona:44 coral_r:53 leque_mar:62 coral_estrela:72 alga_bolha:82 coralina:88 halimeda:98 pena_mar:108 pena_mar:116 coral_sol:137 esponja_bola:145 coral_martelo:154 coral_mesa:163 gorgonia:171 coral_a:181 anemona_verde:190 coral_bolha:198 coral_folha:206 esponja_tubo:215 coral_v:223")
+	_crust(s)
+	_animals(s, "palhaco:2 cirurgiao:1 cirurgiao_amarelo:1 donzela:3 antias:6 grama_real:2 cardinal_banggai:3 borboleta_bicuda:1 peixe_borboleta:1 peixe_anjo:1 gobio_fogo:2 limpador:1 cavalo:1 medusa_ovo:1", 26, s.h - 40)
+	_animals(s, "enguia_jardim:3 camarao_limpador:2 camarao_arlequim:1 caranguejo_porcelana:1 eremita:1 estrela_azul:1 ourico_lapis:1 cromodoris:2 sabela:2 verme_natal:2 sepia_flamejante:1 cauri:1", s.h - 40, s.h - 16)
+	_germs(s, "ciano:80 diatomea:120 zooxantela:60 copepode:20 bacilo:50")
+}
+
+fn tank_river(s World) {
+	_fill(s, 26.0, M_AREIA)
+	_wood(s, 50, 30)
+	_wood(s, 168, -26)
+	_plants_at(s, "vallisneria_g:12 vallisneria_g:18 vallisneria_g:23 espada_amazonica:34 cabomba:42 cabomba:46 eleocharis:60 eleocharis:63 eleocharis:66 eleocharis:69 eleocharis:72 eleocharis:75 glosso:80 glosso:84 glosso:88 anubia:56 cripto:98 cripto:104 eleocharis:112 eleocharis:115 eleocharis:118 glosso:123 glosso:127 rotala:136 rotala:140 rotala:144 ludwigia:150 anubia:158 musgo_java:166 musgo_java:172 espada_amazonica:184 rotala:194 ceratofilo:202 ceratofilo:207 vallisneria_g:216 vallisneria_g:221 vallisneria_g:226")
+	_animals(s, "neon:14 rodostomo:8 mato_grosso:4 acara_disco:2 acara_bandeira:3 ramirezi:2 bagre_vidro:3 beta:1", 28, s.h - 40)
+	_animals(s, "coridora:4 cascudo:1 camarao_cereja:6 caramujo_agua:2", s.h - 34, s.h - 16)
+	_germs(s, "ciano:90 euglena:60 dafnia:20 bacilo:50")
+}
+
+fn _fill(s World, t float, sand int) {
+	s.sealed = true
+	s.base_temp = t
+	for x in 1..s.w - 1 {
+		g := s.h - 11 - int(noise1(float(x) / 34.0, 21) * 7.0)
+		for y in 18..s.h - 1 {
+			if y < g { put(s, y * s.w + x, M_AGUA, t) } else { put(s, y * s.w + x, sand, t) }
+		}
+	}
+	for c in 0..s.cn {
+		s.nut[c] = 0.8
+		s.org[c] = 0.4
+	}
+}
+
+// Live rock: a rough heap with small hollows where fish hide.
+fn _mound(s World, cx int, half int, high int) {
+	for x in cx - half..cx + half + 1 {
+		if x < 2 || x > s.w - 3 { continue }
+		d := float(x - cx) / float(half)
+		top := int(float(high) * (1.0 - d * d) * (0.5 + noise1(float(x) / 11.0, cx) * 0.55 + noise1(float(x) / 3.0, cx + 1) * 0.16))
+		for k in 0..top + 5 {
+			y := s.h - 12 - k
+			if k > 3 && k < top - 4 && noise2(float(x) / 15.0, float(y) / 8.0, cx + 3) > 0.84 { continue }
+			i := y * s.w + x
+			put(s, i, M_CALCARIO, s.base_temp)
+			// Grey stone, violet where red algae cover it, darker inside.
+			c := mix_color(0x54484a, 0xa89488, noise2(float(x) / 3.0, float(y) / 2.6, 5))
+			c = mix_color(c, 0x9c5478, clampf(noise2(float(x) / 9.0, float(y) / 6.0, 8) * 1.7 - 0.75, 0.0, 0.8))
+			paint(s, i, mix_color(c, 0x2c2834, clampf(float(top - k) * 0.02, 0.0, 0.45)))
+		}
+	}
+}
+
+// A sunken branch that rises from the sand to one side.
+fn _wood(s World, x0 int, reach int) {
+	n := 46
+	for k in 0..n {
+		u := float(k) / float(n)
+		x := x0 + int(float(reach) * u) + int(fast_sin(u * 7.0) * 2.0)
+		y := s.h - 13 - int(38.0 * u * (1.35 - u * 0.5))
+		r := 1 + int(3.4 * (1.0 - u))
+		for yy in y - r..y + r + 1 { for xx in x - r..x + r + 1 {
+			if inside(s, xx, yy) && (xx - x) * (xx - x) + (yy - y) * (yy - y) <= r * r { put(s, yy * s.w + xx, M_MADEIRA, s.base_temp) }
+		} }
+	}
+}
+
+fn _plants_at(s World, list str) {
+	for kv in key_counts(list) {
+		sp := plant_of(s, kv[0])
+		x := parse_int(kv[1]) or 0
+		if sp < 0 || x < 3 || x > s.w - 4 { continue }
+		y := _floor(s, x)
+		if s.ph[(y - 1) * s.w + x] == LIQUID { grow_now(s, sp, x, y - 1, 1.0) }
+	}
+}
+
+// The first cell of ground or rock below the water, whatever grows there.
+fn _floor(s World, x int) int {
+	y := 20
+	while y < s.h - 2 {
+		i := y * s.w + x
+		if s.ph[i] != LIQUID && !(s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL) { break }
+		y += 1
+	}
+	return y
+}
+
+// Small growth that covers the rock between the large corals.
+fn _crust(s World) {
+	keys := ["coralina", "coralina", "alga_f", "coral_estrela", "caulerpa", "coral_sol", "halimeda", "esponja_bola"]
+	for x in 4..s.w - 4 {
+		y := _floor(s, x)
+		if s.m[y * s.w + x] != M_CALCARIO || rnd(s) % 3 > 0 || s.ph[(y - 1) * s.w + x] != LIQUID { continue }
+		sp := plant_of(s, keys[rnd(s) % len(keys)])
+		if sp >= 0 { grow_now(s, sp, x, y - 1, 0.7) }
+	}
+}
+
+// Animals at free places in the water between two heights.
+fn _animals(s World, list str, y0 int, y1 int) {
+	for kv in key_counts(list) {
+		for i, f in s.fauna {
+			if f.key != kv[0] { continue }
+			for q in 0..(parse_int(kv[1]) or 1) {
+				for tries in 0..60 {
+					x := 10 + rnd(s) % (s.w - 20)
+					y := y0 + rnd(s) % (y1 - y0)
+					if on_floor(f) { y = _floor(s, x) - 3 }
+					if s.ph[y * s.w + x] != LIQUID { continue }
+					animal_add(s, i, float(x), float(y))
+					break
+				}
+			}
+		}
+	}
+}
+
+fn _germs(s World, list str) {
+	for kv in key_counts(list) { for i, g in s.germs { if g.key == kv[0] { for q in 0..(parse_int(kv[1]) or 1) {
+		x := between(s, 4.0, float(s.w - 4))
+		y := between(s, 22.0, float(s.h - 16))
+		if s.ph[int(y) * s.w + int(x)] == LIQUID { microbe_new(s, i, x, y) }
+	} } } }
+}
+
+test "life in the tanks lasts" {
+	for key in 0..2 {
+		s := sim_new(240, 144, 1)
+		if key == 0 { tank_reef(s) } else { tank_river(s) }
+		settle(s)
+		n := len(s.animals)
+		for k in 0..5000 { sim_step(s) }
+		assert n > 35
+		assert len(s.animals) * 10 > n * 8
+	}
+}

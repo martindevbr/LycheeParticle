@@ -1,0 +1,219 @@
+// Electricity as pulses: a source starts one, conductors pass it on once and then rest a moment, so
+// it runs along a wire like a wave. Devices act when a pulse reaches them.
+import "../core/world.lych"
+import "blast.lych"
+import "gadgets.lych"
+
+const REST = 9
+
+fn conducts(s World, i int) bool {
+	id := s.m[i]
+	f := s.mats.fl[id]
+	if f & F_CONDUCT != 0 { return s.ph[i] != GAS || id == M_PLASMA }
+	if id == M_AGUA || id == M_CHUVA_AC { return s.ph[i] == LIQUID && (s.ax[i] != 0 || id == M_CHUVA_AC) }
+	if id == 14 { return s.t[i] > 90.0 }     // silicon lets current through when warm
+	return false
+}
+
+fn pulse(s World, i int) {
+	if s.tick - s.el[i] < REST { return }
+	s.el[i] = s.tick
+	if len(s.pulses) < 30000 { append(s.pulses, i) }
+}
+
+fn electric_step(s World) {
+	if len(s.pulses) == 0 { return }
+	now := s.pulses
+	s.pulses = make([]int, 0)
+	for i in now {
+		if s.m[i] == M_DIODO {
+			if conducts(s, i + 1) { pulse(s, i + 1) } else if s.m[i + 1] == M_DIODO { _gate(s, i, i + 1) }
+			continue
+		}
+		if s.m[i] == M_PORTA_E {
+			_start(s, i)
+			continue
+		}
+		if !conducts(s, i) { continue }
+		_act(s, i)
+		for k in 0..4 {
+			j := near4(s, i, k)
+			if s.m[j] >= M_DIODO && s.m[j] <= M_TEMPORIZADOR { _gate(s, i, j) }
+			else if conducts(s, j) && s.m[j] != M_BATERIA && s.m[j] != M_SOLAR { pulse(s, j) }
+			else if s.m[j] == M_AGUA && s.ph[j] == LIQUID && rnd(s) % 400 == 0 { _electrolysis(s, j) }
+		}
+	}
+}
+
+fn _act(s World, i int) {
+	id := s.m[i]
+	if id == M_FIO { s.t[i] = s.t[i] + 0.05 }
+	else if id == M_RESISTENCIA {
+		if s.t[i] < 1100.0 { s.t[i] = s.t[i] + 45.0 }
+		wake(s, i)
+		warm_xy(s, i % s.w, i / s.w)
+	}
+	else if id == M_RESFRIADOR {
+		if s.t[i] > -120.0 { s.t[i] = s.t[i] - 25.0 }
+		wake(s, i)
+		warm_xy(s, i % s.w, i / s.w)
+	}
+	else if id == M_LAMPADA || id == M_NEON_L { s.t[i] = min(60.0, s.t[i] + 0.4) }
+	else if id == M_VENTILADOR {
+		c := chunk_of(s, i)
+		if c > s.cw * 2 {
+			s.vy[c - s.cw] = clampf(s.vy[c - s.cw] - 0.8, -5.0, 8.0)
+			s.vy[c - s.cw * 2] = clampf(s.vy[c - s.cw * 2] - 0.4, -5.0, 8.0)
+		}
+		wake(s, i)
+	}
+	else if id == M_DETONADOR {
+		clear(s, i)
+		explode(s, i % s.w, i / s.w, 14.0)
+	}
+	else if is_gadget(id) { gadget_act(s, i, id) }
+	else if id == M_AGUA && s.ax[i] != 0 && rnd(s) % 300 == 0 { _electrolysis(s, i) }
+}
+
+// Current through water splits it.
+fn _electrolysis(s World, i int) {
+	left := s.ax[i]
+	gas := 1
+	if rnd(s) % 3 == 0 { gas = 8 }
+	if left == M_SAL && gas == 8 && rnd(s) & 1 == 0 { gas = 17 }
+	if release(s, i, gas, s.t[i]) { say(s, "eletrolise", "2 H₂O → 2 H₂ + O₂: a corrente está separando a água.") }
+	if gas == 1 && rnd(s) & 1 == 0 { clear(s, i) }
+}
+
+// Sources, visited by chem/react.lych.
+fn source_cell(s World, i int) {
+	id := s.m[i]
+	if id == M_BATERIA { _start(s, i) }
+	else if id == M_SOLAR {
+		c := chunk_of(s, i)
+		if s.sun[c] > 0.15 && rndf(s) < s.sun[c] && _day(s) { _start(s, i) }
+	}
+	else if id == M_SENSOR && s.t[i] > 60.0 { _start(s, i) }
+	else if id == M_SENSOR_LUZ {
+		c := chunk_of(s, i)
+		if s.lr[c] + s.lg[c] > 0.5 || (s.sun[c] > 0.3 && _day(s)) { _start(s, i) }
+	}
+	else if id == M_SENSOR_AGUA { for k in 0..4 { if s.ph[near4(s, i, k)] == LIQUID {
+		_start(s, i)
+		break
+	} } }
+	else if id == M_SENSOR_VIDA { for a in s.animals { if a.state != 5 && abs(a.x - float(i % s.w)) < 10.0 && abs(a.y - float(i / s.w)) < 10.0 {
+		_start(s, i)
+		break
+	} } }
+	else if id == M_TURBINA {
+		c := chunk_of(s, i)
+		moved := false
+		for k in 0..4 { j := near4(s, i, k)
+			if s.ph[j] == LIQUID && s.tick - s.mv[j] < 3 { moved = true } }
+		if moved || abs(s.vx[c]) + abs(s.vy[c]) > 1.2 { _start(s, i) }
+	}
+	else if id == M_TERMOGERADOR {
+		low := s.t[i]
+		high := low
+		for k in 0..4 {
+			low = min(low, s.t[near4(s, i, k)])
+			high = max(high, s.t[near4(s, i, k)])
+		}
+		if high - low > 40.0 { _start(s, i) }
+	}
+	else if id == M_PORTA_NAO { if s.tick - s.ax[i] > 24 { _start(s, i) } }
+	else if id == M_TEMPORIZADOR { if s.ax[i] > 0 && s.tick >= s.ax[i] {
+		s.ax[i] = 0
+		_start(s, i)
+	} else { wake(s, i) } }
+}
+
+fn _day(s World) bool { return s.time > 0.26 && s.time < 0.74 }
+
+// A pulse from cell i comes to the logic component j.
+fn _gate(s World, i int, j int) {
+	id := s.m[j]
+	if id == M_DIODO { if j == i + 1 { pulse(s, j) } }
+	else if id == M_PORTA_NAO { s.ax[j] = s.tick }
+	else if id == M_TEMPORIZADOR { if s.ax[j] == 0 { s.ax[j] = s.tick + 60 } }
+	else if id == M_PORTA_E {
+		// ax: tick of the last pulse and the side it came from.
+		side := 0
+		if i == j + 1 { side = 1 } else if i == j - s.w { side = 2 } else if i == j + s.w { side = 3 }
+		if s.ax[j] > 0 && s.ax[j] % 4 != side && s.tick - s.ax[j] / 4 < 40 {
+			s.ax[j] = 0
+			pulse(s, j)
+		} else { s.ax[j] = s.tick * 4 + side }
+	}
+}
+
+fn _start(s World, i int) {
+	wake(s, i)
+	for k in 0..4 {
+		j := near4(s, i, k)
+		if conducts(s, j) && s.m[j] != s.m[i] { pulse(s, j) }
+	}
+}
+
+test "a pulse runs along a wire to the lamp" {
+	s := world_new(64, 48, 2)
+	r := 20 * 64
+	put(s, r + 10, M_BATERIA, 20.0)
+	for x in 11..40 { put(s, r + x, M_FIO, 20.0) }
+	put(s, r + 40, M_LAMPADA, 20.0)
+	source_cell(s, r + 10)
+	for k in 0..40 {
+		s.tick += 1
+		electric_step(s)
+	}
+	assert s.el[r + 40] > 20
+	assert len(s.pulses) == 0
+}
+
+fn _wired(key int, x int) World {
+	s := world_new(64, 48, 2)
+	s.tick = 100
+	for q in 10..40 { put(s, 20 * 64 + q, M_FIO, 20.0) }
+	put(s, 20 * 64 + x, key, 20.0)
+	return s
+}
+
+fn _run(s World, n int) {
+	for k in 0..n {
+		s.tick += 1
+		for i in 0..s.n { if s.m[i] >= M_BATERIA { source_cell(s, i) } }
+		electric_step(s)
+	}
+}
+
+test "a diode lets current through one way" {
+	for way in 0..2 {
+		s := _wired(M_DIODO, 25)
+		from := [10, 39][way]
+		pulse(s, 20 * 64 + from)
+		_run(s, 40)
+		assert (s.el[20 * 64 + 49 - from] > 100) == (way == 0)
+	}
+}
+
+test "an and gate needs both sides, a not gate gives current when quiet, a timer waits" {
+	s := _wired(M_PORTA_E, 25)
+	pulse(s, 20 * 64 + 20)
+	_run(s, 60)
+	assert s.el[20 * 64 + 30] < 100
+	pulse(s, 20 * 64 + 20)
+	pulse(s, 20 * 64 + 30)
+	put(s, 21 * 64 + 25, M_FIO, 20.0)
+	_run(s, 20)
+	assert s.el[21 * 64 + 25] > 160
+	s = _wired(M_PORTA_NAO, 25)
+	_run(s, 60)
+	assert s.el[20 * 64 + 30] > 100
+	s = _wired(M_TEMPORIZADOR, 25)
+	pulse(s, 20 * 64 + 20)
+	_run(s, 40)
+	assert s.el[20 * 64 + 30] < 100
+	_run(s, 60)
+	assert s.el[20 * 64 + 30] > 160
+}

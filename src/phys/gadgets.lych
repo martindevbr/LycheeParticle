@@ -1,0 +1,213 @@
+// Components that act on their surroundings. gadget_cell is called when chemistry visits the cell,
+// gadget_act when a pulse of current reaches it. Sensors, gates and generators are in electric.lych.
+import "../core/world.lych"
+
+const REACH = 3         // chunks around a component that acts on water, light or air
+
+fn is_gadget(id int) bool { return id >= M_AERADOR && id <= M_TERMOGERADOR }
+
+fn is_led(id int) bool { return id == M_LED_R || id == M_LED_G || id == M_LED_B || id == M_LAMPADA_UV }
+
+// These work by themselves, as if they had a battery inside.
+fn gadget_cell(s World, i int, id int) {
+	w := s.w
+	if id == M_AERADOR { _bubbles(s, i) }
+	else if id == M_FILTRO { _clean(s, i) }
+	else if id == M_ALIMENTADOR {
+		if rnd(s) % 260 == 0 && s.ph[i + w] != RIGID && s.ph[i + w] != POWDER { put(s, i + w, M_RACAO, s.t[i]) }
+	}
+	else if id == M_BOMBA { _pump(s, i) }
+	else if id == M_ESTEIRA_D { _carry(s, i, 1) }
+	else if id == M_ESTEIRA_E { _carry(s, i, -1) }
+	else if id == M_IMA { _attract(s, i) }
+	else if id == M_ASPERSOR { _sprinkle(s, i) }
+}
+
+fn gadget_act(s World, i int, id int) {
+	if id == M_VALVULA { _let_through(s, i) }
+	else if id == M_LAMPADA_UV { _sterilize(s, i) }
+}
+
+fn _bubbles(s World, i int) {
+	wake(s, i)
+	j := i - s.w
+	if s.ph[j] != LIQUID || rnd(s) % 14 != 0 { return }
+	c := chunk_of(s, j)
+	for q in 0..REACH {
+		if c - q * s.cw < 0 { break }
+		k := c - q * s.cw
+		s.o2[k] = min(1.6, s.o2[k] + 0.03)
+		s.co2[k] = max(0.6, s.co2[k] - 0.01)
+	}
+	// The bubble takes the place of a cell of water, which rises to the surface with it.
+	top := j
+	while top > s.w * 2 && s.ph[top] == LIQUID { top -= s.w }
+	if s.m[top] != M_AR { return }
+	put(s, top, s.m[j], s.t[j])
+	s.ax[top] = s.ax[j]
+	put(s, j, 8, s.t[j])
+}
+
+fn _clean(s World, i int) {
+	x := i % s.w >> 2
+	y := i / s.w >> 2
+	cx := clampi(x + rnd(s) % (REACH * 4 + 1) - REACH * 2, 0, s.cw - 1)
+	cy := clampi(y + rnd(s) % (REACH * 4 + 1) - REACH * 2, 0, s.ch - 1)
+	c := cy * s.cw + cx
+	if s.n_water[c] == 0 { return }
+	s.tox[c] = s.tox[c] * 0.8
+	s.org[c] = s.org[c] * 0.97
+	s.nut[c] = max(min(s.nut[c], 0.5), s.nut[c] * 0.99)
+	s.ph_c[c] += (7.0 - s.ph_c[c]) * 0.05
+	for q in 0..4 {
+		j := near4(s, i, q)
+		if s.ph[j] == POWDER && (s.m[j] == M_ORGANICO || s.m[j] == M_RACAO || s.m[j] == M_CARNE) && rnd(s) % 40 == 0 { put(s, j, M_AGUA, s.t[j]) }
+	}
+}
+
+// A column of pump cells lifts what is under it to the first free place above.
+fn _pump(s World, i int) {
+	from := i + s.w
+	while from < s.n - s.w && s.m[from] == M_BOMBA { from += s.w }
+	if s.ph[from] != LIQUID { return }
+	to := i - s.w
+	while to > s.w && s.m[to] == M_BOMBA { to -= s.w }
+	if s.ph[to] == LIQUID {
+		// Under water it pushes: the cell comes out at the side of the column.
+		s.vy[chunk_of(s, to)] = clampf(s.vy[chunk_of(s, to)] - 0.3, -4.0, 4.0)
+		return
+	}
+	if s.ph[to] != GAS { return }
+	for side in [1, -1] { if s.ph[to + side] == GAS {
+		swap_cells(s, from, to + side)
+		wake(s, from)
+		wake(s, to + side)
+		return
+	} }
+}
+
+fn _carry(s World, i int, d int) {
+	j := i - s.w
+	wake(s, i)
+	if s.ph[j] == POWDER || s.ph[j] == LIQUID {
+		k := j + d
+		if s.ph[k] == GAS || (s.ph[j] == POWDER && s.ph[k] == LIQUID) { swap_cells(s, j, k) }
+	}
+	for a in s.animals { if abs(a.y - float(j / s.w)) < 4.0 && abs(a.x - float(i % s.w)) < 0.6 { a.x = clampf(a.x + float(d) * 0.4, 2.0, float(s.w - 3)) } }
+	for b in s.bodies { if abs(b.x - float(i % s.w)) < b.r && abs(b.y + b.r - float(i / s.w)) < 2.5 { b.vx = clampf(b.vx + float(d) * 0.05, -1.0, 1.0) } }
+}
+
+fn _magnetic(id int) bool { return id == 26 || id == 27 || id == 28 || id == M_MAGNETITA || id == M_ACO }
+
+// Pulls a loose grain within ten cells one step nearer.
+fn _attract(s World, i int) {
+	x := i % s.w
+	y := i / s.w
+	for q in 0..6 {
+		xx := x + rnd(s) % 21 - 10
+		yy := y + rnd(s) % 21 - 10
+		if !inside(s, xx, yy) { continue }
+		j := yy * s.w + xx
+		if s.ph[j] == RIGID || !_magnetic(s.m[j]) { continue }
+		nx := xx
+		ny := yy
+		if xx < x { nx += 1 } else if xx > x { nx -= 1 }
+		if yy < y { ny += 1 } else if yy > y { ny -= 1 }
+		k := ny * s.w + nx
+		if s.ph[k] == GAS || s.ph[k] == LIQUID {
+			swap_cells(s, j, k)
+			wake(s, k)
+		}
+	}
+	for b in s.bodies { if b.kind == 1 {
+		dx := float(x) - b.x
+		dy := float(y) - b.y
+		d := dx * dx + dy * dy
+		if d < 900.0 && d > 4.0 {
+			b.vx += dx / d * 0.4
+			b.vy += dy / d * 0.4
+		}
+	} }
+}
+
+fn _sprinkle(s World, i int) {
+	x := i % s.w + rnd(s) % 49 - 24
+	y := i / s.w
+	while y < s.h - 2 && inside(s, x, y) && (s.ph[y * s.w + x] == GAS || (s.m[y * s.w + x] > M_RAIZ && s.m[y * s.w + x] <= M_MUSGO)) { y += 1 }
+	if !inside(s, x, y) { return }
+	j := y * s.w + x
+	if s.m[j] == M_TERRA || s.m[j] == M_HUMUS { s.ax[j] = max(s.ax[j], 50) }
+	s.hum[chunk_of(s, i)] = min(3.0, s.hum[chunk_of(s, i)] + 0.004)
+	if s.t[i] > 40.0 { s.t[i] = s.t[i] - 4.0 }
+	if s.m[i + s.w] == M_FOGO { clear(s, i + s.w) }
+}
+
+fn _let_through(s World, i int) {
+	a := i - s.w
+	while a > s.w && s.m[a] == M_VALVULA { a -= s.w }
+	b := i + s.w
+	while b < s.n - s.w && s.m[b] == M_VALVULA { b += s.w }
+	if (s.ph[a] == LIQUID && s.ph[b] == GAS) || (s.ph[a] == GAS && s.ph[b] == GAS && s.m[a] != s.m[b]) || (s.ph[a] == POWDER && s.ph[b] == GAS) {
+		swap_cells(s, a, b)
+		wake(s, a)
+		wake(s, b)
+	}
+}
+
+fn _sterilize(s World, i int) {
+	x := float(i % s.w)
+	y := float(i / s.w)
+	for m in s.microbes { if abs(m.x - x) < 14.0 && abs(m.y - y) < 14.0 { m.e -= 0.05 } }
+}
+
+fn _tank() World {
+	s := world_new(64, 64, 3)
+	for y in 30..60 { for x in 1..63 { put(s, y * 64 + x, M_AGUA, 20.0) } }
+	return s
+}
+
+test "bubbles bring oxygen and keep the water" {
+	s := _tank()
+	for c in 0..s.cn { s.o2[c] = 0.4 }
+	n := 0
+	for x in s.m { if x == M_AGUA { n += 1 } }
+	put(s, 50 * 64 + 20, M_AERADOR, 20.0)
+	j := 49 * 64 + 20
+	for k in 0..400 {
+		gadget_cell(s, j + 64, M_AERADOR)
+		if s.m[j] == 8 { // the bubble went up, water came down
+			i := j
+			while s.m[i - 64] == M_AGUA { i -= 64 }
+			put(s, i, M_AR, 20.0)
+			put(s, j, M_AGUA, 20.0)
+		}
+	}
+	left := 0
+	for x in s.m { if x == M_AGUA { left += 1 } }
+	assert s.o2[chunk_at(s, 20, 48)] > 0.6
+	assert abs(left - n) <= 1
+}
+
+test "a filter cleans, a pump lifts" {
+	s := _tank()
+	for c in 0..s.cn { s.n_water[c] = 16
+		s.tox[c] = 0.8 }
+	put(s, 50 * 64 + 20, M_FILTRO, 20.0)
+	for k in 0..5000 { gadget_cell(s, 50 * 64 + 20, M_FILTRO) }
+	assert s.tox[chunk_at(s, 20, 48)] < 0.1
+	for y in 20..31 { put(s, y * 64 + 40, M_BOMBA, 20.0) }
+	gadget_cell(s, 24 * 64 + 40, M_BOMBA)
+	assert s.m[19 * 64 + 41] == M_AGUA
+}
+
+test "a magnet collects iron and leaves copper" {
+	s := world_new(64, 64, 3)
+	put(s, 30 * 64 + 30, M_IMA, 20.0)
+	put(s, 30 * 64 + 36, 26, 20.0)
+	put(s, 36 * 64 + 30, 29, 20.0)
+	s.ph[30 * 64 + 36] = POWDER
+	s.ph[36 * 64 + 30] = POWDER
+	for k in 0..3000 { gadget_cell(s, 30 * 64 + 30, M_IMA) }
+	assert s.m[36 * 64 + 30] == 29
+	assert s.m[30 * 64 + 36] == M_AR
+}

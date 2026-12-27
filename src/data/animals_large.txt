@@ -1,0 +1,208 @@
+// Animals of more than about 35 cm in life. They are not in the simulator, which shows small life
+// To bring one back, move its line to animals.lych; the columns are the same.
+traira|Traíra|W|predfish|lambari,camarao,sapo|15|.6|60|2|18|8,36|6a6a44,b8ac70|agua|Nso0|Predadora de tocaia dos rios brasileiros.
+tubarao|Tubarão|W|shark|cavala,tainha,cirurgiao,arraia_prego,carne|34|.7|110|1|40|8,32|7a8a98,e8eef2|agua|Tsv1|No topo da cadeia, mantém o mar em equilíbrio.
+golfinho|Golfinho|W|dolphin|sardinha,tainha,cavala,lula,cirurgiao|26|.9|100|1|40|6,32|6f8296,dfe8ee|agua|Dgv1|Mamífero: sobe para respirar.
+tartaruga|Tartaruga-marinha|W|turtle|alga,medusa|17|.3|60|2|60|14,34|5a7a4a,9ab070|agua|Dso1|Come medusas e capim-marinho.
+jacare|Jacaré|B|croc|traira,carpa,capivara,sapo,carne|34|.5|90|2|60|12,40|4a5a34,8a9458|terra|Nso0|Pouco mudou desde os dinossauros.
+cobra|Cobra|L|snake|rato,sapo,lagarto,coelho|20|.4|60|2|20|10,42|7a5a34,c8a858|terra|Nso1|Sente o calor da presa.
+capivara|Capivara|L|capybara|folha,alga|17|.45|60|3|18|6,40|8a6038,a87848|terra|Cgv9|O maior roedor do mundo, amigo de todos.
+vaca|Vaca|L|cow|folha|26|.3|60|1|30|-10,38|f4f0ea,3a302c|terra|Dgv9|Pasta o dia todo.
+veado|Veado|L|deer|folha,fruto|22|.9|90|1|25|-15,36|a8703c,e8d0a8|terra|Cgv0|Atento a qualquer ruído.
+anta|Anta|L|tapir|folha,fruto|22|.45|70|1|30|6,38|5a4c44,7a6a60|terra|Nsv9|A jardineira da floresta: planta árvores por onde passa.
+macaco|Macaco|L|monkey|fruto,folha,flor|13|.7|70|2|25|8,40|7a5030,d8b088|terra|Dgv9|Vive nas árvores.
+onca|Onça-pintada|L|jaguar|veado,capivara,anta,vaca,coelho,tatu,macaco,carne|25|1|120|1|28|2,40|e8a83c,3a2818|terra|Csv9|A rainha da floresta. Sem ela os herbívoros acabam com o mato.
+lobo|Lobo-guará|L|wolf|coelho,rato,galinha,fruto,lagarto|21|.95|100|2|22|-10,40|c8642c,2a2020|terra|Csv2|Pernas longas para ver por cima do capim.
+arara|Arara-vermelha|A|parrot|fruto,semente|14|.8|90|2|35|8,42|e02828,2868e0|ar|Dgo0|Planta florestas ao espalhar sementes.
+gaviao|Gavião|A|hawk|rato,sabia,cobra,coelho,lagarto,galinha|13|1.1|140|1|20|-15,42|7a5838,f0e0c4|ar|Dso0|Enxerga um rato a quilômetros.
+urso|Urso-polar|B|bear|foca,bacalhau_polar,carne|28|.7|110|1|35|-60,16|f4f2ea,2a2a2a|terra|Csv3|Depende do gelo para caçar.
+pacu|Pacu|W|fish|fruto,semente,alga,folha|14|.45|45|3|15|18,36|6a6a58,d8b870|agua|Dgo0|Seus dentes parecem os de gente e servem para triturar coquinhos.
+tambaqui|Tambaqui|W|fish|semente,fruto,plancton|18|.45|50|3|20|21,36|4a4a38,a89a5c|agua|Dgo0|Nada pela mata alagada e semeia árvores da Amazônia.
+pirarucu|Pirarucu|W|predfish|cascudo,curimbata,lambari|30|.6|60|2|25|22,36|6a7060,d84838|agua|Dso0|Gigante da Amazônia que sobe para respirar ar.
+tucunare|Tucunaré|W|predfish|lambari,neon,camarao|15|.75|65|3|14|20,35|c8b040,2a3a28|agua|Dso0|A mancha na cauda imita um olho e engana quem ataca.
+dourado|Dourado|W|predfish|curimbata,lambari,piau|19|1|75|3|16|14,32|f0b020,e06818|agua|Dgo0|Salta corredeiras na piracema para desovar rio acima.
+pintado|Pintado|W|predfish|curimbata,piau,lambari|24|.55|50|3|20|16,34|a8a8a0,28282c|agua|Nso0|Usa os bigodes para achar comida na água turva do Pantanal.
+poraque|Poraquê|W|eel|lambari,camarao,tilapia|24|.45|45|2|20|21,34|3c3a34,d88a3c|agua|Nso0|Dá choques de até 860 volts, os mais fortes entre os animais.
+aruana|Aruanã|W|predfish|lambari,besouro,grilo|19|.7|70|2|15|22,35|a8b0a8,d8a880|agua|Dso0|Salta até dois metros para apanhar insetos nos galhos.
+piramboia|Piramboia|W|eel|caramujo_agua,camarao,alga|20|.3|35|2|22|18,38|5a5044,a89048|agua|Nso1|Tem pulmões e passa a seca enterrada na lama.
+truta|Truta|W|predfish|efemera,lagostim,plancton|13|.8|60|3|12|1,20|8a8a58,e06a5c|agua|Dso2|Precisa de água fria e cheia de oxigênio.
+salmao|Salmão|W|predfish|capelim,arenque,krill|18|.9|70|4|10|-1,18|a0a8b0,e8705c|agua|Dgo2|Volta do mar ao riacho onde nasceu guiado pelo cheiro.
+lucio|Lúcio|W|predfish|perca,truta,lagostim|20|.9|65|3|16|1,26|6a7a40,d0c878|agua|Dso0|Espera imóvel entre as plantas e dispara como flecha.
+esturjao|Esturjão|W|fish|organico,lagostim,caramujo_agua|30|.45|40|2|60|1,24|6a6a64,c8c4b4|agua|Nso0|Existe há 200 milhões de anos e é a origem do caviar.
+enguia|Enguia-europeia|W|eel|lagostim,caramujo_agua,organico|18|.45|40|3|25|2,28|5a5a38,c8b868|agua|Nso0|Cruza o Atlântico para se reproduzir no Mar dos Sargaços.
+tainha|Tainha|W|fish|organico,alga|13|.65|45|4|10|9,32|7a8488,d8dcd8|agua|Dgo2|Sobe a costa sul do Brasil no inverno em grandes cardumes.
+robalo|Robalo|W|predfish|camarao,tainha,sardinha|18|.8|65|3|15|17,33|a0a088,2c2c28|agua|Cso1|Vive entre o mar e o mangue. Muitos nascem machos e viram fêmeas.
+atum|Atum-azul|W|predfish|sardinha,cavala,lula|30|1.25|100|3|25|5,29|203858,c8d0d8|agua|Dgo1|Mantém o corpo mais quente que a água e atravessa oceanos.
+bacalhau|Bacalhau|W|predfish|capelim,arenque,krill|18|.55|55|5|18|-1,16|8a7c5c,d8d0b8|agua|Cgo3|Foi tão pescado que sua população no Canadá desabou em 1992.
+garoupa|Garoupa|W|predfish|siri,donzela,lagosta|19|.5|55|2|30|14,30|7a4a30,c89870|agua|Dso1|Estampa a nota de cem reais. Nasce fêmea e pode virar macho.
+mero|Mero|W|predfish|lagosta,siri,polvo|32|.4|55|1|40|18,32|8a7a50,4a4030|agua|Dso1|Pesa até 400 kg e passa a juventude no mangue.
+marlim|Marlim-azul|W|predfish|cavala,peixe_voador,lula|36|1.3|110|2|20|20,31|1c3c90,c8d4e8|agua|Dso1|Atordoa cardumes com golpes do bico.
+peixe_espada|Espadarte|W|predfish|lula,cavala,lanterna|33|1.25|110|2|15|8,30|485868,c8ccd4|agua|Nso1|Aquece os olhos para enxergar melhor no fundo frio.
+barracuda|Barracuda|W|predfish|sardinha,donzela,tainha|20|1.2|90|2|15|20,32|9aa8b0,3c4850|agua|Dso1|Atraída por brilhos, ataca em um único arranque.
+moreia|Moreia|W|eel|polvo,donzela,siri|20|.4|40|2|20|18,31|7a8a30,c0b850|agua|Nso1|Tem uma segunda mandíbula na garganta que puxa a presa.
+peixe_lua|Peixe-lua|W|fish|medusa,plancton|34|.3|50|5|20|10,29|a0a8b0,dce0e4|agua|Dso1|Pesa mais de uma tonelada e põe 300 milhões de ovos.
+enguia_pelicano|Enguia-pelicano|W|eel|camarao_fundo,lanterna|16|.2|30|3|10|2,12|201c20,e85070|agua|Tso9|Abre a boca como uma rede maior que o próprio corpo.
+celacanto|Celacanto|W|predfish|lanterna,lula|26|.3|45|1|60|10,23|3c5078,c8d0dc|agua|Nsv9|Era dado como extinto havia 66 milhões de anos até 1938.
+tubarao_branco|Tubarão-branco|W|shark|leao_marinho,atum,carne|42|1|130|1|50|10,27|68747c,f0f0ec|agua|Dsv9|Sente o campo elétrico de um coração batendo.
+tubarao_martelo|Tubarão-martelo|W|shark|arraia_prego,lula,sardinha|34|.85|110|1|35|16,31|88887c,e4e0d8|agua|Cgv1|A cabeça larga funciona como detector de presas enterradas.
+tubarao_baleia|Tubarão-baleia|W|shark|plancton|56|.4|60|1|60|19,32|3c5868,e0e8e8|agua|Dsv9|O maior peixe do mundo come alguns dos menores seres do mar.
+tubarao_lixa|Tubarão-lixa|W|shark|lagosta,siri,ourico|26|.35|60|2|25|19,32|a07850,d0b088|agua|Nsv1|Descansa em pilhas no fundo durante o dia.
+tubarao_tigre|Tubarão-tigre|W|shark|tartaruga,arraia_prego,carne,cavala|38|.8|120|2|35|18,32|607070,d8dcd4|agua|Nsv1|Engole de tudo: já acharam até placas de carro no estômago.
+tubarao_groenlandia|Tubarão-da-groenlândia|W|shark|bacalhau,foca,carne|40|.2|60|1|60|-2,10|58544c,807a70|agua|Nsv9|Pode passar de 270 anos, o vertebrado que vive mais.
+arraia_manta|Raia-manta|W|ray|plancton|40|.55|60|1|40|19,31|20242c,f0f0f0|agua|Dsv9|Tem o maior cérebro entre os peixes e dá saltos fora da água.
+arraia_prego|Raia-prego|W|ray|marisco,siri,camarao|17|.45|45|1|18|16,31|8a7850,e8e0cc|agua|Nsv1|Enterra-se na areia só com os olhos de fora.
+arraia_rio|Arraia-de-fogo|W|ray|camarao,caramujo_agua,lambari|14|.35|40|2|15|22,34|7a5a34,f0a030|agua|Nsv0|Vive nos rios da Amazônia, longe do mar que seus ancestrais deixaram.
+peixe_serra|Peixe-serra|W|ray|tainha,camarao|36|.5|60|2|35|20,33|8a8060,d8d0b8|agua|Nsv1|Uma raia que corta cardumes com o focinho dentado. Está quase extinta.
+baleia|Baleia-azul|W|whale|krill,plancton|70|.6|90|1|60|-2,28|587890,a0b4c0|agua|Dsv3|O maior animal que já existiu, com coração de quase 200 kg.
+jubarte|Baleia-jubarte|W|whale|krill,arenque,sardinha|54|.55|90|1|50|-2,29|303840,e8ecec|agua|Dgv3|Os machos cantam por horas em Abrolhos, no litoral da Bahia.
+cachalote|Cachalote|W|whale|lula_gigante,lula|58|.6|100|1|55|0,30|605850,8a8078|agua|Tgv0|Mergulha a mais de mil metros e dorme em pé.
+orca|Orca|W|dolphin|foca,salmao,leao_marinho,golfinho,arenque|38|1.1|130|1|50|-2,28|14181c,fafafa|agua|Tgv9|Cada família tem seu dialeto e suas técnicas de caça.
+beluga|Beluga|W|dolphin|bacalhau_polar,capelim,poliqueta|27|.55|80|1|35|-2,15|f4f4f0,d8dcdc|agua|Dgv0|Chamada de canário do mar pelos sons que faz.
+narval|Narval|W|dolphin|bacalhau_polar,lula,camarao_fundo|28|.6|80|1|40|-2,10|8a9090,e4e8e4|agua|Dgv0|O chifre é um dente torcido cheio de nervos.
+boto|Boto-cor-de-rosa|W|dolphin|piranha,curimbata,lambari|23|.6|70|1|30|20,34|f0a0a8,d88890|agua|Dsv1|Dobra o pescoço para nadar entre as árvores da mata alagada.
+foca|Foca-anelada|B|seal|bacalhau_polar,krill,capelim|16|.7|70|1|25|-45,16|8a8c8c,3c4044|agua|Dsv0|Abre buracos no gelo com as unhas para respirar.
+leao_marinho|Leão-marinho|B|seal|sardinha,lula,arenque|23|.85|80|1|22|0,28|7a5434,b08858|agua|Dgv1|Anda sobre as nadadeiras e aparece no Refúgio dos Lobos, no Rio Grande do Sul.
+morsa|Morsa|B|seal|marisco,poliqueta,caranguejo_neve|29|.4|60|1|35|-45,15|9a6a4c,f4ecd8|agua|Dgv3|Encontra conchas no escuro com 400 bigodes.
+foca_leopardo|Foca-leopardo|B|seal|pinguim,krill,peixe_gelo|28|.85|90|1|25|-50,10|606c74,d0d8dc|agua|Dsv1|Caçadora da Antártida que também coa krill entre os dentes.
+peixe_boi|Peixe-boi|W|seal|alga,folha|28|.25|45|1|50|18,34|787c78,a0a098|agua|Dsv9|Parente do elefante, come plantas aquáticas por oito horas ao dia.
+ariranha|Ariranha|B|seal|piranha,traira,curimbata|19|.85|70|2|15|16,38|5a3828,f0e0b8|agua|Dgv3|Famílias barulhentas enfrentam até jacarés. A mancha da garganta é única.
+lontra_marinha|Lontra-marinha|B|seal|ourico,marisco,siri|15|.6|60|1|15|0,22|5a4434,c8b8a0|agua|Dgv9|Quebra conchas com pedras e dorme de mãos dadas.
+lula_gigante|Lula-gigante|W|squid|lula,lanterna|46|.6|80|2|8|2,16|b84c40,e08a78|agua|Tso9|Tem olhos do tamanho de um prato e só foi filmada viva neste século.
+ferradura|Caranguejo-ferradura|W|crab|poliqueta,marisco|13|.15|30|4|20|4,31|6a5434,9a8050|agua|Ngo0|Parente das aranhas. O sangue azul testa a pureza de vacinas.
+marisco_gigante|Tridacna-gigante|W|clam|plancton|18|.05|20|3|60|22,32|3c70a8,60d8b0|agua|Dso1|Passa dos 200 kg e cultiva algas na própria carne.
+caravela|Caravela-portuguesa|W|jelly|sardinha,plancton|15|.15|20|3|4|16,31|6070e8,f090c8|agua|Tgo2|Não é um animal, mas uma colônia de vários que navega ao vento.
+juba_leao_mar|Água-viva-juba-de-leão|W|jelly|medusa,plancton|26|.15|25|3|5|-1,18|c85830,f0b060|agua|Tso1|Os tentáculos podem ser mais compridos que uma baleia-azul.
+verme_tubo|Verme-tubo-gigante|W|worm|organico|14|.05|10|3|40|2,40|f0f0ec,d81c24|agua|Tgo9|Não tem boca: bactérias dentro dele vivem do enxofre das fontes quentes.
+tartaruga_couro|Tartaruga-de-couro|W|turtle|medusa,caravela|27|.5|70|3|50|4,32|242c34,a0a8b0|agua|Dso1|Mergulha a mais de mil metros e desova no Espírito Santo.
+tartaruga_galapagos|Tartaruga-de-galápagos|L|turtle|folha,fruto|22|.06|45|2|60|12,38|5a5448,8a806c|terra|Dgo0|Vive mais de cem anos e sobrevive um ano sem água.
+crocodilo|Crocodilo-do-nilo|B|croc|gnu,zebra,tilapia,carne|38|.6|95|3|60|15,42|6a6a48,a8a478|terra|Tgo3|Leva os filhotes na boca com todo o cuidado.
+jacare_acu|Jacaré-açu|B|croc|piranha,capivara,pirarucu,carne|37|.55|90|3|60|14,38|28281c,c0b468|terra|Nso1|O maior predador dos rios da Amazônia.
+iguana|Iguana-verde|L|lizard|folha,flor,fruto|14|.55|55|4|15|13,40|58a848,a0c070|terra|Dso3|Tem um terceiro olho no alto da cabeça que percebe sombras.
+iguana_marinha|Iguana-marinha|B|lizard|alga|14|.4|50|2|15|13,38|383430,a85048|terra|Dgo3|Único lagarto que pasta no mar. Espirra o sal pelo nariz.
+teiu|Teiú|L|lizard|fruto,rato,caracol,grilo|16|.7|60|4|16|10,42|2c2c28,d8d4b8|terra|Dso0|Aquece o próprio corpo na época de reprodução, raro entre répteis.
+dragao_komodo|Dragão-de-komodo|L|lizard|javali,cabra,carne|30|.6|80|3|35|15,40|6a6054,948874|terra|Dso1|O maior lagarto vivo tem mordida venenosa.
+sucuri|Sucuri|B|snake|capivara,jacare,queixada|40|.3|60|4|30|13,38|5a6438,1c1c14|terra|Nsv2|A serpente mais pesada do mundo espera a presa dentro da água.
+jiboia|Jiboia|L|snake|rato,cutia,lagarto,iguana|28|.25|50|4|25|14,40|a07858,5a3424|terra|Nsv1|Sem veneno, mata apertando até o coração da presa parar.
+cascavel|Cascavel|L|snake|rato,moco,coelho|18|.35|50|3|18|10,44|a89468,5a4830|terra|Csv1|Ganha um anel no chocalho a cada troca de pele.
+jararaca|Jararaca|L|snake|rato,sapo,perereca|16|.4|50|4|15|10,36|8a7850,3c3020|terra|Nsv0|Seu veneno deu origem a um remédio para pressão alta.
+coral_verdadeira|Cobra-coral|L|snake|cobra,cecilia,lagarto|14|.35|40|2|15|12,38|e02820,181818|terra|Cso1|Come outras serpentes e se esconde sob as folhas.
+naja|Naja|L|snake|rato,sapo_cururu,lagarto|22|.45|55|3|20|14,45|5a4c38,c8b078|terra|Cso1|Abre o capuz esticando as costelas do pescoço.
+vibora|Víbora-europeia|L|snake|lemingue,ra_floresta,salamandra|13|.35|45|3|15|-15,30|8a8a80,20201c|terra|Dsv0|A serpente que vive mais ao norte, dentro do Círculo Polar.
+cobra_marinha|Cobra-marinha|W|snake|donzela,moreia|18|.55|45|2|12|16,33|e8e8d8,202830|agua|Tsv9|Respira também pela pele e raramente sai da água.
+tucano|Tucano-toco|A|toucan|fruto,besouro,semente|13|.7|80|2|20|8,40|181818,f88818|ar|Dgo0|O bico enorme é leve e solta o calor do corpo.
+harpia|Harpia|A|hawk|preguica,macaco,bugio,cutia|17|1|140|1|35|16,38|50545c,e8e8e4|ar|Dso0|Tem garras do tamanho das de um urso-pardo.
+urubu|Urubu-de-cabeça-preta|A|hawk|carne,organico|13|.8|150|2|20|4,44|1c1c1c,50484c|ar|Dgo0|Seu estômago ácido destrói doenças que matariam outros animais.
+condor|Condor-dos-andes|A|hawk|carne|22|.9|170|1|55|-20,28|181818,f0f0f0|ar|Dgo0|Plana por horas quase sem bater as asas de três metros.
+aguia_careca|Águia-careca|A|hawk|salmao,truta,pato|18|1|150|2|30|-30,32|4a3424,f8f8f4|ar|Dso0|Constrói ninhos que chegam a pesar uma tonelada.
+aguia_pescadora|Águia-pescadora|A|hawk|tainha,tilapia,truta|13|1|150|2|20|-10,40|4a3c30,f4f4f0|ar|Dso0|Gira um dedo para trás para segurar peixes lisos.
+coruja_neve|Coruja-das-neves|A|owl|lemingue,lagopode,lebre_artica|13|.85|130|5|15|-55,18|fafafa,7a7a78|ar|Tso0|Põe mais ovos nos anos em que há muitos lemingues.
+corvo|Corvo|A|bird|carne,organico,semente,lemingue|13|.85|120|4|20|-50,32|14141c,3a3a48|ar|Dso0|Resolve problemas, brinca na neve e lembra rostos.
+garca|Garça-branca|A|flamingo|lambari,tilapia,sapo,camarao|16|.65|90|3|15|4,42|fcfcfc,f0b820|ar|Dgo0|Fica parada na água por minutos e ataca em um instante.
+flamingo|Flamingo|A|flamingo|plancton,alga,camarao|19|.65|80|1|30|2,42|f890a8,fcd0d8|ar|Dgo1|Filtra lagoas salgadas com o bico de cabeça para baixo.
+tuiuiu|Tuiuiú|A|flamingo|caramujo_agua,traira,lambari,sapo|22|.65|100|2|30|12,40|fafafa,d82020|ar|Dso1|Símbolo do Pantanal, faz ninhos que duram anos.
+colhereiro|Colhereiro|A|flamingo|camarao,lagostim,barrigudinho|13|.65|75|3|12|10,40|f8a0b8,e8e0d8|ar|Dgo0|Varre a água com o bico em forma de colher.
+cegonha|Cegonha-branca|A|flamingo|gafanhoto,minhoca,ra_floresta,rato|18|.75|100|3|22|-8,42|f8f8f4,e83820|ar|Dgo0|Migra da Europa à África aproveitando o ar quente.
+ganso|Ganso-das-neves|B|duck|folha,semente|14|.9|90|4|18|-40,30|fafafa,e88868|terra|Dgo1|Viaja em V para poupar energia no ar.
+cisne|Cisne-branco|B|duck|alga,folha|23|.75|85|4|20|-25,32|fcfcfc,f08030|terra|Dso0|Casais ficam unidos por anos e defendem o lago.
+albatroz|Albatroz-errante|A|bird|lula,krill,carne|26|1|160|1|50|-15,24|fafaf8,282c30|ar|Dso1|A maior envergadura das aves: três metros e meio.
+pelicano|Pelicano|A|duck|sardinha,anchova,tainha|20|.75|100|3|22|2,38|8a7460,f0e0b8|ar|Dgo0|A bolsa do bico comporta mais comida que o estômago.
+atoba|Atobá|A|duck|sardinha,peixe_voador,lula|13|1.1|120|2|18|14,36|4a3828,f8f4ec|ar|Dgo9|Mergulha como uma flecha de 30 metros de altura.
+fragata|Fragata|A|hawk|peixe_voador,sardinha,lula|16|1|140|1|25|18,38|18181c,e81c24|ar|Dgo9|Dorme voando e rouba a pesca de outras aves.
+peru|Peru|L|hen|semente,grilo,fruto|13|.5|60|5|9|-20,36|3c2c24,d83838|terra|Dgo0|A cabeça muda de cor conforme o humor.
+pavao|Pavão|L|hen|semente,cupim,fruto|18|.5|65|4|18|4,42|1c50b8,28a070|terra|Dgo1|O azul das penas não é pigmento, é a luz dobrada.
+mutum|Mutum|L|hen|fruto,semente,caracol|14|.5|65|2|20|14,36|181820,f0b828|terra|Dso0|Engole sementes grandes e ajuda a plantar a floresta.
+seriema|Seriema|L|ostrich|cobra,rato,gafanhoto,lagarto|16|.8|85|2|20|6,42|a89880,e84c30|terra|Dso0|Bate a presa no chão até quebrá-la. Seu canto soa no Cerrado.
+ema|Ema|L|ostrich|folha,semente,gafanhoto|24|1|100|6|22|2,42|7a7068,b8b0a0|terra|Dgo0|A maior ave do Brasil. É o pai quem choca os ovos.
+avestruz|Avestruz|L|ostrich|folha,semente,flor|30|1.2|120|6|35|2,46|201c1c,f0e8e4|terra|Dgo0|Corre a 70 km/h e põe o maior ovo do mundo.
+casuar|Casuar|L|ostrich|fruto,organico|24|.9|75|2|30|16,36|1c1c20,2878d8|terra|Dso2|Tem uma garra de 12 cm e semeia a floresta da Nova Guiné.
+cachorro|Cachorro|L|wolf|carne,organico,rato|15|.85|80|4|14|-20,40|b88850,f4ece0|terra|Dgv9|Primeiro animal domesticado, amigo da gente há mais de 15 mil anos.
+equino|Cavalo|L|horse|folha,semente,fruto|28|1.1|100|1|27|-25,40|7a4424,1c1410|terra|Dgv0|Consegue cochilar de pé, travando os joelhos.
+jumento|Jumento|L|horse|folha,madeira|22|.7|85|1|30|0,46|8a8078,e8e0d8|terra|Dgv0|Forte e resistente à seca, ajudou a erguer o Nordeste.
+porco|Porco|L|pig|organico,fruto,semente,folha|19|.5|50|6|14|-5,36|f0b0a8,e08c88|terra|Dgv9|Rola na lama porque quase não transpira.
+ovelha|Ovelha|L|sheep|folha|16|.5|65|2|14|-20,35|f0ece0,4a4038|terra|Dgv2|Reconhece dezenas de rostos do rebanho por anos.
+cabra|Cabra|L|sheep|folha,madeira,fruto|15|.7|70|2|15|-10,44|b09070,f0e8dc|terra|Dgv2|As pupilas retangulares enxergam quase tudo em volta.
+bufalo|Búfalo|B|cow|folha,alga|29|.45|65|1|24|6,42|30302c,6a645c|terra|Dgv9|Os cascos largos não afundam nos campos alagados do Marajó.
+lhama|Lhama|L|sheep|folha,musgo|20|.6|85|1|20|-20,28|e8d8c0,8a5a38|terra|Dgv1|Carrega cargas nos Andes e cospe quando se irrita.
+camelo|Camelo|L|horse|folha,madeira|31|.75|100|1|38|-30,50|c09060,8a6038|terra|Dgv3|As corcovas guardam gordura, não água.
+sucuarana|Suçuarana|L|lion|veado,cutia,coelho,ema|24|1.1|115|3|18|-20,42|c09468,f0e0cc|terra|Csv9|Vive do Canadá à Patagônia, mais que qualquer outro mamífero selvagem das Américas.
+jaguatirica|Jaguatirica|L|jaguar|rato,cutia,iguana,sabia|15|.9|95|1|15|6,40|d8a860,3c2818|terra|Nsv9|Cada pelagem é única como uma impressão digital.
+leao|Leão|L|lion|zebra,gnu,gazela,carne|28|1|120|3|18|4,44|d8a860,7a4c28|terra|Cgv9|O único felino que vive em família. O rugido se ouve a 8 km.
+leopardo|Leopardo|L|jaguar|gazela,babuino,javali|23|1|110|2|17|-5,42|e0b060,2c2018|terra|Nsv9|Iça para a árvore presas mais pesadas que ele.
+guepardo|Guepardo|L|jaguar|gazela,lebre|22|1.3|130|4|12|6,44|e8c078,1c1814|terra|Dsv9|Chega a 100 km/h em poucos segundos, mas cansa em menos de um minuto.
+tigre|Tigre|L|jaguar|javali,veado,bufalo|31|1|115|3|18|-35,40|f08020,181410|terra|Csv9|Gosta de água e nada quilômetros. A pele também é listrada.
+hiena|Hiena-malhada|L|wolf|carne,gnu,gazela,zebra|21|.95|110|2|20|4,44|a89068,3c2c20|terra|Ngv9|As fêmeas mandam no clã, e a mordida quebra ossos.
+lobo_cinzento|Lobo-cinzento|L|wolf|alce,rena,castor,carne|21|1.05|125|5|13|-50,32|8a8880,d8d4c8|terra|Cgv3|A família caça unida e cuida junta dos filhotes.
+raposa|Raposa-vermelha|L|fox|rato,coelho,fruto,codorna|13|.95|100|5|9|-35,36|d86820,f8f4ec|terra|Csv3|Mergulha na neve em cima do rato que ouviu lá embaixo.
+cachorro_mato|Cachorro-do-mato|L|fox|rato,fruto,caranguejeira,uca|13|.85|85|4|11|4,40|8a8070,2c2824|terra|Nsv0|Casais percorrem juntos a borda das matas à noite.
+lince|Lince|L|cat|lebre_artica,lagopode,esquilo|18|1|110|3|14|-45,28|a88c68,f0e8dc|terra|Csv0|As patas largas funcionam como raquetes de neve.
+urso_pardo|Urso-pardo|B|bear|fruto,salmao,folha,alce,carne|30|.9|100|2|28|-40,32|6a4428,9a7048|terra|Dsv1|Dorme até sete meses por ano sem perder os músculos.
+panda|Panda-gigante|L|bear|folha,madeira|25|.4|60|1|25|-10,28|fafafa,181818|terra|Dsv0|Passa doze horas por dia comendo bambu.
+castor|Castor|B|capybara|madeira,folha,alga|15|.45|50|4|16|-45,28|6a4430,3c3430|terra|Ngv3|Suas represas criam lagos onde vivem centenas de espécies.
+paca|Paca|L|capybara|fruto,folha,semente|14|.75|55|1|14|10,38|8a4c2c,f4e8dc|terra|Nsv9|Mergulha no rio para fugir da onça.
+tamandua|Tamanduá-bandeira|L|anteater|cupim,formiga|24|.45|45|1|18|8,42|5a5450,f0ece4|terra|Dsv9|Come 30 mil insetos por dia com uma língua de 60 cm.
+queixada|Queixada|L|pig|fruto,semente,minhoca|18|.65|55|2|15|10,40|3c342c,e8e0d4|terra|Dgv9|Bandos de centenas batem os dentes para assustar a onça.
+javali|Javali|L|pig|semente,organico,fruto,minhoca|21|.75|60|6|14|-25,38|4a3c30,8a7460|terra|Ngv3|Ancestral do porco. No Brasil é invasor e revira nascentes.
+cervo_pantanal|Cervo-do-pantanal|B|deer|folha,alga|27|.85|90|1|18|12,40|b86830,1c1814|terra|Cgv9|O maior veado da América do Sul tem membranas entre os dedos.
+alce|Alce|L|deer|folha,alga,madeira|34|.9|85|1|20|-50,24|5a4030,b0946c|terra|Csv2|Mergulha até seis metros para comer plantas do fundo do lago.
+rena|Rena|L|deer|musgo,folha|25|1|95|1|15|-60,20|8a7460,f0e8dc|terra|Dgv2|Machos e fêmeas têm chifres. Os olhos ficam azuis no inverno.
+boi_almiscarado|Boi-almiscarado|L|cow|folha,musgo|28|.6|70|1|20|-60,14|3c2c20,b8a080|terra|Dgv1|O rebanho faz um círculo de chifres ao redor dos filhotes.
+bisao|Bisão|L|cow|folha|34|.85|75|1|20|-40,34|4a3020,7a5434|terra|Dgv1|Eram 60 milhões na América do Norte e quase sumiram em um século.
+gnu|Gnu|L|cow|folha|27|1.1|90|1|18|6,42|5a5450,2c2824|terra|Dgv2|Mais de um milhão migram todo ano atrás da chuva.
+gazela|Gazela|L|deer|folha,flor|17|1.25|110|1|12|6,45|c89458,fcf8f0|terra|Dgv9|Pula alto diante do predador para mostrar que está em forma.
+zebra|Zebra|L|zebra|folha|27|1.15|100|1|25|2,42|fafaf4,181818|terra|Dgv9|As listras confundem as moscas que picam.
+girafa|Girafa|L|giraffe|folha,flor|37|1|140|1|25|6,44|e0a850,8a4c20|terra|Dsv9|Dorme menos de duas horas por dia e tem língua roxa.
+elefante|Elefante-africano|L|elephant|folha,madeira,fruto|46|.7|100|1|60|4,44|8a8480,b0a8a0|terra|Tgv9|Ouve com os pés as vibrações de outros a quilômetros.
+rinoceronte|Rinoceronte-branco|L|rhino|folha|36|.8|50|1|45|4,42|8a8a84,b0aca4|terra|Dgv9|O chifre é de queratina, como as unhas.
+hipopotamo|Hipopótamo|B|hippo|folha,alga|36|.6|60|1|42|12,42|7a6468,d8a0a0|terra|Ngv9|Sua um líquido vermelho que serve de protetor solar.
+canguru|Canguru-vermelho|L|kangaroo|folha,flor|24|1.15|95|1|18|0,46|b86840,e8d0b8|terra|Cgv9|O filhote nasce do tamanho de um feijão e cresce na bolsa.
+chimpanze|Chimpanzé|L|ape|fruto,folha,cupim|18|.7|80|1|40|15,38|201c1c,b08870|terra|Dgv9|Pesca cupins com gravetos que ele mesmo prepara.
+gorila|Gorila|L|ape|folha,fruto,madeira|24|.55|70|1|38|8,36|28282c,8a8a88|terra|Dgv9|Um gigante tranquilo que monta uma cama nova toda noite.
+orangotango|Orangotango|L|ape|fruto,folha,cupim|20|.45|70|1|42|18,36|c05c20,5a3c30|terra|Dsv9|O filhote fica com a mãe por até oito anos.
+bugio|Bugio|L|monkey|folha,fruto,flor|15|.5|70|1|20|4,38|8a3c1c,c87030|terra|Dgv9|Seu ronco atravessa quilômetros de mata.
+lemure|Lêmure-de-cauda-anelada|L|monkey|fruto,folha,flor|13|.8|70|1|18|8,40|a0a09c,1c1c1c|terra|Dgv2|Vive em Madagascar e toma sol de braços abertos.
+babuino|Babuíno|L|monkey|fruto,semente,folha,gafanhoto|18|.85|90|1|28|2,42|8a7c54,b89c70|terra|Dgv9|Amizades longas ajudam as mães a criar os filhotes.
+minhocucu|Minhocuçu|S|worm|organico,folha|14|.1|14|1|12|14,34|8a4c44,c08880|solo|Nso0|Passa de meio metro e se enrola em uma câmara na seca do Cerrado.
+abutre|Abutre-de-rüppell|A|hawk|carne|19|.95|170|1|30|4,45|5a4c3c,e8dcc8|ar|Dgo3|Já colidiu com um avião a 11 mil metros, o voo mais alto registrado de uma ave.
+carpa|Carpa|W|fish|alga,organico,plancton|12|.35|45|2|16|2,34|e8e0d0,e0542c|agua|Dgo0|Revira o fundo atrás de comida.
+coelho|Coelho|L|rabbit|folha,semente|9|.8|55|4|10|-12,36|b8a088,f4ece0|terra|Cgv0|Reproduz depressa e corre muito.
+galinha|Galinha|L|hen|semente,minhoca,besouro,formiga|8|.4|40|3|12|-2,38|c8642c,f0d8a8|terra|Dgo9|Cisca o chão atrás de sementes e insetos.
+tatu|Tatu|L|armadillo|formiga,besouro,minhoca|10|.4|40|2|14|6,40|a08a70,c8b498|terra|Nsv0|Cava em busca de formigas.
+coruja|Coruja|A|owl|rato,besouro,lagarto|11|.8|110|2|18|-15,38|a88860,f0e4cc|ar|Nso2|Voa sem fazer barulho, caça à noite.
+pinguim|Pinguim|B|penguin|krill,peixe_gelo,lula|11|.6|80|2|20|-50,18|20242c,f8f8f8|terra|Dgo3|Voa debaixo da água.
+curimbata|Curimbatá|W|fish|organico,alga|12|.5|45|4|14|14,34|9a9c98,d0ccc0|agua|Dgo0|Come lodo e recicla os nutrientes do rio.
+lagosta|Lagosta|W|lobster|marisco,organico,alga|12|.3|35|4|25|12,30|b04428,f0a060|agua|Ngo1|Marcha em fila indiana pelo fundo durante a migração.
+caranguejo_neve|Caranguejo-das-neves|W|crab|poliqueta,organico,carne|11|.2|30|4|14|-2,10|d07040,f0c098|agua|Tso0|As pernas finas o carregam pelo fundo gelado.
+jabuti|Jabuti|L|turtle|fruto,folha,flor|11|.08|40|2|60|13,40|4a3820,e8a030|terra|Dso0|Passa semanas sem comer e espalha sementes pela mata.
+tracaja|Tracajá|B|turtle|folha,alga,fruto|12|.2|45|3|45|14,38|4a4a3c,e8c838|terra|Dgo1|O calor do ninho decide se nascem machos ou fêmeas.
+ararinha_azul|Ararinha-azul|A|parrot|semente,fruto|12|.8|85|2|28|16,42|4a88d0,a8c8e8|ar|Dso3|Extinta na natureza em 2000, voltou à Caatinga em 2022.
+papagaio|Papagaio-verdadeiro|A|parrot|fruto,semente,flor|10|.75|80|2|40|8,40|38a038,f8d820|ar|Dgo0|Fica com o mesmo par por toda a vida e aprende palavras.
+carcara|Carcará|A|hawk|carne,rato,lagarto|11|.8|120|2|20|4,42|2c241c,e8843c|ar|Dso0|Anda atrás de queimadas e tratores para catar o que foge.
+falcao|Falcão-peregrino|A|hawk|pombo,andorinha,pardal|10|1.3|160|3|15|-30,42|4c5868,e8e0d0|ar|Dso0|O animal mais veloz: passa de 320 km/h em mergulho.
+suindara|Suindara|A|owl|rato,morcego|9|.8|120|4|10|-10,40|e0b878,fcf8f0|ar|Nso0|A face em coração leva o som até os ouvidos.
+pombo|Pombo|A|bird|semente,organico|8|.95|85|2|10|-20,42|788090,50a088|ar|Dgo9|Encontra o caminho de casa pelo campo magnético e pelo cheiro.
+gralha_azul|Gralha-azul|A|bird|semente,fruto,besouro|10|.8|85|3|15|-6,32|2858b8,141828|ar|Dgo0|Enterra pinhões e planta novas araucárias sem querer.
+quero_quero|Quero-quero|L|bird|grilo,minhoca,besouro|8|.7|80|4|12|-4,40|8a8478,1c1c20|terra|Tgo0|Tem esporões nas asas e finge estar ferido para afastar intrusos do ninho.
+guara|Guará|A|flamingo|chama_mare,camarao,caramujo_agua|12|.75|80|2|16|16,38|f03020,20181c|ar|Dgo0|Fica vermelho por causa dos caranguejos que come no mangue.
+pato|Pato|B|duck|alga,semente,caramujo_agua|10|.7|75|5|12|-20,38|1c6a48,b0a898|terra|Dgo0|Dorme com metade do cérebro acordada.
+marreco|Marreca-irerê|B|duck|semente,alga|9|.8|75|5|10|6,42|7a4828,f8f4f0|terra|Ngo1|Assobia em bando ao voar de noite.
+gaivota|Gaivota|A|bird|anchova,siri,organico,carne|11|.8|100|3|18|-20,34|f8f8f8,8a98a8|ar|Dgo0|Derruba mariscos nas pedras para quebrar a concha.
+papagaio_mar|Papagaio-do-mar|A|penguin|capelim,arenque|7|.85|80|1|20|-25,20|1c1c20,f07020|ar|Dgo0|Carrega mais de dez peixinhos de uma vez no bico colorido.
+andorinha_artico|Trinta-réis-ártico|A|bird|capelim,krill|7|1.2|110|2|22|-30,28|e8ecf0,d82820|ar|Dgo1|Vai de um polo ao outro todo ano e vê dois verões.
+pinguim_magalhaes|Pinguim-de-magalhães|B|penguin|anchova,sardinha,lula|9|.6|75|2|18|-8,30|282828,f4f4f0|terra|Dgo0|Todo inverno alguns chegam cansados às praias do Brasil.
+lagopode|Lagópode|L|hen|folha,semente,fruto|7|.6|65|6|6|-50,16|fafafa,8a7458|terra|Dgo0|Branco no inverno, marrom no verão, com penas até nos pés.
+kiwi|Kiwi|L|hen|minhoca,besouro,fruto|8|.45|35|1|25|-2,26|7a5c40,a88860|terra|Nso3|Fareja com narinas na ponta do bico.
+gato|Gato|L|cat|rato,pardal,lagartixa|11|.95|85|4|15|-10,40|d88838,f8f0e4|terra|Csv0|Passa dois terços da vida dormindo.
+raposa_artico|Raposa-do-ártico|L|fox|lemingue,lagopode,carne|12|.9|100|7|8|-60,18|fafafa,a8a8a4|terra|Tsv0|Só começa a tremer de frio a 70 graus negativos.
+feneco|Feneco|L|fox|gafanhoto,rato,escorpiao,fruto|8|.9|90|3|11|4,48|e8c890,fcf4e4|terra|Ngv3|As orelhas enormes soltam calor e ouvem insetos sob a areia.
+quati|Quati|L|fox|fruto,aranha,besouro,minhoca|12|.75|65|4|13|6,40|8a5834,2c2018|terra|Dgv0|As fêmeas andam em bandos com a cauda erguida.
+mao_pelada|Mão-pelada|B|fox|uca,lagostim,ra_touro,fruto|12|.7|70|3|12|4,40|7a746c,1c1c1c|terra|Nsv0|Procura comida na água apalpando com os dedos.
+suricato|Suricato|L|squirrel|escorpiao,besouro,cupim|7|.8|95|4|11|0,44|b89870,3c2c20|terra|Dgv9|Reveza sentinelas e ensina os filhotes a tirar o ferrão da presa.
+porco_espinho|Porco-espinho|L|hedgehog|folha,fruto,madeira|12|.35|45|1|15|6,40|3c3028,d8c898|terra|Nsv9|Os pelos duros se soltam e ficam presos em quem ataca.
+cutia|Cutia|L|capybara|semente,fruto|11|.9|70|2|14|10,40|a06030,d09050|terra|Dsv9|Planta castanheiras ao esquecer onde escondeu as sementes.
+moco|Mocó|L|capybara|folha,madeira,flor|8|.75|60|2|9|14,45|9a8c78,c87848|terra|Dgv9|Salta entre as pedras do sertão e sobe em árvores.
+lebre|Lebre|L|rabbit|folha,madeira|11|1.2|85|3|9|-12,42|a88860,f4ece0|terra|Csv9|Nasce de olhos abertos e pronta para correr.
+lebre_artica|Lebre-do-ártico|L|rabbit|musgo,folha,madeira|11|1.1|80|5|7|-55,18|fcfcfc,282828|terra|Cgv0|Junta-se às centenas para se aquecer no inverno polar.
+preguica|Bicho-preguiça|L|sloth|folha,fruto|12|.05|35|1|25|16,36|a09478,6a8a50|terra|Tsv9|Desce da árvore uma vez por semana. Algas crescem em seu pelo.
+coala|Coala|L|sloth|folha|12|.15|45|1|16|0,38|94949c,f0f0ec|terra|Nsv1|Dorme vinte horas para digerir as folhas tóxicas do eucalipto.
+ornitorrinco|Ornitorrinco|B|seal|lagostim,poliqueta_rio,minhoca|9|.45|35|2|14|0,28|5a4030,3c3c40|terra|Nso1|Mamífero que põe ovos, tem bico e percebe eletricidade.
+mico_leao|Mico-leão-dourado|L|monkey|fruto,flor,grilo|8|.85|70|2|14|12,36|f08c20,7a3c18|terra|Dgv2|Restavam 200 nos anos 1970. Hoje passam de 4 mil no Rio de Janeiro.

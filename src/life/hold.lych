@@ -1,0 +1,164 @@
+// Nothing of a plant hangs in the air. Each plant is looked at in turn: what no longer hangs together
+// with its foot falls as litter, and floating leaves go up and down with the water.
+import "../core/world.lych"
+import "bio.lych"
+import "flora.lych"
+import "grow.lych"
+import "plants.lych"
+import "organs.lych"
+
+const HOLD_EVERY = 1
+
+fn hold_step(s World) {
+	if len(s.plants) == 0 { return }
+	for k, p in s.plants { if p.alive && (k + s.tick) % 12 == 0 && s.flora[p.sp].shape == SH_PAD { float_pad(s, k, p) } }
+	if s.tick % HOLD_EVERY != 0 { return }
+	k := s.tick / HOLD_EVERY % len(s.plants)
+	if s.plants[k].alive { drop_loose(s, k, s.plants[k]) }
+}
+
+// Cells that cannot be reached from the foot, with gaps of one cell allowed.
+fn drop_loose(s World, k int, p Plant) int {
+	sh := s.flora[p.sp].shape
+	if sh == SH_MOSS || sh == SH_CORAL || len(p.cells) < 2 { return 0 }
+	if len(s.mark) != s.n { s.mark = make([]int, s.n) }
+	s.marks += 1
+	now := s.marks * 2       // now: of this plant, now + 1: reached
+	way := make([]int, 0)
+	low := -1
+	for i in p.cells {
+		if !owns(s, k, i) { continue }
+		s.mark[i] = now
+		if i > low { low = i }
+		if i / s.w >= p.y - 3 && abs(i % s.w - p.x) < 5 {
+			s.mark[i] = now + 1
+			append(way, i)
+		}
+	}
+	if low < 0 { return 0 }
+	if len(way) == 0 {
+		s.mark[low] = now + 1
+		append(way, low)
+	}
+	at := 0
+	while at < len(way) {
+		i := way[at]
+		at += 1
+		for dy in -2..3 { for dx in -2..3 {
+			j := i + dy * s.w + dx
+			if j > 0 && j < s.n && s.mark[j] == now {
+				s.mark[j] = now + 1
+				append(way, j)
+			}
+		} }
+	}
+	n := 0
+	for i in p.cells {
+		if s.mark[i] != now || !owns(s, k, i) { continue }
+		if s.m[i] == M_TRONCO { s.m[i] = M_MADEIRA } else { s.m[i] = M_ORGANICO }
+		s.ph[i] = POWDER
+		s.ax[i] = 0
+		wake(s, i)
+		n += 1
+	}
+	return n
+}
+
+// Moves the leaves and flowers of a water lily one row when the water has fallen or risen.
+fn float_pad(s World, k int, p Plant) {
+	row := 0
+	for i in p.cells { if s.m[i] == M_FOLHA && owns(s, k, i) { row = max(row, i / s.w) } }
+	if row < 6 || row >= s.h - 3 { return }
+	n := 0
+	dry := 0
+	under := 0
+	for i in p.cells {
+		if i / s.w != row || s.m[i] != M_FOLHA || !owns(s, k, i) { continue }
+		n += 1
+		if s.ph[i + s.w] == GAS { dry += 1 }
+		if s.ph[i - s.w] == LIQUID { under += 1 }
+	}
+	step := 0
+	if dry * 2 > n { step = 1 }
+	else if under * 2 > n { step = -1 }
+	if step == 0 { return }
+	top := make([]int, 0)
+	for i in p.cells { if owns(s, k, i) && s.m[i] != M_ALGA && s.m[i] != M_RAIZ && i / s.w <= row { append(top, i) } }
+	sort(top, fn(a int, b int) bool { return a < b })
+	// First those in front, so that each finds its place free.
+	for q in 0..len(top) {
+		i := top[q]
+		if step > 0 { i = top[len(top) - 1 - q] }
+		j := i + step * s.w
+		if s.ph[j] == RIGID {
+			if s.m[j] != M_ALGA || !owns(s, k, j) { continue }
+			clear(s, j)           // the end of the stem
+		}
+		swap_cells(s, i, j)
+		wake(s, i)
+		wake(s, j)
+	}
+	for list in [p.cells, p.leaves] { for q, i in list { if i / s.w <= row && s.m[i] != M_ALGA && _went(s, k, top, i) { list[q] = i + step * s.w } } }
+	for o in s.organs {
+		if !o.alive || o.plant != k { continue }
+		o.y += step
+		for q in 0..len(o.cells) { o.cells[q] = o.cells[q] + step * s.w }
+	}
+	// The stem reaches the leaf again.
+	if step < 0 {
+		x := p.x
+		for i in p.cells { if s.m[i] == M_ALGA && i / s.w <= row + 2 && owns(s, k, i) { x = i % s.w } }
+		grow_cell(s, k, p, x, row, M_ALGA)
+	}
+}
+
+fn _went(s World, k int, top []int, i int) bool {
+	a := 0
+	b := len(top) - 1
+	while a <= b {
+		c := (a + b) / 2
+		if top[c] == i { return true }
+		if top[c] < i { a = c + 1 } else { b = c - 1 }
+	}
+	return false
+}
+
+fn _pond() World {
+	s := world_new(96, 96, 5)
+	bio_setup(s)
+	for y in 70..95 { for x in 1..95 { put(s, y * 96 + x, M_TERRA, 20.0) } }
+	for y in 50..70 { for x in 1..95 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+	return s
+}
+
+test "lilies follow the water down and up" {
+	s := _pond()
+	sp := 0
+	for i, f in s.flora { if f.key == "lotus" { sp = i } }
+	k := grow_now(s, sp, 48, 69, 1.0)
+	p := s.plants[k]
+	for gone in 0..6 {
+		for x in 1..95 { if s.ph[(50 + gone) * 96 + x] == LIQUID { clear(s, (50 + gone) * 96 + x) } }
+		for q in 0..3 { float_pad(s, k, p) }
+	}
+	low := 0
+	dry := 0
+	for i in p.cells { if owns(s, k, i) && s.m[i] == M_FOLHA { low = max(low, i / 96) } }
+	for i in p.cells { if owns(s, k, i) && s.m[i] == M_FOLHA && i / 96 == low && s.ph[i + 96] == GAS { dry += 1 } }
+	assert low >= 54
+	assert dry < 5
+	assert drop_loose(s, k, p) == 0
+}
+
+test "what is cut off falls" {
+	s := _pond()
+	for y in 40..70 { for x in 1..95 { put(s, y * 96 + x, M_AR, 20.0) } }
+	sp := 0
+	for i, f in s.flora { if f.key == "girassol" { sp = i } }
+	k := grow_now(s, sp, 48, 69, 1.0)
+	p := s.plants[k]
+	assert drop_loose(s, k, p) == 0
+	for y in 58..62 { for x in 30..66 { if s.m[y * 96 + x] != M_AR { clear(s, y * 96 + x) } } }
+	assert drop_loose(s, k, p) > 3
+	for i in p.cells { if owns(s, k, i) { assert i / 96 >= 61 } }
+}

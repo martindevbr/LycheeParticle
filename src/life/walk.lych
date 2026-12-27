@@ -1,0 +1,285 @@
+// Movement of animals through the cells: walking and climbing, swimming, flying, burrowing.
+import "../core/world.lych"
+import "body.lych"
+import "mind.lych"
+import "species.lych"
+import "gallery.lych"
+
+// Can it be walked through? Plants do not stop animals.
+fn free_cell(s World, i int) bool {
+	p := s.ph[i]
+	if p == GAS || p == LIQUID { return true }
+	id := s.m[i]
+	return p == RIGID && id >= M_CAULE && id <= M_MUSGO
+}
+
+fn move_animal(s World, a Animal, f Fauna) {
+	if a.state == 5 { return }
+	k := f.speed * a.spd * s.pace
+	if a.state == 2 { k = k * 1.6 }
+	else if a.state == 1 && a.prey > 0 { k = k * 1.45 }
+	else if a.state == 0 { k = k * 0.45 }
+	else if a.state == 4 { k = 0.0 }
+	if is_larva(s, a) { k = 0.07 }
+	else if age01(s, a) < 0.25 { k = k * 0.8 }
+	if a.sick > 0 { k = k * 0.6 }
+	if a.e < 0.08 { k = k * 0.6 }
+	k = min(k, 2.4)
+	mode := mode_of(s, a)
+	if a.drunk > 0.2 && rnd(s) % 9 == 0 { a.tx = a.x + between(s, -12.0, 12.0) }
+	i := cell_at(s, a.x, a.y)
+	if mode == SWIM { _swim(s, a, f, k, i) }
+	else if mode == FLY { _fly(s, a, f, k, i) }
+	else if mode == BURROW { _burrow(s, a, k, i) }
+	else { _walk(s, a, f, k, i) }
+	a.x = clampf(a.x, 2.0, float(s.w) - 3.0)
+	a.y = clampf(a.y, 2.0, float(s.h) - 3.0)
+	if a.vx > 0.045 { a.dir = 1 }
+	if a.vx < -0.045 { a.dir = -1 }
+}
+
+fn _steer(a Animal, k float, ease float) {
+	dx := a.tx - a.x
+	dy := a.ty - a.y
+	d := sqrt(dx * dx + dy * dy)
+	wx := 0.0
+	wy := 0.0
+	if d > 1.0 {
+		wx = dx / d * k
+		wy = dy / d * k
+	}
+	a.vx += (wx - a.vx) * ease
+	a.vy += (wy - a.vy) * ease
+}
+
+fn _wet(s World, i int) bool { return s.ph[i] == LIQUID || (s.ph[i] == RIGID && s.m[i] == M_ALGA) }
+
+fn _swim(s World, a Animal, f Fauna, k float, i int) {
+	if a.state == 1 && a.prey > 0 && _leap(s, a, f, i) { return }
+	if !_wet(s, i) {
+		// Out of the water: falls and flaps about.
+		a.vy = min(1.5, a.vy + 0.06 * s.gravity / 9.8)
+		if free_cell(s, cell_at(s, a.x, a.y + a.vy + 1.0)) { a.y += a.vy }
+		else {
+			a.vy = 0.0
+			if rnd(s) & 31 == 0 { a.vy = -0.7
+				a.y -= 1.0
+				a.vx = between(s, -0.5, 0.5) }
+		}
+		if free_cell(s, cell_at(s, a.x + a.vx, a.y)) { a.x += a.vx }
+		return
+	}
+	rooted := is_rooted(f)
+	bottom := on_floor(f)
+	if bottom && (a.state != 2 || rooted) { a.ty = a.y + 3.0 }
+	if rooted {
+		a.tx = a.x
+		a.vx = 0.0
+	}
+	if bottom || f.shape == "jelly" { _steer(a, k, 0.08) } else { _stroke(s, a, k) }
+	if a.state == 4 && bottom { a.vy = 0.1 }
+	if f.shape == "jelly" { a.vy += sin_wave(s.tick + a.id * 37) * 0.02 + 0.004 }
+	c := chunk_of(s, i)
+	nx := a.x + a.vx + s.vx[c] * 0.05
+	ny := a.y + a.vy + s.vy[c] * 0.05
+	half := length(s, a) * 0.25
+	if _wet(s, cell_at(s, nx + float(a.dir) * half, a.y)) { a.x = nx } else { a.vx = -a.vx * 0.5
+		a.tx = a.x - (a.tx - a.x) }
+	up := -min(half, 4.0) * 0.6
+	if ny > a.y { up = min(half, 4.0) }
+	if _wet(s, cell_at(s, a.x, ny + up)) { a.y = ny }
+	else {
+		a.vy = 0.0
+		if ny < a.y { a.ty = a.y + 6.0 } else if !bottom { a.ty = a.y - 6.0 }
+	}
+}
+
+// Jumps at an insect over the water. The way up and down is in _swim, the bite in feed.lych.
+fn _leap(s World, a Animal, f Fauna, i int) bool {
+	if (s.tick + a.id) % 24 != 0 || !_wet(s, i) || !has(s.by_id, a.prey) { return false }
+	o := s.by_id[a.prey]
+	high := a.y - o.y
+	if abs(o.x - a.x) > f.size + 3.0 || high < 1.0 || high > 16.0 || s.ph[cell_at(s, o.x, o.y)] == LIQUID { return false }
+	for d in 1..7 {
+		j := i - d * s.w
+		if j < s.w || is_solid(s, j) { return false }
+		if s.ph[j] == GAS {
+			a.y -= float(d)
+			a.vy = -sqrt(0.12 * (high + 1.0))
+			a.vx = clampf((o.x - a.x) * 0.06, -0.8, 0.8)
+			a.e -= 0.004
+			say(s, "salto" + f.key, "${f.name} saltou para fora da água atrás de um inseto.")
+			return true
+		}
+	}
+	return false
+}
+
+// A fish beats its tail for a moment and then glides. It turns along a curve, and hangs in the water
+// between two trips. Hunting and fleeing are one long effort.
+const STROKE = 96
+
+fn _stroke(s World, a Animal, k float) {
+	if a.state == 4 {
+		// Asleep it hangs still and sinks a little.
+		a.vx = a.vx * 0.95
+		a.vy = a.vy * 0.95 + sin_wave(s.tick + a.id * 37) * 0.0012 + 0.0006
+		return
+	}
+	if a.state == 1 || a.state == 2 {
+		_steer(a, k, 0.09)
+		return
+	}
+	beat := (s.tick + a.id * 53) % (STROKE + a.id % 5 * 13)
+	rest := (s.tick / 400 + a.id * 7) % 5 == 0
+	if beat < 26 && !rest { _steer(a, k * 2.1, 0.05) }
+	else {
+		drag := 0.985
+		if rest { drag = 0.96 }
+		a.vx = a.vx * drag
+		a.vy = a.vy * drag * 0.98 + sin_wave(s.tick + a.id * 37) * 0.0015
+	}
+}
+
+fn sin_wave(t int) float {
+	x := float(t % 120) / 60.0
+	if x < 1.0 { return x * (1.0 - x) * 4.0 }
+	return -(x - 1.0) * (2.0 - x) * 4.0
+}
+
+fn _fly(s World, a Animal, f Fauna, k float, i int) {
+	below := cell_at(s, a.x, a.y + length(s, a) * 0.3 + 1.0)
+	held := !(s.ph[below] == GAS || s.ph[below] == LIQUID)
+	if a.state == 4 {
+		// Sleeps on what holds it; when that is gone it flies up again.
+		a.vx = 0.0
+		a.vy = 0.0
+		if !held {
+			a.state = 0
+			a.think = 0
+		}
+		return
+	}
+	if s.o2[chunk_of(s, i)] <= 0.0 { return }
+	_steer(a, k, 0.12)
+	if f.size < 5.0 {
+		a.vx += between(s, -0.08, 0.08)
+		a.vy += between(s, -0.08, 0.08)
+	}
+	c := chunk_of(s, i)
+	light := 0.25 * min(1.0, 5.0 / f.size)
+	nx := a.x + a.vx + s.vx[c] * light
+	ny := a.y + a.vy + s.vy[c] * light
+	if free_cell(s, cell_at(s, nx, a.y)) { a.x = nx } else {
+		a.vx = -a.vx
+		a.tx = a.x + a.vx * 60.0
+		a.ty = a.y - 14.0
+	}
+	j := cell_at(s, a.x, ny)
+	if free_cell(s, j) && (s.ph[j] != LIQUID || a.prey > 0 || a.state == 6) { a.y = ny } else {
+		a.vy = 0.0
+		a.ty = a.y - 5.0
+	}
+	if s.ph[i] == LIQUID { a.y -= 0.4 }
+}
+
+fn _burrow(s World, a Animal, k float, i int) {
+	inside_earth := is_soil(s, i) || in_gallery(s, i) || s.m[i] == M_RAIZ
+	if !inside_earth {
+		if free_cell(s, cell_at(s, a.x, a.y + 1.0)) { a.y += 0.6 } else { a.y += 0.1 }
+		return
+	}
+	_steer(a, k, 0.1)
+	f := s.fauna[a.sp]
+	j := cell_at(s, a.x + a.vx * 3.0, a.y + a.vy * 3.0)
+	if is_soil(s, j) || in_gallery(s, j) || s.m[j] == M_RAIZ {
+		if digs(f) && is_soil(s, j) && s.dug < s.n / MOST_DUG && (s.tick + a.id) % 6 == 0 {
+			n := dig(s, j % s.w, j / s.w, max(0, int(length(s, a) * 0.25)))
+			if n > 0 { heap(s, int(a.x), n) }
+		}
+		a.x += a.vx
+		a.y += a.vy
+	} else {
+		a.tx = a.x - a.vx * 80.0
+		a.ty = a.y + between(s, -4.0, 14.0)
+	}
+	// Worms turn litter into black earth and let water and air in.
+	if rnd(s) % 60 == 0 {
+		j := near4(s, i, rnd(s))
+		if s.m[j] == M_ORGANICO {
+			turn(s, j, M_HUMUS)
+			a.e = min(1.0, a.e + 0.2)
+		}
+		if s.m[j] == M_TERRA && rnd(s) & 7 == 0 { s.nut[chunk_of(s, j)] += 0.02 }
+	}
+}
+
+fn _walk(s World, a Animal, f Fauna, k float, i int) {
+	size := length(s, a)
+	foot := size * 0.3
+	wet := s.ph[i] == LIQUID
+	climber := f.climbs || is_larva(s, a)
+	// In a tree.
+	if climber && is_wood(s, a) && (a.state == 4 || a.ty < a.y - 2.0 || !a.ground) && !wet {
+		_steer(a, k * 0.7, 0.2)
+		if a.state == 4 { return }
+		nx := a.x + a.vx
+		ny := a.y + a.vy
+		old := a.x
+		a.x = nx
+		if !is_wood(s, a) { a.x = old
+			a.vx = -a.vx }
+		old = a.y
+		a.y = ny
+		if !is_wood(s, a) || !free_cell(s, cell_at(s, a.x, ny)) { a.y = old }
+		a.ground = false
+		return
+	}
+	dx := a.tx - a.x
+	want := 0.0
+	if dx > 1.5 { want = k }
+	if dx < -1.5 { want = -k }
+	if wet { want = want * 0.6 }
+	a.vx += (want - a.vx) * 0.2
+	nx := a.x + a.vx
+	// Up a step, as high as a knee.
+	step := 1.0 + size * 0.22
+	fy := a.y + foot - 0.5
+	lift := 0.0
+	while lift <= step && !free_cell(s, cell_at(s, nx, fy - lift)) { lift += 1.0 }
+	if lift <= step {
+		a.x = nx
+		a.y -= lift * 0.6
+	} else {
+		a.vx = 0.0
+		if a.state != 1 || rnd(s) & 15 == 0 { a.tx = a.x - dx }
+	}
+	if wet {
+		// Swims with its head out.
+		top := cell_at(s, a.x, a.y - foot * 0.5)
+		a.vy = 0.0
+		if s.ph[top] == LIQUID && f.home != 'B' { a.y -= 0.3 }
+		else if f.home == 'B' {
+			if a.ty > a.y + 1.0 && free_cell(s, cell_at(s, a.x, a.y + foot + 1.0)) { a.y += 0.25 }
+			if a.ty < a.y - 1.0 { a.y -= 0.25 }
+		}
+		return
+	}
+	// Weight.
+	a.vy = min(3.0, a.vy + 0.05 * s.gravity / 9.8)
+	left := a.vy
+	a.ground = false
+	while left > 0.0 {
+		d := min(1.0, left)
+		if !free_cell(s, cell_at(s, a.x, a.y + foot + d)) {
+			if a.vy > 2.6 && size > 8.0 { a.hp -= (a.vy - 2.4) * 0.5 }
+			a.vy = 0.0
+			a.ground = true
+			break
+		}
+		a.y += d
+		left -= d
+	}
+	if a.vy < 0.0 { a.y += a.vy }
+	if a.ground && one_of(f.shape, "grasshopper frog kangaroo rabbit") && k > 0.0 && abs(a.vx) > 0.05 && rnd(s) % 14 == 0 { a.vy = -0.5 }
+}

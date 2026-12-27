@@ -1,0 +1,366 @@
+// The lines of text that the page sends (docs/PROTOCOL.md). Anything that does not fit is ignored:
+// a command never stops the program.
+import "core/world.lych"
+import "phys/fall.lych"
+import "data/materials.lych"
+import "sim.lych"
+import "scene/land.lych"
+import "scene/labs.lych"
+import "save.lych"
+import "extend.lych"
+import "view/probe.lych"
+import "chem/react.lych"
+import "phys/heat.lych"
+import "phys/blast.lych"
+import "phys/weather.lych"
+import "phys/nuclear.lych"
+import "phys/electric.lych"
+import "phys/bodies.lych"
+import "life/body.lych"
+import "life/microbes.lych"
+import "life/plants.lych"
+import "life/organs.lych"
+
+struct App {
+	s World
+	view str
+	resized bool       // the page needs buffers of another size
+	probe str          // JSON for the answer
+	saved str
+	body int           // held things, -1 none
+	animal int
+}
+
+fn app_new() App { return App{s: sim_new(64, 48, 1), view: "normal", body: -1, animal: 0} }
+
+// What hangs in a scene as it begins is meant to hang there.
+fn _settled(s World) World {
+	hold_all(s)
+	return s
+}
+
+fn scene_make(key str, seed int) World {
+	for line in scene_lines() { if split(line, "|")[0] == key { return _settled(land_make(line, seed)) } }
+	for line in split(data_labs(), "\n") {
+		p := split(line, "|")
+		if p[0] != key { continue }
+		z := split(p[2], "x")
+		return _settled(lab_make(key, parse_int(z[0]) or 512, parse_int(z[1]) or 256, seed))
+	}
+	return _settled(lab_make("vazio", 512, 288, seed))
+}
+
+fn _n(p []str, i int) float {
+	if i < 0 || i >= len(p) { return 0.0 }
+	x := parse_float(p[i]) or 0.0
+	if x != x { return 0.0 }
+	if x > 1.0e7 { return 1.0e7 }
+	if x < -1.0e7 { return -1.0e7 }
+	return x
+}
+
+fn _i(p []str, i int) int { return int(_n(p, i)) }
+
+fn _k(p []str, i int) str {
+	if i >= len(p) { return "" }
+	return p[i]
+}
+
+fn command(a App, line str) {
+	p := split(line, " ")
+	s := a.s
+	c := p[0]
+	x := _n(p, len(p) - 2)
+	y := _n(p, len(p) - 1)
+	if c == "scene" { _world(a, scene_make(_k(p, 1), _i(p, 2))) }
+	else if c == "new" { _world(a, lab_make("vazio", clampi(_i(p, 1) / 16 * 16, 64, MOST_W), clampi(_i(p, 2) / 16 * 16, 48, MOST_H), 1)) }
+	else if c == "grow" {
+		if extend(s, _k(p, 1), _i(p, 2)) { a.resized = true } else { s.news = ["O mundo já está no tamanho máximo desse lado."] }
+	}
+	else if c == "paint" { _paint(s, p) }
+	else if c == "tool" { _tool(s, p) }
+	else if c == "plant" {
+		sp := plant_of(s, _k(p, 1))
+		if sp >= 0 { _plant(s, sp, int(x), int(y)) }
+	}
+	else if c == "animal" {
+		for i, f in s.fauna { if f.key == _k(p, 1) {
+			for q in 0..clampi(_i(p, 2), 1, 20) { animal_add(s, i, x + between(s, -6.0, 6.0), y + between(s, -3.0, 3.0)) }
+			count_animals(s)
+		} }
+	}
+	else if c == "microbe" {
+		for i, g in s.germs { if g.key == _k(p, 1) { for q in 0..clampi(_i(p, 2), 1, 200) {
+			mx := x + between(s, -4.0, 4.0)
+			my := y + between(s, -4.0, 4.0)
+			if inside(s, int(mx), int(my)) { microbe_new(s, i, mx, my) }
+		} } }
+	}
+	else if c == "body" { if inside(s, int(x), int(y)) { body_new(s, clampi(_i(p, 1), 0, KINDS - 1), x, y) } }
+	else if c == "grab" { _grab(a, x, y) }
+	else if c == "drag" { _drag(a, x, y) }
+	else if c == "drop" {
+		a.body = -1
+		a.animal = 0
+	}
+	else if c == "click" { _click(s, int(x), int(y)) }
+	else if c == "event" { _event(a, _k(p, 1), clampf(x, 2.0, float(s.w - 3)), clampf(y, 2.0, float(s.h - 3))) }
+	else if c == "set" { _set(s, _k(p, 1), _n(p, 2)) }
+	else if c == "view" { a.view = _k(p, 1) }
+	else if c == "probe" { a.probe = probe(s, int(x), int(y)) }
+	else if c == "save" { a.saved = save_world(s) }
+	else if c == "load" { if w := load_world(line[min(5, len(line))..]) { _world(a, w) } }
+}
+
+fn _world(a App, s World) {
+	a.s = s
+	a.resized = true
+	a.body = -1
+	a.animal = 0
+}
+
+// paint KEY T BLOCK R X0 Y0 X1 Y1
+fn _paint(s World, p []str) {
+	if len(p) < 9 { return }
+	id := -1
+	t := 22.0
+	if p[1] == "ar" { id = M_AR }
+	else if has(s.mats.by_key, p[1]) { id = s.mats.by_key[p[1]] }
+	else if has(s.mats.chem.z, p[1]) { id = s.mats.chem.z[p[1]] }
+	else { for line in split(data_presets(), "\n") {
+		q := split(line, "|")
+		if q[0] == p[1] {
+			id = material_of(s, q[2])
+			t = parse_float(q[3]) or 22.0
+		}
+	} }
+	if id < 0 { return }
+	if id == M_FOGO { t = 900.0 }
+	if id == M_PLASMA { t = 6000.0 }
+	if p[2] != "-" { t = clampf(_n(p, 2), -272.0, 9000.0) }
+	r := clampi(_i(p, 4), 0, 60)
+	x0 := _n(p, 5)
+	y0 := _n(p, 6)
+	dx := _n(p, 7) - x0
+	dy := _n(p, 8) - y0
+	steps := clampi(int(max(abs(dx), abs(dy)) / float(max(1, r / 2))), 0, 400)
+	for k in 0..steps + 1 {
+		f := 0.0
+		if steps > 0 { f = float(k) / float(steps) }
+		_disc(s, id, t, p[3] == "1", r, int(x0 + dx * f), int(y0 + dy * f))
+	}
+}
+
+fn _disc(s World, id int, t float, solid bool, r int, cx int, cy int) {
+	gas := s.mats.form[id] == GAS && t > s.mats.bp[id]
+	for y in cy - r..cy + r + 1 {
+		for x in cx - r..cx + r + 1 {
+			if !inside(s, x, y) || (x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r + r { continue }
+			i := y * s.w + x
+			if id == M_AR {
+				clear(s, i)
+				s.t[i] = ambient(s, y)
+				continue
+			}
+			// Paint fills air; what is there stays, as with a tap.
+			if s.m[i] != M_AR && !(s.ph[i] == GAS) && id != M_PAREDE { continue }
+			if gas && rnd(s) % 3 != 0 { continue }
+			if !solid && r > 2 && s.mats.form[id] == POWDER && rnd(s) & 1 == 0 { continue }
+			put(s, i, id, t)
+			if id == M_FOGO { s.ax[i] = 30 }
+			if id == M_AGUA && t < 0.0 && t > -12.0 && !solid { s.ph[i] = POWDER }
+			if solid && s.ph[i] == POWDER { s.ph[i] = RIGID }
+			if solid && s.ph[i] == RIGID && len(s.held) == s.n { s.held[i] = 1 }
+			if id == M_SEMENTE { s.ax[i] = 1 + rnd(s) % len(s.flora) }
+			if id == M_TERRA { s.ax[i] = 35 }
+		}
+	}
+}
+
+// tool NAME R X Y DX DY
+fn _tool(s World, p []str) {
+	if len(p) < 5 { return }
+	k := p[1]
+	r := clampi(_i(p, 2), 1, 60)
+	x := _i(p, 3)
+	y := _i(p, 4)
+	dx := clampf(_n(p, 5), -8.0, 8.0)
+	dy := clampf(_n(p, 6), -8.0, 8.0)
+	if !inside(s, x, y) { return }
+	if k == "heat" { heat_circle(s, x, y, r + 1, 14.0, 6000.0) }
+	else if k == "cool" { heat_circle(s, x, y, r + 1, -10.0, 0.0) }
+	else if k == "spark" {
+		lightning_at(s, x, y)
+	}
+	else if k == "neutron" { for q in 0..3 { ray(s, NEUTRON, float(x), float(y), 3.0) } }
+	else if k == "laser" { for q in 0..3 { ray(s, PHOTON, float(x), float(y), 4.0)
+		if len(s.rays) > 0 && (dx != 0.0 || dy != 0.0) {
+			l := s.rays[len(s.rays) - 1]
+			d := sqrt(dx * dx + dy * dy)
+			l.vx = dx / d * 4.0
+			l.vy = dy / d * 4.0
+		} } }
+	else {
+		for yy in max(1, y - r)..min(s.h - 1, y + r + 1) { for xx in max(1, x - r)..min(s.w - 1, x + r + 1) {
+			if (xx - x) * (xx - x) + (yy - y) * (yy - y) > r * r { continue }
+			i := yy * s.w + xx
+			if k == "wind" { if (xx & 3) == 0 && (yy & 3) == 0 {
+				c := chunk_of(s, i)
+				s.vx[c] = clampf(s.vx[c] + dx * 0.6, -8.0, 8.0)
+				s.vy[c] = clampf(s.vy[c] + dy * 0.6, -8.0, 8.0)
+				wake_xy(s, xx, yy)
+			} }
+			else if k == "stir" { if rnd(s) & 3 == 0 && s.ph[i] != RIGID {
+				j := i + int(dx + between(s, -1.5, 1.5)) + int(dy + between(s, -1.5, 1.5)) * s.w
+				if j > 0 && j < s.n && s.ph[j] != RIGID { swap_cells(s, i, j) }
+				wake_xy(s, xx, yy)
+			} }
+			else if k == "water" { if s.m[i] == M_TERRA || s.m[i] == M_HUMUS { s.ax[i] = max(s.ax[i], 58) }
+				else if s.m[i] == M_AR && rnd(s) % 60 == 0 { put(s, i, M_AGUA, 18.0) } }
+			else if k == "fertilize" { if (xx & 3) == 0 && (yy & 3) == 0 { s.nut[chunk_of(s, i)] = min(3.0, s.nut[chunk_of(s, i)] + 0.05) } }
+		} }
+	}
+}
+
+fn lightning_at(s World, x int, y int) {
+	i := y * s.w + x
+	if s.m[i] == M_AR || s.ph[i] == GAS { flame(s, i, 1200.0, 7) } else { s.t[i] = s.t[i] + 220.0 }
+	wake(s, i)
+	for k in 0..4 { if conducts(s, near4(s, i, k)) { pulse(s, near4(s, i, k)) } }
+	if conducts(s, i) { pulse(s, i) }
+}
+
+// Puts a seedling on the ground under the pointer.
+fn _plant(s World, sp int, x int, y int) {
+	if !inside(s, x, y) { return }
+	f := s.flora[sp]
+	yy := y
+	while yy < s.h - 2 && (s.ph[yy * s.w + x] == GAS || s.ph[yy * s.w + x] == LIQUID || (s.m[yy * s.w + x] >= M_CAULE && s.m[yy * s.w + x] <= M_MUSGO)) { yy += 1 }
+	while yy > 2 && s.ph[(yy - 1) * s.w + x] != GAS && s.ph[(yy - 1) * s.w + x] != LIQUID { yy -= 1 }
+	at := yy - 1
+	i := at * s.w + x
+	if is_aquatic(f) && s.ph[i] != LIQUID { s.news = [f.name + " só cresce debaixo da água."]
+		return }
+	k := plant_new(s, sp, x, at)
+	if k >= 0 {
+		s.plants[k].e = 0.9
+		s.plants[k].water = 1.0
+		for q in 0..14 { grow_step(s, k) }
+	}
+}
+
+fn _grab(a App, x float, y float) {
+	a.body = -1
+	a.animal = 0
+	best := 16.0
+	for i, b in a.s.bodies {
+		d := abs(b.x - x) + abs(b.y - y)
+		if d < best + b.r {
+			best = d
+			a.body = i
+		}
+	}
+	for o in a.s.animals {
+		d := abs(o.x - x) + abs(o.y - y)
+		if d < best {
+			best = d
+			a.body = -1
+			a.animal = o.id
+		}
+	}
+}
+
+fn _drag(a App, x float, y float) {
+	s := a.s
+	if !inside(s, int(x), int(y)) { return }
+	if a.body >= 0 && a.body < len(s.bodies) {
+		b := s.bodies[a.body]
+		b.vx = clampf((x - b.x) * 0.3, -4.0, 4.0)
+		b.vy = clampf((y - b.y) * 0.3, -4.0, 4.0)
+	}
+	else if a.animal > 0 && has(s.by_id, a.animal) {
+		o := s.by_id[a.animal]
+		o.x = x
+		o.y = y
+		o.vy = 0.0
+		o.tx = x
+		o.ty = y
+	}
+}
+
+fn _click(s World, x int, y int) {
+	if !inside(s, x, y) { return }
+	i := y * s.w + x
+	id := s.m[i]
+	if id == M_INTERRUPTOR || id == M_INTERRUPTOR_ON {
+		to := M_INTERRUPTOR
+		if id == M_INTERRUPTOR { to = M_INTERRUPTOR_ON }
+		_switch(s, i, id, to, 0)
+		return
+	}
+	hand := Animal{sp: 0, x: float(x), y: float(y)}
+	touch(s, hand, true)
+	for o in s.organs { if o.alive && abs(o.x - x) < 4 && abs(o.y - y) < 4 && s.stages[o.stage].organ == "armadilha" && s.stages[o.stage].touch >= 0 && s.stages[o.stage].name == "aberta" { touch(s, hand, false) } }
+}
+
+fn _switch(s World, i int, from int, to int, depth int) {
+	if s.m[i] != from || depth > 200 { return }
+	put(s, i, to, s.t[i])
+	for k in 0..4 { _switch(s, near4(s, i, k), from, to, depth + 1) }
+}
+
+fn _event(a App, k str, x float, y float) {
+	s := a.s
+	if k == "raio" { lightning(s, int(x), 0) }
+	else if k == "meteoro" {
+		for yy in 4..18 { for xx in int(x) - 7..int(x) + 8 { if inside(s, xx, yy) && (xx - int(x)) * (xx - int(x)) + (yy - 11) * (yy - 11) < 46 { put(s, yy * s.w + xx, 26, 1400.0) } } }
+		y1 := 20
+		while y1 < s.h - 4 && s.ph[y1 * s.w + int(x)] == GAS { y1 += 1 }
+		explode(s, int(x), y1, 130.0)
+		heat_circle(s, int(x), y1, 26, 1500.0, 2600.0)
+		say(s, "meteoro${s.tick}", "Um meteoro caiu.")
+	}
+	else if k == "terremoto" { start_quake(s) }
+	else if k == "tornado" { start_tornado(s, int(x)) }
+	else if k == "vulcao" {
+		for yy in s.h - 40..s.h - 2 { for xx in int(x) - 10..int(x) + 11 { if inside(s, xx, yy) { put(s, yy * s.w + xx, M_BASALTO, 1500.0) } } }
+		for q in 0..4 { explode(s, int(x) + rnd(s) % 9 - 4, s.h - 44 - q * 22, 60.0) }
+		top := 4
+		while top < s.h - 4 && s.ph[top * s.w + int(x)] == GAS { top += 1 }
+		for yy in top..s.h - 40 { for xx in int(x) - 3..int(x) + 4 { if inside(s, xx, yy) { put(s, yy * s.w + xx, M_BASALTO, 1400.0) } } }
+		for q in 0..160 { i := cell_at(s, x + between(s, -24.0, 24.0), float(top) - rndf(s) * 40.0)
+			if s.m[i] == M_AR { put(s, i, M_GAS_VULC, 300.0) } }
+		say(s, "erupcao${s.tick}", "Uma fenda se abriu e a lava está subindo.")
+	}
+	else if k == "tsunami" {
+		for yy in s.h / 4..s.h - 4 { for xx in 2..max(10, s.w / 12) { i := yy * s.w + xx
+			if s.m[i] == M_AR { put(s, i, M_AGUA, 18.0) } } }
+		for c in 0..s.cn { if c % s.cw < s.cw / 3 { s.vx[c] = 6.0 } }
+		say(s, "tsunami${s.tick}", "Uma parede de água vem pela esquerda.")
+	}
+	else if k == "eclipse" { s.eclipse = 1500 }
+	else if k == "praga" {
+		for i, f in s.fauna { if f.key == "gafanhoto" || (f.key == "besouro" && plague_of(s) < 0) { for q in 0..40 { animal_add(s, i, clampf(x + between(s, -60.0, 60.0), 4.0, float(s.w - 5)), clampf(y - rndf(s) * 30.0, 4.0, float(s.h - 5))) } } }
+		say(s, "praga${s.tick}", "Uma nuvem de insetos famintos chegou.")
+	}
+}
+
+fn plague_of(s World) int {
+	for i, f in s.fauna { if f.key == "gafanhoto" { return i } }
+	return -1
+}
+
+fn _set(s World, k str, v float) {
+	if k == "gravity" { s.gravity = clampf(v, -30.0, 40.0)
+		for b in 0..s.bn { s.awake[b] = AWAKE } }
+	else if k == "pace" { s.pace = clampf(v, 0.1, 4.0) }
+	else if k == "temp" { s.base_temp = clampf(v, -90.0, 90.0) }
+	else if k == "wind" { s.wind = clampf(v, -4.0, 4.0) }
+	else if k == "weather" { s.weather = clampi(int(v), 0, 4) }
+	else if k == "season" { s.season = clampi(int(v), 0, 3)
+		s.swing = max(s.swing, 0.6) }
+	else if k == "time" { s.time = clampf(v, 0.0, 0.9999) }
+	else if k == "clock" { s.run_time = v > 0.0 }
+	else if k == "sealed" { s.sealed = v > 0.0 }
+	else if k == "life" { s.life_on = v > 0.0 }
+}

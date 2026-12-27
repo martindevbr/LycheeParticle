@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- The page of LycheeParticle: two canvases and the empty panels that the modules fill.
+     app.js starts everything; ?mock runs without the engine, ?scene=KEY opens a landscape. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1f22">
+<title>LycheeParticle</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="world">
+  <canvas id="cells"></canvas>
+  <canvas id="over" tabindex="0" aria-label="Mundo simulado. Setas movem a vista, Page Up e Page Down aproximam e afastam, mais e menos mudam a velocidade."></canvas>
+  <p id="status"><b></b><span></span></p>
+  <div id="edges"></div>
+  <div id="legend" class="float" hidden></div>
+  <figure id="map" hidden><canvas width="208" height="64" aria-label="Mapa do mundo"></canvas></figure>
+  <div id="card" class="float" hidden></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</main>
+
+<aside id="panel" aria-label="Painel">
+  <div id="head"><button id="scene" aria-haspopup="dialog" title="Trocar de cena"></button><button id="fold" aria-controls="panel"></button></div>
+  <div id="mains"></div>
+  <div id="pace"></div>
+  <div id="hand"><div id="held"></div><label id="size"><span>Tamanho</span><input type="range" min="1" max="40" step="1"><output></output></label></div>
+  <nav id="tabs" role="tablist" aria-label="Conteúdo do painel"></nav>
+  <section id="palette" aria-label="O que colocar no mundo"></section>
+  <section id="more" hidden><h3>Ferramentas</h3><div id="tools" class="keys"></div><h3>Acontecimentos</h3><div id="events" class="keys"></div><h3>Tempo</h3><div id="time" class="pick"></div><h3>Mundo</h3><div id="menu" class="keys"></div><p id="rate"></p></section>
+  <section id="side" hidden></section>
+</aside>
+<dialog id="sheet"></dialog>
+<div id="loading"><div class="fruit"></div><p>Abrindo o mundo</p></div>
+<input id="open" type="file" accept=".lychee,.txt" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

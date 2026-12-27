@@ -1,0 +1,374 @@
+// Life of plants: photosynthesis, water and nutrients from the roots, growth, seeds, autumn, death.
+import "grow.lych"
+import "organs.lych"
+import "bio.lych"
+import "../phys/light.lych"
+import "../phys/air.lych"
+
+const EVERY = 24      // each plant is visited once in so many ticks
+
+fn plants_step(s World) {
+	day := daylight(s)
+	k := s.tick % EVERY
+	while k < len(s.plants) {
+		if s.plants[k].alive { _live(s, k, s.plants[k], day) }
+		k += EVERY
+	}
+}
+
+fn owns(s World, k int, i int) bool {
+	id := s.m[i]
+	return s.ax[i] % OWNER == k && s.ph[i] == RIGID && id >= M_RAIZ && id <= M_CORAL
+}
+
+// Under a canopy some light still comes from all sides; behind walls there is none.
+fn _leaf_light(s World, c int, day float) float {
+	l := light_at(s, c, day)
+	if s.sun[c] > 0.0 { l = max(l, day * 0.3) }
+	return l
+}
+
+fn _live(s World, k int, p Plant, day float) {
+	f := s.flora[p.sp]
+	p.age += EVERY
+	aquatic := is_aquatic(f)
+	fungus := f.shape == SH_MUSHROOM
+	// Some leaves tell how the others are doing.
+	light := 0.0
+	seen := 0
+	warm := 0.0
+	bad := 0.0
+	for q in 0..5 {
+		if len(p.leaves) == 0 { break }
+		n := rnd(s) % len(p.leaves)
+		i := p.leaves[n]
+		if !owns(s, k, i) {
+			last := pop(p.leaves)
+			if n < len(p.leaves) { p.leaves[n] = last }
+			continue
+		}
+		c := chunk_of(s, i)
+		l := _leaf_light(s, c, day)
+		if f.home == 'D' || f.home == 'R' { l = min(1.0, l * 2.5) }
+		light += l * min(1.5, s.co2[c]) * clampf(s.o2[c] * 4.0, 0.0, 1.0)
+		warm += s.t[i]
+		bad += s.tox[c] + s.rad[c] * 0.5 + max(0.0, abs(s.ph_c[c] - 7.0) - 2.5)
+		seen += 1
+		gain := l * float(len(p.leaves)) * 0.00025
+		if gain > 0.0 && s.co2[c] > 0.05 {
+			s.o2[c] = min(3.0, s.o2[c] + gain)
+			s.co2[c] = max(0.0, s.co2[c] - gain)
+		}
+	}
+	root := clampi((p.y + 1) * s.w + p.x, 0, s.n - 1)
+	if seen > 0 {
+		light = light / float(seen)
+		warm = warm / float(seen)
+		bad = bad / float(seen)
+	} else {
+		warm = s.t[root]
+		// Grass eaten to the ground sprouts again from the root.
+		if len(p.roots) > 0 && f.high < 16 { light = _leaf_light(s, chunk_at(s, p.x, max(1, p.y)), day) * 0.6 }
+	}
+	rc := chunk_of(s, root)
+	// Water and food.
+	if aquatic || f.shape == SH_MOSS || fungus { p.water = 1.0 }
+	else {
+		p.water -= 0.004 * f.thirst * (0.5 + light)
+		if len(p.roots) > 0 { _drink(s, k, p) }
+		p.water = clampf(p.water, 0.0, 1.0)
+	}
+	// Hunger shows on the leaves; trap plants get their nitrogen from insects.
+	want := 0.0006
+	if f.group == "carnivora" { want = 0.0002 }
+	p.hunger = clampf(p.hunger + want - min(0.0014, s.nut[rc] * 0.006), 0.0, 1.0)
+	food := 1.0 - p.hunger * 0.6
+	_symptoms(s, k, p, f)
+	if s.nut[rc] > 0.0 { s.nut[rc] = max(0.0, s.nut[rc] - 0.0004 * food) }
+	stress := 0.0
+	if warm < f.cold { stress += (f.cold - warm) * 0.0015 }
+	if warm > f.hot { stress += (warm - f.hot) * 0.0015 }
+	stress += bad * 0.01
+	if p.water < 0.05 { stress += 0.006 }
+	stress += max(0.0, p.salt - 0.3) * 0.02 + p.metal * 0.012
+	p.salt = p.salt * 0.9985
+	gain := light * 0.02 * food * min(1.0, p.water * 4.0)
+	if fungus {
+		gain = min(0.012, s.org[rc] * 0.02 + 0.004)
+		s.org[rc] = s.org[rc] * 0.995
+	}
+	if f.shape == SH_CORAL { gain = light * 0.03 }     // fed by the algae inside
+	p.e = min(1.0, p.e + gain - 0.0013 - stress)
+	if s.season == 3 && f.cold < -5.0 && stress < 0.01 { p.e = max(p.e, 0.12) }     // winter sleep
+	if p.e <= 0.0 || float(p.age) > f.life * DAY_TICKS || !_stands(s, k, p) {
+		plant_die(s, k)
+		return
+	}
+	if !p.done && p.e > 0.3 {
+		steps := 1 + int(p.size) / 18
+		for q in 0..steps { grow_step(s, k) }
+		p.e -= 0.006
+	}
+	else if p.done && p.e > 0.62 && rnd(s) % 70 == 0 { _seed(s, k, p, f) }
+	if p.done && p.e > 0.25 && len(p.cells) > 1 { _regrow(s, k, p, f) }
+	if p.done && (f.c_fruit >= 0 || f.c_flower >= 0) && p.e > 0.4 && rnd(s) % 40 == 0 && len(p.leaves) > 5 { _bear(s, k, p) }
+}
+
+fn _drink(s World, k int, p Plant) {
+	n := rnd(s) % len(p.roots)
+	i := p.roots[n]
+	if !owns(s, k, i) {
+		last := pop(p.roots)
+		if n < len(p.roots) { p.roots[n] = last }
+		return
+	}
+	for q in 0..4 {
+		j := near4(s, i, q)
+		o := s.m[j]
+		if (o == M_TERRA || o == M_HUMUS) && s.ax[j] > 4 {
+			p.water += 0.05
+			if rnd(s) & 3 == 0 {
+				s.ax[j] = s.ax[j] - 1
+				s.hum[chunk_at(s, p.x, max(2, p.y - 2))] += 0.01      // it goes out through the leaves
+			}
+			return
+		}
+		if s.ph[j] == LIQUID || (o != M_RAIZ && s.ph[j] == POWDER) {
+			_absorb(s, p, i, j)
+			return
+		}
+	}
+}
+
+// A root takes in what it touches, good or bad: water, fertilizer, salt, heavy metal, poison.
+fn _absorb(s World, p Plant, i int, j int) {
+	id := s.m[j]
+	if s.ph[j] == LIQUID && s.mats.fl[id] & F_WATERY != 0 {
+		if s.ax[j] > 0 {
+			b := bio_of(s, s.ax[j])
+			_take(s, p, b, 0.5)
+			p.water += 0.06 * (1.0 - b.salt)
+			if b.feed > 0.2 && rnd(s) & 3 == 0 { s.ax[j] = 0 }
+		} else { p.water += 0.1 }
+	}
+	_take(s, p, bio_of(s, id), 0.25)
+}
+
+fn _take(s World, p Plant, b Bio, k float) {
+	halo := 1.0 - s.flora[p.sp].thirst * 0.4
+	p.hunger = max(0.0, p.hunger - b.feed * 0.12 * k)
+	p.salt = min(1.0, p.salt + b.salt * 0.14 * k * halo)
+	p.metal = min(1.0, p.metal + b.metal * 0.04 * k)
+	p.e -= b.plant * 0.06 * k
+}
+
+// What is wrong with a plant can be read from its leaves.
+fn _symptoms(s World, k int, p Plant, f Flora) {
+	if len(p.leaves) == 0 { return }
+	n := 1 + len(p.leaves) / 60
+	color := -1
+	fall := false
+	if p.salt > 0.35 { color = 0x9a6a34 }                     // burnt edges
+	else if p.metal > 0.3 { color = 0x7a4a6a }                // purple brown
+	else if p.water < 0.12 {
+		color = 0xb0a060
+		fall = p.water < 0.04
+	}
+	else if p.hunger > 0.75 { color = 0xd8d060 }              // no nitrogen: yellow
+	for q in 0..n {
+		i := p.leaves[rnd(s) % len(p.leaves)]
+		if !owns(s, k, i) || s.m[i] != M_FOLHA { continue }
+		if color >= 0 {
+			if rnd(s) & 7 == 0 { paint(s, i, mix_color(f.c_leaf, color, 0.55 + 0.4 * rndf(s))) }
+		} else if s.v[i] > 255 && rnd(s) & 3 == 0 { s.v[i] = s.v[i] & 255 }
+		winter := s.season == 3 && f.cold < -5.0 && f.shape == SH_TREE
+		if (fall && rnd(s) & 15 == 0) || (winter && rnd(s) & 31 == 0) || rnd(s) % 9000 == 0 { _shed(s, i, f) }
+	}
+}
+
+// An old or dry leaf falls and becomes litter.
+fn _shed(s World, i int, f Flora) {
+	c := color_of(s, i, mix_color(f.c_leaf, 0xa87838, 0.5))
+	s.m[i] = M_ORGANICO
+	s.ph[i] = POWDER
+	s.ax[i] = 0
+	paint(s, i, c)
+	wake(s, i)
+}
+
+// Any substance on a leaf or stem, visited by chem/react.lych.
+fn plant_touched(s World, i int, j int) {
+	id := s.m[j]
+	b := bio_of(s, id)
+	if b.plant <= 0.0 && b.salt <= 0.0 && b.feed <= 0.0 { return }
+	k := s.ax[i] % OWNER
+	if k >= len(s.plants) { return }
+	p := s.plants[k]
+	if !p.alive || !owns(s, k, i) { return }
+	_take(s, p, b, 0.04)
+	if rndf(s) < b.plant * 0.05 {
+		if rnd(s) & 3 == 0 {
+			s.m[i] = M_ORGANICO
+			s.ph[i] = POWDER
+			s.ax[i] = 0
+			wake(s, i)
+		} else { paint(s, i, 0x8a6a30) }
+		if b.plant > 0.3 { say(s, "queima" + s.mats.key[id], "${s.mats.name[id]} está queimando ${lower(s.flora[p.sp].name)}.") }
+	}
+}
+
+// Grazed, burnt or shed leaves come back where they were, next to what is left of the plant.
+fn _regrow(s World, k int, p Plant, f Flora) {
+	if s.season == 3 && f.cold < -5.0 && f.shape == SH_TREE { return }
+	for q in 0..2 + len(p.cells) / 90 {
+		i := p.cells[rnd(s) % len(p.cells)]
+		if s.m[i] != M_AR && s.m[i] != M_AGUA { continue }
+		id := M_FOLHA
+		if is_aquatic(f) && s.m[i] == M_AGUA { id = M_ALGA }
+		if f.shape == SH_MUSHROOM { id = M_COGUMELO }
+		if f.shape == SH_MOSS { id = M_MUSGO }
+		if f.shape == SH_CORAL { id = M_CORAL }
+		held := false
+		for d in 0..4 { if owns(s, k, near4(s, i, d)) { held = true } }
+		if !held || (id == M_FOLHA && f.c_leaf < 0) { continue }
+		put(s, i, id, s.t[i])
+		s.ph[i] = RIGID
+		s.ax[i] = k + p.sp * OWNER
+		if len(p.leaves) < len(p.cells) { append(p.leaves, i) }
+		p.e -= 0.002
+	}
+}
+
+// Is the foot still there? Else the plant was cut or burnt.
+fn _stands(s World, k int, p Plant) bool {
+	if p.age < 400 || len(p.cells) < 6 { return len(p.cells) > 0 }
+	from := 0
+	if s.flora[p.sp].high < 16 { from = -3 }
+	for dy in from..3 { for dx in -3..4 {
+		x := p.x + dx
+		y := p.y - dy
+		if inside(s, x, y) && owns(s, k, y * s.w + x) { return true }
+	} }
+	return false
+}
+
+fn plant_die(s World, k int) {
+	p := s.plants[k]
+	p.alive = false
+	s.deaths += 1
+	for i in p.cells {
+		if !owns(s, k, i) { continue }
+		id := s.m[i]
+		if id == M_TRONCO { s.m[i] = M_MADEIRA }
+		else if id == M_CORAL { s.m[i] = M_OSSO }
+		else { s.m[i] = M_ORGANICO }
+		s.ph[i] = POWDER
+		s.ax[i] = 0
+		wake(s, i)
+	}
+	p.cells = make([]int, 0)
+	p.leaves = make([]int, 0)
+	p.roots = make([]int, 0)
+	p.tips = make([]Tip, 0)
+}
+
+// A seed falls from somewhere on the plant; the wind may carry it.
+fn _seed(s World, k int, p Plant, f Flora) {
+	if len(p.leaves) == 0 && f.shape != SH_MUSHROOM && f.shape != SH_CACTUS { return }
+	reach := f.spread * 2 + 10
+	for q in 0..6 {
+		x := p.x + rnd(s) % (2 * reach) - reach
+		y := p.y - 2 - rnd(s) % 6
+		if !inside(s, x, y) { continue }
+		i := y * s.w + x
+		if s.m[i] != M_AR && !(is_aquatic(f) && s.m[i] == M_AGUA) { continue }
+		id := M_SEMENTE
+		if f.group == "fungo" { id = M_ESPORO }
+		put(s, i, id, s.t[i])
+		s.ax[i] = p.sp + 1
+		p.e -= 0.25
+		return
+	}
+}
+
+// A new bud, or a fruit where the flower is too small to see.
+fn _bear(s World, k int, p Plant) {
+	i := p.leaves[rnd(s) % len(p.leaves)]
+	if !owns(s, k, i) || s.m[i] != M_FOLHA || p.fruits >= 24 { return }
+	f := s.flora[p.sp]
+	if f.shape == SH_STALK {
+		// One head at the top of each stalk.
+		for o in s.organs { if o.alive && o.plant == k { return } }
+		for j in p.cells { if j < i && owns(s, k, j) { i = j } }
+	}
+	x := i % s.w
+	y := i / s.w
+	p.fruits += 1
+	if f.c_flower >= 0 { flower(s, k, p, x, y, 1, "botao") }
+	else if s.ph[i + s.w] == GAS {
+		s.m[i] = M_FRUTO
+		organ_new(s, k, "fruto", "verde", x, y, [i])
+	}
+}
+
+// A seed or spore on the ground, visited by chem/react.lych.
+fn seed_cell(s World, i int) {
+	if rnd(s) % 40 != 0 { return }
+	sp := s.ax[i] - 1
+	if sp < 0 || sp >= len(s.flora) {
+		sp = 0
+		if s.m[i] == M_ESPORO { sp = flora_find(s.flora, "cogumelo_b") }
+	}
+	f := s.flora[sp]
+	below := s.m[i + s.w]
+	soil := below == M_TERRA || below == M_HUMUS
+	t := s.t[i]
+	ok := false
+	if is_aquatic(f) { ok = s.m[i - s.w] == M_AGUA && is_solid(s, i + s.w) }
+	else if f.home == 'R' { ok = is_solid(s, i + s.w) }
+	else if f.home == 'D' { ok = (soil || below == M_ORGANICO || below == M_MADEIRA) && s.sun[chunk_of(s, i)] < 0.75 }
+	else if f.home == 'S' { ok = soil || below == M_AREIA }
+	else { ok = soil && s.ax[i + s.w] > 8 }
+	if f.home != 'P' && !is_aquatic(f) && s.m[i - s.w] == M_AGUA { ok = false }
+	if ok && t > max(3.0, f.cold + 4.0) && t < f.hot && _room(s, i % s.w, i / s.w, f) {
+		clear(s, i)
+		if is_aquatic(f) { put(s, i, M_AGUA, t) }
+		plant_new(s, sp, i % s.w, i / s.w)
+		s.births += 1
+		return
+	}
+	// A seed does not wait for ever.
+	if rnd(s) % 60 == 0 { turn(s, i, M_ORGANICO) }
+}
+
+fn _room(s World, x int, y int, f Flora) bool {
+	need := 2
+	if f.high > 14 { need = 5 }
+	if f.high > 30 { need = f.spread * 3 / 4 }
+	for p in s.plants {
+		if !p.alive || abs(p.y - y) > 30 { continue }
+		d := abs(p.x - x)
+		if d < 2 || (d < need && s.flora[p.sp].high > 14) { return false }
+	}
+	return true
+}
+
+test "grass lives in light and dies in the dark" {
+	for dark in 0..2 {
+		s := world_new(64, 48, 4)
+		s.time = 0.5
+		for y in 40..47 { for x in 1..63 { put(s, y * 64 + x, M_TERRA, 20.0)
+			s.ax[y * 64 + x] = 60 } }
+		if dark == 1 { for c in 0..s.cn { s.sun[c] = 0.0 } }
+		for x in 0..10 { grow_now(s, 0, 5 + x * 5, 39, 1.0) }
+		for q in s.plants { q.age = 500 }
+		for k in 0..22000 {
+			s.tick += 1
+			air_step(s)
+			plants_step(s)
+		}
+		n := 0
+		for p in s.plants { if p.alive { n += 1 } }
+		if dark == 1 { assert n == 0 } else { assert n >= 9 }
+	}
+}

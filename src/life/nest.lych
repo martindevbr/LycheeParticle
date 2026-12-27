@@ -1,0 +1,109 @@
+// Where eggs are laid. A female carries them for a while, then looks for the place of her kind and
+// lays there: butterflies on leaves, frogs, dragonflies and mosquitoes in water, fishes on the floor
+// or among weeds, small birds in the crowns, the others on or in the ground.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+import "breed.lych"
+
+const NEST_WATER = 0
+const NEST_LEAF = 1
+const NEST_FLOOR = 2
+const NEST_CROWN = 3
+const NEST_GROUND = 4
+const NEST_HERE = 5
+
+fn nest_of(f Fauna) int {
+	if f.nymph { return NEST_WATER }
+	if f.mode == BURROW { return NEST_HERE }
+	if f.mode == SWIM { return NEST_FLOOR }
+	if one_of(f.shape, "butterfly ladybug hummingbird") && f.birth == 'm' { return NEST_LEAF }
+	if f.mode == FLY && f.birth == 'o' && f.size > 4.0 { return NEST_CROWN }
+	return NEST_GROUND
+}
+
+// Can the eggs of this kind lie at this cell?
+fn nest_fits(s World, kind int, i int) bool {
+	if i < s.w || i >= s.n - s.w { return false }
+	up := s.ph[i - s.w]
+	if kind == NEST_WATER { return is_water(s, i) && (up == GAS || is_leafy(s, i - s.w)) }
+	if kind == NEST_FLOOR { return s.ph[i] == LIQUID && s.ph[i + s.w] != LIQUID && s.ph[i + s.w] != GAS }
+	if kind == NEST_LEAF { return is_leafy(s, i) && s.ph[i + s.w] != LIQUID }
+	if kind == NEST_CROWN { return is_leafy(s, i) && up == GAS && s.ph[i + 5 * s.w % s.n] != LIQUID }
+	if kind == NEST_GROUND { return s.ph[i] == GAS && s.ph[i + s.w] == POWDER }
+	return true
+}
+
+fn is_leafy(s World, i int) bool { return s.ph[i] == RIGID && (s.m[i] == M_FOLHA || s.m[i] == M_CAULE || s.m[i] == M_TRONCO || s.m[i] == M_ALGA) }
+
+// Goes to a nest and lays. False when it does not carry ripe eggs.
+fn seek_nest(s World, a Animal, f Fauna) bool {
+	if a.preg != 1 || f.birth == 'v' { return false }
+	kind := nest_of(f)
+	i := cell_at(s, a.tx, a.ty)
+	if kind == NEST_HERE {
+		lay(s, a, f)
+		return true
+	}
+	if a.state == 3 && nest_fits(s, kind, i) {
+		if abs(a.tx - a.x) < f.size + 3.0 && abs(a.ty - a.y) < f.size + 6.0 { lay(s, a, f) }
+		return true
+	}
+	best := 1.0e9
+	see := f.sight * 1.6 + 20.0
+	for q in 0..60 {
+		x := between(s, max(2.0, a.x - see), min(float(s.w) - 2.0, a.x + see))
+		y := between(s, max(2.0, a.y - see), min(float(s.h) - 3.0, a.y + see * 0.5))
+		if !inside(s, int(x), int(y)) { continue }
+		// From there down to the first cell that fits.
+		j := cell_at(s, x, y)
+		for d in 0..50 {
+			if j >= s.n - s.w || nest_fits(s, kind, j) { break }
+			j += s.w
+		}
+		if !nest_fits(s, kind, j) { continue }
+		d := abs(float(j % s.w) - a.x) + abs(float(j / s.w) - a.y)
+		if d < best {
+			best = d
+			a.tx = float(j % s.w)
+			a.ty = float(j / s.w)
+		}
+	}
+	if best > 1.0e8 { return false }
+	a.state = 3
+	return true
+}
+
+fn lay(s World, a Animal, f Fauna) {
+	a.preg = 0
+	a.state = 0
+	children(s, a, f, a.tx, a.ty)
+	place := ["na água", "em uma folha", "no fundo", "no ninho, entre as folhas", "no chão", "debaixo da terra"][nest_of(f)]
+	say(s, "postura" + f.key, "${f.name} pôs ovos ${place}.")
+}
+
+test "each kind lays in its own place" {
+	s := world_new(96, 96, 3)
+	for y in 60..95 { for x in 1..95 { put(s, y * 96 + x, M_TERRA, 20.0) } }
+	for y in 60..76 { for x in 40..90 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+	for x in 8..30 {
+		put(s, 40 * 96 + x, M_FOLHA, 20.0)
+		s.ph[40 * 96 + x] = RIGID
+	}
+	for key in ["borboleta", "libelula", "sapo", "lambari"] {
+		sp := fauna_find(s.fauna, key)
+		f := s.fauna[sp]
+		a := animal_new(s, sp, 36.0, 50.0)
+		if key == "lambari" { a.x = 60.0
+			a.y = 66.0 }
+		a.father = [1.0, 1.0, 1.0, 0.0]
+		a.preg = 1
+		assert seek_nest(s, a, f)
+		assert nest_fits(s, nest_of(f), cell_at(s, a.tx, a.ty))
+		a.x = a.tx
+		a.y = a.ty
+		n := len(s.animals)
+		assert seek_nest(s, a, f)
+		assert len(s.animals) > n && a.preg == 0
+	}
+}

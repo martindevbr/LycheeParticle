@@ -1,0 +1,164 @@
+// The clock, the seasons and the water cycle: surfaces evaporate, vapour rises and cools, clouds
+// rain or snow. Water that leaves a lake is the water that comes back.
+import "../core/world.lych"
+import "heat.lych"
+import "light.lych"
+import "blast.lych"
+
+fn weather_step(s World) {
+	if s.run_time {
+		s.time += 1.0 / DAY_TICKS
+		if s.time >= 1.0 { s.time -= 1.0 }
+	}
+	_evaporate(s)
+	_clouds(s)
+	if s.weather >= 2 { _forced(s) }
+	if s.weather == 4 && rnd(s) % 260 == 0 { lightning(s, rnd(s) % s.w, 0) }
+	if s.tornado > 0 { _tornado(s) }
+	if s.quake > 0 { _shake(s) }
+}
+
+fn _evaporate(s World) {
+	for k in 0..s.n / 2600 {
+		i := rnd(s) % (s.n - 2 * s.w) + s.w
+		p := s.ph[i]
+		if p == LIQUID && s.ph[i - s.w] == GAS && s.m[i] == M_AGUA {
+			c := chunk_of(s, i - s.w)
+			dry := 1.4 + s.t[i] * 0.03 - s.hum[c]
+			if dry > 0.0 && s.t[i] > 1.0 && rndf(s) < dry * 0.06 * (1.0 + abs(s.vx[c])) {
+				left := s.ax[i]
+				s.hum[c] += 1.0
+				if left > 0 { put(s, i, left, s.t[i]) } else { clear(s, i) }
+			}
+		}
+		// Volatile liquids go much faster.
+		else if p == LIQUID && s.ph[i - s.w] == GAS && s.mats.bp[s.m[i]] < 100.0 && s.t[i] > s.mats.bp[s.m[i]] - 70.0 && rnd(s) & 7 == 0 {
+			clear(s, i)
+		}
+		// Steam in the open becomes invisible vapour.
+		else if p == GAS && s.m[i] == M_AGUA {
+			c := chunk_of(s, i)
+			if s.hum[c] < 3.0 && rnd(s) & 1 == 0 {
+				s.hum[c] += 1.0
+				clear(s, i)
+			}
+		}
+		else if p == POWDER && (s.m[i] == M_TERRA || s.m[i] == M_HUMUS) && s.ax[i] > 30 && s.ph[i - s.w] == GAS && rnd(s) & 7 == 0 {
+			s.ax[i] = s.ax[i] - 5
+			s.hum[chunk_of(s, i - s.w)] += 0.1
+		}
+	}
+}
+
+// Rain where a high chunk holds more vapour than cold air can.
+fn _clouds(s World) {
+	if s.weather == 1 { return }
+	top := max(3, s.ch / 5)
+	for k in 0..s.cw / 24 + 1 {
+		cx := rnd(s) % s.cw
+		cy := rnd(s) % top + 1
+		c := cy * s.cw + cx
+		if s.hum[c] < 1.7 || s.n_gas[c] < 12 { continue }
+		_drop(s, cx * 4 + rnd(s) % 4, cy * 4 + rnd(s) % 4)
+		s.hum[c] -= 1.0
+		if s.hum[c] > 5.0 && rnd(s) % 900 == 0 { lightning(s, cx * 4, 0) }
+	}
+}
+
+fn _drop(s World, x int, y int) {
+	i := y * s.w + clampi(x, 1, s.w - 2)
+	if s.m[i] != M_AR { return }
+	t := ambient(s, y)
+	put(s, i, M_AGUA, max(t, 2.0))
+	if t < -1.0 {
+		s.t[i] = t
+		s.ph[i] = POWDER
+	}
+}
+
+// Rain, snow or storm on demand bring water of their own, up to a third of the world.
+fn _forced(s World) {
+	if s.count[M_AGUA] > s.n / 3 { return }
+	for k in 0..s.w / 220 + 1 {
+		if rnd(s) & 1 == 0 { continue }
+		x := rnd(s) % (s.w - 4) + 2
+		i := 3 * s.w + x
+		if s.m[i] != M_AR { continue }
+		put(s, i, M_AGUA, 10.0)
+		if s.weather == 3 {
+			s.t[i] = -8.0
+			s.ph[i] = POWDER
+		}
+	}
+	if s.weather == 4 { for k in 0..6 { s.vx[rnd(s) % s.cn] += s.wind * 0.1 + 0.3 } }
+}
+
+fn start_tornado(s World, x int) {
+	s.tornado = 900
+	s.tornado_x = float(x)
+	say(s, "tornado", "Um tornado se formou.")
+}
+
+fn _tornado(s World) {
+	s.tornado -= 1
+	s.tornado_x += (rndf(s) - 0.5) * 2.0 + 0.25
+	cx := clampi(int(s.tornado_x) / 4, 3, s.cw - 4)
+	for cy in 1..s.ch - 1 {
+		r := 2 + (s.ch - cy) * 7 / s.ch
+		for x in max(1, cx - r)..min(s.cw - 1, cx + r + 1) {
+			c := cy * s.cw + x
+			if s.n_solid[c] > 12 { continue }
+			d := x - cx
+			s.vy[c] = clampf(s.vy[c] - 0.5, -3.2, 8.0)
+			s.vx[c] = clampf(s.vx[c] - float(d) * 0.28 + (rndf(s) - 0.5) * 1.6, -3.0, 3.0)
+			if abs(d) <= 1 && rnd(s) & 15 == 0 {
+				i := (cy * 4 + rnd(s) % 4) * s.w + x * 4 + rnd(s) % 4
+				if s.ph[i] == RIGID && s.mats.hard[s.m[i]] < 9.0 { shatter(s, i) }
+				wake(s, i)
+			}
+		}
+	}
+	for a in s.animals {
+		d := a.x - s.tornado_x
+		if abs(d) < 26.0 {
+			a.vy -= 0.12
+			a.vx -= d * 0.01
+		}
+	}
+}
+
+fn start_quake(s World) {
+	s.quake = 260
+	say(s, "terremoto", "Terremoto! Rochas estão se soltando.")
+}
+
+fn _shake(s World) {
+	s.quake -= 1
+	for k in 0..s.n / 1500 {
+		i := rnd(s) % (s.n - 2 * s.w) + s.w
+		if s.ph[i] == RIGID && s.ph[i + s.w] == GAS && s.mats.hard[s.m[i]] < 90.0 && rnd(s) & 1 == 0 { shatter(s, i) }
+		else if s.ph[i] == POWDER || s.ph[i] == LIQUID { wake(s, i) }
+	}
+	for k in 0..30 { s.vx[rnd(s) % s.cn] += (rndf(s) - 0.5) * 2.0 }
+	for b in s.bodies { b.vx += (rndf(s) - 0.5) * 0.3 }
+}
+
+// How much water there is in all forms, in cells.
+fn water_sum(s World) float {
+	x := sum(s.hum)
+	for i in 0..s.n { if s.m[i] == M_AGUA { x += 1.0 } }
+	return x
+}
+
+test "the water cycle keeps its water" {
+	s := world_new(128, 96, 4)
+	s.sealed = true
+	for y in 70..95 { for x in 1..127 { put(s, y * 128 + x, M_AGUA, 40.0) } }
+	before := water_sum(s)
+	for k in 0..3000 {
+		s.tick += 1
+		weather_step(s)
+	}
+	assert abs(water_sum(s) - before) < 0.5
+	assert sum(s.hum) > 60.0
+}

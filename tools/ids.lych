@@ -1,0 +1,11 @@
+// Writes src/core/ids.lych, the number of each material as a constant: lychee run tools/ids.lych
+import "std/fs"
+import "../src/core/mats.lych"
+
+fn main() ! {
+	q := mats_new()
+	out := "// Made by tools/ids.lych from data/materials.lych. Do not edit.\nconst M_AR = 0\n"
+	for i in 119..q.n { out += "const M_${upper(q.key[i])} = ${i}\n" }
+	write_file("src/core/ids.lych", out)?
+	println("${q.n} materials")
+}

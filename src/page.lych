@@ -1,0 +1,60 @@
+// The program of the web page: WebAssembly in a worker. It gets lines of text and answers with buffers;
+// docs/PROTOCOL.md says which. Built by build.lych to dist/sim.wasm and dist/sim.js.
+import "std/js"
+import "sim.lych"
+import "commands.lych"
+import "view/render.lych"
+import "view/state.lych"
+
+extern "page" "send" fn page_send(kind int, p ptr, n int)
+
+const OUT_PIX = 1
+const OUT_LIGHT = 2
+const OUT_AUX = 3
+const OUT_MICROBES = 4
+const OUT_INFO = 5
+const OUT_CATALOG = 6
+const OUT_SAVE = 7
+
+struct Page {
+	app App
+	frame Frame
+	frames int
+}
+
+fn main() {
+	a := app_new()
+	p := Page{app: a, frame: frame_new(a.s)}
+	c := catalog(a.s)
+	page_send(OUT_CATALOG, c, len(c))
+	js_on("self.engineRequest = back", [], text => request(p, text))
+}
+
+// The number of steps in the first line, then commands, one per line.
+fn request(p Page, text str) {
+	lines := split(text, "\n")
+	a := p.app
+	a.probe = ""
+	for line in lines[1..] { if line != "" { command(a, line) } }
+	s := a.s
+	if a.resized {
+		a.resized = false
+		p.frame = frame_new(s)
+		p.frames = 0
+	}
+	steps := clampi(parse_int(lines[0]) or 0, 0, 40)
+	for k in 0..steps { sim_step(s) }
+	f := p.frame
+	if a.view == "normal" { render(s, f) } else { render_view(s, f, a.view) }
+	if a.saved != "" {
+		page_send(OUT_SAVE, a.saved, len(a.saved))
+		a.saved = ""
+	}
+	page_send(OUT_PIX, f.pix, len(f.pix))
+	page_send(OUT_LIGHT, f.light, len(f.light))
+	page_send(OUT_AUX, f.aux, len(f.aux))
+	if len(f.microbes) > 0 { page_send(OUT_MICROBES, f.microbes, len(f.microbes)) }
+	i := info(s, p.frames % 30 == 0, a.probe)
+	page_send(OUT_INFO, i, len(i))
+	p.frames += 1
+}

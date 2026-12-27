@@ -1,0 +1,313 @@
+// Species of plants, fungi and corals, one per line:
+//   key | name | home | shape | height | thick | spread | leaf radius | colours leaf,leaf2,stem,flower,fruit | °C | thirst | life in days | group | description
+// home: T soil, S also sand, A under water, P flooded soil, D dark and damp, R bare rock
+// shape: grass stalk tree conifer palm bush fern cactus kelp mushroom moss coral willow umbrella rosette sundew pitcher mimosa pad
+// height, spread in cells; thirst 0..1; group: selva campo lavoura pomar jardim agua
+//   fungo carnivora mangue deserto tundra
+fn data_plants() str {
+	return "grama|Grama|T|grass|3-6|1|2|0|4f9c36,78b84a,4f9c36,-,-|2,40|.3|6|campo|Cobre o chão e segura a terra.
+capim|Capim alto|T|grass|7-13|1|3|0|8aa03c,b6b050,8aa03c,d8c890,-|5,44|.2|8|campo|O alimento da savana.
+trigo|Trigo|T|stalk|11-14|1|2|0|8fae3e,c9b04a,b8a444,-,e0b94a|2,34|.35|5|lavoura|Cereal que alimenta um terço da humanidade.
+milho|Milho|T|stalk|19-25|1|5|0|3f8f34,69ab3f,5b9440,e0cf8a,f0c435|10,38|.45|5|lavoura|Uma espiga por pé, folhas longas.
+arroz|Arroz|P|stalk|9-12|1|2|0|6fb044,a4c052,83ab46,-,e6d48a|14,38|.8|5|lavoura|Cresce com o pé dentro da água.
+soja|Soja|T|bush|7-9|1|4|2|4c9238,6aa844,6a8a3c,d8b8e8,b8a058|10,38|.4|5|lavoura|Leguminosa. Suas raízes hospedam bactérias que fixam nitrogênio.
+cana|Cana-de-açúcar|T|stalk|24-32|1|6|0|6aa83e,9cc05a,b0a860,e6dcd0,-|14,42|.5|8|lavoura|Daqui saem açúcar e etanol.
+cafe|Café|T|bush|11-15|1|5|2|2c6c34,3f8440,6a4e30,f8f4ec,c8242c|12,32|.45|20|lavoura|Arbusto de sombra com frutos vermelhos.
+algodao_p|Algodoeiro|T|bush|10-13|1|5|2|4f8a3c,6a9c48,7a5c3c,f8f8f6,ffffff|14,40|.35|6|lavoura|As cápsulas se abrem em fibra branca.
+tomate|Tomateiro|T|bush|10-13|1|4|2|3f8a38,5ca048,5a8a3c,f0d840,e8341c|10,36|.5|5|lavoura|Precisa de sol e água.
+girassol|Girassol|T|stalk|20-27|1|4|0|4a9038,6aa844,5f9440,f6c21c,6a4420|8,38|.4|5|jardim|A flor acompanha o Sol.
+rosa|Roseira|T|bush|8-11|1|4|2|2f7436,488a40,5a7038,d8203c,-|4,34|.45|12|jardim|Flores vermelhas que atraem abelhas.
+margarida|Margarida|T|stalk|6-9|1|2|0|4f9a3e,72b04c,5f9c40,fbfbf4,-|2,34|.35|6|jardim|Uma flor feita de centenas de flores.
+lavanda|Lavanda|T|grass|7-10|1|3|0|7f9c6a,8fa87a,7f9c6a,8a62d0,-|0,36|.2|10|jardim|Perfumada, adorada por abelhas.
+carvalho|Carvalho|T|tree|52-72|4|30|5|3f7d30,5f9a3c,5b4029,-,9a6a34|-18,36|.45|200|selva|Vive séculos e abriga centenas de espécies.
+jequitiba|Jequitibá|T|tree|80-112|6|36|6|2f7434,4a8c3c,6a4e3a,-,-|8,38|.6|300|selva|O gigante da Mata Atlântica.
+ipe|Ipê-amarelo|T|tree|44-60|3|24|5|f2c41e,f6d648,5a4433,f8c818,-|8,40|.35|150|selva|Perde as folhas e se cobre de amarelo.
+jacaranda|Jacarandá|T|tree|44-58|3|26|5|8a5cc8,a880dc,5a4433,9a68d8,-|6,38|.35|150|selva|Copa roxa na primavera.
+pau_brasil|Pau-brasil|T|tree|40-56|3|22|4|2c7a3a,46943f,7a3a28,f4d040,-|12,38|.5|200|selva|A árvore que deu nome ao país.
+araucaria|Araucária|T|umbrella|66-88|4|26|4|1f5a34,2f7040,5a4634,-,8a5a30|-10,30|.45|250|selva|O pinheiro do Sul, com copa em taça e pinhões.
+pinheiro|Pinheiro|T|conifer|50-76|3|17|0|1f5c3a,2f7446,5a4030,-,7a5030|-35,28|.35|200|selva|Agulhas que aguentam neve.
+palmeira|Coqueiro|S|palm|42-60|2|18|0|4a9440,78b04c,8a7050,-,7a5430|14,44|.3|80|selva|Cresce na areia da praia.
+bananeira|Bananeira|T|palm|24-32|3|14|1|5aae40,86c850,86a050,8a3050,f2d030|14,40|.6|12|pomar|Não é árvore: é uma erva gigante.
+macieira|Macieira|T|tree|32-42|2|17|4|3f8a3a,5ca048,6a4c36,f8dce4,dc2828|-15,32|.45|60|pomar|Flores brancas e maçãs vermelhas.
+laranjeira|Laranjeira|T|tree|30-38|2|16|4|2c7434,3f8a3c,6a5038,fafaf0,f48a18|4,38|.45|60|pomar|Dá fruto quase o ano todo.
+mangueira|Mangueira|T|tree|46-60|4|26|5|256a34,3a8038,5e4634,e8d8a0,f0b028|12,42|.45|150|pomar|Copa fechada, sombra fresca.
+salgueiro|Salgueiro|T|willow|40-52|3|22|2|7fae46,9cc05a,6a5a40,-,-|-15,34|.75|90|selva|Ramos que pendem sobre a água.
+bambu|Bambu|T|stalk|44-60|1|5|0|6cab3c,94c254,9cb048,-,-|2,40|.5|30|selva|A planta que cresce mais depressa.
+samambaia|Samambaia|D|fern|8-12|1|8|0|3c8a3c,5ca44a,3c8a3c,-,-|6,34|.6|20|selva|Mais antiga que os dinossauros. Gosta de sombra.
+cacto|Mandacaru|S|cactus|22-34|3|10|0|3f7f4a,5a9a58,3f7f4a,f0f0e4,d83a5a|2,52|.02|120|campo|Guarda água no caule e aguenta meses de seca.
+kelp|Alga kelp|A|kelp|30-58|1|3|0|5a7a2c,7c943a,5a6a28,-,-|2,28|0|20|agua|Florestas submarinas que crescem meio metro por dia.
+elodea|Elódea|A|kelp|10-20|1|2|0|3f9a44,62b454,3f8a3c,-,-|4,34|0|12|agua|Oxigena lagos e aquários.
+capim_mar|Capim-marinho|A|grass|7-13|1|2|0|3f8f4c,5ca85a,3f8f4c,-,-|8,32|0|12|agua|Berçário de peixes, pasto de tartarugas.
+junco|Junco|P|stalk|16-24|1|2|0|6a8f3c,8aa84a,6a8f3c,7a4a28,-|-10,38|.9|10|agua|Filtra a água na beira do brejo.
+coral_r|Coral-cérebro|A|coral|9-15|2|9|0|e8785a,f09a70,e8785a,-,-|20,31|0|200|agua|Constrói recifes. Branqueia quando a água esquenta.
+coral_a|Coral-chifre|A|coral|14-24|1|10|0|c85ab0,e07cc8,c85ab0,-,-|20,31|0|150|agua|Ramificado, abrigo de peixes pequenos.
+cogumelo_v|Agário vermelho|D|mushroom|6-10|1|4|0|d8322c,f0f0ea,ece4d4,-,-|2,30|.5|3|fungo|Venenoso, é o fruto de um fungo que vive nas raízes.
+cogumelo_b|Champignon|D|mushroom|3-5|1|3|0|e8dcc8,d8c8ac,f0e8dc,-,-|4,28|.5|2|fungo|Decompõe restos e devolve nutrientes.
+dioneia|Dioneia|T|rosette|3-4|1|5|0|6aa03c,8abc50,6aa03c,-,-|0,36|.6|40|carnivora|Fecha a armadilha em 0,1 s quando um inseto toca duas vezes nos pelos. Vive onde falta nitrogênio.
+drosera|Drósera|T|sundew|4-7|1|5|0|a8b048,d86048,8a9a48,-,-|2,34|.7|30|carnivora|Folhas com gotas de cola que se enrolam na presa.
+nepentes|Nepentes|T|pitcher|14-20|1|7|0|4f8f3c,70a84a,6a7a40,-,-|10,36|.7|60|carnivora|Jarros com líquido digestivo. O inseto escorrega na borda e não sai mais.
+dormideira|Dormideira|T|mimosa|5-8|1|7|0|4f8a48,6aa45c,8a5a48,f0a0d0,-|8,40|.35|15|jardim|Fecha as folhas quando alguém a toca e também à noite.
+regia|Vitória-régia|A|pad|14-40|1|13|0|4a8a3c,6aa850,6a5a34,fdfdf6,-|16,38|0|15|agua|Folhas de até 2,5 m. A flor muda de cor de uma noite para a outra.
+musgo_p|Musgo|R|moss|2-2|1|44|0|5f8f2c,7aa83c,5f8f2c,-,-|-5,30|.5|30|fungo|Pioneiro: vive na rocha e a transforma em solo.
+aveia|Aveia|T|stalk|10-13|1|2|0|8fb052,b8b860,a8ac58,-,dcc888|0,30|.4|5|lavoura|Suas fibras formam um gel que ajuda a baixar o colesterol.
+cevada|Cevada|T|stalk|9-12|1|2|0|94b04a,c8b85a,b0a850,-,d8bc60|0,33|.3|5|lavoura|Germinada e seca, vira o malte da cerveja.
+sorgo|Sorgo|T|stalk|15-20|1|4|0|5a9040,7aa84c,6f9848,-,a84a28|12,42|.2|5|lavoura|Enrola as folhas na seca e volta a crescer quando chove.
+quinoa|Quinoa|T|stalk|10-15|1|3|0|6a9a4c,90a858,a86a70,-,c8485a|-4,30|.2|5|lavoura|Alimenta povos dos Andes há milhares de anos, a 4 mil metros de altitude.
+canola|Canola|T|stalk|10-14|1|3|0|5f9850,80b060,78a058,f4e020,-|-5,30|.4|5|lavoura|Pinta campos inteiros de amarelo e rende óleo.
+mandioca|Mandioca|T|bush|14-20|1|5|2|3f8a40,5ca050,8a6a4c,-,-|12,40|.25|12|lavoura|Domesticada na Amazônia. As variedades bravas têm cianeto e precisam ser processadas.
+batata|Batata|T|bush|6-9|1|4|2|4a8a3c,68a04c,5f8a44,e8e0f4,-|2,28|.45|4|lavoura|O tubérculo é um caule que engorda debaixo da terra.
+feijao|Feijão|T|bush|6-9|1|4|2|4f9a40,72b050,6a9048,f0e0f0,b89a60|10,35|.45|4|lavoura|Troca açúcar por nitrogênio com as bactérias da raiz.
+amendoim|Amendoim|T|bush|4-6|1|4|1|4c9040,70a850,6a8a44,f4c830,-|14,38|.35|5|lavoura|Depois de polinizada, a flor se enterra e o fruto amadurece no solo.
+alface|Alface|T|bush|3-5|1|3|2|7ac048,a0d868,90c060,-,-|3,28|.55|2|lavoura|No calor ela dispara a florir e fica amarga.
+couve|Couve|T|bush|7-10|1|3|2|3a7a50,5a9468,7a9a68,-,-|-6,32|.45|5|lavoura|Repolho, brócolis e repolhinho-de-bruxelas são a mesma espécie, moldada por agricultores.
+cenoura|Cenoura|T|grass|4-6|1|2|0|5aa040,78b850,5aa040,-,-|0,30|.45|4|lavoura|As primeiras cultivadas eram roxas e amarelas.
+pimenta|Pimenteira|T|bush|7-10|1|4|2|2f7a38,4c9444,5a7a40,f4f4e8,e02018|14,38|.4|6|lavoura|A ardência afasta mamíferos, mas as aves não a sentem e levam as sementes.
+abobora|Abóbora|T|bush|4-6|1|6|3|3f8038,5c984c,6a9048,f8a818,f08020|10,36|.5|4|lavoura|Suas flores grandes abrem ao amanhecer e murcham antes do meio-dia.
+melancia|Melancia|T|bush|3-5|1|6|2|4a8a48,6aa05c,6a9050,f4e060,2f7030|15,40|.5|4|lavoura|Veio da África e tem mais de 90% de água.
+morango|Morangueiro|T|bush|3-5|1|4|1|3a8a3c,58a04c,5a8a44,fcfcf8,e01c2c|-8,30|.5|5|lavoura|A parte vermelha não é o fruto: os frutos são os pontinhos.
+abacaxi|Abacaxi|T|stalk|6-9|1|5|0|5a8a60,7aa470,6a9060,-,e8a020|12,38|.15|10|lavoura|Junta até duzentas flores em um só fruto.
+cha|Chá|T|bush|9-13|1|5|2|2a6a34,4a8840,6a5438,f8f8e8,-|-2,32|.5|40|lavoura|Verde, preto e branco saem todos desta mesma folha.
+guarana|Guaraná|T|bush|12-17|1|5|2|2c7038,488a44,6a4c34,f4f4e4,d8341c|18,36|.55|30|lavoura|O fruto aberto parece um olho, e a semente tem mais cafeína que a do café.
+maracuja|Maracujazeiro|T|bush|10-14|1|6|2|3c8840,5aa04c,6a7a44,9a6ad0,e8c830|10,36|.45|8|lavoura|Depende das mamangavas, grandes o bastante para tocar o pólen.
+uva|Videira|T|bush|11-15|1|6|2|5a9040,7aa850,6a4a34,-,6a2a78|-15,36|.3|60|pomar|Com raízes fundas, dá os melhores vinhos em solo pobre.
+cacaueiro|Cacaueiro|T|tree|24-32|2|14|4|3a7a38,5a9444,5e4434,f4e4d4,d88020|16,34|.65|60|pomar|Flores e frutos nascem direto no tronco, polinizados por mosquinhas.
+erva_mate|Erva-mate|T|tree|26-36|2|12|4|2a6a34,40803c,8a8070,-,b83028|-6,30|.55|80|selva|Cresce à sombra das araucárias e vira chimarrão.
+limoeiro|Limoeiro|T|tree|22-30|2|13|3|38803a,549a44,6a5038,faf8f4,e8e030|5,38|.45|50|pomar|Nasceu do cruzamento da laranja-azeda com a cidra.
+pereira|Pereira|T|tree|32-42|2|14|4|458a3c,64a04c,6a5040,fafaf4,b8c848|-20,32|.45|80|pomar|A fruta amadurece melhor depois de colhida.
+pessegueiro|Pessegueiro|T|tree|24-32|2|14|3|5a9a44,78ac50,6e4c38,f490b0,f0905c|-15,35|.45|30|pomar|Floresce cor-de-rosa antes de ter folhas.
+goiabeira|Goiabeira|T|tree|24-32|2|14|3|4a8840,68a050,a8785a,fafaf4,c8d050|6,40|.4|40|pomar|O tronco liso descama e fica com manchas cor de cobre.
+jabuticabeira|Jabuticabeira|T|tree|28-38|2|16|3|2f7434,4a8a40,a88a70,fafaf4,1c1020|3,36|.55|120|pomar|As bolinhas pretas brotam grudadas no próprio tronco.
+abacateiro|Abacateiro|T|tree|42-56|3|20|5|2c6e34,48863c,6a5440,d8dc90,3a6a2c|4,36|.55|80|pomar|Seu caroço enorme viajava no intestino de preguiças gigantes já extintas.
+mamoeiro|Mamoeiro|T|palm|22-30|2|10|1|4c9a40,70b450,9a9a78,f8f0d0,f09028|12,38|.5|10|pomar|Pode mudar de sexo conforme a temperatura.
+cajueiro|Cajueiro|S|tree|30-42|3|24|4|4a8a40,6aa04c,7a6a58,e8a0a0,e84820|14,42|.25|80|pomar|O fruto verdadeiro é a castanha. O maior deles cobre mais de 8 mil m² em Natal.
+pitangueira|Pitangueira|T|bush|14-20|1|6|2|3a7a34,a05038,7a5a44,fafaf4,e0281c|2,36|.4|50|pomar|Nativa da Mata Atlântica, alimenta sabiás e sanhaços.
+jaqueira|Jaqueira|T|tree|46-60|4|22|5|2a6a30,44803a,6a5444,-,b8a83c|10,38|.5|100|pomar|Carrega a maior fruta de árvore do mundo, com até 40 kg.
+oliveira|Oliveira|T|tree|26-36|4|17|3|7a906a,98a884,7a6e5c,f4f0d8,4a4a30|-8,40|.15|280|pomar|Algumas ainda dão azeite depois de dois mil anos.
+seringueira|Seringueira|T|tree|66-88|4|22|5|3a7c38,58944a,9a9484,-,8a6a40|16,38|.65|150|selva|O látex que tampa suas feridas virou a borracha.
+castanheira|Castanheira-do-pará|T|tree|90-116|6|32|6|2c6e34,46863e,6e5644,f4e8b0,6a4a30|18,38|.6|300|selva|Só abelhas grandes abrem suas flores, e só a cutia abre o ouriço.
+sumauma|Sumaúma|T|umbrella|96-120|8|40|5|3c8040,5a984c,9a948a,-,f0ece0|16,38|.65|300|selva|Suas raízes em forma de parede são maiores que uma pessoa.
+embauba|Embaúba|T|umbrella|40-54|2|18|4|6a9c5c,b8c4b0,b0a898,-,8a8a60|10,38|.5|40|selva|O tronco oco abriga formigas que a defendem de quem come folhas.
+guapuruvu|Guapuruvu|T|umbrella|70-90|3|34|4|5a9c40,7ab454,a8a494,f8d820,-|8,38|.5|50|selva|Uma das árvores que mais depressa crescem na Mata Atlântica.
+quaresmeira|Quaresmeira|T|tree|30-42|2|18|4|3a7a3c,569048,6a5240,8a2ab0,-|6,36|.5|70|selva|Fica roxa na época da Páscoa.
+mogno|Mogno|T|tree|84-108|5|28|5|2e7236,4a8a40,7a4a34,-,7a5a3c|14,38|.6|280|selva|A madeira avermelhada e cobiçada quase o fez desaparecer.
+jatoba|Jatobá|T|tree|68-92|4|28|5|3a7a34,54903e,8a7460,f0ecd8,5a3420|8,40|.35|280|selva|A resina de seus parentes antigos virou âmbar com insetos dentro.
+figueira_mata|Figueira-mata-pau|T|tree|66-90|7|38|6|2c6e30,468438,8a8070,-,9a4a50|10,38|.55|280|selva|Germina no alto de outra árvore, desce raízes e acaba por abraçá-la.
+flamboyant|Flamboyant|T|umbrella|40-54|3|34|4|5aa044,e83c1c,7a6654,f04018,-|10,40|.35|60|jardim|Veio de Madagascar e incendeia o verão de vermelho.
+pequizeiro|Pequizeiro|T|tree|30-42|3|22|4|4a8a40,6a9e4e,6a5648,f8f4d8,8aa840|8,42|.2|120|campo|O fruto cheiroso esconde espinhos finos sob a polpa. As flores são visitadas por morcegos.
+barbatimao|Barbatimão|T|tree|22-32|2|15|3|5a8a4c,78a05c,6a4a3a,-,6a3a24|8,42|.15|80|campo|A casca grossa de cortiça o protege do fogo do Cerrado.
+umbuzeiro|Umbuzeiro|T|umbrella|24-34|3|28|3|5a9040,78a650,7a6e60,f4f4e4,c8d050|14,44|.08|150|campo|Guarda milhares de litros de água em batatas na raiz.
+juazeiro|Juazeiro|T|tree|30-42|3|22|4|3a8a3c,56a048,7a6c5c,-,d8b848|14,44|.1|120|campo|Continua verde quando toda a Caatinga perde as folhas.
+barriguda|Barriguda|T|tree|44-60|10|20|4|5a9444,78aa54,8a8a70,f490b8,f0f0e8|8,42|.12|150|campo|O tronco inchado é uma caixa d'água coberta de espinhos.
+acacia|Acácia-da-savana|T|umbrella|36-50|2|34|3|7a9a48,94ac58,6e5844,f0e080,a88a50|6,45|.1|80|campo|Quando a girafa a morde, solta um gás que avisa as vizinhas, e elas ficam amargas.
+baoba|Baobá|T|tree|56-76|13|28|3|5a8c40,78a450,9a8a7c,f8f8f0,a89868|10,45|.05|300|campo|Armazena até 100 mil litros de água e vive mais de mil anos.
+eucalipto|Eucalipto|T|tree|76-104|3|20|4|6a9468,88a880,c8bca8,f4f0d0,-|-4,42|.5|120|selva|Suas folhas oleosas atiçam o fogo, e o tronco rebrota depois dele.
+faia|Faia|T|tree|60-84|4|28|5|4c8c38,70a848,9a9a94,-,8a5a34|-22,32|.5|220|selva|Faz tanta sombra que quase nada cresce debaixo dela.
+betula|Bétula|T|tree|44-62|2|16|4|78a848,98c05c,f0eee6,-,-|-45,28|.45|70|selva|A casca branca reflete o sol e evita rachaduras no inverno.
+bordo|Bordo|T|tree|52-74|3|26|5|d85020,f08a28,6a5444,-,-|-35,30|.5|180|selva|No outono fica vermelho. No fim do inverno, a seiva doce vira xarope.
+cerejeira|Cerejeira-japonesa|T|tree|28-40|2|24|4|f4b8cc,fcd8e4,5a3e38,fcd0e0,-|-20,32|.45|60|jardim|Fica florida por cerca de uma semana, e o Japão inteiro para para ver.
+ginkgo|Ginkgo|T|tree|54-76|3|20|4|c8c440,e8d848,7a6c58,-,d8b070|-28,36|.35|300|jardim|Único sobrevivente de um grupo anterior aos dinossauros.
+choupo|Álamo-tremedor|T|tree|46-64|2|14|4|88a848,e0c040,d8d8c4,-,-|-45,28|.45|90|selva|Um bosque inteiro pode ser um só indivíduo ligado pelas raízes.
+abeto|Abeto|T|conifer|54-84|3|14|0|1c4c3c,2c6048,5a4436,-,6a4430|-50,26|.45|220|selva|A forma de cone faz a neve escorregar antes de quebrar os galhos.
+larico|Lariço-siberiano|T|conifer|50-76|2|13|0|8aa844,c8b048,6a5040,-,-|-60,24|.35|220|selva|Um raro conífero que perde as agulhas no inverno.
+cipreste|Cipreste|T|conifer|46-66|2|5|0|2a5434,3c6840,6a5440,-,-|-12,38|.2|200|jardim|Fino como uma vela, enfeita as colinas do Mediterrâneo.
+sequoia|Sequoia-gigante|T|conifer|104-122|9|18|0|2c6038,447848,9a4e30,-,7a5030|-20,32|.55|300|selva|O ser vivo de maior volume. Precisa do fogo para abrir as pinhas.
+acai|Açaizeiro|P|palm|40-56|1|12|0|3c8c40,5ca84c,9a9484,-,2a1438|18,38|.8|60|selva|Cresce em touceiras na várzea e alimenta tucanos e gente.
+buriti|Buriti|P|palm|50-70|3|15|0|4a9444,68aa50,8a8070,-,9a3a20|16,40|.85|120|campo|Marca as veredas: onde ele está, há água.
+carnauba|Carnaúba|S|palm|38-54|2|10|0|7aa478,98b890,7a6e5c,-,3a2a20|16,44|.15|120|campo|Cobre as folhas de cera para não perder água.
+dende|Dendezeiro|T|palm|32-44|3|16|0|3a8038,549848,5e4a38,-,d84818|18,38|.55|60|lavoura|Nenhuma outra planta rende tanto óleo por hectare.
+tamareira|Tamareira|S|palm|42-58|2|16|0|6a8c58,88a470,7a6248,-,a85a24|-4,50|.1|120|deserto|Sustenta os oásis: pés no poço e cabeça no fogo, diz o ditado árabe.
+jucara|Palmeira-juçara|T|palm|38-52|1|12|0|348440,50a04c,9a968a,-,2c1a30|6,34|.65|70|selva|Morre quando lhe tiram o palmito, por isso está ameaçada.
+xaxim|Xaxim|D|palm|14-24|3|11|1|3a8a3c,58a44a,4a3424,-,-|2,30|.75|100|selva|Uma samambaia com tronco, que cresce poucos centímetros por ano.
+hibisco|Hibisco|T|bush|11-16|1|5|2|2f7a38,4a9244,6a5440,e82840,-|6,38|.45|25|jardim|Cada flor dura um dia só.
+azaleia|Azaleia|T|bush|9-13|1|5|2|34743c,508a48,6a4c38,f050a0,-|-8,32|.45|40|jardim|Floresce no frio. Seu néctar é tóxico para muitos animais.
+hortensia|Hortênsia|T|bush|8-12|1|5|2|3c8440,5a9c50,6a7a4c,6a8ae8,-|-15,30|.65|25|jardim|Fica azul em solo ácido e rosa em solo alcalino.
+mirtilo|Mirtilo|T|bush|5-8|1|4|1|4a8448,a04838,6a4a38,f4e8e8,384a90|-40,26|.45|30|tundra|Alimenta ursos antes da hibernação.
+urze|Urze|T|bush|4-7|1|4|1|5a7a48,748c58,6a5040,b868b0,-|-28,26|.35|30|tundra|Cobre de roxo os campos frios e pobres do norte da Europa.
+salgueiro_anao|Salgueiro-do-ártico|R|bush|3-4|1|6|1|6a9048,8aa85c,6a5444,d8785c,-|-55,18|.3|100|tundra|Uma árvore que mal passa da altura do tornozelo.
+algodao_artico|Algodão-do-ártico|P|grass|5-9|1|2|0|7a9450,98a868,7a9450,fcfcfc,-|-50,20|.8|10|tundra|Os tufos brancos aquecem as sementes no verão curto.
+papoula_artica|Papoula-do-ártico|R|stalk|3-5|1|2|0|7a9468,94a880,7a8a58,f8e850,-|-55,18|.2|15|tundra|A flor gira com o Sol e aquece os insetos que pousam nela.
+creosoto|Arbusto-de-creosoto|S|bush|8-13|1|6|1|7a8c3c,94a050,6a5a44,f4d830,-|-10,50|.02|280|deserto|Clones dele no Mojave têm mais de 11 mil anos.
+sempre_viva|Sempre-viva|T|grass|6-9|1|2|0|8aa070,a0b080,a8a070,fcf8e4,-|4,38|.15|8|campo|Colhida na Serra do Espinhaço, parece fresca por anos depois de seca.
+capim_dourado|Capim-dourado|P|grass|7-11|1|2|0|e0b030,f4d050,d8a828,f8f0d8,-|10,40|.6|8|campo|Brilha como metal e vira artesanato no Jalapão.
+tulipa|Tulipa|T|stalk|5-8|1|2|0|5a9a5c,78b078,6aa464,e8283c,-|-20,24|.4|10|jardim|No século 17, um bulbo chegou a valer uma casa na Holanda.
+orquidea|Orquídea-catleia|D|stalk|5-8|1|3|0|4a8a48,6aa45c,6a9450,c860c8,-|10,34|.5|30|jardim|Suas sementes são pó e só germinam com a ajuda de um fungo.
+heliconia|Helicônia|T|stalk|14-20|1|5|0|3a8c3c,5aa64a,5a9444,f0401c,-|14,36|.65|12|selva|Tem flores curvas, feitas sob medida para o bico dos beija-flores.
+dente_leao|Dente-de-leão|T|stalk|3-5|1|2|0|4c943c,6cac4c,8ab060,f8d010,-|-30,34|.3|5|jardim|Cada semente tem seu paraquedas e viaja quilômetros.
+papoula|Papoula|T|stalk|6-9|1|2|0|6a9a58,84ac6c,7aa060,e83020,-|-15,32|.3|4|jardim|As sementes esperam décadas no solo até alguém revolver a terra.
+avenca|Avenca|D|fern|5-8|1|6|0|6ab050,8cc868,3a2420,-,-|6,32|.75|15|selva|As folhas repelem a água: ela rola e não molha.
+feto_aguia|Samambaia-das-taperas|T|fern|11-17|1|10|0|5a9438,78aa48,6a8438,-,-|-20,34|.4|30|campo|Toma conta de áreas queimadas e intoxica o gado que a come.
+cavalinha|Cavalinha|P|stalk|9-15|1|1|0|5a9a50,74b064,5a9a50,-,a89060|-30,34|.8|15|agua|Cheia de sílica, já serviu para polir panelas. Seus ancestrais tinham 30 metros.
+bromelia|Bromélia|D|fern|5-8|1|6|0|4a9448,d84a40,6a9a50,e83050,-|8,36|.4|20|selva|O copo de folhas junta água onde vivem girinos e larvas.
+agave|Agave|S|fern|7-11|1|7|0|6a9a90,88b4a8,6a9a90,-,-|-6,46|.03|60|deserto|Floresce uma única vez na vida e morre em seguida.
+babosa|Babosa|S|fern|5-8|1|5|0|6aa46c,88bc88,6aa46c,-,-|4,42|.05|25|jardim|O gel das folhas alivia queimaduras.
+welwitschia|Welwitschia|S|fern|4-6|1|11|0|5a8448,8a8a58,6a4a34,-,-|5,48|.02|300|deserto|Tem só duas folhas, que crescem por mais de mil anos no deserto da Namíbia.
+saguaro|Saguaro|S|cactus|44-62|4|14|0|4a7c48,649458,4a7c48,fcfcf0,d02c3c|-6,50|.02|200|deserto|Leva uns 70 anos para ganhar o primeiro braço.
+xique_xique|Xique-xique|S|cactus|14-22|2|10|0|5a8a58,74a068,5a8a58,f4e8f0,a83048|14,48|.02|60|campo|Assado sem espinhos, salva o gado nas secas da Caatinga.
+palma|Palma-forrageira|S|cactus|9-15|3|8|0|5a9a60,78b478,5a9a60,f4c020,c82858|4,46|.03|40|lavoura|Só abre os poros à noite para economizar água.
+coroa_frade|Coroa-de-frade|S|cactus|4-5|4|2|0|4c8450,68a068,4c8450,e84870,f080a0|14,48|.02|60|campo|O gorro vermelho aparece quando ela fica adulta e para de crescer.
+mangue_vermelho|Mangue-vermelho|P|tree|32-46|3|20|4|3a7c38,54944a,7a4a38,f4f0c0,8a5a38|16,38|.9|100|mangue|Fica de pé na lama sobre raízes-escora. A semente germina ainda na árvore.
+mangue_preto|Mangue-preto|P|tree|28-40|2|17|4|5a8a54,8aa488,5a4c40,f8f8f0,-|14,38|.9|90|mangue|Respira por raízes que saem da lama como lápis.
+mangue_branco|Mangue-branco|P|tree|22-32|2|14|3|5c9a48,7ab05c,8a7c6c,f4f8e8,8aa068|14,38|.85|70|mangue|Expulsa o sal por glândulas na base das folhas.
+papiro|Papiro|P|stalk|20-28|1|1|0|5a9a40,80b458,6aa04c,b8c060,-|10,40|.95|15|agua|O papel dos faraós saiu de seu miolo.
+taboa|Taboa|P|stalk|14-20|1|2|0|6a9a4c,88b060,6a9a4c,-,7a4420|-25,38|.9|12|agua|Retira metais e esgoto da água dos brejos.
+nenufar|Nenúfar|A|pad|10-26|1|7|0|3c8448,5a9c58,6a6a3c,f4a8c8,-|-10,34|0|15|agua|Abre as flores de manhã e as fecha à tarde.
+lotus|Lótus|A|pad|14-30|1|8|0|5a9c70,7ab48c,6a7a4c,f490b4,-|0,38|0|30|agua|Suas folhas se limpam sozinhas. Uma semente de 1.300 anos já germinou.
+valisneria|Valisnéria|A|grass|10-18|1|2|0|4ca04c,6cbc64,4ca04c,-,-|8,34|0|12|agua|A flor macho se solta e navega até a flor fêmea.
+cabomba|Cabomba|A|kelp|10-22|1|2|0|5aac50,84c868,4a9444,-,-|8,32|0|10|agua|Folhas em leque escondem alevinos em lagoas da América do Sul.
+posidonia|Posidônia|A|grass|8-14|1|2|0|2f7a48,4a9458,2f7a48,-,-|8,29|0|60|agua|Um só clone no Mediterrâneo se espalha por quilômetros.
+sargaco|Sargaço|A|kelp|16-34|1|3|0|a8802c,c89c40,8a6a28,-,-|14,31|0|12|agua|Boia com bolhas de ar e forma um mar sem margens no Atlântico.
+laminaria|Laminária|A|kelp|18-34|2|3|0|6a5a24,8a7434,5a4a20,-,-|-2,18|0|15|agua|É o kombu dos caldos japoneses, rico em glutamato.
+fucus|Bodelha|A|kelp|7-13|1|3|0|7a7430,948c40,6a6428,-,-|-2,22|0|12|agua|Aguenta horas fora da água entre uma maré e outra.
+alface_mar|Alface-do-mar|A|grass|4-7|1|2|0|6cc83c,94e060,6cc83c,-,-|0,30|0|5|agua|Tem só duas camadas de células. Cresce demais onde há esgoto.
+caulerpa|Caulerpa|A|grass|5-9|1|2|0|4cb858,74d078,4cb858,-,-|14,31|0|8|agua|Cada planta é uma única célula com muitos núcleos, de até metros de comprimento.
+codium|Dedos-de-mergulhador|A|coral|7-12|2|6|0|2c6a34,408444,2c6a34,-,-|4,28|0|10|agua|Alga verde esponjosa que lesmas-do-mar comem para roubar cloroplastos.
+nori|Nori|A|grass|5-9|1|2|0|7a2c48,9a4460,7a2c48,-,-|0,24|0|4|agua|Seca em folhas finas, embrulha o sushi.
+gracilaria|Gracilária|A|kelp|8-16|1|2|0|a83c3c,c85a50,983434,-,-|12,32|0|8|agua|Dela se extrai o ágar onde os laboratórios cultivam bactérias.
+coralina|Alga-coralina|A|grass|3-6|1|2|0|e08aa8,f4b0c4,e08aa8,-,-|2,30|0|20|agua|Endurece com calcário e cola os recifes.
+esfagno|Esfagno|D|moss|2-2|1|74|0|9ab848,c8604c,9ab848,-,-|-40,26|.9|60|fungo|Segura vinte vezes seu peso em água e forma as turfeiras.
+politrico|Politrico|D|moss|3-3|1|62|0|3c6c2c,58843c,3c6c2c,-,-|-35,28|.5|40|fungo|Chega a meio metro e conduz água por dentro, coisa rara em musgos.
+musgo_roxo|Musgo-de-telhado|R|moss|2-2|1|62|0|8a5a3c,7a9a40,8a4a38,-,-|-40,34|.3|20|fungo|Cresce em telhados, na Antártida e até ao lado de rodovias.
+musgo_branco|Musgo-almofada|D|moss|2-2|1|56|0|a8c8a0,c8e0c0,a8c8a0,-,-|-25,28|.5|40|fungo|Fica esbranquiçado quando seca e verde quando chove.
+musgo_pluma|Musgo-pluma|D|moss|2-2|1|74|0|94a83c,b4c458,94a83c,-,-|-50,24|.5|40|fungo|Forra o chão da taiga e abriga cianobactérias que fixam nitrogênio.
+marchantia|Hepática-comum|D|moss|2-2|1|58|0|4ca048,6cb85c,4ca048,-,-|-15,30|.8|10|fungo|Gotas de chuva lançam seus brotos de dentro de tacinhas.
+antocero|Antócero|D|moss|2-2|1|54|0|2f7a4c,4a9460,2f7a4c,-,-|2,30|.8|8|fungo|Um dos primeiros grupos de plantas em terra firme.
+liquen_dourado|Líquen-dourado|R|moss|2-2|1|58|0|f0a820,f8c84c,f0a820,-,-|-40,42|.05|80|fungo|Sobreviveu a 18 meses do lado de fora da Estação Espacial.
+liquen_mapa|Líquen-geográfico|R|moss|2-2|1|56|0|b8c440,2a2c20,b8c440,-,-|-60,28|.03|300|fungo|Cresce tão devagar e regular que serve para datar geleiras.
+liquen_rena|Líquen-das-renas|D|moss|3-3|1|70|0|d0d8c0,e8ecd8,d0d8c0,-,-|-60,24|.1|60|fungo|Alimenta os rebanhos do Ártico durante o inverno.
+liquen_sangue|Líquen-soldadinho|D|moss|2-2|1|54|0|98b098,e02c24,98b098,-,-|-35,30|.1|40|fungo|As pontas vermelhas soltam os esporos do fungo.
+liquen_cinza|Líquen-folhoso|R|moss|2-2|1|62|0|8aa49c,a8bcb4,8aa49c,-,-|-40,34|.1|60|fungo|Some onde o ar é sujo, por isso serve para medir poluição.
+liquen_laranja|Líquen-laranja|R|moss|2-2|1|54|0|e8641c,f48838,e8641c,-,-|-50,36|.03|100|fungo|Prefere pedras adubadas por aves.
+porcino|Porcino|D|mushroom|5-8|2|4|0|8a5228,a86a38,e8d8b8,-,-|3,26|.5|3|fungo|Vive ligado às raízes de pinheiros e carvalhos e não se deixa cultivar.
+shiitake|Shiitake|D|mushroom|3-5|1|3|0|7a4c30,b08a68,d8c4a4,-,-|5,28|.5|3|fungo|Cresce em troncos de carvalho na Ásia há séculos.
+shimeji|Shimeji-preto|D|mushroom|3-5|1|2|0|7a7470,989088,f0ece0,-,-|5,28|.5|2|fungo|Caça vermes microscópicos com substâncias que os paralisam.
+cantarelo|Cantarelo|D|mushroom|3-5|1|3|0|f0a020,f8bc44,f0b040,-,-|4,26|.5|4|fungo|Tem cheiro de damasco.
+morel|Morchella|D|mushroom|4-6|1|2|0|9a7a4c,6a4e30,f0e4c8,-,-|3,22|.5|2|fungo|Brota em massa um ano depois de um incêndio. Cru, faz mal.
+trufa|Trufa-negra|D|mushroom|2-3|1|2|0|2c2420,443830,2c2420,-,-|0,28|.4|5|fungo|Cresce enterrada e atrai porcos pelo cheiro para espalhar os esporos.
+cicuta_verde|Chapéu-da-morte|D|mushroom|6-9|1|4|0|a8b060,c4c880,f4f4e8,-,-|4,28|.5|3|fungo|Venenoso: meio cogumelo destrói o fígado de uma pessoa.
+anjo_destruidor|Anjo-destruidor|D|mushroom|6-9|1|3|0|fcfcf8,ecece4,fcfcf8,-,-|3,28|.5|3|fungo|Venenoso e todo branco, é confundido com espécies comestíveis.
+galerina|Galerina|D|mushroom|3-4|1|2|0|b8702c,d09048,8a5c30,-,-|0,26|.5|3|fungo|Venenosa: pequena, cresce em troncos podres e tem a mesma toxina dos piores cogumelos.
+gyromitra|Falsa-morchella|D|mushroom|3-5|2|3|0|8a3a20,a85034,e8d4b8,-,-|2,22|.5|3|fungo|Venenosa: no corpo, seu veneno vira combustível de foguete.
+cortinarius|Cortinário-mortal|D|mushroom|4-7|1|3|0|b85a20,d07838,d89a50,-,-|3,24|.5|3|fungo|Venenoso: os rins só falham semanas depois da refeição.
+satanas|Boleto-de-satã|D|mushroom|5-7|3|5|0|d8d4c4,b8b4a0,d84030,-,-|8,30|.5|4|fungo|Venenoso: a carne cortada fica azul.
+psilocybe|Psilocybe|D|mushroom|5-8|1|2|0|d8a850,e8c880,ece0c4,-,-|14,32|.6|2|fungo|Tem uma substância alucinógena e brota no esterco do gado.
+azul_mata|Cogumelo-azul|D|mushroom|3-5|1|2|0|2c5cc8,4c80e0,4a70c8,-,-|6,24|.7|3|fungo|Estampa a nota de 50 dólares da Nova Zelândia.
+bioluminescente|Flor-de-coco|D|mushroom|3-5|1|3|0|c8f078,a0e858,d8f0a0,-,-|18,34|.7|3|fungo|Brilha verde à noite nas palmeiras do Piauí para atrair insetos.
+fantasma|Fungo-fantasma|D|mushroom|3-5|1|4|0|d8d0c0,a8e0a0,e8e0d0,-,-|6,28|.6|3|fungo|Emite luz verde fraca nas florestas da Austrália.
+veu_noiva|Véu-de-noiva|D|mushroom|6-9|1|3|0|6a6a40,f8f8f0,fcfcf4,-,-|16,34|.7|1|fungo|Estende uma saia rendada e atrai moscas com cheiro de carne podre.
+coprinus|Tinteiro|D|mushroom|5-8|1|2|0|e8e4dc,2c2828,f4f0e8,-,-|3,28|.5|1|fungo|Derrete em tinta preta poucas horas depois de abrir.
+parasol|Parasol|D|mushroom|9-14|1|6|0|c8a880,8a6444,b89878,-,-|5,28|.5|3|fungo|O chapéu aberto passa do tamanho de um prato.
+gigante_termitas|Cogumelo-dos-cupins|D|mushroom|12-17|2|9|0|c0a88c,dcc8ac,ece0cc,-,-|16,36|.6|3|fungo|Cultivado em ninhos subterrâneos da África, tem chapéu de até um metro.
+puffball|Bufa-de-lobo-gigante|D|mushroom|2-3|3|5|0|f8f4ec,e4dcc8,f8f4ec,-,-|4,30|.5|3|fungo|Um só exemplar guarda trilhões de esporos.
+orelha_pau|Orelha-de-pau|D|mushroom|2-3|1|4|0|e85c18,f48438,e85c18,-,-|5,38|.3|12|fungo|Digere a madeira morta que quase ninguém consegue comer.
+reishi|Reishi|D|mushroom|3-5|1|3|0|8a2c18,c8602c,6a2418,-,-|10,34|.5|10|fungo|Duro e envernizado, é usado na medicina chinesa há dois mil anos.
+juba_leao|Juba-de-leão|D|mushroom|2-4|2|3|0|fcf8ec,ece4d0,fcf8ec,-,-|4,28|.5|4|fungo|Em vez de lâminas, tem uma cascata de espinhos macios.
+mel_armilaria|Cogumelo-do-mel|D|mushroom|4-6|1|3|0|c89040,e0b064,d8bc88,-,-|0,26|.5|4|fungo|Um exemplar no Oregon ocupa quase 10 km² sob a terra.
+micena|Micena-rosada|D|mushroom|3-4|1|1|0|e0a0c0,f4c8dc,e8c8d4,-,-|3,24|.6|1|fungo|Minúscula, recicla as folhas caídas no chão da mata.
+lactario_indigo|Lactário-índigo|D|mushroom|3-5|1|3|0|3c5cb0,6a88d0,5070b8,-,-|8,30|.6|3|fungo|Quando cortado, sangra um leite azul.
+coral_mesa|Coral-mesa|A|coral|10-16|2|14|0|b89a50,d8bc74,b89a50,-,-|21,31|0|150|agua|Abre-se como um tampo para apanhar o máximo de luz.
+coral_c|Coral-de-dedo|A|coral|10-16|2|8|0|e0c050,f0d878,e0c050,-,-|20,31|0|120|agua|Pode se partir em tempestades e recomeçar de cada pedaço.
+coral_cogumelo|Coral-cogumelo|A|coral|4-6|3|4|0|a86a8c,d090b0,a86a8c,-,-|21,31|0|80|agua|Um pólipo solitário que consegue andar pelo fundo.
+coral_fogo|Coral-de-fogo|A|coral|12-20|1|9|0|d88a28,f0b858,d88a28,-,-|20,32|0|100|agua|Parente das águas-vivas, queima a pele de quem o toca.
+coral_negro|Coral-negro|A|coral|16-28|1|10|0|3c2c28,5a443c,3c2c28,-,-|4,26|0|300|agua|Alguns têm mais de quatro mil anos.
+coral_frio|Coral-de-águas-frias|A|coral|12-20|1|10|0|f4e4dc,fcf4ec,f4e4dc,-,-|3,14|0|300|agua|Vive no escuro, sem algas, a centenas de metros de fundo.
+leque_mar|Leque-do-mar|A|coral|14-24|1|10|0|8a3cb0,a85cc8,8a3cb0,-,-|18,31|0|100|agua|Fica de frente para a corrente e filtra o que passa.
+anemona|Anêmona-magnífica|A|coral|5-8|2|7|0|c88ac0,8ae0a0,c88ac0,-,-|18,32|0|80|agua|Seus tentáculos queimam a todos, menos ao peixe-palhaço.
+anemona_verde|Anêmona-verde-gigante|A|coral|4-7|3|5|0|3cc87c,74e8a4,3cc87c,-,-|6,20|0|80|agua|Abriga algas nos tentáculos e vive em poças de maré do Pacífico.
+esponja_barril|Esponja-barril|A|coral|9-15|5|5|0|a84c3c,c46a54,a84c3c,-,-|18,31|0|250|agua|Filtra milhares de litros por dia e passa dos dois mil anos.
+esponja_tubo|Esponja-tubo|A|coral|10-18|2|6|0|e8d030,f4e468,e8d030,-,-|18,31|0|80|agua|Se passada na peneira, junta as células e se refaz.
+esponja_vidro|Cesto-de-vênus|A|coral|9-15|2|4|0|d8e8ec,f0f8fc,d8e8ec,-,-|1,14|0|250|agua|Esqueleto de vidro do fundo do mar que costuma prender um casal de camarões.
+sarracenia|Sarracênia|P|pitcher|10-16|1|5|0|7ab04c,c83c40,7a9a48,-,-|-15,34|.8|40|carnivora|Tubos em pé, com néctar que deixa os insetos tontos.
+darlingtonia|Planta-cobra|P|pitcher|9-15|1|5|0|8ab84c,a84c38,8a9a50,-,-|-10,26|.85|40|carnivora|Janelas falsas no teto cansam a mosca até ela cair.
+heliamphora|Jarro-do-sol|P|pitcher|7-11|1|4|0|90b850,d85c40,90a850,-,-|5,28|.9|40|carnivora|Cresce no topo dos tepuis entre o Brasil e a Venezuela.
+nepentes_rajah|Nepentes-rajá|T|pitcher|16-24|2|9|0|5a9040,a83034,6a7a40,-,-|8,28|.75|80|carnivora|Seu jarro comporta três litros e serve de banheiro para pequenos mamíferos.
+drosera_cabo|Drósera-do-cabo|P|sundew|5-9|1|5|0|98b850,e85058,8aa048,-,-|2,34|.8|25|carnivora|A folha inteira se dobra em volta do inseto em meia hora.
+drosera_ruiva|Orvalhinha|P|sundew|3-5|1|4|0|d85040,e88058,a87040,-,-|4,34|.75|15|carnivora|Forma tapetes vermelhos nos campos úmidos do Brasil.
+drosofilo|Pinheiro-orvalhado|S|sundew|7-11|1|6|0|a8b85c,c86848,8a7a4c,-,-|-4,40|.15|30|carnivora|Uma raridade entre as que comem insetos: gosta de solo seco.
+pinguicula|Pinguícula|P|sundew|3-4|1|4|0|b8d870,d8ec98,a8c868,-,-|-20,28|.8|20|carnivora|Folhas engorduradas funcionam como papel pega-mosca.
+dioneia_rubra|Dioneia-vermelha|P|rosette|3-5|1|5|0|a83038,d84850,8a3c38,-,-|0,36|.7|40|carnivora|Variedade de cultivo que ficou toda rubra e segue caçando moscas.
+coral_v|Coral-órgão|A|coral|9-15|2|9|0|c8283c,68c8a0,c8283c,-,-|20,31|0|120|agua|Seus tubos vermelhos lembram os de um instrumento de igreja, com pólipos verdes na ponta.
+alga_f|Alga filamentosa|A|grass|4-8|1|2|0|4c9a30,78c04c,4c9a30,-,-|1,34|0|4|agua|Fios verdes que cobrem pedras e alimentam caramujos e peixes.
+grama_esmeralda|Grama-esmeralda|T|grass|2-4|1|2|0|3f9434,62b04a,3f9434,-,-|4,42|.35|8|campo|A grama japonesa dos jardins brasileiros, fina e macia.
+grama_batatais|Grama-batatais|T|grass|3-6|1|3|0|6a9a3c,8cb450,6a9a3c,c8b070,-|2,44|.2|10|campo|Nativa da América do Sul, segura barrancos e resiste à seca.
+azevem|Azevém|T|grass|5-9|1|2|0|4ca43c,74c454,4ca43c,b8c078,-|-4,30|.4|5|campo|Pasto de inverno do Sul do Brasil.
+braquiaria|Braquiária|T|grass|7-12|1|3|0|5c9a34,84b448,5c9a34,a89858,-|10,44|.25|10|campo|O capim que alimenta a maior parte do gado do país.
+capim_limao|Capim-limão|T|grass|8-14|1|4|0|8cb45c,a8cc74,8cb45c,-,-|8,40|.4|12|campo|Folhas com cheiro de limão, usadas em chá.
+capim_pampas|Capim-dos-pampas|T|stalk|16-24|1|4|0|8ca45c,b0b870,a8a468,f4ead0,-|-6,38|.3|16|campo|Plumas brancas de até três metros.
+capim_gordura|Capim-gordura|T|grass|6-10|1|3|0|8a8a48,b07868,8a8a48,b85878,-|8,40|.25|7|campo|As flores deixam o campo cor de vinho no outono.
+trevo|Trevo-branco|T|stalk|3-5|1|3|0|3f9440,68b45c,5a9c48,f4f0ec,-|-4,32|.45|7|campo|Prende o nitrogênio do ar no solo com a ajuda de bactérias.
+trevo_vermelho|Trevo-vermelho|T|stalk|4-7|1|3|0|438c40,6aac58,5c9448,c84c7c,-|-6,30|.45|7|campo|Adorado por mamangavas.
+alfafa|Alfafa|T|bush|7-10|1|3|2|3c8a3c,5ca850,5a8840,8450b8,-|-4,36|.35|10|campo|Raízes de vários metros buscam água no fundo.
+centaurea|Centáurea-azul|T|stalk|7-11|1|2|0|7a9c74,9cb88c,7a9c70,3c60d8,-|-8,30|.3|5|campo|Azul intenso no meio do trigo.
+camomila|Camomila|T|stalk|5-8|1|2|0|5ca048,84bc64,6ca454,fcfaf0,-|-4,32|.35|5|campo|Pequena flor de chá calmante.
+calendula|Calêndula|T|stalk|5-8|1|2|0|4c943c,70ac50,5c9444,f89820,-|0,32|.35|5|jardim|Laranja vivo que afasta alguns insetos.
+cosmos|Cosmos|T|stalk|9-14|1|3|0|58a048,7cb860,609c4c,e878b0,-|4,34|.3|5|jardim|Pétalas largas e folhas finas como fios.
+zinia|Zínia|T|stalk|7-11|1|2|0|4a9440,6cac54,5c9848,e84858,-|8,38|.35|5|jardim|A primeira flor aberta no espaço.
+petunia|Petúnia|T|bush|4-6|1|4|2|4c943c,6cac50,5c9048,9040c0,-|6,36|.45|5|jardim|Nativa do Sul do Brasil e da Argentina.
+girassol_anao|Girassol-anão|T|stalk|10-14|1|3|0|4a9038,6aa844,5f9440,f8c828,6a4420|8,38|.4|5|jardim|Uma cabeça com centenas de sementes em espiral.
+narciso|Narciso|T|stalk|6-9|1|2|0|4c9c50,70b868,5ca050,f8dc38,-|-10,26|.4|10|jardim|Uma das primeiras flores da primavera.
+jacinto|Jacinto|T|stalk|5-8|1|2|0|3f9448,60b05c,4c984c,6068d8,-|-8,26|.4|10|jardim|Perfume forte em cachos densos.
+lirio|Lírio|T|stalk|10-15|1|3|0|3f9040,60a854,5c9848,f8f4ec,-|-4,32|.4|12|jardim|Grandes trombetas brancas.
+iris|Íris|T|stalk|8-12|1|2|0|5c9c6c,7cb484,609c60,6848c0,-|-12,32|.4|14|jardim|Folhas em forma de espada.
+peonia|Peônia|T|bush|7-10|1|5|2|2f7c3c,48944c,5a7a40,f090b0,-|-20,28|.4|30|jardim|Pode viver mais de cem anos.
+camelia|Camélia|T|bush|10-14|1|5|2|1f6434,387c44,5c4830,e84868,-|-4,30|.45|40|jardim|Prima do chá, floresce no inverno.
+gardenia|Gardênia|T|bush|8-11|1|4|2|1f6838,388048,5a4c34,fcf8f0,-|4,34|.5|25|jardim|Branca e muito perfumada.
+buganvilia|Buganvília|T|bush|12-18|1|7|2|3c8438,589c48,6a4c34,d82c98,-|4,42|.25|30|jardim|O colorido são folhas; a flor é a pontinha branca no meio.
+jasmim|Jasmim|T|bush|10-14|1|5|2|2c7438,449048,5c5034,fbfaf4,-|4,36|.4|20|jardim|Abre à noite e perfuma o ar para as mariposas.
+manaca|Manacá-da-serra|T|tree|24-32|2|10|2|3c7c3c,549448,6a5040,b060c8,-|6,34|.45|30|selva|As flores nascem brancas e ficam roxas.
+ipe_roxo|Ipê-roxo|T|tree|30-42|3|12|2|4a8040,649850,6a5240,b848a8,-|6,38|.35|50|selva|Perde as folhas para florir no inverno.
+ipe_branco|Ipê-branco|T|tree|24-34|2|10|2|5c9450,78ac64,7a6450,f8f8f4,-|8,40|.3|40|selva|Fica todo branco por apenas três dias.
+cedro|Cedro-rosa|T|tree|36-50|4|13|3|3c7c38,549448,7a4c38,-,-|6,36|.45|70|selva|Madeira cheirosa que os cupins evitam.
+peroba|Peroba-rosa|T|tree|38-52|4|12|3|3a7434,548c44,6c4c3c,-,-|6,36|.45|90|selva|Gigante da Mata Atlântica, hoje rara.
+canela_arv|Caneleira|T|tree|22-30|2|9|2|3c8040,8c7c3c,8a5434,-,-|14,36|.5|30|selva|A especiaria é a casca seca.
+pata_vaca|Pata-de-vaca|T|tree|20-28|2|9|2|4c8c44,68a458,6a5444,f8d8e8,-|6,38|.35|25|selva|A folha tem o formato de um casco.
+aroeira|Aroeira|T|tree|18-26|2|9|2|3c7c38,58944c,5c4434,-,d83048|6,42|.25|35|pomar|Dela vem a pimenta-rosa.
+nespereira|Nespereira|T|tree|18-24|2|8|2|2c6c38,48844c,6a5440,-,f0b038|-2,34|.4|30|pomar|Frutos amarelos no fim do inverno.
+figueira|Figueira|T|tree|16-22|2|9|2|4c8c3c,68a450,8a7c68,-,6a3c68|-4,38|.35|40|pomar|Cada figo é uma flor virada para dentro.
+romazeira|Romãzeira|T|tree|14-20|2|7|2|3c8c3c,58a44c,7a6044,-,d83030|-4,42|.25|40|pomar|Centenas de sementes cobertas de suco.
+ameixeira|Ameixeira|T|tree|18-24|2|8|2|4c843c,689c50,5c4840,-,6c2858|-14,32|.4|30|pomar|Flores antes das folhas.
+acerola|Aceroleira|T|bush|14-18|1|6|2|3c8c38,58a44c,6a5038,-,e02820|14,40|.4|20|pomar|Uma fruta tem a vitamina C de dezenas de laranjas.
+pitaya|Pitaya|R|cactus|10-14|2|6|0|4c9c54,68b06c,4c9c54,-,e83880|10,42|.15|25|pomar|Cacto trepador com flor que abre só uma noite.
+coqueiro|Coqueiro|S|palm|28-40|2|9|0|5c9c38,7cb450,8a7c64,-,7a5a30|16,40|.4|60|pomar|O coco atravessa o mar e brota em outra praia.
+lentilha|Lentilha|T|bush|5-7|1|3|1|6a9c54,88b46c,7a9450,-,a88c58|-2,30|.3|5|lavoura|Cultivada há mais de dez mil anos.
+grao_bico|Grão-de-bico|T|bush|6-8|1|3|1|7ca45c,98b874,7c9850,-,d8b878|2,34|.25|5|lavoura|Aguenta a seca e aduba o solo.
+gergelim|Gergelim|T|stalk|11-15|1|2|0|5c9848,7cb060,6c9850,f4e8f0,d8c898|14,42|.2|5|lavoura|A cápsula se abre e espalha as sementes.
+linho|Linho|T|stalk|9-13|1|2|0|7cac68,98c080,80a868,7c9cf0,a87840|-2,30|.4|5|lavoura|Dá o tecido mais antigo e a linhaça.
+canola_b|Mostarda|T|stalk|9-13|1|3|0|64a444,84bc5c,70a04c,f8dc30,-|-4,30|.35|5|lavoura|Campos amarelos que alimentam abelhas.
+beterraba|Beterraba|T|bush|4-6|1|3|2|4c8c3c,6c3c44,8c2c4c,-,8c1c4c|-2,30|.45|5|lavoura|A raiz guarda açúcar e pigmento vermelho.
+espinafre|Espinafre|T|bush|3-5|1|3|2|2c7c34,449044,4c8c40,-,-|-4,26|.5|3|lavoura|Folhas escuras cheias de ferro.
+manjericao|Manjericão|T|bush|5-8|1|3|2|3c9c3c,5cb454,5c9444,f4f0f4,-|10,36|.5|5|lavoura|O óleo das folhas confunde insetos.
+hortela|Hortelã|T|bush|4-7|1|4|2|3c9c54,5cb46c,5c9450,c8a8e0,-|-6,34|.6|8|lavoura|Espalha-se por baixo da terra e toma o canteiro.
+alecrim|Alecrim|S|bush|7-10|1|4|1|5c8468,789c80,7a6850,8898e0,-|-4,38|.15|25|lavoura|Folhas finas que quase não perdem água.
+hera|Hera|D|moss|2-3|1|10|0|2c6c38,48844c,5c5038,-,-|-12,32|.5|30|selva|Sobe por muros e troncos com raízes grudentas.
+costela_adao|Costela-de-adão|D|fern|10-16|1|7|0|2c7c3c,449450,3c7c3c,-,-|14,34|.6|30|selva|Os furos deixam a luz chegar às folhas de baixo.
+antulio|Antúrio|D|stalk|6-10|1|3|0|2c7838,449048,3c803c,e02838,-|14,34|.65|20|selva|O vermelho é uma folha que protege a flor.
+begonia|Begônia|D|bush|4-7|1|4|2|4c8444,8c4c4c,9c5450,f07888,-|10,32|.6|10|selva|Vive à sombra com caules cheios de água.
+espada_jorge|Espada-de-são-jorge|S|rosette|7-11|1|3|0|3c7450,88a868,3c7450,-,-|8,42|.1|40|deserto|Abre os poros à noite para economizar água.
+aloe_tigre|Suculenta-pedra|R|rosette|2-4|1|3|0|7ca48c,b08c98,7ca48c,-,-|2,40|.08|20|deserto|Guarda água em folhas gordinhas.
+rabanete_mar|Couve-marinha|S|bush|5-8|1|4|2|7c9c94,9cb4ac,8c9c80,f8f8f8,-|-6,30|.3|14|campo|Cresce na praia e tolera o sal.
+capim_praia|Capim-das-dunas|S|grass|7-12|1|3|0|9cac6c,b8c084,9cac6c,d8c890,-|0,40|.15|14|campo|Suas raízes seguram as dunas.
+rotala|Rotala|A|kelp|7-14|1|2|0|e07060,f09078,c88c58,-,-|18,30|0|4|agua|Fica vermelha sob luz forte, a joia dos aquários plantados.
+ludwigia|Ludwígia|A|kelp|8-16|1|3|0|b84838,d87850,8c6c40,-,-|16,30|0|5|agua|Folhas rubras por baixo e verdes por cima.
+eleocharis|Grama de aquário|A|grass|3-6|1|2|0|58b04c,7ccc68,58b04c,-,-|15,29|0|4|agua|Forma um gramado debaixo da água.
+glosso|Tapete-verde|A|grass|2-3|1|3|0|6cc450,90dc70,6cc450,-,-|18,28|0|4|agua|Cobre o fundo de folhinhas redondas.
+musgo_java|Musgo-de-java|A|grass|3-5|1|3|0|3c8438,58a04c,3c8438,-,-|15,30|0|10|agua|Abrigo de filhotes e camarões.
+anubia|Anúbia|A|rosette|4-7|1|5|0|2c6c38,44884c,3c6c38,-,-|20,30|0|20|agua|Cresce devagar presa em pedras e troncos.
+espada_amazonica|Espada-amazônica|A|rosette|9-15|1|6|0|4c9c40,6cb858,4c8c3c,-,-|20,30|0|12|agua|Folhas largas que nascem do centro como uma fonte.
+cripto|Criptocorina|A|rosette|5-9|1|4|0|7c6c3c,98844c,6c5c34,-,-|20,30|0|12|agua|Folhas onduladas de verde a bronze.
+vallisneria_g|Fita-gigante|A|grass|18-34|1|3|0|3f9440,60b058,3f9440,-,-|15,30|0|10|agua|Fitas compridas que dobram na superfície.
+ceratofilo|Rabo-de-raposa|A|kelp|12-24|1|3|0|3c8c44,58a85c,3c7c3c,-,-|8,30|0|6|agua|Sem raízes: tira tudo da água e a deixa clara.
+riccia|Riccia|A|grass|2-3|1|3|0|78d058,9ce878,78d058,-,-|15,30|0|4|agua|Prende bolhas de oxigênio que brilham.
+alga_bolha|Alga-bolha|A|coral|2-4|3|3|0|4cb070,8ce0a8,4cb070,-,-|20,31|0|6|agua|Cada bolha verde é uma única célula gigante.
+halimeda|Halimeda|A|coral|5-9|1|4|0|58b058,88d084,58b058,-,-|20,31|0|8|agua|Alga em discos de calcário que viram areia branca.
+coral_cerebro|Coral-cérebro|A|coral|5-8|5|4|0|a8a848,68a870,a8a848,-,-|20,31|0|200|agua|Sulcos que lembram um cérebro. Pode viver novecentos anos.
+coral_estrela|Coral-estrela|A|coral|5-9|4|5|0|4c9c84,e0a048,4c9c84,-,-|20,31|0|180|agua|Pólipos em forma de estrela que abrem à noite.
+coral_bolha|Coral-bolha|A|coral|4-7|4|4|0|d8e8d8,b8d8d0,d8e8d8,-,-|21,30|0|100|agua|De dia, bolhas; à noite, tentáculos.
+coral_martelo|Coral-martelo|A|coral|6-10|2|6|0|58c890,a0f0c0,58a078,-,-|21,30|0|100|agua|As pontas dos tentáculos parecem martelos.
+coral_chifre|Coral-chifre-de-veado|A|coral|12-20|1|10|0|4c80d0,90b8f0,4c80d0,-,-|21,30|0|100|agua|O coral que cresce mais rápido.
+coral_sol|Coral-sol|A|coral|4-7|2|5|0|f08820,f8c840,f08820,-,-|18,31|0|80|agua|Não precisa de luz. No Brasil é um invasor.
+coral_folha|Coral-folha|A|coral|6-10|2|9|0|a87ccc,d0a8e8,a87ccc,-,-|21,30|0|120|agua|Placas em camadas, como uma rosa de pedra.
+gorgonia|Gorgônia|A|coral|14-22|1|7|0|d85878,f088a0,d85878,-,-|18,30|0|60|agua|Balança de lado para a corrente e filtra o plâncton.
+pena_mar|Pena-do-mar|A|kelp|7-12|1|3|0|f0a060,f8c890,e08c50,-,-|8,28|0|30|agua|Parece uma pena de escrever fincada na areia.
+esponja_vaso|Esponja-vaso|A|coral|7-11|3|4|0|c060c8,e090e0,c060c8,-,-|18,31|0|150|agua|Filtra milhares de litros por dia.
+esponja_bola|Esponja-bola|A|coral|3-5|4|2|0|f08028,f8a850,f08028,-,-|15,31|0|90|agua|Bola laranja que se contrai devagar."
+}

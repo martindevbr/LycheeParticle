@@ -1,0 +1,246 @@
+// What moves over the cells: animals, balls, microbes, rays, lightning, formulas, and the marks of the
+// tools. It is a 2D canvas above the one of gl.js. push(frame) gives a new state; draw() paints between
+// the last two states, matching animals by id. Speed, tilt and turning are eased, so nothing jumps.
+import { S, phone } from "./state.js";
+import { drawAnimal, drawBody, shine, shapeFor, WATER } from "./sprites.js";
+import { stance, youngShape, drops, HUNTER } from "./stance.js";
+import { drawMicrobe, shapeOf, lengthOf } from "./micro.js";
+
+const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+export function makeOverlay(canvas, plants, under_) {
+  const g = canvas.getContext("2d");
+  let catalog = null, now = null, before = null, at = 0, gap = 16, kinds = [];
+  let animals = new Map(), labels = [], bolts = [], flash = 0, ambient = [1, 1, 1], sun = [1, 1, 1], clock = 0, painted = 0;
+  const TAU = Math.PI * 2;
+
+  function setCatalog(c) { catalog = c; kinds = c.microbes.map(m => ({ shape: shapeOf(m), length: lengthOf(m), color: m.color })); }
+
+  function push(f, time) {
+    if (before && (f.w !== now.w || f.h !== now.h)) { animals.clear(); labels = []; now = null; }
+    before = now; now = f;
+    gap = clamp(mix(gap, time - at, 0.2), 8, 120); at = time;
+    const i = f.info, next = new Map();
+    for (const [id, sp, x, y, dir, size, state, sick, age] of i.animals || []) {
+      const old = animals.get(id), a = old && old.sp === sp ? old : { sp, x, y, dir, size, go: 0, sink: 0, turn: 0, face: dir < 0 ? -1 : 1, ph: id * 1.7 % 6.28, seed: id * 1.7 % 10 };
+      const far = Math.hypot(x - a.x, y - a.y) > 24;
+      a.x0 = far ? x : a.xs ?? x; a.y0 = far ? y : a.ys ?? y;      // where it was last drawn
+      const speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, gap / 16);
+      if (f.steps !== 0) { a.want = clamp(speed / (0.02 * size + 0.02), 0, 1); a.tilt = clamp((y - a.y) / (Math.abs(x - a.x) + 0.06) * 0.5, -0.5, 0.5) * Math.min(1, speed * 14); }
+      Object.assign(a, { x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age });
+      const s = catalog.animals[sp] || { shape: "bug" };
+      a.shape = s.birth === "m" && age < 0.15 && state !== 5 ? youngShape(s.shape, under(x, y)) : s.shape; stance(a, s, a.shape, cell);
+      a.floor = ground(x, y, size + 6);
+      next.set(id, a);
+    }
+    animals = next;
+    for (const [x, y, text] of i.labels || []) if (labels.length < 40) labels.push({ x, y, text, t: time });
+    if (i.bolts && i.bolts.length) {
+      let line = [];
+      for (let k = 0; k < i.bolts.length; k += 2) { if (i.bolts[k] < 0) { if (line.length) bolts.push({ line, t: time }); line = []; } else line.push([i.bolts[k], i.bolts[k + 1]]); }
+      if (line.length) bolts.push({ line, t: time });
+      if (!calm.matches) flash = 1;
+    }
+    // the same light as in shaders.js
+    const e = Math.sin((i.time - 0.25) * 6.2832), day = clamp((e + 0.12) / 0.47, 0, 1), dusk = Math.exp(-(((e - 0.04) / 0.2) ** 2)), grey = i.weather > 3 ? 0.75 : i.weather > 1 ? 0.5 : 0, s = i.day * (1 - grey * 0.45) * 0.57;
+    ambient = [mix(0.15, 0.44, day), mix(0.2, 0.48, day), mix(0.4, 0.54, day)];
+    sun = [s, mix(0.95, 0.62, dusk) * s, mix(0.86, 0.38, dusk) * s];
+  }
+
+  const cell = (x, y) => { x |= 0; y |= 0; return x < 0 || y < 0 || x >= now.w || y >= now.h ? 0 : now.pix[(y * now.w + x) * 4 + 3] >> 5; };
+  const under = (x, y) => cell(x, y) === 2;
+  // How far below its middle an animal of the land finds the ground, or null in the air.
+  function ground(x, y, size) { const end = size * 0.6 + 3; for (let d = 0; d < end; d++) { const c = cell(x, y + d); if (c === 1 || c === 6) return d; } return null; }
+
+  function light(x, y, water) {
+    const o = (clamp(y >> 2, 0, now.ch - 1) * now.cw + clamp(x >> 2, 0, now.cw - 1)) * 4, l = now.light, r = Math.sqrt(l[o] / 255);
+    return [0, 1, 2].map(k => Math.max(0.2, (ambient[k] * (0.64 + 0.36 * r) + sun[k] * r + l[o + 1 + k] / 255 * 1.45 + 0.165 + flash * 0.3)) * (water ? [0.72, 0.9, 1][k] : 1) * 1.02);
+  }
+
+  function draw(cam, ratio, time, seconds, tool, still) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    if (!now || !catalog) return;
+    clock = seconds;
+    const W = canvas.width / ratio, H = canvas.height / ratio, z = cam.z, f = clamp((time - at) / gap, 0, 1);
+    const X = x => (x - cam.x) * z + W / 2, Y = y => (y - cam.y) * z + H / 2;
+    const seen = (x, y, r) => { const a = X(x), b = Y(y), d = r * z; return a > -d && b > -d && a < W + d && b < H + d; };
+    const place = (x, y, sx, sy, turn = 0) => { const c = Math.cos(turn), s = Math.sin(turn); g.setTransform(ratio * sx * c, ratio * sx * s, -ratio * sy * s, ratio * sy * c, ratio * X(x), ratio * Y(y)); };
+
+
+    plants.draw(g, cam, W, H, ratio, calm.matches ? 0 : seconds, light, now.info.wind || 0, still);
+    for (const [kind, x, y, r, angle] of now.info.bodies || []) if (seen(x, y, r * 3)) {
+      place(x, y, r * z, r * z, kind === 5 ? 0 : angle); drawBody(g, kind);
+      place(x, y, r * z, r * z); shine(g, kind);
+    }
+
+    let count = 0; const ms = clamp(time - painted, 0, 60), ease = t => 1 - Math.exp(-ms / t); painted = time;
+    for (const a of animals.values()) {
+      const x = a.xs = mix(a.x0, a.x, f), y = a.ys = mix(a.y0, a.y, f), px = a.size * z, s = catalog.animals[a.sp];
+      if (!s) continue;
+      const shape = a.shape, form = shapeFor(shape), swims = WATER.has(shape), air = a.flying, leap = swims && !a.water && a.state === 1;
+      const loose = !swims && !air && !a.water && !a.dug && !a.cling && a.foot == null, feet = a.hang ? -form.foot : form.foot;
+      a.go = mix(a.go, a.state === 4 ? 0 : air || leap ? 1 : a.want || 0, ease(a.want > a.go ? 160 : 420));
+      a.face = clamp(a.face + Math.sign(a.dir - a.face) * ms / 125, -1, 1); a.turn = mix(a.turn, leap ? a.tilt * 2.2 : swims || air || a.dug ? a.tilt || 0 : a.foot != null && !a.hang ? a.slope * a.dir : 0, ease(leap ? 90 : 260));
+      a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260));
+      if (!calm.matches && !still) a.ph = (a.ph + ms / 1000 * TAU * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4)) % (TAU * 5);
+      if (!seen(x, y, a.size)) continue;
+      const t = calm.matches ? a.seed : clock + a.seed, lit = light(x, y, a.water), narrow = Math.abs(a.face) < 0.18 ? 0.18 * (a.face < 0 ? -1 : 1) : a.face;
+      if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 14) shadow(X(x), Y(y + a.floor), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * 0.5 + 5), 0, 1), ratio);
+      const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
+      if (a.dug && px > 10) halo(X(x), Y(y), px, ratio);
+      const bite = a.state === 1 && a.go < 0.4 && HUNTER.has(shape) ? Math.max(0, Math.sin(t * 5.5)) ** 8 * 0.1 : 0;      // a short lunge at the prey
+      place(x + bite * a.size * a.dir, y + a.sink + bob * a.size, px * (stands ? 1 : narrow) * (1 + bite * 0.5), px, stands ? 0 : clamp(a.turn * a.dir, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6));
+      if (leap) drops(g, t);
+      const shade = clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, px };
+      if (px > 110 || px > 40 && busy < 9) { count++; live(s, pose, px * ratio, shade); } else small(s, pose, a.go, px * ratio, shade);
+    }
+
+    busy = busy < 9 ? count : crowd(cam, W, H);
+    microbes(z, ms, seen, X, Y, ratio, W, H, tool);
+    rays(z, f, X, Y, ratio);
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    lightning(time, X, Y, z);
+    floating(time, X, Y);
+    marks(tool, X, Y, z);
+    flash = flash < 0.02 ? 0 : flash * 0.86;
+  }
+
+  // How many near animals are in view: with nine or more, only the largest are painted live.
+  let busy = 0;
+  const crowd = (cam, W, H) => { let n = 0; for (const a of animals.values()) if (a.size * cam.z > 40 && Math.abs(a.x - cam.x) * cam.z < W / 2 && Math.abs(a.y - cam.y) * cam.z < H / 2) n++; return n < 7 ? n : 9; };
+  // Near animals are painted anew for every picture, on a small canvas that can be darkened alone.
+  const bench = document.createElement("canvas"), desk = bench.getContext("2d");
+  function live(s, pose, size, shade) {
+    const e = Math.min(900, Math.ceil(size * 1.5 / 32) * 32);
+    if (bench.width !== e) bench.width = bench.height = e; else { desk.setTransform(1, 0, 0, 1, 0, 0); desk.clearRect(0, 0, e, e); }
+    const k = e / 1.5; desk.setTransform(k, 0, 0, k, e / 2, e / 2); drawAnimal(desk, s, pose);
+    if (shade > 0.03) { desk.setTransform(1, 0, 0, 1, 0, 0); desk.globalCompositeOperation = "source-atop"; desk.fillStyle = `rgba(${NIGHT},${shade})`; desk.fillRect(0, 0, e, e); desk.globalCompositeOperation = "source-over"; }
+    g.drawImage(bench, -0.75, -0.75, 1.5, 1.5);
+  }
+  // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
+  const poses = new Map(), NIGHT = "18,44,74";
+  function small(s, pose, go, size, shade) {
+    const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, phase = (pose.ph / TAU % 1) * 16 | 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = Math.round(pose.fear * 2) / 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
+    const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear} ${lamp}`;
+    let p = poses.get(key);
+    if (!p) {
+      if (poses.size > 1600) poses.clear();
+      const c = document.createElement("canvas"); c.width = c.height = e; const k = c.getContext("2d"); k.setTransform(e / 1.5, 0, 0, e / 1.5, e / 2, e / 2); drawAnimal(k, s, { ...pose, go: pace / 2, ph: (phase + 0.5) / 16 * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, px: Math.min(size, e / 1.5) });
+      poses.set(key, p = { body: c });
+    }
+    g.drawImage(p.body, -0.75, -0.75, 1.5, 1.5);
+    if (shade > 0.04) {
+      if (!p.shade) { const c = p.shade = document.createElement("canvas"); c.width = c.height = p.body.width; const k = c.getContext("2d"); k.drawImage(p.body, 0, 0); k.globalCompositeOperation = "source-in"; k.fillStyle = `rgb(${NIGHT})`; k.fillRect(0, 0, c.width, c.width); }
+      g.globalAlpha = shade; g.drawImage(p.shade, -0.75, -0.75, 1.5, 1.5); g.globalAlpha = 1;
+    }
+  }
+  let blot = null, gloom = null;
+  // Dark earth around who digs, so that it reads against the brown.
+  function halo(x, y, px, ratio) {
+    if (!gloom) { gloom = document.createElement("canvas"); gloom.width = gloom.height = 96; const k = gloom.getContext("2d"), r = k.createRadialGradient(48, 48, 6, 48, 48, 48); r.addColorStop(0, "rgba(20,10,6,.62)"); r.addColorStop(0.55, "rgba(20,10,6,.4)"); r.addColorStop(1, "rgba(20,10,6,0)"); k.fillStyle = r; k.fillRect(0, 0, 96, 96); }
+    g.setTransform(ratio, 0, 0, ratio, 0, 0); g.drawImage(gloom, x - px * 0.66, y - px * 0.42 + px * 0.08, px * 1.32, px * 0.84);
+  }
+  function shadow(x, y, px, near, ratio) {
+    if (near < 0.05) return;
+    if (!blot) { blot = document.createElement("canvas"); blot.width = 128; blot.height = 32; const k = blot.getContext("2d"); k.scale(1, 0.25); const r = k.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, "rgba(6,14,18,.8)"); r.addColorStop(0.5, "rgba(6,14,18,.36)"); r.addColorStop(1, "rgba(6,14,18,0)"); k.fillStyle = r; k.fillRect(0, 0, 128, 128); }
+    const w = px * (0.62 + 0.3 * (1 - near)); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.globalAlpha = near * 0.62; g.drawImage(blot, x - w / 2, y - w * 0.085, w, w * 0.17); g.globalAlpha = 1;
+  }
+
+  // Microbes are too small for the naked eye: they show from very near, in scenes about them, or inside
+  // the lens, which enlarges its place. Places and headings follow slowly, so that they glide.
+  let own = new Float32Array(0), kindOf = [], spread = 0;
+  let aims = new Float32Array(0), seenOf = null;
+  // The list has no ids and changes order when one dies: each microbe is matched with the one of its species
+  // that was nearest to its place, so a drawing never jumps to another animal.
+  function match(m, n) {
+    const next = new Float32Array(n * 4), goal = new Float32Array(n * 2), kind = new Array(n), used = new Uint8Array(kindOf.length), grid = new Map(), key = (x, y) => (x >> 1) + (y >> 1) * 4096, wait = [];
+    for (let k = 0; k < n; k++) {
+      const o = k * 6, x = goal[k * 2] = (m[o + 2] | m[o + 3] << 8) / 32, y = goal[k * 2 + 1] = (m[o + 4] | m[o + 5] << 8) / 64; kind[k] = m[o];
+      if (kindOf[k] === m[o] && Math.abs(aims[k * 2] - x) + Math.abs(aims[k * 2 + 1] - y) < 1.6) { used[k] = 1; next.set(own.subarray(k * 4, k * 4 + 4), k * 4); } else wait.push(k);
+    }
+    if (wait.length) for (let k = 0; k < kindOf.length; k++) if (!used[k]) { const q = key(aims[k * 2], aims[k * 2 + 1]); if (grid.has(q)) grid.get(q).push(k); else grid.set(q, [k]); }
+    for (const k of wait) {
+      const x = goal[k * 2], y = goal[k * 2 + 1]; let best = -1, d = 3;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) for (const q of grid.get(key(x + i * 2, y + j * 2)) || []) if (!used[q] && kindOf[q] === kind[k]) { const e = Math.hypot(aims[q * 2] - x, aims[q * 2 + 1] - y); if (e < d) { d = e; best = q; } }
+      if (best >= 0) { used[best] = 1; next.set(own.subarray(best * 4, best * 4 + 4), k * 4); } else next.set([x, y, k * 2.4 % 6.28, (k * 7919 % 97) * 10], k * 4);
+    }
+    own = next; aims = goal; kindOf = kind;
+  }
+  function follow(ms) {
+    const m = now.microbes, n = m.length / 6 | 0, e = 1 - Math.exp(-ms / 300); if (seenOf !== m) { seenOf = m; match(m, n); }
+    for (let k = 0; k < n; k++) {
+      const q = k * 4, dx = aims[k * 2] - own[q], dy = aims[k * 2 + 1] - own[q + 1]; own[q] += dx * e; own[q + 1] += dy * e;
+      if (Math.hypot(dx, dy) > 0.12) { let a = Math.atan2(dy, dx) - own[q + 2]; a = Math.atan2(Math.sin(a), Math.cos(a)); own[q + 2] += a * (1 - Math.exp(-ms / 700)); }
+    }
+    return n;
+  }
+  const SUBJECT = new Set(["petri", "sopa"]);
+  function microbes(z, ms, seen, X, Y, ratio, W, H, tool) {
+    const lens = S.tool === "lens" && tool && tool.lens, open = SUBJECT.has(S.scene) ? clamp((z - 4) / 3, 0, 1) : clamp((z - 24) / 6, 0, 1);
+    if (!lens) spread = 0; if (!open && !lens) return;
+    const n = follow(ms), paint = (zoom, X, Y, inside, alpha) => {
+      let drawn = 0;
+      for (let k = 0; k < n && drawn < 900; k++) {
+        const kind = kinds[kindOf[k]], x = own[k * 4], y = own[k * 4 + 1]; if (!kind || !inside(x, y)) continue; drawn++;
+        const px = kind.length * zoom, born = own[k * 4 + 3], seed = born / 10 | 0, t = calm.matches ? seed : clock * 0.5 + seed, a = own[k * 4 + 2]; g.globalAlpha = alpha * 0.92;
+        g.setTransform(ratio * px * Math.cos(a), ratio * px * Math.sin(a), -ratio * px * Math.sin(a), ratio * px * Math.cos(a), ratio * X(x), ratio * Y(y)); drawMicrobe(g, kind.shape, now.microbes[k * 6 + 1] & 1 ? "#d060b0" : kind.color, t, seed);
+      }
+      g.globalAlpha = 1;
+    };
+    if (open) paint(z, X, Y, (x, y) => seen(x, y, 3), open);
+    if (lens) {
+      // A microscope: the nearest microbes, however far apart they are, share the field of view.
+      const R = phone() ? 62 : 84, big = clamp(z * 2.4, 34, 60), [cx, cy] = tool.lens, x0 = X(cx), y0 = Y(cy), far = [];
+      for (let k = 0; k < n; k++) { const d = Math.hypot(own[k * 4] - cx, own[k * 4 + 1] - cy); if (d < 26) far.push(d); }
+      far.sort((a, b) => a - b); const want = R * 0.86 / clamp(far[Math.min(far.length, 13) - 1] || 5, 2, 26); spread = spread ? mix(spread, Math.min(want, big), 1 - Math.exp(-ms / 500)) : want;
+      g.setTransform(ratio, 0, 0, ratio, 0, 0); g.save(); g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.clip(); const m = big / z, k = under_.width / W; if (m > 1) g.drawImage(under_, (x0 - R / m) * k, (y0 - R / m) * k, R * 2 / m * k, R * 2 / m * k, x0 - R, y0 - R, R * 2, R * 2);
+      const lamp = g.createRadialGradient(x0 - R * 0.15, y0 - R * 0.2, 0, x0, y0, R); lamp.addColorStop(0, "rgba(168,226,214,.42)"); lamp.addColorStop(0.7, "rgba(60,130,136,.34)"); lamp.addColorStop(1, "rgba(8,40,52,.55)"); g.fillStyle = lamp; g.fillRect(x0 - R, y0 - R, R * 2, R * 2);
+      const time = calm.matches ? 0 : clock; for (let i = 0; i < 16; i++) { const a = i * 2.4 + time * 0.02, d = R * Math.sqrt((i + 0.5) / 16); g.fillStyle = `rgba(226,246,238,${0.10 + i % 3 * 0.05})`; g.beginPath(); g.arc(x0 + Math.cos(a) * d + Math.sin(time * 0.3 + i) * 4, y0 + Math.sin(a) * d + Math.cos(time * 0.23 + i * 2) * 4, 0.8 + i % 4 * 0.5, 0, TAU); g.fill(); }
+      paint(big, x => x0 + (x - cx) * spread, y => y0 + (y - cy) * spread, (x, y) => Math.hypot(x - cx, y - cy) * spread < R + 30, 1); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.restore();
+      const edge = g.createRadialGradient(x0, y0, R * 0.8, x0, y0, R); edge.addColorStop(0, "rgba(234,246,244,0)"); edge.addColorStop(1, "rgba(234,246,244,.28)"); g.fillStyle = edge; g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.fill(); g.strokeStyle = "rgba(234,246,244,.9)"; g.lineWidth = 2; g.stroke();
+    }
+  }
+
+  const RAYS = [["#bfd4ff", 1.3, 1], ["#c084ff", 1.4, 3], ["#ffb45c", 2.4, 1], ["#6fd0ff", 1.2, 2], ["#fff2b0", 1.4, 3]];
+  function rays(z, f, X, Y, ratio) {
+    g.setTransform(ratio, 0, 0, ratio, 0, 0); g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+    const list = now.info.rays || [], many = clamp(260 / (list.length + 1), 0.45, 1), s = clamp(z / 2, 1, 3) * many;
+    RAYS.forEach(([c, w, len], n) => {      // each kind in one stroke: a reactor has thousands
+      const own = list.filter(r => r[0] === n); if (!own.length) return;
+      const trail = (part, width, alpha) => { g.globalAlpha = alpha; g.lineWidth = width; g.beginPath(); for (const [, x, y, vx, vy] of own) { const a = X(x + vx * (f - 1)), b = Y(y + vy * (f - 1)); g.moveTo(a, b); g.lineTo(a - vx * z * part, b - vy * z * part); } g.stroke(); };
+      g.strokeStyle = c; trail(len, w * s * 2, 0.30 * many); trail(len * 0.35, w * s, 1);
+    });
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+  }
+
+  function lightning(time, X, Y, z) {
+    bolts = bolts.filter(b => time - b.t < 280);
+    g.lineJoin = "round"; g.globalCompositeOperation = "lighter";
+    for (const b of bolts) for (const [w, c] of [[9, "rgba(120,140,255,.25)"], [4, "rgba(190,205,255,.6)"], [1.6, "#ffffff"]]) {
+      g.globalAlpha = 1 - (time - b.t) / 280; g.strokeStyle = c; g.lineWidth = w * clamp(z / 2.5, 0.8, 3); g.beginPath(); b.line.forEach(([x, y]) => g.lineTo(X(x), Y(y))); g.stroke();
+    }
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+  }
+
+  function floating(time, X, Y) {
+    labels = labels.filter(l => time - l.t < 1900);
+    g.font = "650 13px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"; g.textAlign = "center"; g.lineJoin = "round";
+    for (const l of labels) {
+      const f = (time - l.t) / 1900, y = Y(l.y) - 10 - 34 * (1 - (1 - f) ** 2);
+      g.globalAlpha = Math.min(1, f * 10) * (1 - f ** 3); g.strokeStyle = "rgba(6,24,28,.8)"; g.lineWidth = 3.5; g.strokeText(l.text, X(l.x), y); g.fillStyle = "#eaf6f4"; g.fillText(l.text, X(l.x), y);
+    }
+    g.globalAlpha = 1; g.textAlign = "start";
+  }
+
+  // tool: { x, y, r, color, pin: [x, y] }, in cells; r 0 is a cross
+  function marks(tool, X, Y, z) {
+    if (!tool) return;
+    const ring = (x, y, r, c) => { g.lineWidth = 3; g.strokeStyle = "rgba(6,24,28,.5)"; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.lineWidth = 1.4; g.strokeStyle = c; g.stroke(); };
+    if (tool.pin) { const x = X(tool.pin[0]), y = Y(tool.pin[1]); ring(x, y, 7, "#eaf6f4"); g.fillStyle = "#ff7a59"; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+    if (tool.x != null) ring(X(tool.x), Y(tool.y), Math.max(4, tool.r * z), "rgba(234,246,244,.75)");
+  }
+
+  return { setCatalog, push, draw, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
+}

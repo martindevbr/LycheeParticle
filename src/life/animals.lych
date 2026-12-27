@@ -1,0 +1,129 @@
+// One tick for all animals. See body.lych (needs, death), mind.lych (decisions), feed.lych (food),
+// breed.lych (children), walk.lych (movement), organs.lych (flowers and traps).
+import "../core/world.lych"
+import "body.lych"
+import "mind.lych"
+import "feed.lych"
+import "walk.lych"
+import "breed.lych"
+import "organs.lych"
+import "plants.lych"
+import "../phys/chunks.lych"
+import "../phys/light.lych"
+import "../phys/air.lych"
+
+fn animals_step(s World) {
+	n := 0
+	most := len(s.animals)
+	for k in 0..most {
+		a := s.animals[k]
+		f := s.fauna[a.sp]
+		if a.hp > 0.0 && !live(s, a, f) { carcass(s, a, f, 1.0) }
+		if a.hp > 0.0 {
+			a.think -= 1
+			if a.think <= 0 { think(s, a, f) }
+			move_animal(s, a, f)
+			_arrive(s, a, f)
+		}
+	}
+	// Children were added at the end; the dead leave.
+	for a in s.animals {
+		if a.hp > 0.0 {
+			s.animals[n] = a
+			n += 1
+		} else if has(s.by_id, a.id) { delete(s.by_id, a.id) }
+	}
+	while len(s.animals) > n { pop(s.animals) }
+	if s.tick % 30 == 0 { count_animals(s) }
+}
+
+fn count_animals(s World) {
+	if len(s.pop) != len(s.fauna) { s.pop = make([]int, len(s.fauna)) }
+	for i in 0..len(s.pop) { s.pop[i] = 0 }
+	for a in s.animals {
+		s.pop[a.sp] += 1
+		if !has(s.by_id, a.id) { s.by_id[a.id] = a }       // set free by a trap
+	}
+}
+
+fn _arrive(s World, a Animal, f Fauna) {
+	if a.state == 5 || a.state == 4 { return }
+	t := s.tick + a.id
+	air := f.mode == SWIM && a.prey > 0 && s.ph[cell_at(s, a.x, a.y)] == GAS      // in a leap
+	if t % 12 != 0 && !(air && t % 3 == 0) { return }
+	size := length(s, a)
+	near := abs(a.tx - a.x) < size * 0.5 + 2.5 && abs(a.ty - a.y) < size * 0.9 + 5.0
+	if a.state == 1 && (near || a.prey > 0) {
+		if !eat_here(s, a, f) && near && a.prey == 0 { a.think = 0 }
+	}
+	else if a.state == 6 && near {
+		i := cell_at(s, a.tx, a.ty)
+		for q in 0..6 {
+			j := i + q * s.w
+			if j >= s.n || s.ph[j] != LIQUID { continue }
+			if s.mats.fl[s.m[j]] & F_WATERY != 0 { a.thirst = max(0.0, a.thirst - 0.35) }
+			b := bio_of(s, s.m[j])
+			if s.m[j] == M_AGUA && s.ax[j] != 0 { b = bio_of(s, s.ax[j]) }
+			a.hp -= b.animal * 0.2
+			a.thirst = min(1.0, a.thirst + b.salt * 0.2)
+			a.metal = min(1.0, a.metal + b.metal * 0.05)
+			a.drunk = min(1.0, a.drunk + b.drunk * 0.3)
+			break
+		}
+	}
+	// Whoever comes near a flower or a trap touches it.
+	if f.mode == FLY && f.size < 7.0 && t % 36 == 0 && !is_larva(s, a) {
+		if touch(s, a, false) { a.hp = -2.0 }
+	}
+	else if f.mode == WALK && t % 96 == 0 { touch(s, a, f.size > 5.0) }
+}
+
+fn _meadow(seed int) World {
+	s := world_new(320, 96, seed)
+	bio_setup(s)
+	s.time = 0.4
+	for y in 60..95 { for x in 1..319 { put(s, y * 320 + x, M_TERRA, 20.0)
+		s.ax[y * 320 + x] = 60 } }
+	for y in 60..68 { for x in 140..176 { put(s, y * 320 + x, M_AGUA, 20.0) } }
+	for x in 0..76 { if x < 33 || x > 45 { grow_now(s, 0, 6 + x * 4, 59, 1.0) } }
+	for c in 0..s.cn { s.nut[c] = 0.5 }
+	chunks_all(s)
+	return s
+}
+
+fn _pass(s World, n int) {
+	for k in 0..n {
+		s.tick += 1
+		s.time += 1.0 / DAY_TICKS
+		if s.time > 1.0 { s.time -= 1.0 }
+		chunks_step(s)
+		light_step(s)
+		air_step(s)
+		plants_step(s)
+		animals_step(s)
+	}
+}
+
+test "guinea pigs graze, drink and breed" {
+	s := _meadow(5)
+	sp := fauna_find(s.fauna, "porco_india")
+	for k in 0..4 { animal_add(s, sp, 30.0 + float(k) * 25.0, 50.0) }
+	_pass(s, 5 * 7200)
+	count_animals(s)
+	assert s.births > 0
+	assert s.pop[sp] > 4
+}
+
+test "a predator hunts" {
+	// One owl may have a bad day: of four, most eat.
+	fed := 0
+	for seed in 1..5 {
+		s := _meadow(seed)
+		for k in 0..12 { animal_add(s, fauna_find(s.fauna, "grilo"), 30.0 + float(k) * 22.0, 50.0) }
+		animal_add(s, fauna_find(s.fauna, "buraqueira"), 150.0, 40.0)
+		s.animals[12].e = 0.4
+		_pass(s, 7200)
+		if s.deaths > 0 && has(s.by_id, 13) && s.by_id[13].e > 0.4 { fed += 1 }
+	}
+	assert fed >= 3
+}

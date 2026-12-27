@@ -1,0 +1,335 @@
+// Runs the organs of plants through the stages of data/organs.lych. Touches come from animals.
+import "../data/organs.lych"
+import "../core/world.lych"
+import "../phys/light.lych"
+
+const ORGAN_EVERY = 6
+const OWNED = 4096       // the same as OWNER of grow.lych
+
+fn organs_setup(s World) {
+	lines := split(data_organs(), "\n")
+	for i, line in lines {
+		p := split(line, "|")
+		s.stage_of[p[0] + "." + p[1]] = i
+	}
+	for line in lines {
+		p := split(line, "|")
+		color := -1
+		if p[6] != "-" { color = hex_color(p[6]) }
+		append(s.stages, Stage{
+			organ: p[0], name: p[1], days: parse_float(p[2]) or 0.0,
+			next: s.stage_of[p[0] + "." + p[3]] or -1, touch: s.stage_of[p[0] + "." + p[4]] or -1,
+			act: p[5], color: color, text: p[7]
+		})
+	}
+}
+
+// Starts an organ on cells that the plant has already put down.
+fn organ_new(s World, plant int, kind str, stage str, x int, y int, cells []int) int {
+	if len(s.stages) == 0 { organs_setup(s) }
+	o := Organ{alive: true, plant: plant, stage: s.stage_of[kind + "." + stage], x: x, y: y, cells: cells}
+	at := -1
+	if len(s.organs) >= 5000 { for i, x2 in s.organs { if !x2.alive { at = i
+		break } } }
+	if at < 0 && len(s.organs) >= 9000 { return -1 }
+	if at < 0 {
+		append(s.organs, o)
+		at = len(s.organs) - 1
+	} else { s.organs[at] = o }
+	_enter(s, o, o.stage)
+	return at
+}
+
+fn organs_step(s World) {
+	k := s.tick % ORGAN_EVERY
+	while k < len(s.organs) {
+		o := s.organs[k]
+		if o.alive { _run(s, o) }
+		k += ORGAN_EVERY
+	}
+}
+
+// A landscape starts in the middle of its life: most buds are already open, each with its own age.
+fn organs_bloom(s World) {
+	for o in s.organs {
+		st := s.stages[o.stage]
+		if !o.alive || st.name != "botao" && st.name != "crescendo" { continue }
+		if rnd(s) % 4 > 0 {
+			next := st.next
+			if next >= 0 && s.stages[next].name == "espera" { continue }
+			_go(s, o, next)
+			st = s.stages[o.stage]
+		}
+		o.age = int(st.days * DAY_TICKS * 0.7 * rndf(s))
+	}
+	s.news = make([]str, 0)
+}
+
+fn _mine(s World, o Organ, i int) bool { return s.ax[i] % OWNED == o.plant && s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
+
+fn _run(s World, o Organ) {
+	st := s.stages[o.stage]
+	p := s.plants[o.plant]
+	if !p.alive {
+		_escape(s, o)
+		o.alive = false
+		return
+	}
+	// Cut, burnt or eaten?
+	if len(o.cells) > 0 {
+		k := rnd(s) % len(o.cells)
+		if !_mine(s, o, o.cells[k]) {
+			last := pop(o.cells)
+			if k < len(o.cells) { o.cells[k] = last }
+			if len(o.cells) == 0 {
+				_escape(s, o)
+				o.alive = false
+				return
+			}
+		}
+	}
+	i := clampi(o.y * s.w + o.x, 0, s.n - 1)
+	slow := clampf((s.t[i] - 2.0) / 20.0, 0.05, 1.6)      // warmth speeds everything up
+	o.age += int(float(ORGAN_EVERY) * slow + rndf(s))
+	night := s.time < 0.22 || s.time > 0.78
+	if st.name == "espera" && night { _go(s, o, st.next)
+		return }
+	if st.organ == "sensivel" && st.name == "aberta" && night { _go(s, o, s.stage_of["sensivel.fechada"])
+		return }
+	if st.act == "shed" && rnd(s) % 60 == 0 { _petal(s, o) }
+	if st.act == "eat" && rnd(s) & 3 == 0 {
+		p.hunger = max(0.0, p.hunger - 0.004)
+		p.e = min(1.0, p.e + 0.0015)
+	}
+	if st.days > 0.0 && float(o.age) > st.days * DAY_TICKS {
+		if st.act == "eat" {
+			o.prey = 0
+			o.meals += 1
+			if o.meals >= 3 && has(s.stage_of, st.organ + ".morta") {
+				o.meals = 0
+				_go(s, o, s.stage_of[st.organ + ".morta"])
+				return
+			}
+		}
+		_go(s, o, st.next)
+	}
+}
+
+fn _go(s World, o Organ, stage int) {
+	if stage < 0 {
+		o.alive = false
+		return
+	}
+	o.stage = stage
+	o.age = 0
+	_enter(s, o, stage)
+}
+
+fn _enter(s World, o Organ, stage int) {
+	st := s.stages[stage]
+	p := s.plants[o.plant]
+	f := s.flora[p.sp]
+	color := st.color
+	if color < 0 {
+		color = f.c_flower
+		if st.organ == "fruto" { color = f.c_fruit }
+		if st.organ == "sensivel" { color = f.c_leaf }
+	}
+	for i in o.cells { if _mine(s, o, i) && color >= 0 { paint(s, i, color) } }
+	if st.text != "" { say(s, st.organ + st.name, st.text) }
+	a := st.act
+	if a == "shut" { _shape(s, o, false) }
+	else if a == "open" { _shape(s, o, true) }
+	else if a == "free" {
+		_escape(s, o)
+		_shape(s, o, true)
+	}
+	else if a == "fruit" { _to_fruit(s, o, f) }
+	else if a == "drop" || a == "seed" { _drop(s, o, p, a == "seed") }
+}
+
+// Closed organs are narrower: the outer cells fold away and come back when it opens.
+fn _shape(s World, o Organ, open bool) {
+	id := M_FLOR
+	st := s.stages[o.stage]
+	if st.organ == "sensivel" || st.organ == "jarro" { id = M_FOLHA }
+	if st.organ == "jarro" { return }
+	if !open {
+		kept := make([]int, 0)
+		for i in o.cells {
+			if !_mine(s, o, i) { continue }
+			dx := abs(i % s.w - o.x)
+			dy := i / s.w - o.y
+			gone := dx >= 2 && len(kept) > 0
+			if st.organ == "sensivel" { gone = dx % 2 == 1 }
+			if gone {
+				t := s.t[i]
+				clear(s, i)
+				s.t[i] = t
+			} else { append(kept, i) }
+		}
+		if len(kept) > 0 { o.cells = kept }
+		return
+	}
+	for q in _pattern(st.organ) {
+		x := o.x + q[0]
+		y := o.y + q[1]
+		if !inside(s, x, y) { continue }
+		i := y * s.w + x
+		if s.m[i] != M_AR { continue }
+		put(s, i, id, s.t[i])
+		s.ph[i] = RIGID
+		s.ax[i] = o.plant + s.plants[o.plant].sp * OWNED
+		append(o.cells, i)
+		append(s.plants[o.plant].cells, i)
+		c := st.color
+		f := s.flora[s.plants[o.plant].sp]
+		if c < 0 { c = f.c_flower }
+		if st.organ == "sensivel" { c = f.c_leaf }
+		if c >= 0 { paint(s, i, c) }
+	}
+}
+
+// The cells of an open organ around its middle.
+fn _pattern(kind str) [][]int {
+	if kind == "armadilha" { return [[-2, -1], [-1, 0], [0, 0], [1, 0], [2, -1], [-3, -2], [3, -2], [-2, 0], [2, 0]] }
+	if kind == "gota" { return [[0, 0], [-1, -1], [1, -1], [0, -1], [-2, -2], [2, -2]] }
+	if kind == "sensivel" { return [[-3, 0], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0], [-3, -1], [-1, -1], [1, -1], [3, -1], [-3, 1], [-1, 1], [1, 1], [3, 1]] }
+	if kind == "regia" { return [[0, 0], [-1, 0], [1, 0], [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1], [-3, -2], [-1, -2], [0, -2], [1, -2], [3, -2]] }
+	return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]
+}
+
+// One petal comes loose and floats down.
+fn _petal(s World, o Organ) {
+	if len(o.cells) < 2 { return }
+	i := o.cells[len(o.cells) - 1]
+	pop(o.cells)
+	if !_mine(s, o, i) { return }
+	c := color_of(s, i, 0xa88a50)
+	s.m[i] = M_ORGANICO
+	s.ph[i] = POWDER
+	s.ax[i] = 0
+	paint(s, i, c)
+	wake(s, i)
+}
+
+fn _to_fruit(s World, o Organ, f Flora) {
+	if f.c_fruit < 0 {
+		s.plants[o.plant].fruits += 1
+		_drop(s, o, s.plants[o.plant], true)
+		return
+	}
+	// The petals fall and the ovary swells.
+	while len(o.cells) > 2 { _petal(s, o) }
+	for i in o.cells { if _mine(s, o, i) { s.m[i] = M_FRUTO } }
+	o.pollen = 0
+	_go(s, o, s.stage_of["fruto.verde"])
+}
+
+fn _drop(s World, o Organ, p Plant, with_seed bool) {
+	first := true
+	for i in o.cells {
+		if !_mine(s, o, i) { continue }
+		c := color_of(s, i, 0x8a6a3c)
+		fruit := s.m[i] == M_FRUTO
+		if with_seed && first { s.m[i] = M_SEMENTE }
+		else if !fruit { s.m[i] = M_ORGANICO }
+		s.ph[i] = POWDER
+		s.ax[i] = 0
+		if fruit || (with_seed && first) { s.ax[i] = p.sp + 1 }
+		if s.m[i] == M_SEMENTE { s.v[i] = s.v[i] & 255 } else { paint(s, i, c) }
+		first = false
+		wake(s, i)
+	}
+	p.fruits = max(0, p.fruits - 1)
+	o.alive = false
+}
+
+// An insect that is still alive gets out when the trap opens too early.
+fn _escape(s World, o Organ) {
+	if o.prey == 0 { return }
+	append(s.animals, Animal{
+		id: s.next_id, sp: o.prey - 1, x: float(o.x), y: float(o.y - 2), e: 0.5, hp: 0.8, age: 3000, size: 1.0, spd: 1.0, sight: 1.0, dir: 1, seeds: o.pollen
+	})
+	s.next_id += 1
+	o.prey = 0
+}
+
+// An animal at (x, y) touches the organs near it. True when it was caught.
+fn touch(s World, a Animal, big bool) bool {
+	for o in s.organs {
+		if !o.alive || abs(a.x - float(o.x)) > 3.0 || abs(a.y - float(o.y)) > 3.0 { continue }
+		st := s.stages[o.stage]
+		if st.touch < 0 { continue }
+		k := st.organ
+		if k == "flor" || k == "noturna" {
+			// Pollen must come from another flower of the species.
+			sp := s.plants[o.plant].sp + 1
+			if a.seeds == sp { _go(s, o, st.touch) }
+			a.seeds = sp
+			return false
+		}
+		if k == "sensivel" {
+			_go(s, o, st.touch)
+			return false
+		}
+		if big { continue }
+		if st.name == "aberta" && k == "armadilha" {
+			_go(s, o, st.touch)
+			return false
+		}
+		if k == "regia" && a.seeds == s.plants[o.plant].sp + 1 { o.pollen = a.seeds }
+		o.prey = a.sp + 1
+		if k == "regia" { o.pollen = s.plants[o.plant].sp + 1 }
+		_go(s, o, st.touch)
+		return true
+	}
+	return false
+}
+
+fn _trap_world() World {
+	s := world_new(64, 48, 3)
+	organs_setup(s)
+	append(s.plants, Plant{alive: true, sp: flora_find(s.flora, "dioneia"), x: 30, y: 30, hunger: 1.0})
+	i := 30 * 64 + 30
+	put(s, i, M_FLOR, 20.0)
+	s.ph[i] = RIGID
+	s.ax[i] = s.plants[0].sp * OWNED
+	organ_new(s, 0, "armadilha", "aberta", 30, 30, [i])
+	return s
+}
+
+test "a flytrap needs two touches, digests for days and opens again" {
+	s := _trap_world()
+	o := s.organs[0]
+	assert len(o.cells) > 5
+	fly := Animal{sp: fauna_find(s.fauna, "mosquito"), x: 30.0, y: 29.0}
+	assert !touch(s, fly, false)
+	assert s.stages[o.stage].name == "tocada"
+	assert touch(s, fly, false)
+	assert s.stages[o.stage].name == "fechada" && o.prey > 0
+	closed := len(o.cells)
+	for k in 0..int(1.5 * DAY_TICKS) {
+		s.tick += 1
+		organs_step(s)
+	}
+	assert s.stages[o.stage].name == "digerindo"
+	for k in 0..int(2.5 * DAY_TICKS) {
+		s.tick += 1
+		organs_step(s)
+	}
+	assert s.stages[o.stage].name == "aberta" && o.prey == 0 && o.meals == 1
+	assert len(o.cells) > closed
+	assert s.plants[0].hunger < 0.2
+}
+
+test "a single touch is forgotten" {
+	s := _trap_world()
+	fly := Animal{sp: 0, x: 30.0, y: 29.0}
+	touch(s, fly, false)
+	for k in 0..400 {
+		s.tick += 1
+		organs_step(s)
+	}
+	assert s.stages[s.organs[0].stage].name == "aberta"
+}

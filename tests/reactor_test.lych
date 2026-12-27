@@ -1,0 +1,15 @@
+// The cadmium rods of the reactor hold the chain; without them it runs.
+import "../src/sim.lych"
+import "../src/commands.lych"
+
+fn _fissions(pulled bool) int {
+	s := scene_make("reator", 1)
+	if pulled { for i in 0..s.n { if s.m[i] == 48 { clear(s, i) } } }
+	for k in 0..900 { sim_step(s) }
+	return s.fissions
+}
+
+test "control rods hold the reactor" {
+	assert _fissions(false) < 400
+	assert _fissions(true) > 2000
+}

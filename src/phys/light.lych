@@ -1,0 +1,85 @@
+// Light on chunks: the sun comes from above at the angle of the hour and is eaten by what it
+// crosses; the light of fire, lamps and lava spreads from its chunk.
+import "../core/world.lych"
+
+// Strength of daylight now, 0 at night to 1.
+fn daylight(s World) float {
+	x := (0.5 - abs(s.time - 0.5)) * 4.0 - 0.9
+	k := clampf(x * 1.8, 0.0, 1.0)
+	if s.weather == 2 || s.weather == 3 { k = k * 0.65 }
+	if s.weather == 4 { k = k * 0.45 }
+	if s.eclipse > 0 { k = k * 0.06 }
+	return k
+}
+
+fn light_step(s World) {
+	if s.tick & 7 == 0 { _sunbeams(s) }
+	if s.tick & 1 == 0 {
+		_spread(s, s.lr, s.er)
+		_spread(s, s.lg, s.eg)
+		_spread(s, s.lb, s.eb)
+	}
+}
+
+fn light_all(s World) {
+	_sunbeams(s)
+	for k in 0..12 {
+		_spread(s, s.lr, s.er)
+		_spread(s, s.lg, s.eg)
+		_spread(s, s.lb, s.eb)
+	}
+}
+
+fn _sunbeams(s World) {
+	cw := s.cw
+	slope := clampf((s.time - 0.5) * 3.0, -0.8, 0.8)
+	k := abs(slope)
+	step := 1
+	if slope < 0.0 { step = -1 }
+	for x in 0..cw { s.sun[x] = 1.0 }
+	for cy in 1..s.ch {
+		for cx in 0..cw {
+			c := cy * cw + cx
+			up := c - cw
+			side := clampi(cx - step, 0, cw - 1) - cx
+			a := s.sun[up] * s.trans[up] * (1.0 - k) + s.sun[up + side] * s.trans[up + side] * k
+			// A little comes from all sides of the sky.
+			l := up
+			if cx > 0 { l = up - 1 }
+			r := up
+			if cx < cw - 1 { r = up + 1 }
+			b := (s.sun[l] * s.trans[l] + s.sun[r] * s.trans[r]) * 0.5
+			v := a * 0.8 + b * 0.2
+			if s.hum[c] > 1.2 && cy < s.ch / 3 { v = v * 0.985 }
+			s.sun[c] = v
+		}
+	}
+}
+
+fn _spread(s World, f []float, start []float) {
+	cw := s.cw
+	for cy in 1..s.ch - 1 {
+		for cx in 1..cw - 1 {
+			c := cy * cw + cx
+			near := (f[c - 1] + f[c + 1] + f[c - cw] + f[c + cw]) * 0.25
+			v := near * (0.72 + 0.26 * s.trans[c])
+			if start[c] > v { v = start[c] }
+			if v < 0.002 { v = 0.0 }
+			f[c] = v
+		}
+	}
+}
+
+// Light for a leaf: sun by day, lamps always.
+fn light_at(s World, c int, day float) float {
+	return min(1.2, s.sun[c] * day + (s.lr[c] + s.lb[c]) * 0.5)
+}
+
+test "shade under a roof" {
+	s := world_new(64, 48, 2)
+	s.time = 0.5
+	for c in 0..16 { s.trans[5 * 16 + c] = 0.05 }
+	light_all(s)
+	assert s.sun[3 * 16] > 0.9 && s.sun[3 * 16 + 15] > 0.9     // the border gives no shadow
+	assert s.sun[3 * 16 + 8] > 0.9 && s.sun[9 * 16 + 8] < 0.2
+}

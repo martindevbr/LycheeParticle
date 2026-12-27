@@ -1,0 +1,133 @@
+// Round things that move as one: balls of cork, steel, rubber, wood, stone, a balloon. They float by
+// the density of what they push aside, bounce off solids and off each other.
+import "../core/world.lych"
+
+const KINDS = 7
+
+fn body_name(k int) str { return ["Cortiça", "Aço", "Borracha", "Madeira", "Pedra", "Balão", "Bola de praia"][k] }
+
+fn body_new(s World, kind int, x float, y float) {
+	if len(s.bodies) >= 60 { return }
+	dens := [0.24, 7.8, 1.1, 0.65, 2.7, 0.0008, 0.05][kind]
+	bounce := [0.35, 0.25, 0.8, 0.3, 0.15, 0.5, 0.75][kind]
+	r := [4.0, 4.0, 4.0, 5.0, 6.0, 6.0, 7.0][kind]
+	append(s.bodies, Body{kind: kind, x: x, y: y, r: r, dens: dens, bounce: bounce})
+}
+
+fn bodies_step(s World) {
+	g := s.gravity / 9.8 * 0.09
+	k := 0
+	while k < len(s.bodies) {
+		b := s.bodies[k]
+		if _step(s, b, g) { k += 1 } else { remove(s.bodies, k) }
+	}
+	for a in 0..len(s.bodies) { for c in a + 1..len(s.bodies) { _hit(s.bodies[a], s.bodies[c]) } }
+}
+
+fn _step(s World, b Body, g float) bool {
+	// 12 points on the edge and 5 inside feel what is around.
+	push := 0.0
+	nx := 0.0
+	ny := 0.0
+	hits := 0
+	drag := 0.0
+	hot := 0.0
+	flow_x := 0.0
+	flow_y := 0.0
+	for k in 0..12 {
+		ux := [1.0, 0.866, 0.5, 0.0, -0.5, -0.866, -1.0, -0.866, -0.5, 0.0, 0.5, 0.866][k]
+		uy := [0.0, 0.5, 0.866, 1.0, 0.866, 0.5, 0.0, -0.5, -0.866, -1.0, -0.866, -0.5][k]
+		x := clampi(int(b.x + ux * b.r), 0, s.w - 1)
+		y := clampi(int(b.y + uy * b.r), 0, s.h - 1)
+		i := y * s.w + x
+		hot = max(hot, s.t[i])
+		p := s.ph[i]
+		if p == RIGID || p == POWDER {
+			hits += 1
+			nx -= ux
+			ny -= uy
+		}
+		else if p == LIQUID {
+			push += s.mats.dens[s.m[i]] / 12.0
+			drag += 0.004
+		} else { push += 0.00129 / 12.0 }
+		c := chunk_at(s, x, y)
+		flow_x += s.vx[c] / 12.0
+		flow_y += s.vy[c] / 12.0
+	}
+	b.vy += g * (1.0 - clampf(push / b.dens, 0.0, 3.0))
+	ease := min(1.0, 0.03 / (b.dens + 0.1))
+	b.vx += (flow_x * 0.5 - b.vx) * ease * 0.5
+	b.vy += (flow_y * 0.5 - b.vy) * ease * 0.5 * float_sign(abs(flow_y))
+	b.vx = b.vx * (0.999 - drag)
+	b.vy = b.vy * (0.999 - drag)
+	if hits > 0 {
+		d := sqrt(nx * nx + ny * ny)
+		if d > 0.01 {
+			nx = nx / d
+			ny = ny / d
+			v := b.vx * nx + b.vy * ny
+			if v < 0.0 {
+				b.vx -= nx * v * (1.0 + b.bounce)
+				b.vy -= ny * v * (1.0 + b.bounce)
+				b.vx = b.vx * 0.985
+			}
+			b.x += nx * 0.25 * float(min(hits, 4))
+			b.y += ny * 0.25 * float(min(hits, 4))
+		}
+	}
+	b.vx = clampf(b.vx, -5.0, 5.0)
+	b.vy = clampf(b.vy, -5.0, 5.0)
+	b.x = clampf(b.x + b.vx, b.r + 1.0, float(s.w) - b.r - 2.0)
+	b.y = clampf(b.y + b.vy, b.r + 1.0, float(s.h) - b.r - 2.0)
+	b.a += b.vx / b.r
+	// Splash: a fast body stirs the liquid around it.
+	if drag > 0.0 && abs(b.vx) + abs(b.vy) > 0.4 {
+		c := chunk_at(s, int(b.x), int(b.y))
+		s.vx[c] = clampf(s.vx[c] + b.vx * 0.12, -4.0, 4.0)
+		s.vy[c] = clampf(s.vy[c] + b.vy * 0.12, -4.0, 4.0)
+		wake_xy(s, int(b.x), int(b.y))
+	}
+	burst := [400.0, 1500.0, 350.0, 450.0, 1300.0, 90.0, 130.0][b.kind]
+	return hot < burst
+}
+
+fn float_sign(x float) float {
+	if x > 0.02 { return 1.0 }
+	return 0.0
+}
+
+fn _hit(a Body, b Body) {
+	dx := b.x - a.x
+	dy := b.y - a.y
+	d := sqrt(dx * dx + dy * dy) + 0.001
+	o := a.r + b.r - d
+	if o <= 0.0 { return }
+	ma := a.dens * a.r * a.r + 0.01
+	mb := b.dens * b.r * b.r + 0.01
+	k := mb / (ma + mb)
+	ux := dx / d
+	uy := dy / d
+	a.x -= ux * o * k
+	a.y -= uy * o * k
+	b.x += ux * o * (1.0 - k)
+	b.y += uy * o * (1.0 - k)
+	v := (a.vx - b.vx) * ux + (a.vy - b.vy) * uy
+	if v > 0.0 {
+		e := (1.0 + min(a.bounce, b.bounce)) * v
+		a.vx -= ux * e * k
+		a.vy -= uy * e * k
+		b.vx += ux * e * (1.0 - k)
+		b.vy += uy * e * (1.0 - k)
+	}
+}
+
+test "cork floats and steel sinks" {
+	s := world_new(96, 64, 2)
+	for y in 30..63 { for x in 1..95 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+	body_new(s, 0, 30.0, 45.0)
+	body_new(s, 1, 60.0, 20.0)
+	for k in 0..900 { bodies_step(s) }
+	assert s.bodies[0].y < 34.0
+	assert s.bodies[1].y > 54.0
+}

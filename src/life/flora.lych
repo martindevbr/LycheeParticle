@@ -1,0 +1,79 @@
+// The table of plant species as structs.
+import "../data/plants.lych"
+import "../core/mats.lych"
+
+const SH_GRASS = 0
+const SH_STALK = 1
+const SH_TREE = 2
+const SH_CONIFER = 3
+const SH_PALM = 4
+const SH_BUSH = 5
+const SH_FERN = 6
+const SH_CACTUS = 7
+const SH_KELP = 8
+const SH_MUSHROOM = 9
+const SH_MOSS = 10
+const SH_CORAL = 11
+const SH_WILLOW = 12
+const SH_UMBRELLA = 13
+const SH_ROSETTE = 14
+const SH_SUNDEW = 15
+const SH_PITCHER = 16
+const SH_MIMOSA = 17
+const SH_PAD = 18
+
+struct Flora {
+	key str
+	name str
+	home int         // a byte: 'T', 'S', 'A' ...
+	shape int
+	low int
+	high int
+	thick int
+	spread int
+	leaf int
+	c_leaf int
+	c_leaf2 int
+	c_stem int
+	c_flower int     // -1: none
+	c_fruit int
+	cold float
+	hot float
+	thirst float
+	life float
+	group str
+	desc str
+}
+
+fn flora_new() []Flora {
+	shapes := ["grass", "stalk", "tree", "conifer", "palm", "bush", "fern", "cactus", "kelp", "mushroom", "moss", "coral", "willow", "umbrella", "rosette", "sundew", "pitcher", "mimosa", "pad"]
+	out := make([]Flora, 0)
+	for line in split(data_plants(), "\n") {
+		p := split(line, "|")
+		h := split(p[4], "-")
+		c := split(p[8], ",")
+		t := split(p[9], ",")
+		sh := 0
+		for i, x in shapes { if x == p[3] { sh = i } }
+		append(out, Flora{
+			key: p[0], name: p[1], home: int(p[2][0]), shape: sh, low: parse_int(h[0]) or 5, high: parse_int(h[1]) or 6,
+			thick: parse_int(p[5]) or 1, spread: parse_int(p[6]) or 1, leaf: parse_int(p[7]) or 0,
+			c_leaf: hex_color(c[0]), c_leaf2: hex_color(c[1]), c_stem: hex_color(c[2]), c_flower: _maybe(c[3]), c_fruit: _maybe(c[4]),
+			cold: parse_float(t[0]) or 0.0, hot: parse_float(t[1]) or 40.0, thirst: parse_float(p[10]) or 0.3,
+			life: parse_float(p[11]) or 5.0, group: p[12], desc: p[13]
+		})
+	}
+	return out
+}
+
+fn _maybe(s str) int {
+	if s == "-" { return -1 }
+	return hex_color(s)
+}
+
+fn flora_find(f []Flora, key str) int {
+	for i, x in f { if x.key == key { return i } }
+	return 0
+}
+
+fn is_aquatic(f Flora) bool { return f.home == 'A' }
