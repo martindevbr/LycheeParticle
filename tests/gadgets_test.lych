@@ -1,0 +1,552 @@
+// Every component alone and in circuits, in the whole simulation: what it does with current and without,
+// and that it neither makes nor eats what it should not.
+import "../src/sim.lych"
+import "../src/phys/bodies.lych"
+import "../src/phys/nuclear.lych"
+import "../src/life/body.lych"
+import "../src/life/microbes.lych"
+import "../src/view/probe.lych"
+
+const W = 128
+
+fn _room() World {
+	s := sim_new(W, 96, 7)
+	s.run_time = false
+	s.weather = 1
+	s.wind = 0.0
+	s.swing = 0.0
+	s.time = 0.0             // night: no light but that of lamps
+	s.sealed = true
+	for y in 88..95 { for x in 1..W - 1 { _set(s, x, y, M_GRANITO) } }
+	settle(s)
+	hold_all(s)              // what is set from here on hangs where it is
+	return s
+}
+
+fn _set(s World, x int, y int, id int) { put(s, y * W + x, id, 20.0)
+	if len(s.held) == s.n { s.held[y * W + x] = 1 } }
+
+fn _fill(s World, id int, x0 int, y0 int, x1 int, y1 int) { for y in y0..y1 + 1 { for x in x0..x1 + 1 { _set(s, x, y, id) } } }
+
+fn _grain(s World, x int, y int, id int) {
+	put(s, y * W + x, id, 20.0)
+	s.ph[y * W + x] = POWDER
+}
+
+fn _wire(s World, x0 int, x1 int, y int) { _fill(s, M_FIO, x0, y, x1, y) }
+
+fn _run(s World, n int) { for k in 0..n { sim_step(s) } }
+
+fn _count(s World, id int) int {
+	n := 0
+	for x in s.m { if x == id { n += 1 } }
+	return n
+}
+
+// How many of the next n ticks a pulse began in the cell.
+fn _pulses(s World, x int, y int, n int) int {
+	c := 0
+	for k in 0..n {
+		sim_step(s)
+		if s.el[y * W + x] == s.tick { c += 1 }
+	}
+	return c
+}
+
+// A glass vessel open at the top, inside x0..x1, floor at y1.
+fn _tank(s World, x0 int, y0 int, x1 int, y1 int, id int, top int) {
+	_fill(s, M_VIDRO, x0 - 1, y0, x0 - 1, y1 + 1)
+	_fill(s, M_VIDRO, x1 + 1, y0, x1 + 1, y1 + 1)
+	_fill(s, M_VIDRO, x0, y1 + 1, x1, y1 + 1)
+	if id > 0 { _fill(s, id, x0, top, x1, y1) }
+}
+
+test "battery, wire, switch: closed it conducts, open not, a gap neither" {
+	for id in [M_INTERRUPTOR_ON, M_INTERRUPTOR, M_AR, M_ISOLANTE, M_VIDRO, M_BORRACHA, M_ACO, 29, 47] {
+		s := _room()
+		_set(s, 10, 40, M_BATERIA)
+		_wire(s, 11, 60, 40)
+		_set(s, 30, 40, id)
+		if s.ph[40 * W + 30] == POWDER { s.ph[40 * W + 30] = RIGID }
+		_run(s, 60)
+		n := _pulses(s, 59, 40, 300)
+		on := id == M_INTERRUPTOR_ON || id == M_ACO || id == 29 || id == 47
+		if on != (n > 5) { print("${s.mats.key[id]}: ${n}\n") }
+		assert on == (n > 5)
+	}
+}
+
+test "every lamp gives its light only with current" {
+	for id in [M_LAMPADA, M_NEON_L, M_LED_R, M_LED_G, M_LED_B, M_LAMPADA_UV] { for on in [true, false] {
+		s := _room()
+		if on { _set(s, 10, 40, M_BATERIA) }
+		_wire(s, 11, 40, 40)
+		_fill(s, id, 41, 38, 44, 42)
+		_run(s, 400)
+		c := chunk_at(s, 42, 40)
+		l := s.lr[c] + s.lg[c] + s.lb[c]
+		if on != (l > 0.4) { print("${s.mats.key[id]} ${on} light ${l}\n") }
+		assert on == (l > 0.4)
+		if on && id == M_LED_R { assert s.lr[c] > s.lb[c] * 3.0 }
+		if on && id == M_LED_G { assert s.lg[c] > s.lr[c] * 3.0 }
+		if on && id == M_LED_B { assert s.lb[c] > s.lr[c] * 3.0 }
+	} }
+}
+
+test "resistor heats, cooler cools, a lamp in a furnace stays hot" {
+	for id in [M_RESISTENCIA, M_RESFRIADOR, M_LAMPADA] {
+		s := _room()
+		_set(s, 10, 40, M_BATERIA)
+		_wire(s, 11, 40, 40)
+		_fill(s, id, 41, 38, 44, 42)
+		if id == M_LAMPADA { for y in 38..43 { for x in 41..45 { s.t[y * W + x] = 900.0 } } }
+		_run(s, 60)
+		t := s.t[40 * W + 43]
+		if id == M_LAMPADA { assert t > 300.0 }
+		_run(s, 600)
+		t = s.t[40 * W + 43]
+		print("${s.mats.key[id]} ${t} °C\n")
+		if id == M_RESISTENCIA { assert t > 300.0 && t < 1300.0 }
+		if id == M_RESFRIADOR { assert t < -20.0 }
+	}
+}
+
+test "fan blows up, detonator explodes, solar works by day" {
+	for on in [true, false] {
+		s := _room()
+		if on { _set(s, 10, 60, M_BATERIA) }
+		_wire(s, 11, 40, 60)
+		_fill(s, M_VENTILADOR, 41, 60, 48, 61)
+		_run(s, 100)
+		assert (s.vy[chunk_at(s, 44, 54)] < -0.3) == on
+	}
+	s := _room()
+	_set(s, 10, 60, M_BATERIA)
+	_wire(s, 11, 40, 60)
+	_set(s, 41, 60, M_DETONADOR)
+	_run(s, 100)
+	assert s.m[60 * W + 41] != M_DETONADOR && s.t[55 * W + 41] > 60.0
+	for hour in [0.0, 0.5] {
+		s = _room()
+		s.time = hour
+		_fill(s, M_SOLAR, 10, 40, 20, 41)
+		_wire(s, 21, 40, 40)
+		settle(s)
+		n := _pulses(s, 39, 40, 300)
+		assert (n > 5) == (hour == 0.5)
+	}
+}
+
+test "logic: the truth of and, not, diode and timer, for every input" {
+	// Inputs from the left and from above, output below.
+	for a in 0..2 { for b in 0..2 {
+		s := _room()
+		_set(s, 40, 40, M_PORTA_E)
+		_wire(s, 20, 39, 40)
+		_fill(s, M_FIO, 40, 20, 40, 39)
+		_fill(s, M_FIO, 40, 41, 40, 60)
+		if a == 1 { _set(s, 19, 40, M_BATERIA) }
+		if b == 1 { _set(s, 40, 19, M_BATERIA) }
+		_run(s, 100)
+		n := _pulses(s, 40, 58, 400)
+		print("${a} and ${b}: ${n}\n")
+		assert (n > 5) == (a & b == 1)
+		// One input goes away: the gate closes.
+		if a & b == 1 {
+			_set(s, 19, 40, M_AR)
+			_run(s, 120)
+			assert _pulses(s, 40, 58, 300) == 0
+		}
+	} }
+	for a in 0..2 {
+		s := _room()
+		_set(s, 40, 40, M_PORTA_NAO)
+		_wire(s, 20, 39, 40)
+		_wire(s, 41, 60, 40)
+		if a == 1 { _set(s, 19, 40, M_BATERIA) }
+		_run(s, 150)
+		n := _pulses(s, 58, 40, 400)
+		print("not ${a}: ${n}\n")
+		assert (n > 5) == (a == 0)
+		// The input changes: so does the output.
+		if a == 1 { _set(s, 19, 40, M_AR) } else { _set(s, 19, 40, M_BATERIA) }
+		_run(s, 150)
+		assert (_pulses(s, 58, 40, 400) > 5) == (a == 1)
+	}
+	for a in 0..2 {
+		s := _room()
+		_set(s, 40, 40, M_DIODO)
+		_wire(s, 20, 39, 40)
+		_wire(s, 41, 60, 40)
+		_set(s, [19, 61][a], 40, M_BATERIA)
+		_run(s, 100)
+		assert (_pulses(s, [58, 22][a], 40, 300) > 5) == (a == 0)
+	}
+	s := _room()
+	_set(s, 40, 40, M_TEMPORIZADOR)
+	_wire(s, 20, 39, 40)
+	_wire(s, 41, 60, 40)
+	_run(s, 5)
+	pulse(s, 40 * W + 22)
+	assert _pulses(s, 58, 40, 60) == 0
+	assert _pulses(s, 58, 40, 60) == 1
+	assert _pulses(s, 58, 40, 400) == 0      // one pulse gives one pulse
+}
+
+test "gates side by side: nand, nor and an oscillator" {
+	for a in 0..2 { for b in 0..2 {
+		s := _room()
+		_set(s, 40, 40, M_PORTA_E)
+		_set(s, 41, 40, M_PORTA_NAO)
+		_wire(s, 20, 39, 40)
+		_fill(s, M_FIO, 40, 20, 40, 39)
+		_wire(s, 42, 60, 40)
+		if a == 1 { _set(s, 19, 40, M_BATERIA) }
+		if b == 1 { _set(s, 40, 19, M_BATERIA) }
+		_run(s, 200)
+		n := _pulses(s, 58, 40, 400)
+		print("${a} nand ${b}: ${n}\n")
+		assert (n > 5) == (a & b == 0)
+	} }
+}
+
+test "sensors give current only for what they feel" {
+	for id in [M_SENSOR, M_SENSOR_LUZ, M_SENSOR_AGUA, M_SENSOR_VIDA, M_TURBINA, M_TERMOGERADOR] { for on in [false, true] {
+		s := _room()
+		_set(s, 40, 40, id)
+		_wire(s, 41, 60, 40)
+		_fill(s, M_VIDRO, 30, 41, 40, 41)
+		if on {
+			if id == M_SENSOR || id == M_TERMOGERADOR { _set(s, 39, 40, M_AQUECEDOR) }
+			if id == M_SENSOR_LUZ { s.time = 0.5
+				settle(s) }
+			if id == M_SENSOR_AGUA { _fill(s, M_VIDRO, 37, 39, 37, 40)
+				_set(s, 38, 40, M_AGUA)
+				_set(s, 39, 40, M_AGUA) }
+		}
+		n := 0
+		for k in 0..400 {
+			if on && id == M_SENSOR_VIDA {
+				if len(s.bodies) == 0 { body_new(s, 0, 40.0, 50.0) }
+				s.bodies[0].vy = 0.5 - float(k / 10 % 2)
+				s.bodies[0].y = 50.0
+			}
+			if on && id == M_TURBINA { s.vx[chunk_at(s, 40, 40)] = 2.0 }
+			sim_step(s)
+			if s.el[40 * W + 58] == s.tick { n += 1 }
+		}
+		print("${s.mats.key[id]} ${on}: ${n}\n")
+		assert (n > 3) == on
+	} }
+	s := _room()
+	_set(s, 40, 82, M_SENSOR_VIDA)
+	_wire(s, 41, 60, 82)
+	for i, f in s.fauna { if f.key == "besouro" { animal_add(s, i, 38.0, 86.0) } }
+	assert _pulses(s, 58, 82, 200) > 1
+	// Blue light counts too.
+	s = _room()
+	_set(s, 10, 40, M_BATERIA)
+	_fill(s, M_LED_B, 11, 40, 14, 43)
+	_set(s, 18, 40, M_SENSOR_LUZ)
+	_wire(s, 19, 50, 40)
+	_run(s, 100)
+	assert _pulses(s, 48, 40, 300) > 5
+}
+
+test "air stone gives oxygen, filter cleans, feeder feeds; the water stays" {
+	s := _room()
+	s.life_on = false
+	_tank(s, 20, 50, 60, 86, M_AGUA, 56)
+	settle(s)
+	for c in 0..s.cn { s.o2[c] = 0.4
+		s.tox[c] = 0.5 }
+	_fill(s, M_AERADOR, 30, 86, 32, 86)
+	_fill(s, M_FILTRO, 45, 80, 47, 86)
+	_fill(s, M_ALIMENTADOR, 25, 70, 25, 70)
+	settle(s)
+	n := _count(s, M_AGUA)
+	_run(s, 1500)
+	print("water ${n} > ${_count(s, M_AGUA)}, o2 ${s.o2[chunk_at(s, 31, 78)]}, tox ${s.tox[chunk_at(s, 50, 78)]} food ${_count(s, M_RACAO)}\n")
+	assert abs(_count(s, M_AGUA) - n) < 30
+	assert s.o2[chunk_at(s, 31, 78)] > 0.6
+	assert _count(s, M_RACAO) > 0
+}
+
+test "a pump fills the upper tank, through the air and through its water, and none is lost" {
+	s := _room()
+	s.life_on = false
+	_tank(s, 20, 60, 60, 86, M_AGUA, 64)
+	_tank(s, 30, 20, 60, 40, 0, 0)
+	_fill(s, M_BOMBA, 45, 36, 45, 82)           // its head is in the upper tank, over the floor
+	settle(s)
+	n := _count(s, M_AGUA)
+	_run(s, 2500)
+	up := 0
+	for i in 0..42 * W { if s.m[i] == M_AGUA { up += 1 } }
+	print("pumped ${up} of ${n}, now ${_count(s, M_AGUA)}\n")
+	assert up > 250
+	assert abs(_count(s, M_AGUA) - n) < 25
+}
+
+test "sensor and pump: it works only while the sensor is wet" {
+	s := _room()
+	s.life_on = false
+	_tank(s, 20, 50, 60, 86, M_AGUA, 60)
+	_fill(s, M_BOMBA, 60, 45, 60, 84)            // from the floor of the tank to over its rim
+	_wire(s, 40, 59, 47)
+	_fill(s, M_FIO, 40, 47, 40, 69)
+	_set(s, 40, 70, M_SENSOR_AGUA)               // at half height
+	_fill(s, M_VIDRO, 59, 34, 59, 46)
+	_fill(s, M_VIDRO, 61, 46, 80, 46)            // the spout leads over the rim
+	settle(s)
+	n := _count(s, M_AGUA)
+	_run(s, 6000)
+	left := 0
+	for y in 50..87 { for x in 20..61 { if s.m[y * W + x] == M_AGUA { left += 1 } } }
+	rows := float(left) / 40.0
+	print("the tank keeps ${rows} rows of ${float(n) / 40.0}\n")
+	assert rows > 10.0 && rows < 20.0
+}
+
+test "conveyor carries grains, balls and boxes; switched, it stops" {
+	for d in 0..2 { for on in [true, false] {
+		s := _room()
+		s.life_on = false
+		_fill(s, [M_ESTEIRA_D, M_ESTEIRA_E][d], 20, 60, 100, 61)
+		if !on { _set(s, 60, 62, M_INTERRUPTOR) }
+		_run(s, 120)
+		body_new(s, 7, 60.0, 54.0)
+		body_new(s, 1, [40.0, 80.0][d], 55.0)
+		_fill(s, M_AREIA, [30, 88][d], 58, [31, 89][d], 59)
+		_run(s, 80)
+		box := s.bodies[0].x - 60.0
+		sand := 0.0
+		for i in 0..s.n { if s.m[i] == M_AREIA { sand += float(i % W) / 4.0 } }
+		sand -= [30.5, 88.5][d]
+		if d == 1 {
+			box = -box
+			sand = -sand
+		}
+		print("belt ${on}: box ${box}, sand ${sand}\n")
+		if on { assert box > 8.0 && sand > 8.0 } else { assert abs(box) < 1.0 && abs(sand) < 1.5 }
+		assert _count(s, M_AREIA) == 4
+	} }
+}
+
+test "a magnet lifts iron and leaves the rest; without current it lets go" {
+	for key in [26, 27, 28, M_MAGNETITA, M_ACO, 29, 47, 13, M_AREIA] {
+		s := _room()
+		s.life_on = false
+		_fill(s, M_IMA, 50, 80, 58, 81)
+		for x in 51..58 { _grain(s, x, 87, key) }
+		_run(s, 600)
+		up := 0
+		all_ := 0
+		for i in 0..s.n { if s.m[i] == key { all_ += 1
+			if i / W < 84 { up += 1 } } }
+		if key == 26 || key == 29 || key == M_ACO { print("${s.mats.key[key]}: ${up} of ${all_}\n") }
+		if key == 29 || key == 47 || key == 13 || key == M_AREIA { assert up == 0 } else { assert up >= 7 }
+		assert all_ == 7 || key == 26
+	}
+	s := _room()
+	s.life_on = false
+	_fill(s, M_IMA, 50, 80, 58, 81)
+	_set(s, 49, 80, M_INTERRUPTOR_ON)
+	_set(s, 48, 80, M_BATERIA)
+	for x in 51..58 { _grain(s, x, 87, 28) }
+	_run(s, 600)
+	up := 0
+	for i in 0..84 * W { if s.m[i] == 28 { up += 1 } }
+	assert up >= 7
+	_set(s, 49, 80, M_INTERRUPTOR)
+	_run(s, 300)
+	up = 0
+	for i in 0..84 * W { if s.m[i] == 28 { up += 1 } }
+	print("after the switch ${up}\n")
+	assert up == 0
+}
+
+test "conveyor and magnet sort iron from sand" {
+	s := _room()
+	s.life_on = false
+	_fill(s, M_ESTEIRA_D, 20, 60, 90, 61)
+	_fill(s, M_IMA, 60, 54, 74, 55)
+	for x in 22..42 { _grain(s, x, 59, [28, M_AREIA][x & 1]) }
+	_run(s, 1500)
+	iron := 0
+	sand := 0
+	for i in 0..s.n { if i / W > 80 {
+		if s.m[i] == 28 { iron += 1 }
+		if s.m[i] == M_AREIA { sand += 1 }
+	} }
+	print("at the end of the belt: iron ${iron}, sand ${sand}\n")
+	assert sand >= 9 && iron <= 1
+	assert _count(s, 28) == 10 && _count(s, M_AREIA) == 10
+}
+
+test "sprinkler wets the soil and puts out fire, valve opens with current, uv kills germs" {
+	s := _room()
+	_fill(s, M_TERRA, 20, 84, 80, 87)
+	for i in 0..s.n { if s.m[i] == M_TERRA { s.ax[i] = 0 } }
+	_set(s, 50, 60, M_ASPERSOR)
+	_run(s, 800)
+	wet := 0
+	for i in 0..s.n { if s.m[i] == M_TERRA && s.ax[i] > 8 { wet += 1 } }
+	assert wet > 40
+	for on in [true, false] {
+		s = _room()
+		s.life_on = false
+		_tank(s, 30, 40, 50, 56, M_AGUA, 45)
+		_fill(s, M_VALVULA, 38, 57, 41, 58)
+		if on { _set(s, 37, 58, M_BATERIA) }
+		settle(s)
+		n := _count(s, M_AGUA)
+		_run(s, 900)
+		left := 0
+		for i in 0..57 * W { if s.m[i] == M_AGUA { left += 1 } }
+		print("valve ${on}: ${left} of ${n} left\n")
+		if on { assert left < n / 2 } else { assert left > n - 20 }
+		assert abs(_count(s, M_AGUA) - n) < 25
+	}
+	alive := [0, 0]
+	for q in 0..2 {
+		s = _room()
+		_tank(s, 30, 40, 60, 60, M_AGUA, 44)
+		if q == 1 { _set(s, 28, 50, M_BATERIA) }
+		_fill(s, M_LAMPADA_UV, 29, 48, 29, 52)
+		settle(s)
+		for i, g in s.germs { if g.key == "ecoli" { for k in 0..60 { microbe_new(s, i, 34.0 + float(k % 8), 46.0 + float(k / 8)) } } }
+		_run(s, 300)
+		for m in s.microbes { if m.x < 43.0 && s.germs[m.sp].key == "ecoli" { alive[q] += 1 } }
+	}
+	print("germs ${alive}\n")
+	assert alive[1] * 3 < alive[0]
+}
+
+test "a water wheel lights a lamp while the water falls" {
+	s := _room()
+	s.life_on = false
+	_tank(s, 30, 20, 50, 36, M_AGUA, 24)
+	_set(s, 40, 37, M_AR)
+	_fill(s, M_TURBINA, 41, 50, 42, 52)
+	_wire(s, 43, 60, 51)
+	_fill(s, M_LAMPADA, 61, 49, 64, 53)
+	settle(s)
+	bright := 0.0
+	for k in 0..600 { sim_step(s)
+		bright = max(bright, s.lr[chunk_at(s, 62, 51)]) }
+	assert _count(s, M_TURBINA) == 6
+	print("bright ${bright}\n")
+	assert bright > 0.4
+	_run(s, 3000)
+	assert s.lr[chunk_at(s, 62, 51)] < 0.05
+}
+
+test "current splits salt water: two of hydrogen for one of oxygen or chlorine, the salt stays" {
+	s := _room()
+	s.life_on = false
+	_tank(s, 30, 40, 60, 70, M_AGUA, 46)
+	for i in 0..s.n { if s.m[i] == M_AGUA && i % 3 == 0 { s.ax[i] = M_SAL } }
+	settle(s)
+	salt := 0
+	for i in 0..s.n { if s.ax[i] == M_SAL { salt += 1 } }
+	water := _count(s, M_AGUA)
+	for k in 0..60000 {
+		i := (47 + rnd(s) % 23) * W + 30 + rnd(s) % 31
+		if s.m[i] == M_AGUA && s.ph[i] == LIQUID && s.ax[i] == M_SAL {
+			s.tick += 20
+			pulse(s, i)
+			electric_step(s)
+			s.pulses = make([]int, 0)
+		}
+	}
+	h := _count(s, 1)
+	o := _count(s, 8) + _count(s, 17)
+	left := _count(s, M_SAL) + _count(s, 17)
+	for i in 0..s.n { if s.m[i] == M_AGUA && s.ax[i] == M_SAL { left += 1 } }
+	print("water ${water} > ${_count(s, M_AGUA)}, H ${h}, O and Cl ${o}, salt ${salt} > ${left}\n")
+	assert h > 10 && abs(float(h) / float(o) - 2.0) < 1.0
+	assert left == salt
+}
+
+test "rays: light passes glass and warms steel, lead stops gamma, boron stops neutrons" {
+	// A sheet of each between the source and a counter behind it.
+	for kind in [PHOTON, GAMMA, NEUTRON] {
+		got := make([]int, 0)
+		for id in [M_AR, M_VIDRO, 82, 5] {
+			s := _room()
+			_fill(s, id, 60, 1, 67, 87)
+			for i in 0..s.n { if s.ph[i] == POWDER { s.ph[i] = RIGID } }
+			n := 0
+			for q in 0..20 {
+				for k in 0..60 {
+					ray(s, kind, 50.0, 40.0, 3.0)
+					r := s.rays[len(s.rays) - 1]
+					r.vx = 3.0
+					r.vy = 0.0
+				}
+				for k in 0..12 { rays_step(s) }
+				for r in s.rays { if r.x > 68.0 { n += 1 } }
+				s.rays = make([]Ray, 0)
+			}
+			append(got, n)
+		}
+		print("ray ${kind}: air, glass, lead, boron ${got}\n")
+		assert got[0] > 1100
+		if kind == PHOTON { assert got[1] > 1100 && got[2] == 0 }
+		if kind == GAMMA { assert got[2] < got[1] * 3 / 4 }
+		if kind == NEUTRON { assert got[3] * 3 < got[1] }
+	}
+	s := _room()
+	body_new(s, 1, 70.0, 40.0)
+	for k in 0..200 {
+		ray(s, PHOTON, 50.0, 40.0, 4.0)
+		r := s.rays[len(s.rays) - 1]
+		r.vx = 4.0
+		r.vy = 0.0
+		rays_step(s)
+	}
+	print("ball ${s.bodies[0].t}\n")
+	assert s.bodies[0].t > 200.0
+}
+
+test "matter and antimatter go in pairs, decay keeps the cells" {
+	s := _room()
+	s.life_on = false
+	_set(s, 60, 40, M_ANTIMATERIA)
+	_set(s, 61, 40, M_ACO)
+	for k in 0..200 { antimatter_cell(s, 40 * W + 60)
+		if s.m[40 * W + 60] == M_AR { break } }
+	assert s.m[40 * W + 60] == M_AR && s.m[40 * W + 61] == M_AR && s.p[chunk_at(s, 60, 40)] > 1.0
+	s = _room()
+	_fill(s, 84, 20, 40, 60, 50)
+	for q in 0..400 { for i in 40 * W..51 * W { if s.m[i] == 84 { decay_cell(s, i) } } }
+	assert _count(s, 84) < 60 && _count(s, 84) + _count(s, 82) + _count(s, 2) >= 451
+	print("Po ${_count(s, 84)} Pb ${_count(s, 82)}\n")
+}
+
+test "every component stands with every other without stopping the program" {
+	ids := make([]int, 0)
+	for id in M_BATERIA..M_GELADOR + 1 { append(ids, id) }
+	for id in M_AERADOR..M_TERMOGERADOR + 1 { append(ids, id) }
+	s := _room()
+	x := 2
+	y := 2
+	for a in ids { for b in ids {
+		if a == M_DETONADOR || b == M_DETONADOR { continue }
+		_set(s, x, y, a)
+		_set(s, x + 1, y, b)
+		x += 3
+		if x > W - 4 {
+			x = 2
+			y += 2
+			if y > 84 {
+				_run(s, 60)
+				s = _room()
+				y = 2
+			}
+		}
+	} }
+	_run(s, 200)
+	assert len(s.pulses) < 5000
+}

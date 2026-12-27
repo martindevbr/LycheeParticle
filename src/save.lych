@@ -1,10 +1,12 @@
 // A world as text and back: runs of equal cells, then the fields of the chunks, then the living things.
+// Fields with `?` came later: a text of before has none, and the world begins with their usual values.
 // The text comes from the user, so load_world checks everything it reads and gives none when it does not fit.
 import "std/json"
 import "core/world.lych"
 import "sim.lych"
 import "life/grow.lych"
 import "life/body.lych"
+import "phys/bodies.lych"
 
 const SAVE_VERSION = 1
 
@@ -16,6 +18,8 @@ struct SavedPlant {
 	v []float      // e water size salt metal hunger
 	age int
 	done bool
+	more ?[]int    // tone grown fruits
+	tips ?[]float  // x y a left thick order of each
 }
 
 struct SavedOrgan {
@@ -27,12 +31,20 @@ struct SavedOrgan {
 	cells []int
 	prey int
 	meals int
+	pollen ?int
 }
 
 struct SavedAnimal {
 	sp int
 	v []float      // x y e hp size spd sight thirst metal
 	n []int        // age cool sick state taste sex gen avoid germ immune
+	more ?[]int    // id mother prey preg seeds fear meals dir
+	rest ?[]float  // drunk home_x tx ty, then the genes of the father
+}
+
+struct SavedBody {
+	n []int        // kind id to pin fire
+	v []float      // x y vx vy a w r hx hy t burnt tie
 }
 
 struct Save {
@@ -47,6 +59,11 @@ struct Save {
 	organs []SavedOrgan
 	animals []SavedAnimal
 	microbes []float   // sp x y e heat res for each
+	genes ?[]float     // spd age phage virus wall for each microbe
+	bodies ?[]SavedBody
+	held ?[]int        // runs: how many cells, held or not
+	late ?[][]int      // tox rad in hundredths
+	more ?[]float      // pace quake eclipse next_id births deaths fissions
 }
 
 fn save_world(s World) str {
@@ -63,14 +80,55 @@ fn save_world(s World) str {
 	}
 	for f in [s.o2, s.co2, s.hum, s.nut, s.org, s.abx] {
 		xs := make([]int, 0)
-		for x in f { append(xs, int(x * 100.0)) }
+		for x in f { append(xs, _cents(x)) }
 		append(b.fields, xs)
 	}
-	for k, p in s.plants { if p.alive { append(b.plants, SavedPlant{k: k, sp: p.sp, x: p.x, y: p.y, v: [p.e, p.water, p.size, p.salt, p.metal, p.hunger], age: p.age, done: p.done}) } }
-	for o in s.organs { if o.alive { append(b.organs, SavedOrgan{plant: o.plant, stage: o.stage, age: o.age, x: o.x, y: o.y, cells: o.cells, prey: o.prey, meals: o.meals}) } }
-	for a in s.animals { append(b.animals, SavedAnimal{sp: a.sp, v: [a.x, a.y, a.e, a.hp, a.size, a.spd, a.sight, a.thirst, a.metal], n: [a.age, a.cool, a.sick, a.state, a.taste, a.sex, a.gen, a.avoid, a.germ, int(float_of(a.immune))]}) }
-	for m in s.microbes { for x in [float(m.sp), m.x, m.y, m.e, m.heat, m.res] { append(b.microbes, float(int(x * 100.0)) / 100.0) } }
+	late := make([][]int, 0)
+	for f in [s.tox, s.rad] {
+		xs := make([]int, 0)
+		for x in f { append(xs, _cents(x)) }
+		append(late, xs)
+	}
+	b.late = late
+	b.more = [s.pace, float(s.quake), float(s.eclipse), float(s.next_id), float(s.births), float(s.deaths), float(s.fissions)]
+	if len(s.held) == s.n {
+		runs := make([]int, 0)
+		k := 0
+		while k < s.n {
+			n := 1
+			while k + n < s.n && s.held[k + n] == s.held[k] { n += 1 }
+			append(runs, n)
+			append(runs, s.held[k])
+			k += n
+		}
+		b.held = runs
+	}
+	bodies := make([]SavedBody, 0)
+	for o in s.bodies { append(bodies, SavedBody{n: [o.kind, o.id, o.to, int(float_of(o.pin)), o.fire], v: [o.x, o.y, o.vx, o.vy, o.a, o.w, o.r, o.hx, o.hy, o.t, o.burnt, o.tie]}) }
+	b.bodies = bodies
+	for k, p in s.plants { if p.alive {
+		tips := make([]float, 0)
+		for q in p.tips { for x in [q.x, q.y, q.a, float(q.left), q.thick, float(q.order)] { append(tips, x) } }
+		append(b.plants, SavedPlant{more: [p.tone, p.grown, p.fruits], tips: tips, k: k, sp: p.sp, x: p.x, y: p.y, v: [p.e, p.water, p.size, p.salt, p.metal, p.hunger], age: p.age, done: p.done})
+	} }
+	for o in s.organs { if o.alive { append(b.organs, SavedOrgan{plant: o.plant, stage: o.stage, age: o.age, x: o.x, y: o.y, cells: o.cells, prey: o.prey, meals: o.meals, pollen: o.pollen}) } }
+	for a in s.animals {
+		rest := [a.drunk, a.home_x, a.tx, a.ty]
+		append(rest, a.father...)
+		append(b.animals, SavedAnimal{more: [a.id, a.mother, a.prey, a.preg, a.seeds, a.fear, a.meals, a.dir], rest: rest, sp: a.sp, v: [a.x, a.y, a.e, a.hp, a.size, a.spd, a.sight, a.thirst, a.metal], n: [a.age, a.cool, a.sick, a.state, a.taste, a.sex, a.gen, a.avoid, a.germ, int(float_of(a.immune))]})
+	}
+	living := filter(s.microbes, m => inside(s, int(m.x), int(m.y)))       // those outside die with the next tick
+	for m in living { for x in [float(m.sp), min(m.x, float(s.w) - 1.01), min(m.y, float(s.h) - 1.01), m.e, m.heat, m.res] { append(b.microbes, float(_cents(x)) / 100.0) } }
+	genes := make([]float, 0)
+	for m in living { for x in [float(_cents(m.spd * 100.0)) / 10000.0, float(m.age), float(m.phage), float(m.virus), float_of(m.wall)] { append(genes, x) } }
+	b.genes = genes
 	return json_encode(b)
+}
+
+// In hundredths, to the nearest: cut off, a value would shrink each time it is saved.
+fn _cents(x float) int {
+	if x < 0.0 { return -int(0.5 - x * 100.0) }
+	return int(x * 100.0 + 0.5)
 }
 
 // What v holds besides the grain: a painted colour, or in a flame the material that burns.
@@ -109,18 +167,33 @@ fn load_world(text str) ?World {
 				s.m[i] = id
 				s.ph[i] = ph
 				s.ax[i] = b.cells[k + 3]
-				if ph == LIQUID && s.ax[i] >= s.mats.n { s.ax[i] = 0 }
+				if ph == LIQUID && s.ax[i] >= s.mats.n || id == M_CLONADOR && s.ax[i] > s.mats.n || s.ax[i] > 1000000000000 { s.ax[i] = 0 }
+				if ph == RIGID && id >= M_RAIZ && id <= M_CORAL && s.ax[i] / OWNER >= len(s.flora) { s.ax[i] = 0 }
+				if id == M_SEMENTE && s.ax[i] > len(s.flora) { s.ax[i] = 0 }
 				s.t[i] = clampf(float(b.cells[k + 4]), -273.0, 10000.0)
 				if id == M_FOGO { s.v[i] = clampi(b.cells[k + 5], 0, s.mats.n - 1) }
 				else { s.v[i] = (s.v[i] & 255) | clampi(b.cells[k + 5], 0, 0x1000000) << 8 }
-			}
+			} else { s.t[i] = clampf(float(b.cells[k + 4]), -273.0, 10000.0) }
 			i += 1
 		}
 		k += 6
 	}
 	into := [s.o2, s.co2, s.hum, s.nut, s.org, s.abx]
 	for q, f in b.fields { if q < 6 && len(f) == s.cn { for c, x in f { into[q][c] = clampf(float(x) / 100.0, 0.0, 100.0) } } }
+	if late := b.late { for q, f in late { if q < 2 && len(f) == s.cn { for c, x in f { [s.tox, s.rad][q][c] = clampf(float(x) / 100.0, 0.0, 3.0) } } } }
+	_held(s, b)
 	_life(s, b)
+	_bodies(s, b)
+	s.tick = int(clampf(b.set[9], 0.0, 1.0e10))
+	if m := b.more { if len(m) >= 7 {
+		s.pace = clampf(m[0], 0.1, 4.0)
+		s.quake = int(clampf(m[1], 0.0, 10000.0))
+		s.eclipse = int(clampf(m[2], 0.0, 10000.0))
+		s.next_id = max(s.next_id, int(clampf(m[3], 1.0, 1.0e12)))
+		s.births = int(clampf(m[4], 0.0, 1.0e12))
+		s.deaths = int(clampf(m[5], 0.0, 1.0e12))
+		s.fissions = int(clampf(m[6], 0.0, 1.0e12))
+	} }
 	s.gravity = clampf(b.set[0], -30.0, 40.0)
 	s.base_temp = clampf(b.set[1], -90.0, 90.0)
 	s.time = clampf(b.set[2], 0.0, 0.9999)
@@ -137,11 +210,76 @@ fn load_world(text str) ?World {
 	return s
 }
 
+fn _held(s World, b Save) {
+	runs := b.held or return
+	if len(runs) % 2 != 0 { return }
+	held := make([]int, 0, s.n)
+	for k in 0..len(runs) / 2 {
+		n := runs[k * 2]
+		if n < 1 || n > s.n - len(held) { return }
+		for q in 0..n { append(held, runs[k * 2 + 1] & 1) }
+	}
+	if len(held) == s.n { s.held = held }
+}
+
+// The number a thing had, when it is a sound one that nothing else has.
+fn _id(s World, used map[int]bool, id int) int {
+	k := id
+	if k < 1 || k > 1000000000000 || has(used, k) {
+		while has(used, s.next_id) { s.next_id += 1 }
+		k = s.next_id
+	}
+	used[k] = true
+	s.next_id = max(s.next_id, k + 1)
+	return k
+}
+
+fn _bodies(s World, b Save) {
+	used := make(map[int]bool)
+	for a in s.animals { used[a.id] = true }
+	for o in (b.bodies or []) {
+		if len(o.n) < 5 || len(o.v) < 12 || o.n[0] < 0 || o.n[0] >= KINDS || len(s.bodies) >= MAX_BODIES { continue }
+		x := clampf(o.v[0], 1.0, float(s.w - 2))
+		y := clampf(o.v[1], 1.0, float(s.h - 2))
+		e := body_of(s, o.n[0], x, y)
+		s.next_id -= 1
+		e.id = _id(s, used, o.n[1])
+		e.to = clampi(o.n[2], 0, 1000000000000)
+		e.pin = o.n[3] & 1 == 1
+		e.fire = clampi(o.n[4], 0, 1000000)
+		e.vx = clampf(o.v[2], -FAST, FAST)
+		e.vy = clampf(o.v[3], -FAST, FAST)
+		e.a = clampf(o.v[4], -7.0, 7.0)
+		e.w = clampf(o.v[5], -1.0, 1.0)
+		e.r = clampf(o.v[6], e.r * 0.2, e.r)
+		e.hx = clampf(o.v[7], e.hx * 0.2, e.hx)
+		e.hy = clampf(o.v[8], e.hy * 0.2, e.hy)
+		e.t = clampf(o.v[9], -273.0, 6000.0)
+		e.burnt = clampf(o.v[10], 0.0, 1.0)
+		e.tie = clampf(o.v[11], 0.5, 100.0)
+		append(s.bodies, e)
+	}
+}
+
 fn _life(s World, b Save) {
 	for p in b.plants {
 		if p.k < 0 || p.k >= OWNER || p.sp < 0 || p.sp >= len(s.flora) || !inside(s, p.x, p.y) || len(p.v) < 6 { continue }
 		while len(s.plants) <= p.k { append(s.plants, Plant{}) }
 		s.plants[p.k] = Plant{alive: true, sp: p.sp, x: p.x, y: p.y, e: p.v[0], water: p.v[1], size: clampf(p.v[2], 1.0, 200.0), salt: p.v[3], metal: p.v[4], hunger: p.v[5], age: max(400, p.age), done: true}
+		o := s.plants[p.k]
+		if m := p.more { if len(m) >= 3 {
+			o.age = clampi(p.age, 0, 1000000000)
+			o.tone = m[0] & 255
+			o.grown = clampi(m[1], 0, 1000000)
+			o.fruits = clampi(m[2], 0, 100)
+			o.done = p.done
+		} }
+		v := p.tips or []
+		k := 0
+		while k + 5 < len(v) && len(o.tips) < 60 {
+			append(o.tips, Tip{x: clampf(v[k], 1.0, float(s.w - 2)), y: clampf(v[k + 1], 1.0, float(s.h - 2)), a: clampf(v[k + 2], -100.0, 100.0), left: int(clampf(v[k + 3], 0.0, 1000.0)), thick: clampf(v[k + 4], 0.0, 40.0), order: int(clampf(v[k + 5], 0.0, 9.0))})
+			k += 6
+		}
 	}
 	// The cells know their plant.
 	for i in 0..s.n {
@@ -158,8 +296,9 @@ fn _life(s World, b Save) {
 		if o.plant < 0 || o.plant >= len(s.plants) || o.stage < 0 || o.stage >= len(s.stages) || !inside(s, o.x, o.y) || o.prey < 0 || o.prey > len(s.fauna) { continue }
 		cells := make([]int, 0)
 		for i in o.cells { if i > s.w && i < s.n - s.w { append(cells, i) } }
-		append(s.organs, Organ{alive: true, plant: o.plant, stage: o.stage, age: o.age, x: o.x, y: o.y, cells: cells, prey: o.prey, meals: o.meals})
+		append(s.organs, Organ{alive: true, plant: o.plant, stage: o.stage, age: o.age, x: o.x, y: o.y, cells: cells, prey: o.prey, meals: o.meals, pollen: clampi(o.pollen or 0, 0, len(s.flora))})
 	}
+	used := make(map[int]bool)
 	for a in b.animals {
 		if a.sp < 0 || a.sp >= len(s.fauna) || len(a.v) < 9 || len(a.n) < 10 || len(s.animals) >= MAX_ANIMALS { continue }
 		o := animal_new(s, a.sp, clampf(a.v[0], 1.0, float(s.w - 2)), clampf(a.v[1], 1.0, float(s.h - 2)))
@@ -181,15 +320,45 @@ fn _life(s World, b Save) {
 		o.germ = clampi(a.n[8], 0, len(s.germs))
 		if o.germ == 0 { o.sick = 0 }
 		o.immune = a.n[9] != 0
+		m := a.more or []
+		if len(m) >= 8 {
+			s.next_id -= 1
+			o.id = _id(s, used, m[0])
+			o.mother = clampi(m[1], 0, 1000000000000)
+			o.prey = clampi(m[2], 0, 1000000000000)
+			o.preg = clampi(m[3], 0, 1000000)
+			o.seeds = clampi(m[4], 0, len(s.flora))
+			o.fear = clampi(m[5], 0, 10000)
+			o.meals = clampi(m[6], 0, 1000000000)
+			if m[7] < 0 { o.dir = -1 } else { o.dir = 1 }
+		} else { used[o.id] = true }
+		r := a.rest or []
+		if len(r) >= 4 {
+			o.drunk = clampf(r[0], 0.0, 1.0)
+			o.home_x = clampf(r[1], 1.0, float(s.w - 2))
+			o.tx = clampf(r[2], 1.0, float(s.w - 2))
+			o.ty = clampf(r[3], 1.0, float(s.h - 2))
+		}
+		if len(r) >= 8 { o.father = [clampf(r[4], 0.5, 1.8), clampf(r[5], 0.5, 1.8), clampf(r[6], 0.5, 1.8), clampf(r[7], 0.0, float(len(s.fauna[a.sp].kinds) - 1))] }
 		append(s.animals, o)
 	}
 	k := 0
+	g := b.genes or []
 	while k + 5 < len(b.microbes) && len(s.microbes) < MAX_MICROBES {
 		sp := b.microbes[k]
 		x := b.microbes[k + 1]
 		y := b.microbes[k + 2]
-		if sp >= 0.0 && sp < float(len(s.germs)) && x > 1.0 && x < float(s.w - 1) && y > 1.0 && y < float(s.h - 1) {
-			append(s.microbes, Microbe{sp: int(sp), x: x, y: y, e: clampf(b.microbes[k + 3], 0.01, 0.99), heat: b.microbes[k + 4], res: b.microbes[k + 5], spd: s.germs[int(sp)].speed})
+		if sp >= 0.0 && sp < float(len(s.germs)) && x >= 1.0 && x < float(s.w - 1) && y >= 1.0 && y < float(s.h - 1) {
+			append(s.microbes, Microbe{sp: int(sp), x: x, y: y, e: clampf(b.microbes[k + 3], 0.0, 1.0), heat: b.microbes[k + 4], res: b.microbes[k + 5], spd: s.germs[int(sp)].speed})
+			q := k / 6 * 5
+			if q + 4 < len(g) {
+				m := s.microbes[len(s.microbes) - 1]
+				m.spd = clampf(g[q], 0.0, 10.0)
+				m.age = int(clampf(g[q + 1], 0.0, 1.0e9))
+				m.phage = int(clampf(g[q + 2], 0.0, 100000.0))
+				m.virus = int(clampf(g[q + 3], 0.0, float(len(s.germs) - 1)))
+				m.wall = g[q + 4] > 0.5
+			}
 		}
 		k += 6
 	}

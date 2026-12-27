@@ -27,7 +27,7 @@ struct App {
 	resized bool       // the page needs buffers of another size
 	probe str          // JSON for the answer
 	saved str
-	body int           // held things, -1 none
+	body int           // id of the held thing, -1 none
 	animal int
 }
 
@@ -253,11 +253,11 @@ fn _grab(a App, x float, y float) {
 	a.body = -1
 	a.animal = 0
 	best := 16.0
-	for i, b in a.s.bodies {
+	for b in a.s.bodies {
 		d := abs(b.x - x) + abs(b.y - y)
 		if d < best + b.r {
 			best = d
-			a.body = i
+			a.body = b.id
 		}
 	}
 	for o in a.s.animals {
@@ -273,10 +273,12 @@ fn _grab(a App, x float, y float) {
 fn _drag(a App, x float, y float) {
 	s := a.s
 	if !inside(s, int(x), int(y)) { return }
-	if a.body >= 0 && a.body < len(s.bodies) {
-		b := s.bodies[a.body]
-		b.vx = clampf((x - b.x) * 0.3, -4.0, 4.0)
-		b.vy = clampf((y - b.y) * 0.3, -4.0, 4.0)
+	if a.body >= 0 {
+		for b in s.bodies { if b.id == a.body {
+			b.vx = clampf((x - b.x) * 0.3, -4.0, 4.0)
+			b.vy = clampf((y - b.y) * 0.3, -4.0, 4.0)
+			b.still = 0
+		} }
 	}
 	else if a.animal > 0 && has(s.by_id, a.animal) {
 		o := s.by_id[a.animal]

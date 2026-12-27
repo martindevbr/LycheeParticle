@@ -1,0 +1,16 @@
+// Things that move as one, one per line; the place in the list is the number that the page gets:
+//   name | material | density g/cm³ | bounce | grip | radius | half length | half height | bursts at °C
+// A ball has no half length. A rope or chain is a row of LINKS small balls tied to each other.
+fn data_bodies() str {
+	return "Cortiça|serragem|.24|.35|.5|4|0|0|-
+Aço|aco|7.8|.25|.3|4|0|0|-
+Borracha|borracha|1.1|.8|.95|4|0|0|-
+Madeira|madeira|.65|.3|.45|5|0|0|-
+Pedra|granito|2.7|.15|.6|6|0|0|-
+Balão|borracha|.0008|.5|.5|6|0|0|90
+Bola de praia|plastico|.05|.75|.5|7|0|0|130
+Caixa|madeira|.65|.15|.6|0|5|5|-
+Prancha|madeira|.65|.15|.6|0|13|1.5|-
+Corda|couro|.9|.05|.7|1.1|0|0|-
+Corrente|aco|5|.1|.4|1.1|0|0|-"
+}

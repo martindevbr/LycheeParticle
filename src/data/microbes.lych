@@ -81,5 +81,20 @@ tuberculose|Bacilo da tuberculose|germ|b83028|3|.05|37|9|6.8|Divide-se só uma v
 leptospira|Leptospira|germ|c89858|10|1.2|29|10|7.3|Espiral fina que chega às enchentes pela urina dos ratos.
 plasmodio|Plasmódio da malária|germ|8a40c0|5|.4|28|9|7.3|Passa parte da vida no mosquito e parte no sangue.
 tripanossomo|Tripanossomo|germ|7050d0|20|1|28|10|7.3|Causa a doença de Chagas e viaja nas fezes do barbeiro.
-giardia|Giárdia|germ|90a840|12|.9|34|16|7|Parece um rosto com dois olhos e se prende ao intestino."
+giardia|Giárdia|germ|90a840|12|.9|34|16|7|Parece um rosto com dois olhos e se prende ao intestino.
+hidra|Hidra|hunt|c89a5c|120|.1|19|11|7|Um tubo com braços que picam. Não envelhece, e um pedaço dela faz outra inteira."
+}
+
+// How each moves. run: straight runs with a tumble between them. swim: long soft curves. glide: slides along its own
+// axis and back. creep: slow, by feet or folds. hop: strokes with rests. roll: turns and climbs to the light.
+// sink: falls slowly, rises where it is dark. stick: drifts until it finds something to hold. The others drift.
+fn data_ways() str {
+	return "run|bacilo ecoli rizobio pseudomonas azospirillum salmonela colera metano_b metanopirus termo sulfolobo ferro_bac clostridio acetobacter halobacterium leptospira subtilis
+swim|euglena clamidomonas mare_vermelha paramecio didinium tripanossomo giardia quitridio artemia
+glide|ciano espirulina mixobacteria beggiatoa anabaena nostoc
+creep|ameba tardigrado nematoide rotifero foraminifero
+hop|dafnia copepode
+roll|volvox noctiluca
+sink|diatomea diatomea_polar desmidia cocolitoforo radiolario
+stick|estentor vorticela hidra"
 }

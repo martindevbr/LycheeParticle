@@ -55,6 +55,9 @@ fn _cells(s World, o _Shift, nw int, nh int) {
 	ax := s.ax
 	v := s.v
 	el := s.el
+	was := s.held
+	s.held = make([]int, 0)
+	held := make([]int, nw * nh)
 	n := nw * nh
 	s.w = nw
 	s.h = nh
@@ -106,8 +109,10 @@ fn _cells(s World, o _Shift, nw int, nh int) {
 			s.ax[i] = ax[j]
 			s.v[i] = v[j]
 			s.el[i] = el[j]
+			if len(was) == len(m) { held[i] = was[j] }
 		}
 	}
+	if len(was) == len(m) { s.held = held }     // what falls goes on falling, what hangs goes on hanging
 	for i in 0..n { if s.m[i] == M_AR && s.t[i] < -200.0 { s.t[i] = s.base_temp } }
 }
 
@@ -240,6 +245,8 @@ fn _things(s World, o _Shift) {
 	for b in s.bodies {
 		b.x += dx
 		b.y += dy
+		b.keys = make([]int, 0)      // numbers of cells
+		b.held = make([]float, 0)
 	}
 	for r in s.rays {
 		r.x += dx

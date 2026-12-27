@@ -21,7 +21,7 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
 
 - `light`, Uint8, `cw * ch * 4` (one texel per 4 × 4 cells; sample it with linear filtering): R how much sunlight arrives (0..255, without the hour of the day: multiply by `info.day`), G B A light of fire and lamps as red, green, blue (255 is 1.6).
 - `aux`, same size: R vapour (clouds high up where it is over ~70), G radioactivity, B wind x (128 is none, 16 per cell and tick), A air pressure (128 is normal).
-- `microbes`, Uint8, 6 bytes each: species, state (1 infected by a virus), x low, x high, y low, y high; x is in 1/32 cell, y in 1/64.
+- `microbes`, Uint8, 6 bytes each: species, state (1 infected by a virus, 2 to 14 stage of division, 16 joined, 32 eating, 48 holding on, 64 cyst), x low, x high, y low, y high; x is in 1/32 cell, y in 1/64.
 - `info`, an object:
 
 ```
@@ -29,7 +29,7 @@ w, h (cells), tick, time (0 midnight .. 0.5 noon), day (daylight 0..1), season 0
 weather 0 natural 1 clear 2 rain 3 snow 4 storm, wind, gravity, temp (base °C), sealed, clock, swing (how much the seasons matter here, 0..1)
 animals  [[id, species, x, y, dir, size, state, sick, age01], ...]   x, y: middle; size: length in cells now;
          state 0 wander 1 eat 2 flee 3 mate 4 sleep 5 egg 6 drink; age01 < 0.15 is young, larva where the species has birth "m"
-bodies   [[kind, x, y, r, angle], ...]
+bodies   [[kind, x, y, r, angle, half length, half height (0 for a ball), id, id of the one it is tied to or 0], ...]
 rays     [[kind, x, y, vx, vy], ...]    0 neutron 1 gamma 2 alpha 3 beta 4 light
 labels   [[x, y, text], ...]            new formulas to float over the place; the page animates and drops them
 bolts    [x, y, x, y, -1, -1, ...]      new lightning, -1 between two

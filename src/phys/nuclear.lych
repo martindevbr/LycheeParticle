@@ -2,6 +2,7 @@
 // fusion in plasma, antimatter.
 import "../core/world.lych"
 import "blast.lych"
+import "solid.lych"
 
 // Uranium oxide is thinner fuel than the metal: a rod alone dies out, rods in water without
 // cadmium between them run.
@@ -87,12 +88,26 @@ fn rays_step(s World) {
 	k := 0
 	while k < len(s.rays) {
 		r := s.rays[k]
-		if _move(s, r) { k += 1 }
+		if _move(s, r) && !(len(s.bodies) > 0 && _caught(s, r)) { k += 1 }
 		else {
 			last := pop(s.rays)
 			if k < len(s.rays) { s.rays[k] = last }
 		}
 	}
+}
+
+// Light, alpha and beta end in a body and warm it; gamma does when it is heavy; neutrons go through.
+fn _caught(s World, r Ray) bool {
+	if r.kind == NEUTRON { return false }
+	for b in s.bodies {
+		if abs(b.x - r.x) > b.r || abs(b.y - r.y) > b.r || depth_in(b, r.x, r.y, fast_cos(b.a), fast_sin(b.a)) < 0.0 { continue }
+		if r.kind == GAMMA && rndf(s) > b.dens * 0.024 { return false }
+		gain := 4.0
+		if r.kind == PHOTON { gain = 260.0 }
+		b.t = min(5000.0, b.t + gain / body_holds(s, b))
+		return true
+	}
+	return false
 }
 
 // False when the ray has ended.

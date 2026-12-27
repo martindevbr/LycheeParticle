@@ -1,0 +1,550 @@
+// Contacts between bodies and with the ground, solved with impulses: weight, bounce, friction and turning.
+// The ground is the cells themselves: a body touches the open faces and corners of hard cells.
+import "../core/world.lych"
+import "gadgets.lych"
+
+const SLEEPS = 40           // ticks of rest after which a body is left alone
+const NEAR = 0.3            // contacts are seen before they touch, so nothing shakes
+const SLACK = 0.04          // depth that stays, for the same reason
+const ROUNDS = 10
+const BELT = 0.3            // speed of a conveyor
+
+struct Contact {
+	a int
+	b int            // -1: the ground
+	nx float         // pushes a this way
+	ny float
+	ax float         // from the middle of each to the place
+	ay float
+	bx float
+	by float
+	sep float        // room between them, negative when they overlap
+	grip float
+	bounce float
+	belt float       // speed of the ground under it
+	loose bool       // on grains
+	want float
+	kn float
+	kt float
+	key int          // names the place, to find its impulse of the last step
+	pn float
+	pt float
+}
+
+struct Tie {
+	a int
+	b int
+	long float
+}
+
+fn body_size(b Body) float {
+	if b.hx > 0.0 { return sqrt(b.hx * b.hx + b.hy * b.hy) }
+	return b.r
+}
+
+fn body_area(b Body) float {
+	if b.hx > 0.0 { return 4.0 * b.hx * b.hy }
+	return 3.14159 * b.r * b.r
+}
+
+// Heat that warms it by one degree, in the measure of the cells.
+fn body_holds(s World, b Body) float { return body_area(b) * s.mats.cap[b.mat] * max(0.05, min(1.0, b.dens)) }
+
+// How deep a point lies in the body, negative outside.
+fn depth_in(b Body, x float, y float, c float, d float) float {
+	dx := x - b.x
+	dy := y - b.y
+	if b.hx > 0.0 { return min(b.hx - abs(dx * c + dy * d), b.hy - abs(dy * c - dx * d)) }
+	return b.r - sqrt(dx * dx + dy * dy)
+}
+
+// Leaves and grass give way; trunks and corals do not.
+fn is_soft(id int) bool { return id >= M_RAIZ && id <= M_CORAL && id != M_TRONCO && id != M_CORAL }
+
+fn is_hard(s World, i int) bool {
+	p := s.ph[i]
+	return p == POWDER || (p == RIGID && !is_soft(s.m[i]))
+}
+
+fn asleep(b Body) bool { return b.still > SLEEPS }
+
+fn _grip(s World, i int) float {
+	id := s.m[i]
+	if id == M_AGUA { return 0.02 }
+	if s.ph[i] == POWDER { return 0.8 }
+	if id == M_BORRACHA || id == M_ESTEIRA_D || id == M_ESTEIRA_E { return 1.0 }
+	if s.mats.fl[id] & F_METAL != 0 || id == M_VIDRO { return 0.4 }
+	return 0.6
+}
+
+fn _ground(s World, out []Contact, a int, b Body, i int, px float, py float, nx float, ny float, sep float, key int) {
+	if b.sinks && s.ph[i] == POWDER { return }
+	k := Contact{a: a, b: -1, key: i * 8 + key, nx: nx, ny: ny, ax: px - b.x, ay: py - b.y, sep: sep, grip: sqrt(b.grip * _grip(s, i)), bounce: b.bounce, loose: s.ph[i] == POWDER}
+	if k.loose {
+		k.bounce = b.bounce * 0.15
+		k.sep = max(sep, -SLACK)        // grains stop it, but do not lift it
+	}
+	id := s.m[i]
+	if ny < -0.7 && (id == M_ESTEIRA_D || id == M_ESTEIRA_E) && gadget_on(s, i) {
+		k.belt = BELT
+		if id == M_ESTEIRA_E { k.belt = -BELT }
+	}
+	append(out, k)
+}
+
+// A round part of a body against the cells around it.
+fn _round(s World, out []Contact, a int, b Body, cx float, cy float, r float, part int) {
+	x0 := clampi(int(cx - r - NEAR), 0, s.w - 1)
+	x1 := clampi(int(cx + r + NEAR), 0, s.w - 1)
+	y0 := clampi(int(cy - r - NEAR), 0, s.h - 1)
+	y1 := clampi(int(cy + r + NEAR), 0, s.h - 1)
+	reach := (r + NEAR) * (r + NEAR)
+	for y in y0..y1 + 1 {
+		py := clampf(cy, float(y), float(y + 1))
+		dy := cy - py
+		for x in x0..x1 + 1 {
+			i := y * s.w + x
+			if s.ph[i] == GAS || s.ph[i] == LIQUID { continue }
+			px := clampf(cx, float(x), float(x + 1))
+			dx := cx - px
+			d2 := dx * dx + dy * dy
+			if d2 > reach || !is_hard(s, i) { continue }
+			if dx == 0.0 && dy == 0.0 {
+				if s.ph[i] == RIGID { _inside(s, out, a, b, i, cx, cy, part) }
+				continue
+			}
+			// Faces and corners that a neighbour covers do not count: a floor of cells is one flat floor.
+			if dx > 0.0 && x < s.w - 1 && is_hard(s, i + 1) || dx < 0.0 && x > 0 && is_hard(s, i - 1) { continue }
+			if dy > 0.0 && y < s.h - 1 && is_hard(s, i + s.w) || dy < 0.0 && y > 0 && is_hard(s, i - s.w) { continue }
+			d := sqrt(d2)
+			if s.ph[i] == POWDER && r - d > 1.2 { continue }        // buried: grains all around hold it
+			_ground(s, out, a, b, i, px, py, dx / d, dy / d, d - r, part)
+		}
+	}
+}
+
+// The middle is in rock: out by the shortest way.
+fn _inside(s World, out []Contact, a int, b Body, i int, cx float, cy float, part int) {
+	for k in 1..40 {
+		for q in 0..4 {
+			ux := [0, 1, -1, 0][q]
+			uy := [-1, 0, 0, 1][q]
+			x := i % s.w + ux * k
+			y := i / s.w + uy * k
+			if !inside(s, x, y) || is_hard(s, y * s.w + x) { continue }
+			_ground(s, out, a, b, i, cx, cy, float(ux), float(uy), -1.0, part)
+			return
+		}
+	}
+}
+
+fn _corner(b Body, k int, inset float) []float {
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	lx := (b.hx - inset) * [1.0, -1.0, -1.0, 1.0][k]
+	ly := (b.hy - inset) * [1.0, 1.0, -1.0, -1.0][k]
+	return [b.x + lx * c - ly * d, b.y + lx * d + ly * c]
+}
+
+fn _box_ground(s World, out []Contact, a int, b Body) {
+	round := min(1.0, b.hy * 0.5)
+	for k in 0..4 {
+		p := _corner(b, k, round)
+		_round(s, out, a, b, p[0], p[1], round, k)
+	}
+	// Corners of the ground that poke into its sides.
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	ex := abs(b.hx * c) + abs(b.hy * d) + NEAR
+	ey := abs(b.hx * d) + abs(b.hy * c) + NEAR
+	for y in clampi(int(b.y - ey), 1, s.h - 2)..clampi(int(b.y + ey), 1, s.h - 2) + 1 {
+		for x in clampi(int(b.x - ex), 1, s.w - 2)..clampi(int(b.x + ex), 1, s.w - 2) + 1 {
+			i := y * s.w + x
+			if s.ph[i] == GAS || s.ph[i] == LIQUID || !is_hard(s, i) { continue }
+			for q in 0..4 {
+				sx := (q & 1) * 2 - 1
+				sy := (q >> 1) * 2 - 1
+				if is_hard(s, i + sx) || is_hard(s, i + sy * s.w) { continue }
+				px := float(x + (q & 1))
+				py := float(y + (q >> 1))
+				lx := (px - b.x) * c + (py - b.y) * d
+				ly := (py - b.y) * c - (px - b.x) * d
+				mx := b.hx - abs(lx)
+				my := b.hy - abs(ly)
+				if mx < -NEAR || my < -NEAR || (mx < round && my < round) { continue }
+				if s.ph[i] == POWDER && min(mx, my) > 1.2 { continue }
+				if my <= mx {
+					u := 1.0
+					if ly > 0.0 { u = -1.0 }
+					_ground(s, out, a, b, i, px, py, -d * u, c * u, -my, 4 + q)
+				} else {
+					u := 1.0
+					if lx > 0.0 { u = -1.0 }
+					_ground(s, out, a, b, i, px, py, c * u, d * u, -mx, 4 + q)
+				}
+			}
+		}
+	}
+}
+
+fn _pair(out []Contact, i int, j int, a Body, b Body, px float, py float, nx float, ny float, sep float, q int) {
+	append(out, Contact{a: i, b: j, key: -(b.id * 2 + q), nx: nx, ny: ny, ax: px - a.x, ay: py - a.y, bx: px - b.x, by: py - b.y, sep: sep, grip: sqrt(a.grip * b.grip), bounce: max(a.bounce, b.bounce) * 0.5 + min(a.bounce, b.bounce) * 0.5})
+}
+
+fn _balls(out []Contact, i int, j int, a Body, b Body) {
+	dx := a.x - b.x
+	dy := a.y - b.y
+	d := sqrt(dx * dx + dy * dy)
+	if d > a.r + b.r + NEAR { return }
+	if d < 0.001 {
+		dy = -1.0
+		d = 1.0
+	}
+	_pair(out, i, j, a, b, b.x + dx / d * b.r, b.y + dy / d * b.r, dx / d, dy / d, d - a.r - b.r, 0)
+}
+
+// Ball a against box b.
+fn _ball_box(out []Contact, i int, j int, a Body, b Body) {
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	lx := (a.x - b.x) * c + (a.y - b.y) * d
+	ly := (a.y - b.y) * c - (a.x - b.x) * d
+	qx := clampf(lx, -b.hx, b.hx)
+	qy := clampf(ly, -b.hy, b.hy)
+	ux := lx - qx
+	uy := ly - qy
+	n := sqrt(ux * ux + uy * uy)
+	if n > a.r + NEAR { return }
+	if n < 0.001 {
+		// The middle of the ball is in the box: out through the nearest side.
+		if b.hy - abs(ly) < b.hx - abs(lx) {
+			ux = 0.0
+			uy = 1.0
+			if ly < 0.0 { uy = -1.0 }
+			n = -(b.hy - abs(ly))
+		} else {
+			uy = 0.0
+			ux = 1.0
+			if lx < 0.0 { ux = -1.0 }
+			n = -(b.hx - abs(lx))
+		}
+	} else {
+		ux = ux / n
+		uy = uy / n
+	}
+	_pair(out, i, j, a, b, b.x + qx * c - qy * d, b.y + qx * d + qy * c, ux * c - uy * d, ux * d + uy * c, n - a.r, 0)
+}
+
+fn _boxes(out []Contact, i int, j int, a Body, b Body) {
+	// The axis on which they overlap least; it belongs to the box that gives the face.
+	best := -1.0e9
+	nx := 0.0
+	ny := 0.0
+	from_a := false
+	for q in 0..4 {
+		o := a
+		e := b
+		if q > 1 {
+			o = b
+			e = a
+		}
+		ux := fast_cos(o.a)
+		uy := fast_sin(o.a)
+		half := o.hx
+		if q & 1 == 1 {
+			t := ux
+			ux = -uy
+			uy = t
+			half = o.hy
+		}
+		c := fast_cos(e.a)
+		d := fast_sin(e.a)
+		far := e.hx * abs(ux * c + uy * d) + e.hy * abs(uy * c - ux * d)
+		gap := (a.x - b.x) * ux + (a.y - b.y) * uy
+		sep := abs(gap) - half - far
+		if sep > NEAR { return }
+		if sep > best + 0.02 {
+			best = sep
+			from_a = q < 2
+			nx = ux
+			ny = uy
+			if gap < 0.0 {
+				nx = -ux
+				ny = -uy
+			}
+		}
+	}
+	// n points from b to a. The face of one box cuts the nearest edge of the other.
+	o := b
+	e := a
+	sx := nx
+	sy := ny
+	if from_a {
+		o = a
+		e = b
+		sx = -nx
+		sy = -ny
+	}
+	tx := -sy
+	ty := sx
+	c := fast_cos(o.a)
+	d := fast_sin(o.a)
+	half := o.hy
+	wide := o.hx
+	if abs(sx * c + sy * d) > 0.7 {
+		half = o.hx
+		wide = o.hy
+	}
+	// The two corners of e that lie deepest.
+	p1 := [0.0, 0.0]
+	p2 := [0.0, 0.0]
+	d1 := 1.0e9
+	d2 := 1.0e9
+	for k in 0..4 {
+		p := _corner(e, k, 0.0)
+		v := (p[0] - o.x) * sx + (p[1] - o.y) * sy
+		if v < d1 {
+			p2 = p1
+			d2 = d1
+			p1 = p
+			d1 = v
+		} else if v < d2 {
+			p2 = p
+			d2 = v
+		}
+	}
+	t1 := (p1[0] - o.x) * tx + (p1[1] - o.y) * ty
+	t2 := (p2[0] - o.x) * tx + (p2[1] - o.y) * ty
+	for q in 0..2 {
+		t := t1
+		v := d1
+		if q == 1 {
+			t = t2
+			v = d2
+		}
+		k := clampf(t, -wide, wide)
+		if abs(t2 - t1) > 0.001 { v = d1 + (d2 - d1) * (k - t1) / (t2 - t1) }
+		if v - half > NEAR { continue }
+		_pair(out, i, j, a, b, o.x + tx * k + sx * half, o.y + ty * k + sy * half, nx, ny, v - half, q)
+	}
+}
+
+fn contacts(s World, ties []Tie) []Contact {
+	out := make([]Contact, 0)
+	for i, b in s.bodies {
+		if asleep(b) || b.pin { continue }
+		if b.hx > 0.0 { _box_ground(s, out, i, b) } else { _round(s, out, i, b, b.x, b.y, b.r, 0) }
+	}
+	for i in 0..len(s.bodies) {
+		a := s.bodies[i]
+		ra := body_size(a) + NEAR
+		for j in i + 1..len(s.bodies) {
+			b := s.bodies[j]
+			if asleep(a) && asleep(b) { continue }
+			r := ra + body_size(b)
+			if abs(a.x - b.x) > r || abs(a.y - b.y) > r { continue }
+			if a.to == b.id || b.to == a.id { continue }
+			known := len(out)
+			if a.hx > 0.0 && b.hx > 0.0 { _boxes(out, i, j, a, b) }
+			else if b.hx > 0.0 { _ball_box(out, i, j, a, b) }
+			else if a.hx > 0.0 { _ball_box(out, j, i, b, a) }
+			else { _balls(out, i, j, a, b) }
+			// A knock wakes the sleeper.
+			if len(out) > known && (asleep(a) || asleep(b)) && abs(a.vx - b.vx) + abs(a.vy - b.vy) > 0.12 {
+				a.still = 0
+				b.still = 0
+			}
+		}
+	}
+	return out
+}
+
+// One step of h ticks. acc: x and y speed that each body gains per tick.
+fn solve(s World, acc []float, ties []Tie, h float) {
+	n := len(s.bodies)
+	cs := contacts(s, ties)
+	im := make([]float, n)
+	ii := make([]float, n)
+	x0 := make([]float, n)
+	y0 := make([]float, n)
+	a0 := make([]float, n)
+	for i, b in s.bodies {
+		x0[i] = b.x
+		y0[i] = b.y
+		a0[i] = b.a
+		if asleep(b) || b.pin { continue }
+		im[i] = 1.0 / (body_area(b) * b.dens)
+		if b.hx > 0.0 { ii[i] = im[i] * 3.0 / (b.hx * b.hx + b.hy * b.hy) }
+		else if b.pop < NEVER { ii[i] = im[i] / (b.r * b.r) }      // hollow
+		else { ii[i] = im[i] * 2.0 / (b.r * b.r) }
+		b.vx += acc[i * 2] * h
+		b.vy += acc[i * 2 + 1] * h
+	}
+	for c in cs {
+		a := s.bodies[c.a]
+		ma := im[c.a]
+		ia := ii[c.a]
+		rn := c.ax * c.ny - c.ay * c.nx
+		rt := c.ax * c.nx + c.ay * c.ny
+		kn := ma + rn * rn * ia
+		kt := ma + rt * rt * ia
+		vx := a.vx - a.w * c.ay
+		vy := a.vy + a.w * c.ax
+		if c.b >= 0 {
+			b := s.bodies[c.b]
+			rn = c.bx * c.ny - c.by * c.nx
+			rt = c.bx * c.nx + c.by * c.ny
+			kn += im[c.b] + rn * rn * ii[c.b]
+			kt += im[c.b] + rt * rt * ii[c.b]
+			vx -= b.vx - b.w * c.by
+			vy -= b.vy + b.w * c.bx
+		}
+		if kn > 0.0 { c.kn = 1.0 / kn }
+		if kt > 0.0 { c.kt = 1.0 / kt }
+		v := vx * c.nx + vy * c.ny
+		c.want = min(0.0, -c.sep / h)
+		// The speed of the knock, without the weight of this step: with it a ball would bounce for ever.
+		hit := v - (acc[c.a * 2] * c.nx + acc[c.a * 2 + 1] * c.ny) * h * 1.5
+		if hit < -0.25 && v < c.want { c.want = -hit * c.bounce }
+	}
+	// Begin with the impulses of the last step: a pile knows how heavy it is.
+	for c in cs {
+		b := s.bodies[c.a]
+		for k, key in b.keys { if key == c.key {
+			c.pn = b.held[k * 2] * h
+			c.pt = b.held[k * 2 + 1] * h
+			_give(s, c, c.pn, c.pt, im, ii)
+			break
+		} }
+	}
+	for q in 0..ROUNDS {
+		for t in ties { _pull(s, t, im, h) }
+		// To and fro, so no contact always has the last word.
+		for k in 0..len(cs) {
+			if q & 1 == 0 { _push(s, cs[k], im, ii) } else { _push(s, cs[len(cs) - 1 - k], im, ii) }
+		}
+	}
+	for i, b in s.bodies { if im[i] > 0.0 && len(b.keys) > 0 {
+		b.keys = make([]int, 0)
+		b.held = make([]float, 0)
+	} }
+	for c in cs { if c.pn > 0.0 {
+		b := s.bodies[c.a]
+		append(b.keys, c.key)
+		append(b.held, c.pn / h)
+		append(b.held, c.pt / h)
+	} }
+	for i, b in s.bodies {
+		if im[i] == 0.0 { continue }
+		b.x += b.vx * h
+		b.y += b.vy * h
+		b.a += b.w * h
+	}
+	// What still overlaps is moved apart without giving it speed.
+	for q in 0..4 {
+		for c in cs {
+			a := s.bodies[c.a]
+			ra := c.ax * c.ny - c.ay * c.nx
+			sep := c.sep + (a.x - x0[c.a]) * c.nx + (a.y - y0[c.a]) * c.ny + (a.a - a0[c.a]) * ra
+			rb := 0.0
+			if c.b >= 0 {
+				b := s.bodies[c.b]
+				rb = c.bx * c.ny - c.by * c.nx
+				sep -= (b.x - x0[c.b]) * c.nx + (b.y - y0[c.b]) * c.ny + (b.a - a0[c.b]) * rb
+			}
+			if sep > -SLACK || c.kn == 0.0 { continue }
+			k := min(0.3, (-sep - SLACK) * 0.35) * c.kn
+			a.x += c.nx * k * im[c.a]
+			a.y += c.ny * k * im[c.a]
+			a.a += ra * k * ii[c.a]
+			if c.b >= 0 {
+				b := s.bodies[c.b]
+				b.x -= c.nx * k * im[c.b]
+				b.y -= c.ny * k * im[c.b]
+				b.a -= rb * k * ii[c.b]
+			}
+		}
+		for t in ties {
+			a := s.bodies[t.a]
+			b := s.bodies[t.b]
+			dx := a.x - b.x
+			dy := a.y - b.y
+			d := sqrt(dx * dx + dy * dy)
+			m := im[t.a] + im[t.b]
+			if d <= t.long || m == 0.0 { continue }
+			k := (d - t.long) * 0.5 / m / d
+			a.x -= dx * k * im[t.a]
+			a.y -= dy * k * im[t.a]
+			b.x += dx * k * im[t.b]
+			b.y += dy * k * im[t.b]
+		}
+	}
+	for c in cs { if c.pn > 0.0 { _roll(s, c, im, h) } }
+}
+
+fn _push(s World, c Contact, im []float, ii []float) {
+	a := s.bodies[c.a]
+	vx := a.vx - a.w * c.ay
+	vy := a.vy + a.w * c.ax
+	if c.b >= 0 {
+		b := s.bodies[c.b]
+		vx -= b.vx - b.w * c.by
+		vy -= b.vy + b.w * c.bx
+	}
+	p := max(0.0, c.pn + (c.want - vx * c.nx - vy * c.ny) * c.kn)
+	jn := p - c.pn
+	c.pn = p
+	// Along the ground, to the right on a floor.
+	tx := -c.ny
+	ty := c.nx
+	most := c.grip * p
+	q := clampf(c.pt + (c.belt - vx * tx - vy * ty) * c.kt, -most, most)
+	jt := q - c.pt
+	c.pt = q
+	_give(s, c, jn, jt, im, ii)
+}
+
+// Impulse jn away from the other and jt along the ground.
+fn _give(s World, c Contact, jn float, jt float, im []float, ii []float) {
+	a := s.bodies[c.a]
+	jx := c.nx * jn - c.ny * jt
+	jy := c.ny * jn + c.nx * jt
+	a.vx += jx * im[c.a]
+	a.vy += jy * im[c.a]
+	a.w += (c.ax * jy - c.ay * jx) * ii[c.a]
+	if c.b >= 0 {
+		b := s.bodies[c.b]
+		b.vx -= jx * im[c.b]
+		b.vy -= jy * im[c.b]
+		b.w -= (c.bx * jy - c.by * jx) * ii[c.b]
+	}
+}
+
+fn _pull(s World, t Tie, im []float, h float) {
+	a := s.bodies[t.a]
+	b := s.bodies[t.b]
+	m := im[t.a] + im[t.b]
+	if m == 0.0 { return }
+	dx := a.x - b.x
+	dy := a.y - b.y
+	d := sqrt(dx * dx + dy * dy) + 0.0001
+	dx = dx / d
+	dy = dy / d
+	v := (a.vx - b.vx) * dx + (a.vy - b.vy) * dy - max(0.0, t.long - d) / h
+	if v <= 0.0 { return }
+	k := v / m
+	a.vx -= dx * k * im[t.a]
+	a.vy -= dy * k * im[t.a]
+	b.vx += dx * k * im[t.b]
+	b.vy += dy * k * im[t.b]
+}
+
+// The ground gives a little under a ball: it comes to rest.
+fn _roll(s World, c Contact, im []float, h float) {
+	a := s.bodies[c.a]
+	if im[c.a] == 0.0 || a.hx > 0.0 { return }
+	k := 0.0004
+	if c.loose { k = 0.006 }
+	slow := k * h
+	if a.w > slow { a.w -= slow } else if a.w < -slow { a.w += slow } else { a.w = 0.0 }
+}

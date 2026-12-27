@@ -1,12 +1,53 @@
 // Microbes: each one moves, feeds by the role of its species, divides with small changes in its genes
 // and dies. Together they close the cycles of carbon and nitrogen.
+import "std/math"
 import "../core/world.lych"
+import "../data/microbes.lych"
 import "../phys/light.lych"
+
+const ACT_SWIM = 0
+const ACT_JOIN = 1         // two exchange genes
+const ACT_EAT = 2
+const ACT_HOLD = 3         // holds on to something solid
+const ACT_DIVIDE = 5
+const ACT_BACK = 6         // backs away from what it ran into
+const DIVIDE_TICKS = 96
+
+const W_DRIFT = 0
+const W_RUN = 1
+const W_SWIM = 2
+const W_GLIDE = 3
+const W_CREEP = 4
+const W_HOP = 5
+const W_ROLL = 6
+const W_SINK = 7
+const W_STICK = 8
 
 fn microbe_new(s World, sp int, x float, y float) {
 	if len(s.microbes) >= MAX_MICROBES { return }
 	g := s.germs[sp]
-	append(s.microbes, Microbe{sp: sp, x: x, y: y, e: between(s, 0.3, 0.8), heat: g.best + between(s, -2.0, 2.0), res: rndf(s) * 0.05, spd: g.speed, turn: between(s, 0.0, 6.28)})
+	a := between(s, 0.01, 6.28)
+	append(s.microbes, Microbe{sp: sp, x: x, y: y, e: between(s, 0.3, 0.8), heat: g.best + between(s, -2.0, 2.0), res: rndf(s) * 0.05, spd: g.speed, turn: a, aim: a, age: (rnd(s) & 31) * 2})
+}
+
+// What the page draws of it: 1 infected, 2..14 how far a division is, 16 joined, 32 eats, 48 holds on, 64 a cyst or a spore.
+fn microbe_state(s World, m Microbe) int {
+	n := 0
+	if m.phage > 0 { n = 1 }
+	if m.act == ACT_DIVIDE { return n + 2 * clampi(1 + (DIVIDE_TICKS - m.left) * 7 / DIVIDE_TICKS, 1, 7) }
+	r := s.germs[m.sp].role
+	if m.act == ACT_JOIN || m.act == ACT_EAT || m.act == ACT_HOLD { return n + m.act * 16 }
+	if m.e < 0.12 && r != R_HUNT && r != R_VIRUS && r != R_GERM && r != R_GRAZE { return n + 64 }
+	return n
+}
+
+fn _ways(s World) {
+	names := ["drift", "run", "swim", "glide", "creep", "hop", "roll", "sink", "stick"]
+	s.germ_way = make([]int, len(s.germs))
+	for line in split(data_ways(), "\n") {
+		p := split(line, "|")
+		for key in split(p[1], " ") { for i, g in s.germs { if g.key == key { for k, n in names { if n == p[0] { s.germ_way[i] = k } } } } }
+	}
 }
 
 // Lists the microbes of each chunk, for those who eat them.
@@ -25,6 +66,7 @@ fn microbes_index(s World) {
 
 fn microbes_step(s World) {
 	if len(s.microbes) == 0 { return }
+	if len(s.germ_way) != len(s.germs) { _ways(s) }
 	if s.tick & 3 == 0 { microbes_index(s) }
 	day := daylight(s)
 	room := MAX_MICROBES - len(s.microbes)
@@ -33,8 +75,19 @@ fn microbes_step(s World) {
 	while k < len(s.microbes) {
 		m := s.microbes[k]
 		if m.e > -5.0 { _live(s, m, s.germs[m.sp], day) }
-		if m.e >= 1.0 {
-			if _crowded(s, m) { m.e = 0.8 } else if len(born) < room { append(born, _divide(s, m)) }
+		// It grows long and narrow for a while, and then it is two.
+		if m.act == ACT_DIVIDE {
+			if m.left <= 0 {
+				m.act = ACT_SWIM
+				if m.e > 0.5 && len(born) < room && !_crowded(s, m) { append(born, _divide(s, m)) }
+			}
+		}
+		else if m.e >= 1.0 {
+			if _crowded(s, m) || len(s.microbes) >= MAX_MICROBES { m.e = 0.8 }
+			else if m.act != ACT_JOIN {
+				m.act = ACT_DIVIDE
+				m.left = DIVIDE_TICKS
+			}
 		}
 		k += 2
 	}
@@ -53,20 +106,32 @@ fn microbes_step(s World) {
 	for b in born { if len(s.microbes) < MAX_MICROBES { append(s.microbes, b) } }
 }
 
-// More than so many in a chunk do not find room and food.
+// More than so many in a chunk do not find room and food; of the large ones fewer.
 fn _crowded(s World, m Microbe) bool {
 	if !inside(s, int(m.x), int(m.y)) { return true }
 	j := s.head[chunk_at(s, int(m.x), int(m.y))]
 	n := 0
-	while j >= 0 && n < 12 {
+	large := 0
+	big := s.germs[m.sp].size >= 25.0
+	while j >= 0 && j < len(s.microbes) && n < 12 {
+		if big && s.germs[s.microbes[j].sp].size >= 25.0 { large += 1 }
 		j = s.next[j]
 		n += 1
 	}
-	return n >= 12
+	return n >= 12 || large >= 4
 }
 
 fn _divide(s World, m Microbe) Microbe {
 	m.e = 0.45
+	// The halves lie one behind the other, and part.
+	half := clampf(0.1 + 0.1 * sqrt(s.germs[m.sp].size), 0.15, 1.1)
+	bx := m.x + fast_cos(m.turn) * half
+	by := m.y + fast_sin(m.turn) * half
+	if !_free(s, m, bx, by) {
+		bx = m.x
+		by = m.y
+	}
+	m.aim = m.turn - 0.5
 	c := chunk_at(s, int(m.x), int(m.y))
 	k := 1.0 + s.rad[c] * 8.0      // radiation changes genes
 	if s.rad[c] > 0.8 && rnd(s) & 1 == 0 { m.e = -1.0 }
@@ -74,8 +139,8 @@ fn _divide(s World, m Microbe) Microbe {
 	wall := m.wall
 	if rnd(s) % 120 == 0 { wall = !wall }
 	return Microbe{
-		turn: m.turn + 3.1, wall: wall,
-		sp: m.sp, x: m.x + between(s, -0.8, 0.8), y: m.y + between(s, -0.8, 0.8), e: 0.45,
+		turn: m.turn, aim: m.turn + 0.5, wall: wall,
+		sp: m.sp, x: bx, y: by, e: 0.45,
 		heat: m.heat + between(s, -0.4, 0.4) * k, res: clampf(m.res + between(s, -0.03, 0.035) * k, 0.0, 1.0),
 		spd: clampf(m.spd + between(s, -0.03, 0.03) * k, 0.05, 2.5)
 	}
@@ -94,6 +159,10 @@ fn _live(s World, m Microbe, g Germ, day float) {
 	wet := s.ph[i] == LIQUID && s.mats.fl[id] & F_WATERY != 0
 	soil := id == M_TERRA || id == M_HUMUS || id == M_ORGANICO || id == M_TURFA || id == M_CARNE || id == M_BIOFILME
 	m.age += 2
+	if m.left > 0 {
+		m.left -= 2
+		if m.left <= 0 && m.act != ACT_DIVIDE { m.act = ACT_SWIM }
+	}
 	before := m.e
 	_swim(s, m, g, wet, x, y, c)
 	r := g.role
@@ -153,6 +222,10 @@ fn _live(s World, m Microbe, g Germ, day float) {
 		if s.m[j] == M_H2S || s.m[j] == 16 || s.m[j] == M_SO2 || s.m[j] == M_PIRITA {
 			e += 0.05
 			if s.ph[j] == GAS { put(s, j, id, t) }
+			if m.act == ACT_SWIM {      // it stays by the mineral that feeds it
+				m.act = ACT_EAT
+				m.left = 60
+			}
 		}
 		m.e += e - 0.0012
 		s.org[c] += e * 0.2
@@ -162,6 +235,12 @@ fn _live(s World, m Microbe, g Germ, day float) {
 	else if r == R_VIRUS { _infect(s, m, c) }
 	else {
 		m.e -= 0.0009
+		// The cells among the germs also live in rich warm water; a virus only inside an animal.
+		if g.size > 1.0 && wet && s.org[c] > 1.0 {
+			m.e += 0.0024 * speed
+			s.org[c] -= 0.0012 * speed
+			if off <= 0.0 { m.age = min(m.age, 5000) }
+		}
 		if m.age > 5200 { m.e = -1.0 }
 	}
 	if r != R_VIRUS && r != R_LIGHT && r != R_TOUGH && r != R_METHANE && r != R_FERMENT && r != R_CHEMO && r != R_GERM {
@@ -177,37 +256,161 @@ fn _live(s World, m Microbe, g Germ, day float) {
 	}
 }
 
+// May it be there? Not in solid things, and out of the water only the germs that fly.
+fn _free(s World, m Microbe, x float, y float) bool {
+	if !inside(s, int(x), int(y)) { return false }
+	j := int(y) * s.w + int(x)
+	return (s.ph[j] != RIGID || s.m[j] == M_BIOFILME) && s.ph[j] != GAS
+}
+
+fn _wrap(a float) float {
+	x := a
+	while x > 3.14159265 { x -= 6.2831853 }
+	while x < -3.14159265 { x += 6.2831853 }
+	return x
+}
+
+// How good a place tastes to it: light, food, prey, and the warmth it is made for.
+fn _taste(s World, m Microbe, g Germ, c int, t float) float {
+	v := -abs(t - m.heat) / g.tol
+	if g.role == R_LIGHT { return v + min(s.sun[c], 0.85) }
+	if g.role == R_HUNT || g.role == R_GRAZE {
+		if s.head[c] >= 0 { v += 0.3 }
+		return v + min(s.org[c], 1.0) * 0.1
+	}
+	return v + min(s.org[c], 2.0) * 0.4
+}
+
+// Every half second it compares its place with the one before. This is chemotaxis: who gets on well
+// keeps its course, who does worse takes a new one, and so a crowd climbs to the food without seeing it.
+fn _look(s World, m Microbe, g Germ, way int, wet bool, x int, y int, c int) {
+	v := _taste(s, m, g, c, s.t[y * s.w + x])
+	worse := v < m.taste - 0.002
+	better := v > m.taste + 0.002
+	m.taste = v
+	k := rnd(s)
+	// In a crowd food is short and waste piles up.
+	n := 0
+	j := s.head[c]
+	while j >= 0 && j < len(s.microbes) && n < 22 {
+		j = s.next[j]
+		n += 1
+	}
+	if n > 13 && g.role != R_GERM { m.e -= 0.02 * float(n - 13) }
+	hunts := (g.role == R_HUNT || g.role == R_GRAZE) && s.head[c] >= 0 && way != W_SWIM
+	if m.act == ACT_HOLD || hunts { k = k | 1 }      // it stays as it stands
+	else if way == W_RUN {
+		odds := 5
+		if worse { odds = 2 } else if better { odds = 14 }
+		if k % odds == 0 { m.aim = m.turn + between(s, 0.6, 2.5) * float(1 - 2 * (k >> 8 & 1)) }
+	}
+	else if worse && k & 1 == 0 { m.aim = m.turn + between(s, 0.5, 1.6) * float(1 - 2 * (k >> 8 & 1)) }
+	else if k & 3 == 0 { m.aim = m.turn + between(s, -0.6, 0.6) }
+	if way == W_ROLL && wet && s.sun[c] < 0.7 { m.aim = m.turn + _wrap(-1.5708 - m.turn) * 0.5 }
+	// A foot looks for something to stand on, and lets go when it goes hungry.
+	if way == W_STICK && (m.act == ACT_SWIM || m.act == ACT_HOLD) {
+		held := false
+		i := y * s.w + x
+		for q, o in [i + s.w, i - 1, i + 1, i - s.w] { if !held && s.ph[o] == RIGID {
+			held = true
+			m.aim = m.turn + _wrap([-1.5708, 0.0, 3.1416, 1.5708][q] + float(m.sp % 5 - 2) * 0.12 + 0.01 - m.turn)
+		} }
+		m.act = ACT_SWIM
+		if held && (m.e > 0.2 || k & 7 != 0) { m.act = ACT_HOLD }
+	}
+	if m.act == ACT_SWIM && m.e > 0.5 && k >> 12 & 63 == 0 && (g.role == R_ROT || g.role == R_FIX || way == W_SWIM && g.role == R_HUNT) { _join(s, m, c) }
+}
+
+// Conjugation: two of a kind lie together and one gives the other its resistance.
+fn _join(s World, m Microbe, c int) {
+	j := s.head[c]
+	seen := 0
+	while j >= 0 && j < len(s.microbes) && seen < 12 {
+		o := s.microbes[j]
+		d := abs(o.x - m.x) + abs(o.y - m.y)
+		if o.sp == m.sp && d > 0.0 && d < 1.6 && o.act == ACT_SWIM && o.e > 0.3 {
+			a := atan2(o.y - m.y, o.x - m.x)
+			m.aim = m.turn + _wrap(a - m.turn)
+			o.aim = o.turn + _wrap(a - o.turn)
+			for q in [m, o] {
+				q.act = ACT_JOIN
+				q.left = 220
+			}
+			if m.res > o.res + 0.2 { say(s, "conjuga", "Duas bactérias se ligaram por um fio, e uma passou à outra a resistência ao antibiótico.") }
+			o.res = max(o.res, m.res)
+			o.wall = o.wall || m.wall
+			return
+		}
+		j = s.next[j]
+		seen += 1
+	}
+}
+
 fn _swim(s World, m Microbe, g Germ, wet bool, x int, y int, c int) {
+	way := s.germ_way[m.sp]
+	if m.turn == 0.0 {
+		m.turn = between(s, 0.01, 6.28)
+		m.aim = m.turn
+	}
+	if m.age & 30 == 0 { _look(s, m, g, way, wet, x, y, c) }
+	// It turns little by little: nothing alive in the water trembles.
+	most := 0.03
+	if way == W_RUN { most = 0.15 } else if way == W_SWIM || way == W_HOP { most = 0.07 }
+	off := clampf((m.aim - m.turn) * 0.2, -most, most)
+	m.turn += off
+	if m.act == ACT_HOLD { return }
 	k := m.spd
 	if !wet { k = k * 0.15 }
-	// Runs and tumbles: it keeps its course, bends it a little, and now and then takes a new one.
-	m.turn += between(s, -0.16, 0.16)
-	if rnd(s) % 90 == 0 { m.turn = between(s, 0.0, 6.28) }
-	dx := fast_cos(m.turn) * k * 0.45
-	dy := fast_sin(m.turn) * k * 0.45
-	if g.role == R_LIGHT && wet && m.spd > 0.2 && c >= s.cw && s.sun[c] < 0.7 { dy -= 0.04 }
-	if g.role == R_GERM {
-		dx = between(s, -0.7, 0.7) + s.vx[c] * 0.5
-		dy = between(s, -0.7, 0.7) + s.vy[c] * 0.5
-	}
+	if way == W_RUN { if abs(m.aim - m.turn) > 0.5 { k = k * 0.25 } }
+	else if way == W_GLIDE { if m.age >> 9 & 1 == 1 { k = -k } }
+	else if way == W_HOP { if m.age % 76 < 14 { k = k * 2.4 } else { k = k * 0.3 } }
+	else if way != W_SWIM { k = k * 0.5 }
+	if m.act == ACT_BACK { k = -k * 0.6 }
+	else if m.act == ACT_JOIN { k = 0.0 }
+	else if m.act == ACT_DIVIDE || m.act == ACT_EAT { k = k * 0.2 }
+	if g.role == R_GERM && !wet { k = 0.9 }
+	dx := fast_cos(m.turn) * k * 0.09
+	dy := fast_sin(m.turn) * k * 0.09
 	if wet {
 		dx += s.vx[c] * 0.25
 		dy += s.vy[c] * 0.25
+		// What has a shell sinks, and gets lighter where it is dark.
+		if way == W_SINK || way == W_STICK { if g.role != R_LIGHT || s.sun[c] > 0.45 { dy += 0.006 } else { dy -= 0.01 } }
+		else if g.role == R_LIGHT && way != W_DRIFT && way != W_GLIDE && s.sun[c] < 0.7 { dy -= 0.02 }
+	} else if g.role == R_GERM {
+		dx += s.vx[c] * 0.5
+		dy += s.vy[c] * 0.5
 	}
 	nx := m.x + dx
 	ny := m.y + dy
-	if !inside(s, int(nx), int(ny)) { return }
+	if !inside(s, int(nx), int(ny)) {
+		_away(s, m, way)
+		return
+	}
 	j := int(ny) * s.w + int(nx)
-	if s.ph[j] == RIGID && s.m[j] != M_BIOFILME { return }
-	if wet && s.ph[j] == GAS && g.role != R_GERM { return }
+	if s.ph[j] == RIGID && s.m[j] != M_BIOFILME || wet && s.ph[j] == GAS && g.role != R_GERM {
+		_away(s, m, way)
+		return
+	}
 	if s.ph[j] == POWDER && wet && rnd(s) & 7 != 0 { return }
 	// It turns back where the water gets worse for it: this keeps the ones of the vents near the heat.
 	worse := abs(s.t[j] - m.heat) - g.tol
-	if worse > 0.0 && worse > abs(s.t[y * s.w + x] - m.heat) - g.tol { return }
+	if worse > 0.0 && worse > abs(s.t[y * s.w + x] - m.heat) - g.tol {
+		_away(s, m, way)
+		return
+	}
 	m.x = nx
 	m.y = ny
 	// Out of the water it falls back.
 	if !wet && s.ph[y * s.w + x] == GAS && g.role != R_GERM && s.ph[(y + 1) * s.w + x] != RIGID { m.y += 0.8 }
+}
+
+// It ran into something: it backs a little and leaves in another direction, as a paramecium does.
+fn _away(s World, m Microbe, way int) {
+	if m.act != ACT_SWIM { return }
+	m.act = ACT_BACK
+	m.left = 26
+	m.aim = m.turn + between(s, 1.2, 2.8) * float(1 - 2 * (rnd(s) & 1))
 }
 
 // Decomposers turn what died into nutrients.
@@ -281,11 +484,31 @@ fn _hunt(s World, m Microbe, g Germ, c int, speed float) {
 				if rndf(s) < 0.35 * speed {
 					m.e = min(1.0, m.e + 0.16 + q.size * 0.012)
 					o.e = -9.0
+					if m.act == ACT_SWIM {
+						m.act = ACT_EAT
+						m.left = 40
+					}
 				}
 				return
 			}
-			m.x += dx * 0.06 * m.spd
-			m.y += dy * 0.06 * m.spd
+			// Who holds on draws the water, and the prey in it; the others go after it.
+			if m.act == ACT_HOLD {
+				px := o.x - dx * 0.03
+				py := o.y - dy * 0.03
+				if _free(s, o, px, py) {
+					o.x = px
+					o.y = py
+				}
+			} else if m.act == ACT_SWIM {
+				a := _wrap(atan2(dy, dx) - m.turn)
+				if m.age & 30 == 14 && abs(a) > 0.4 { m.aim = m.turn + a }
+				px := m.x + dx * 0.03 * m.spd
+				py := m.y + dy * 0.03 * m.spd
+				if _free(s, m, px, py) {
+					m.x = px
+					m.y = py
+				}
+			}
 			return
 		}
 		j = s.next[j]
@@ -315,7 +538,7 @@ fn _infect(s World, m Microbe, c int) {
 
 fn _burst(s World, m Microbe) {
 	m.e = -9.0
-	for k in 0..7 { microbe_new(s, m.virus, m.x + between(s, -1.5, 1.5), m.y + between(s, -1.5, 1.5)) }
+	for k in 0..7 { if len(s.microbes) < MAX_MICROBES { microbe_new(s, m.virus, m.x + between(s, -1.5, 1.5), m.y + between(s, -1.5, 1.5)) } }
 	s.org[chunk_at(s, int(m.x), int(m.y))] += 0.02
 	say(s, "lise", "Um bacteriófago estourou a bactéria e soltou novos vírus.")
 }

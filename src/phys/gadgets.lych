@@ -8,13 +8,67 @@ fn is_gadget(id int) bool { return id >= M_AERADOR && id <= M_TERMOGERADOR }
 
 fn is_led(id int) bool { return id == M_LED_R || id == M_LED_G || id == M_LED_B || id == M_LAMPADA_UV }
 
-// These work by themselves, as if they had a battery inside.
+// These work by themselves, as if they had a battery inside; one that touches a wire, a switch, a sensor or a
+// logic gate obeys it, and works only while current comes. ax: 1 for such a piece, el: the last current.
+fn is_auto(id int) bool { return id >= M_AERADOR && id <= M_ASPERSOR }
+
+fn _commands(id int) bool { return id == M_FIO || id == M_INTERRUPTOR || id == M_INTERRUPTOR_ON || id == M_SENSOR || (id >= M_DIODO && id <= M_SENSOR_VIDA) }
+
+fn gadget_on(s World, i int) bool { return s.ax[i] == 0 || s.tick - s.el[i] < 45 }
+
+fn _obeys(s World, i int, id int) {
+	for k in 0..4 {
+		j := near4(s, i, k)
+		if _commands(s.m[j]) || (s.m[j] == id && s.ax[j] == 1) {
+			s.ax[i] = 1
+			return
+		}
+	}
+}
+
+// A place for something new: air, or the place of a liquid, which rises to the surface.
+fn make_room(s World, i int) bool {
+	if s.ph[i] == GAS { return true }
+	if s.ph[i] != LIQUID { return false }
+	// Straight up, or beside what stands over it.
+	for side in [1, -1] { for k in 0..5 {
+		j := i + k * side
+		if s.ph[j] != LIQUID { break }
+		while j > s.w * 2 && s.ph[j] == LIQUID { j -= s.w }
+		if s.ph[j] != GAS { continue }
+		swap_cells(s, i, j)
+		wake(s, i)
+		wake(s, j)
+		return true
+	} }
+	return false
+}
+
+// Cells are visited by chance, and a block sleeps after AWAKE ticks: a component keeps its block awake for so
+// long that it is never missed.
+fn on_duty(s World, i int) {
+	wake(s, i)
+	s.awake[i / s.w / 16 * s.bw + i % s.w / 16] = AWAKE * 5
+}
+
 fn gadget_cell(s World, i int, id int) {
+	_work(s, i, id)
+	if is_auto(id) { on_duty(s, i) }
+}
+
+fn _work(s World, i int, id int) {
 	w := s.w
+	if is_auto(id) {
+		if s.ax[i] == 0 { _obeys(s, i, id) }
+		if !gadget_on(s, i) {
+			if id == M_IMA { _let_go(s, i) }
+			return
+		}
+	}
 	if id == M_AERADOR { _bubbles(s, i) }
 	else if id == M_FILTRO { _clean(s, i) }
 	else if id == M_ALIMENTADOR {
-		if rnd(s) % 260 == 0 && s.ph[i + w] != RIGID && s.ph[i + w] != POWDER { put(s, i + w, M_RACAO, s.t[i]) }
+		if rnd(s) % 260 == 0 && make_room(s, i + w) { put(s, i + w, M_RACAO, s.t[i]) }
 	}
 	else if id == M_BOMBA { _pump(s, i) }
 	else if id == M_ESTEIRA_D { _carry(s, i, 1) }
@@ -61,29 +115,50 @@ fn _clean(s World, i int) {
 	s.ph_c[c] += (7.0 - s.ph_c[c]) * 0.05
 	for q in 0..4 {
 		j := near4(s, i, q)
-		if s.ph[j] == POWDER && (s.m[j] == M_ORGANICO || s.m[j] == M_RACAO || s.m[j] == M_CARNE) && rnd(s) % 40 == 0 { put(s, j, M_AGUA, s.t[j]) }
+		if s.ph[j] == POWDER && (s.m[j] == M_ORGANICO || s.m[j] == M_RACAO || s.m[j] == M_CARNE) && rnd(s) % 40 == 0 && s.n_water[chunk_of(s, j)] > 4 { put(s, j, M_AGUA, s.t[j]) }
 	}
 }
 
-// A column of pump cells lifts what is under it to the first free place above.
+// A column of pump cells lifts what is under it to the first free place above, or through the liquid that
+// stands over it to its surface. All in one pool it only makes a current.
 fn _pump(s World, i int) {
 	from := i + s.w
 	while from < s.n - s.w && s.m[from] == M_BOMBA { from += s.w }
 	if s.ph[from] != LIQUID { return }
+	wake(s, i)
 	to := i - s.w
 	while to > s.w && s.m[to] == M_BOMBA { to -= s.w }
 	if s.ph[to] == LIQUID {
-		// Under water it pushes: the cell comes out at the side of the column.
-		s.vy[chunk_of(s, to)] = clampf(s.vy[chunk_of(s, to)] - 0.3, -4.0, 4.0)
+		if _one_pool(s, from, to) {
+			s.vy[chunk_of(s, to)] = clampf(s.vy[chunk_of(s, to)] - 0.3, -4.0, 4.0)
+			return
+		}
+		while to > s.w * 2 && s.ph[to] == LIQUID { to -= s.w }
+		if s.ph[to] != GAS { return }
+		_lift(s, from, to)
 		return
 	}
 	if s.ph[to] != GAS { return }
 	for side in [1, -1] { if s.ph[to + side] == GAS {
-		swap_cells(s, from, to + side)
-		wake(s, from)
-		wake(s, to + side)
+		_lift(s, from, to + side)
 		return
 	} }
+	_lift(s, from, to)
+}
+
+fn _lift(s World, from int, to int) {
+	swap_cells(s, from, to)
+	wake(s, from)
+	wake(s, to)
+}
+
+fn _one_pool(s World, from int, to int) bool {
+	for side in [1, -1] {
+		j := from + side
+		while j > to && s.ph[j] == LIQUID { j -= s.w }
+		if j <= to + 1 { return true }
+	}
+	return false
 }
 
 fn _carry(s World, i int, d int) {
@@ -94,38 +169,106 @@ fn _carry(s World, i int, d int) {
 		if s.ph[k] == GAS || (s.ph[j] == POWDER && s.ph[k] == LIQUID) { swap_cells(s, j, k) }
 	}
 	for a in s.animals { if abs(a.y - float(j / s.w)) < 4.0 && abs(a.x - float(i % s.w)) < 0.6 { a.x = clampf(a.x + float(d) * 0.4, 2.0, float(s.w - 3)) } }
-	for b in s.bodies { if abs(b.x - float(i % s.w)) < b.r && abs(b.y + b.r - float(i / s.w)) < 2.5 { b.vx = clampf(b.vx + float(d) * 0.05, -1.0, 1.0) } }
+	// Bodies are carried by its grip (solid.lych); one that sleeps has to notice that it runs.
+	for b in s.bodies { if b.still > 0 && abs(b.x - float(i % s.w)) < b.r + 1.0 && abs(b.y - float(i / s.w)) < b.r + 1.5 { b.still = 0 } }
 }
 
 fn _magnetic(id int) bool { return id == 26 || id == 27 || id == 28 || id == M_MAGNETITA || id == M_ACO }
 
-// Pulls a loose grain within ten cells one step nearer.
+const STUCK = 9001       // ax of a grain that a magnet holds
+
+fn _stuck(s World, j int) bool { return s.ax[j] == STUCK && s.ph[j] == RIGID && _magnetic(s.m[j]) }
+
+// Loose iron within five cells jumps to the magnet and sticks, firm, to it and to what sticks already;
+// within ten cells it creeps nearer.
 fn _attract(s World, i int) {
+	bare := false
+	for k in 0..4 { if s.m[near4(s, i, k)] != M_IMA { bare = true } }
+	if !bare { return }
 	x := i % s.w
 	y := i / s.w
-	for q in 0..6 {
-		xx := x + rnd(s) % 21 - 10
-		yy := y + rnd(s) % 21 - 10
-		if !inside(s, xx, yy) { continue }
+	for q in 0..6 { _creep(s, i, x + rnd(s) % 21 - 10, y + rnd(s) % 21 - 10) }
+	for yy in max(1, y - 5)..min(s.h - 1, y + 6) { for xx in max(1, x - 5)..min(s.w - 1, x + 6) {
 		j := yy * s.w + xx
-		if s.ph[j] == RIGID || !_magnetic(s.m[j]) { continue }
-		nx := xx
-		ny := yy
-		if xx < x { nx += 1 } else if xx > x { nx -= 1 }
-		if yy < y { ny += 1 } else if yy > y { ny -= 1 }
-		k := ny * s.w + nx
-		if s.ph[k] == GAS || s.ph[k] == LIQUID {
-			swap_cells(s, j, k)
-			wake(s, k)
-		}
-	}
-	for b in s.bodies { if b.kind == 1 {
-		dx := float(x) - b.x
-		dy := float(y) - b.y
+		if s.ph[j] == POWDER && _magnetic(s.m[j]) { _snatch(s, i, j) }
+	} }
+	for b in s.bodies { if b.mat == M_ACO && !b.pin {
+		dx := float(x) + 0.5 - b.x
+		dy := float(y) + 0.5 - b.y
 		d := dx * dx + dy * dy
 		if d < 900.0 && d > 4.0 {
 			b.vx += dx / d * 0.4
 			b.vy += dy / d * 0.4
+			b.still = 0
+		}
+	} }
+}
+
+// The grain j comes to a free side of the magnet cell i, or of a grain that this one holds: two layers.
+fn _snatch(s World, i int, j int) {
+	for k in 0..4 {
+		o := near4(s, i, k)
+		if o == j {
+			_stick(s, j)
+			return
+		}
+	}
+	for q in 0..5 {
+		from := i
+		if q > 0 {
+			from = near4(s, i, q - 1)
+			if !_stuck(s, from) { continue }
+		}
+		for k in 0..4 {
+			o := near4(s, from, k)
+			if (s.ph[o] != GAS && s.ph[o] != LIQUID && o != j) || !_free_way(s, j, o) { continue }
+			if o != j { swap_cells(s, j, o) }
+			wake(s, j)
+			_stick(s, o)
+			return
+		}
+	}
+}
+
+fn _stick(s World, j int) {
+	s.ph[j] = RIGID
+	s.ax[j] = STUCK
+	wake(s, j)
+}
+
+// Nothing firm between two places but other grains that are held.
+fn _free_way(s World, a int, b int) bool {
+	dx := b % s.w - a % s.w
+	dy := b / s.w - a / s.w
+	n := max(abs(dx), abs(dy))
+	for k in 1..n {
+		i := a + dy * k / n * s.w + dx * k / n
+		if s.ph[i] == RIGID && !_stuck(s, i) { return false }
+	}
+	return true
+}
+
+fn _creep(s World, i int, x int, y int) {
+	if !inside(s, x, y) { return }
+	j := y * s.w + x
+	if s.ph[j] == RIGID || s.ph[j] == GAS || !_magnetic(s.m[j]) { return }
+	k := j + clampi(i / s.w - y, -1, 1) * s.w + clampi(i % s.w - x, -1, 1)
+	if s.ph[k] != GAS && s.ph[k] != LIQUID { return }
+	swap_cells(s, j, k)
+	wake(s, j)
+	wake(s, k)
+}
+
+// An electromagnet without current drops what it held.
+fn _let_go(s World, i int) {
+	x := i % s.w
+	y := i / s.w
+	for yy in max(1, y - 12)..min(s.h - 1, y + 13) { for xx in max(1, x - 12)..min(s.w - 1, x + 13) {
+		j := yy * s.w + xx
+		if _stuck(s, j) {
+			s.ph[j] = POWDER
+			s.ax[j] = 0
+			wake(s, j)
 		}
 	} }
 }
@@ -139,7 +282,10 @@ fn _sprinkle(s World, i int) {
 	if s.m[j] == M_TERRA || s.m[j] == M_HUMUS { s.ax[j] = max(s.ax[j], 50) }
 	s.hum[chunk_of(s, i)] = min(3.0, s.hum[chunk_of(s, i)] + 0.004)
 	if s.t[i] > 40.0 { s.t[i] = s.t[i] - 4.0 }
-	if s.m[i + s.w] == M_FOGO { clear(s, i + s.w) }
+	for q in [i + s.w, j, j - s.w] { if s.m[q] == M_FOGO {
+		clear(s, q)
+		s.t[q] = min(s.t[q], 60.0)
+	} }
 }
 
 fn _let_through(s World, i int) {

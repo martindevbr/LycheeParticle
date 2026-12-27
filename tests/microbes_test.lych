@@ -1,0 +1,188 @@
+// Every species of microbe in a small pond of its own: it grows and divides in its range, dies out of
+// it, never trembles and never fills the world.
+import "../src/core/world.lych"
+import "../src/life/species.lych"
+import "../src/life/microbes.lych"
+
+const SIDE = 32
+const ROOM = 768          // 64 chunks, and 12 microbes find room in one
+
+fn _pond(g Germ, t float) World {
+	s := world_new(SIDE, SIDE, 7)
+	s.sealed = true
+	s.time = 0.5
+	for y in 1..SIDE - 1 { for x in 1..SIDE - 1 { put(s, y * SIDE + x, M_AGUA, t)
+		s.ph[y * SIDE + x] = LIQUID          // also when it would boil or freeze: here only the microbe counts
+		if g.role == R_CHEMO && x % 4 == 2 && y % 4 == 2 { put(s, y * SIDE + x, M_PIRITA, t) }
+	} }
+	_feed(s, g)
+	return s
+}
+
+fn _feed(s World, g Germ) {
+	for c in 0..s.cn {
+		s.n_water[c] = 16
+		s.ph_c[c] = g.acid
+		s.nut[c] = 0.6
+		s.org[c] = 2.0
+		s.co2[c] = 1.0
+		s.o2[c] = 1.0
+		if g.role == R_METHANE { s.o2[c] = 0.1 }
+	}
+	food := ""
+	if g.role == R_HUNT || g.role == R_VIRUS { food = "bacilo" }
+	if g.role == R_GRAZE { food = "ciano" }
+	if food == "" { return }
+	k := germ_find(s.germs, food)
+	n := 0
+	for m in s.microbes { if m.sp == k { n += 1 } }
+	while n < 160 {
+		microbe_new(s, k, between(s, 2.0, 30.0), between(s, 2.0, 30.0))
+		m := s.microbes[len(s.microbes) - 1]
+		m.heat = s.t[SIDE * 16 + 16]
+		n += 1
+	}
+}
+
+fn _of(s World, sp int) int {
+	n := 0
+	for m in s.microbes { if m.sp == sp { n += 1 } }
+	return n
+}
+
+// Runs one species where it feels well; says what is wrong, or "".
+fn _good(sp int, g Germ) str {
+	s := _pond(g, g.best)
+	for k in 0..12 { microbe_new(s, sp, between(s, 6.0, 26.0), between(s, 6.0, 26.0)) }
+	seen := make([]Microbe, 0)
+	for m in s.microbes { if m.sp == sp { append(seen, m) } }
+	last := make([]float, len(seen))
+	side := make([]int, len(seen))
+	for i, m in seen { last[i] = m.turn }
+	flips := 0
+	alive := 0
+	most := 0
+	divided := false
+	for t in 0..3200 {
+		if t % 60 == 0 { _feed(s, g) }
+		s.tick += 1
+		microbes_step(s)
+		for i, m in seen {
+			d := m.turn - last[i]
+			last[i] = m.turn
+			if m.act == ACT_DIVIDE { divided = true }
+			if m.e < 0.0 { continue }
+			alive += 1
+			if abs(d) > 0.151 { return "turns by ${d} in a tick" }
+			if abs(d) > 0.004 {
+				now := 1
+				if d < 0.0 { now = -1 }
+				if side[i] == -now { flips += 1 }
+				side[i] = now
+			}
+		}
+		if t % 100 == 99 { most = max(most, _of(s, sp)) }
+	}
+	room := ROOM + 200
+	if g.role == R_VIRUS { room += 160 * 7 }      // each of the 160 bacteria that are fed may burst into seven
+	if len(s.microbes) > room { return "grows without end: ${len(s.microbes)}" }
+	if float(flips) * 60.0 > float(alive) { return "trembles: ${flips} turns to the other side in ${alive / 60} seconds" }
+	if g.role == R_GERM && g.size <= 1.0 {      // a virus of animals waits in the water, and does not multiply there
+		if most == 0 { return "is gone" }
+		if most > 12 { return "a virus multiplies without a host" }
+		return ""
+	}
+	if most < 24 { return "does not grow: ${most}" }
+	if g.role != R_VIRUS && !divided { return "is not seen dividing" }
+	return ""
+}
+
+fn _bad(sp int, g Germ, t float) str {
+	s := _pond(g, t)
+	s.microbes = make([]Microbe, 0)
+	for k in 0..20 { microbe_new(s, sp, between(s, 6.0, 26.0), between(s, 6.0, 26.0)) }
+	for k in 0..1800 {
+		s.tick += 1
+		microbes_step(s)
+	}
+	n := _of(s, sp)
+	if n > 0 { return "${n} live at ${t} degrees" }
+	return ""
+}
+
+fn _all(part int) {
+	bad := 0
+	germs := germs_new()
+	assert len(germs) >= 80
+	for sp, g in germs {
+		if sp % 3 != part { continue }
+		for text in [_good(sp, g), _bad(sp, g, g.best + g.tol + 30.0), _bad(sp, g, g.best - g.tol - 30.0)] {
+			if text != "" {
+				print("${g.key}: ${text}\n")
+				bad += 1
+			}
+		}
+	}
+	assert bad == 0
+}
+
+test "each species, first third" { _all(0) }
+test "each species, second third" { _all(1) }
+test "each species, last third" { _all(2) }
+
+test "every way of moving names real species, once" {
+	germs := germs_new()
+	seen := make(map[str]int)
+	for line in split(data_ways(), "\n") { for key in split(split(line, "|")[1], " ") {
+		assert germs[germ_find(germs, key)].key == key
+		seen[key] = (seen[key] or 0) + 1
+		assert seen[key] == 1
+	} }
+}
+
+// Food only at the right side: those who run and tumble gather there.
+test "chemotaxis" {
+	s := world_new(128, SIDE, 3)
+	s.sealed = true
+	for y in 1..SIDE - 1 { for x in 1..127 { put(s, y * 128 + x, M_AGUA, 30.0) } }
+	sp := germ_find(s.germs, "pseudomonas")
+	for k in 0..150 { microbe_new(s, sp, between(s, 2.0, 126.0), between(s, 2.0, 30.0)) }
+	for t in 0..5000 {
+		for c in 0..s.cn { s.org[c] = float(c % s.cw) / float(s.cw) * 1.9 }
+		for m in s.microbes { m.e = 0.6 }
+		s.tick += 1
+		microbes_step(s)
+	}
+	x := 0.0
+	for m in s.microbes { x += m.x }
+	assert x / float(len(s.microbes)) > 74.0
+}
+
+test "two bacteria join and share their resistance" {
+	s := _pond(germs_new()[3], 28.0)
+	sp := germ_find(s.germs, "bacilo")
+	for k in 0..60 { microbe_new(s, sp, between(s, 13.0, 19.0), between(s, 13.0, 19.0)) }
+	for k in 0..12 { s.microbes[k].res = 0.8 }
+	joined := false
+	for t in 0..4000 {
+		s.tick += 1
+		for m in s.microbes { m.e = 0.6 }
+		microbes_step(s)
+		for m in s.microbes { if m.act == ACT_JOIN { joined = true } }
+	}
+	assert joined
+	n := 0
+	for m in s.microbes { if m.res > 0.7 { n += 1 } }
+	assert n > 12
+}
+
+test "what the page is told fits in a byte" {
+	s := _pond(germs_new()[0], 25.0)
+	microbe_new(s, 0, 16.0, 16.0)
+	m := s.microbes[0]
+	for act in 0..7 { for left in 0..DIVIDE_TICKS + 1 {
+		m.act = act
+		m.left = left
+		assert microbe_state(s, m) >= 0 && microbe_state(s, m) < 128
+	} }
+}

@@ -1,69 +1,120 @@
-// Microbes as under a microscope. shapeOf(species) chooses a body from its name, role and size;
-// drawMicrobe paints it in a space where the longest side is 1.
+// Microbes as a good light microscope shows them. shapeOf(species) gives the drawing of a species, lengthOf its
+// length in cells, drawMicrobe paints it in a space where the longest side is 1 and x is forward.
+// Each species has a line in BOOK: a form (micro_algae, _bacteria, _protists, _animals) and its options.
+// What stands still is painted once and kept; cilia, flagella, hearts and feet are painted for every picture
+// when the microbe is large, and taken from a short film when it is small. Some are out of focus.
+import { TAU, hash, tint, whip, thin, dot } from "./micro_kit.js";
+import * as A from "./micro_algae.js";
+import * as B from "./micro_bacteria.js";
+import * as P from "./micro_protists.js";
+import * as Z from "./micro_animals.js";
 
-const TAU = Math.PI * 2, { sin, cos } = Math;
-let g;
-
-const plain = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const NAMES = [
-  [/fago|phage/, "phage"], [/virus|gripe|corona|influen/, "spiky"], [/ameb|amoeb|foramin|radiol/, "amoeba"], [/param|cili|stentor|colpod|tetrahym/, "ciliate"],
-  [/vortic|sino/, "bell"], [/rotif/, "rotifer"], [/dafn|daphn|copep|pulga/, "daphnia"], [/tardi/, "tardigrade"], [/nemat|verme/, "wormlet"],
-  [/diatom|navicul|silic/, "diatom"], [/euglen|flagel|dinofl|clamid|chlamyd|giard|tripan/, "flagellate"], [/espir|spiri|trepon|borrel|leptosp|helic/, "spiral"],
-  [/vibri/, "comma"], [/coco|cocc|estaf|estrep|metano|halo/, "cocci"], [/levedur|sacchar|candid/, "yeast"], [/ciano|anabaen|nostoc|oscil|espirul|filament/, "beads"], [/volvo|clorel|alga/, "green"],
-];
-export function shapeOf(m) {
-  const name = plain(m.key + " " + m.name), hit = NAMES.find(([re]) => re.test(name));
-  if (hit) return hit[1];
-  const s = m.size || 1;
-  return { light: s > 12 ? "green" : s > 5 ? "diatom" : "beads", rot: "rod", fix: "rod", ferment: s > 3 ? "yeast" : "rod", methane: "cocci", chemo: "spiral", hunt: s > 28 ? "amoeba" : "ciliate", graze: s > 60 ? "daphnia" : "rotifer", tough: "tardigrade", virus: "phage", germ: "spiky" }[m.role] || "rod";
-}
-// Length in cells: real sizes go from 0.1 to 100 µm, here the small ones are helped to be seen.
-export const lengthOf = m => 0.42 + Math.log2(1 + (m.size || 1)) * 0.27;
-
-function el(x, y, rx, ry, turn = 0) { g.beginPath(); g.ellipse(x, y, rx, ry, turn, 0, TAU); }
-function body(c) { g.fillStyle = c.fill; g.fill(); g.strokeStyle = c.rim; g.stroke(); }
-function tail(x, y, len, amp, t, n = 14) { g.beginPath(); for (let k = 0; k <= n; k++) { const f = k / n; g.lineTo(x - f * len, y + sin(f * 7 - t * 9) * amp * (0.3 + f)); } g.stroke(); }
-function rod(l, r) { g.beginPath(); g.roundRect(-l, -r, l * 2, r * 2, r); }
-function loop(n, f) { g.beginPath(); for (let k = 0; k <= n; k++) { const a = k / n * TAU, r = f(a); g.lineTo(cos(a) * r, sin(a) * r); } g.closePath(); }
-function dots(list, r, color) { g.fillStyle = color; for (const [x, y] of list) { el(x, y, r, r); g.fill(); } }
-
-const DRAW = {
-  rod(c, t, k) { g.lineWidth = 0.025; g.strokeStyle = c.rim; tail(-0.3, 0, 0.5, 0.05, t + k); tail(-0.3, 0.05, 0.42, 0.05, t + k + 2); g.lineWidth = 0.04; rod(0.32, 0.14); body(c); dots([[-0.12, 0.01], [0.02, -0.03], [0.14, 0.02]], 0.05, c.core); },
-  comma(c, t, k) { g.lineWidth = 0.025; g.strokeStyle = c.rim; tail(-0.28, 0.08, 0.55, 0.06, t + k); g.lineCap = "round"; g.beginPath(); g.moveTo(-0.24, 0.1); g.quadraticCurveTo(0, -0.2, 0.26, 0.08); g.lineWidth = 0.27; g.stroke(); g.lineWidth = 0.19; g.strokeStyle = c.fill; g.stroke(); },
-  spiral(c, t, k) { for (const [w, s] of [[0.15, c.rim], [0.08, c.solid]]) { g.lineWidth = w; g.strokeStyle = s; g.lineCap = "round"; g.beginPath(); for (let i = 0; i <= 26; i++) { const f = i / 26; g.lineTo(-0.44 + f * 0.88, sin(f * 17 - t * 7 + k) * 0.12); } g.stroke(); } },
-  cocci(c, t, k) { g.lineWidth = 0.035; for (const [x, y] of [[-0.18, -0.08], [0.1, -0.17], [0.03, 0.12], [0.28, 0.06], [-0.24, 0.19]].slice(0, 2 + k % 4)) { el(x, y, 0.155, 0.155); body(c); dots([[x - 0.03, y - 0.03]], 0.045, c.core); } },
-  beads(c, t, k) { g.lineWidth = 0.025; const n = 6 + k % 3; for (let i = 0; i < n; i++) { const x = -0.44 + i * 0.88 / (n - 1), y = sin(i * 0.8 + t * 0.8 + k) * 0.05, r = i === 3 ? 0.1 : 0.08; el(x, y, r, r); g.fillStyle = i === 3 ? c.core : c.fill; g.fill(); g.strokeStyle = c.rim; g.stroke(); } },
-  green(c, t) { g.lineWidth = 0.025; el(0, 0, 0.45, 0.45); body(c); for (let i = 0; i < 9; i++) { const a = i * 2.4 + t * 0.15, r = 0.09 + i * 0.03; dots([[cos(a) * r, sin(a) * r]], 0.065, c.core); } },
-  yeast(c, t, k) { g.lineWidth = 0.03; if (k % 3) { el(0.3, -0.16, 0.14, 0.12, 0.4); body(c); } el(-0.05, 0.02, 0.32, 0.25); body(c); dots([[-0.12, 0]], 0.1, c.core); dots([[0.1, 0.06]], 0.06, c.pale); },
-  diatom(c, t, k) {
-    g.lineWidth = 0.025;
-    if (k % 3 === 0) { el(0, 0, 0.42, 0.42); body(c); g.lineWidth = 0.014; g.beginPath(); for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; g.moveTo(cos(a) * 0.17, sin(a) * 0.17); g.lineTo(cos(a) * 0.38, sin(a) * 0.38); } g.stroke(); el(0, 0, 0.15, 0.15); g.fillStyle = c.core; g.fill(); return; }
-    g.beginPath(); g.moveTo(-0.5, 0); g.quadraticCurveTo(0, -0.31, 0.5, 0); g.quadraticCurveTo(0, 0.31, -0.5, 0); body(c);
-    g.fillStyle = c.core; el(-0.2, 0, 0.13, 0.055); g.fill(); el(0.2, 0, 0.13, 0.055); g.fill();
-    g.lineWidth = 0.012; g.beginPath(); for (let i = -8; i <= 8; i++) { const x = i * 0.05, h = 0.145 * (1 - (x / 0.5) ** 2); g.moveTo(x, -h); g.lineTo(x, -h * 0.35); g.moveTo(x, h); g.lineTo(x, h * 0.35); } g.moveTo(-0.44, 0); g.lineTo(0.44, 0); g.stroke();
-  },
-  flagellate(c, t, k) { g.strokeStyle = c.rim; g.lineWidth = 0.022; g.save(); g.scale(-1, 1); tail(-0.36, 0, 0.5, 0.08, t + k); g.restore(); const w = 0.02 * sin(t * 2 + k); g.beginPath(); g.moveTo(0.4, 0); g.quadraticCurveTo(0.2, -0.24 - w, -0.12, -0.14); g.quadraticCurveTo(-0.34, -0.06, -0.52, 0.02); g.quadraticCurveTo(-0.3, 0.1, -0.1, 0.16); g.quadraticCurveTo(0.22, 0.22 + w, 0.4, 0); g.lineWidth = 0.025; body(c); for (let i = 0; i < 6; i++) { g.fillStyle = c.core; el(-0.22 + i * 0.09, (i % 2 - 0.5) * 0.11, 0.05, 0.03, i); g.fill(); } dots([[0.27, -0.04]], 0.04, "#e03a2c"); },
-  amoeba(c, t, k) { g.lineWidth = 0.02; loop(48, a => 0.33 + 0.09 * sin(a * 3 + t * 0.5 + k) + 0.07 * sin(a * 5 - t * 0.7) + 0.03 * sin(a * 8 + t)); body(c); loop(36, a => 0.25 + 0.07 * sin(a * 3 + t * 0.5 + k) + 0.05 * sin(a * 5 - t * 0.7)); g.fillStyle = c.pale; g.fill(); dots([[0.07, 0.03]], 0.09, c.core); dots([[-0.13, -0.08], [-0.05, 0.14], [0.16, -0.12], [-0.18, 0.06]], 0.035, c.rim); },
-  ciliate(c, t, k) { const edge = a => { const f = cos(a); return [f * 0.47, sin(a) * (0.17 + 0.05 * f) + (f > 0 ? 0.02 : 0)]; }; g.lineWidth = 0.012; g.strokeStyle = c.rim; g.beginPath(); for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, [x, y] = edge(a), s = sin(t * 10 - i * 0.6) * 0.03; g.moveTo(x, y); g.lineTo(x * 1.08 - 0.03 + s, y * 1.35); } g.stroke(); g.lineWidth = 0.022; g.beginPath(); for (let i = 0; i <= 40; i++) g.lineTo(...edge(i / 40 * TAU)); body(c); g.fillStyle = c.core; el(-0.03, -0.02, 0.12, 0.065, 0.2); g.fill(); g.strokeStyle = c.rim; g.beginPath(); g.moveTo(0.33, 0.05); g.quadraticCurveTo(0.17, 0.13, 0.05, 0.06); g.stroke(); const p = 0.04 + 0.02 * sin(t * 1.4 + k); for (const x of [-0.3, 0.26]) { el(x, -0.03, p, p); g.fillStyle = c.pale; g.fill(); } },
-  bell(c, t, k) { const s = 0.05 * sin(t * 1.2 + k); g.lineWidth = 0.02; g.strokeStyle = c.rim; tail(-0.05, 0, 0.45, 0.05, t * 0.1); g.beginPath(); g.moveTo(-0.08, 0); g.quadraticCurveTo(0.05, -0.28, 0.4, -0.24 - s); g.quadraticCurveTo(0.33, 0, 0.4, 0.24 + s); g.quadraticCurveTo(0.05, 0.28, -0.08, 0); body(c); g.beginPath(); for (let i = -6; i <= 6; i++) { g.moveTo(0.39, i * 0.036); g.lineTo(0.48, i * 0.05 + sin(t * 12 + i) * 0.02); } g.stroke(); dots([[0.13, 0.02]], 0.07, c.core); },
-  rotifer(c, t, k) { const s = 0.03 * sin(t * 2 + k); g.lineWidth = 0.02; g.beginPath(); g.moveTo(-0.5, 0.05 + s); g.quadraticCurveTo(-0.3, -0.05, -0.15, -0.17); g.quadraticCurveTo(0.12, -0.25, 0.32, -0.13); g.lineTo(0.32, 0.13); g.quadraticCurveTo(0.12, 0.25, -0.15, 0.17); g.quadraticCurveTo(-0.3, 0.08, -0.5, 0.05 + s); body(c); for (const y of [-0.1, 0.1]) { el(0.36, y, 0.05, 0.1); body(c); g.lineWidth = 0.012; g.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + t * 5; g.moveTo(0.38 + cos(a) * 0.05, y + sin(a) * 0.1); g.lineTo(0.42 + cos(a) * 0.07, y + sin(a) * 0.14); } g.stroke(); } g.fillStyle = c.core; el(-0.02, 0.02, 0.13, 0.08); g.fill(); dots([[0.24, 0]], 0.022, "#d8343c"); },
-  daphnia(c, t, k) { const s = sin(t * 5 + k) * 0.1; g.lineWidth = 0.02; g.strokeStyle = c.rim; g.beginPath(); for (const e of [0, 0.07, -0.07]) { g.moveTo(0.16, -0.16); g.quadraticCurveTo(0.1, -0.4 - s, -0.08 + e, -0.48 - s + Math.abs(e)); } g.stroke(); g.beginPath(); g.moveTo(-0.5, 0.14); g.lineTo(-0.3, 0.07); g.quadraticCurveTo(-0.24, -0.26, 0.05, -0.27); g.quadraticCurveTo(0.38, -0.26, 0.36, -0.04); g.quadraticCurveTo(0.35, 0.05, 0.24, 0.05); g.quadraticCurveTo(0.12, 0.33, -0.12, 0.29); g.quadraticCurveTo(-0.27, 0.25, -0.3, 0.12); g.closePath(); body(c); g.strokeStyle = c.core; g.lineWidth = 0.05; g.beginPath(); g.moveTo(0.24, -0.04); g.quadraticCurveTo(0.05, -0.12, 0, 0.06); g.quadraticCurveTo(-0.02, 0.2, 0.1, 0.18); g.stroke(); dots([[-0.15, -0.06], [-0.18, 0.04], [-0.11, 0.05]], 0.045, c.core); dots([[0.27, -0.12]], 0.05, "#1c1618"); },
-  tardigrade(c, t, k) { g.lineWidth = 0.025; for (let i = 0; i < 4; i++) { const x = -0.27 + i * 0.17, s = sin(t * 3 + i * 1.6 + k) * 0.03; g.beginPath(); g.moveTo(x - 0.05, 0.08); g.quadraticCurveTo(x - 0.04 + s, 0.27, x + s, 0.27); g.quadraticCurveTo(x + 0.07 + s, 0.27, x + 0.06, 0.08); body(c); g.beginPath(); for (const e of [0, 0.025, 0.05]) { g.moveTo(x + s + e - 0.02, 0.26); g.lineTo(x + s + e, 0.31); } g.stroke(); } g.beginPath(); g.moveTo(-0.44, 0.06); g.quadraticCurveTo(-0.42, -0.2, -0.05, -0.22); g.quadraticCurveTo(0.3, -0.22, 0.45, -0.04); g.quadraticCurveTo(0.47, 0.08, 0.32, 0.11); g.quadraticCurveTo(0, 0.2, -0.32, 0.15); g.closePath(); body(c); g.lineWidth = 0.014; g.beginPath(); for (const x of [-0.22, -0.05, 0.12, 0.27]) { g.moveTo(x, -0.19); g.quadraticCurveTo(x + 0.035, -0.03, x, 0.13); } g.stroke(); el(0.45, 0.02, 0.028, 0.04); body(c); dots([[0.35, -0.05]], 0.02, "#1c1618"); },
-  wormlet(c, t, k) { for (const [w, s] of [[0.13, c.rim], [0.085, c.solid]]) { g.lineWidth = w; g.lineCap = "round"; g.strokeStyle = s; g.beginPath(); for (let i = 0; i <= 20; i++) { const f = i / 20; g.lineTo(-0.46 + f * 0.92, sin(f * 6 - t * 4 + k) * 0.11); } g.stroke(); } },
-  phage(c) { g.lineWidth = 0.03; g.strokeStyle = c.rim; g.beginPath(); for (const s of [-1, 1]) for (const f of [1, 0.55]) { g.moveTo(0, 0.2); g.lineTo(s * 0.22 * f, 0.08); g.lineTo(s * 0.33 * f, 0.44); } g.stroke(); g.lineWidth = 0.09; g.beginPath(); g.moveTo(0, -0.1); g.lineTo(0, 0.24); g.stroke(); g.lineWidth = 0.02; g.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + TAU / 12; g.lineTo(cos(a) * 0.19, -0.27 + sin(a) * 0.2); } g.closePath(); body(c); g.beginPath(); g.moveTo(-0.16, -0.17); g.lineTo(0, -0.33); g.lineTo(0.16, -0.17); g.closePath(); g.stroke(); },
-  spiky(c, t, k) { g.lineWidth = 0.03; g.strokeStyle = c.rim; for (let i = 0; i < 13; i++) { const a = i / 13 * TAU + t * 0.3 + k; g.beginPath(); g.moveTo(cos(a) * 0.3, sin(a) * 0.3); g.lineTo(cos(a) * 0.43, sin(a) * 0.43); g.stroke(); dots([[cos(a) * 0.45, sin(a) * 0.45]], 0.045, c.solid); } el(0, 0, 0.32, 0.32); body(c); dots([[-0.08, -0.05], [0.1, 0.06], [-0.02, 0.13]], 0.055, c.core); },
+const BOOK = {
+  ciano: [A.thread, { cells: 24 }], diatomea: [A.diatom], euglena: [A.euglena], proclorococo: [A.pico], nostoc: [A.necklace, { n: 26, curl: 0.62 }], espirulina: [A.screw], microcystis: [A.colony],
+  clorela: [A.ball, { cup: 1, split: 1 }], volvox: [A.globe], clamidomonas: [A.breast], alga_neve: [A.ball, { r: 0.37, a: 0.7, wall: 0.06, oil: 1 }], diatomea_polar: [A.planks], desmidia: [A.star], noctiluca: [A.lantern],
+  mare_vermelha: [A.armour], zooxantela: [A.ball, { lobes: 1 }], cocolitoforo: [A.shields], halobacterium: [B.rod, { l: 0.34, r: 0.12, tail: 2, gas: 1 }], anabaena: [A.necklace, { n: 13 }], beggiatoa: [A.thread, { cells: 11, r: 0.06, a: 0.3, sulfur: 1, bend: 2 }],
+  bacilo: [B.rod, { r: 0.12, hairs: 5 }], ecoli: [B.rod, { r: 0.125, hairs: 7 }], subtilis: [B.rod, { n: 3, r: 0.085, spore: 1 }], pseudomonas: [B.rod, { r: 0.1, tail: 1 }], rizobio: [B.rod, { r: 0.13, tail: 2, pinch: 1 }], lacto: [B.rod, { n: 3, r: 0.06 }],
+  celulomonas: [B.rod, { n: 2, r: 0.09, bent: 0.45 }], azotobacter: [B.rod, { n: 2, r: 0.2 }], acetobacter: [B.rod, { n: 2, r: 0.13 }], clostridio: [B.rod, { r: 0.1, l: 0.34, spore: 2, hairs: 5 }], termofilo: [B.rod, { n: 4, r: 0.05 }], metano_b: [B.rod, { n: 2, r: 0.1, curve: 0.12 }],
+  metanopirus: [B.rod, { r: 0.09, l: 0.32, tail: 3 }], ferro_bac: [B.rod, { r: 0.13, l: 0.28, rust: 1, tail: 1 }], salmonela: [B.rod, { r: 0.11, hairs: 9 }], tuberculose: [B.rod, { n: 2, r: 0.055, curve: 0.1, waxy: 1 }], psicrobacter: [B.cocci, { kind: "pair" }], estreptococo_leite: [B.cocci, { kind: "chain" }],
+  deinococo: [B.cocci, { kind: "four" }], metanossarcina: [B.cocci, { kind: "packet" }], termo: [B.cocci, { kind: "lobed" }], sulfolobo: [B.cocci, { kind: "lobed" }], colera: [B.comma, { r: 0.09 }], azospirillum: [B.comma, { r: 0.13 }], leptospira: [B.corkscrew], mixobacteria: [B.pack],
+  estreptomices: [B.branches], frankia: [B.branches, { vesicle: 1 }], penicillium: [B.mould, { kind: "brush" }], aspergillus: [B.mould, { kind: "mop" }], rhizopus: [B.mould, { kind: "ball" }], levedura: [B.yeast], levedura_selvagem: [B.yeast, { lemon: 1 }], candida: [B.yeast, { hypha: 1 }],
+  quitridio: [B.chytrid], plasmodio: [B.blood], fago: [B.phage, { short: 1, legs: 2 }], fago_t4: [B.phage, { tall: 1 }], fago_lambda: [B.phage, { long: 1 }], cianofago: [B.phage, { legs: 1 }], gripe: [B.crown], gripe_aviaria: [B.crown, { long: 1 }], raiva: [B.bullet], aftosa: [B.crystal],
+  ameba: [P.amoeba], paramecio: [P.paramecium], estentor: [P.trumpet], didinium: [P.barrel], vorticela: [P.bell], heliozoario: [P.sun], foraminifero: [P.chambers], radiolario: [P.lattice], tripanossomo: [P.ribbon], giardia: [P.face],
+  rotifero: [Z.rotifer], dafnia: [Z.flea], copepode: [Z.drop], artemia: [Z.brine], nematoide: [Z.worm], tardigrado: [Z.bear], hidra: [Z.hydra],
 };
+// A species without a line gets the drawing of a relative.
+const LIKE = { light: "clorela", rot: "bacilo", fix: "rizobio", ferment: "levedura", methane: "metano_b", chemo: "termo", hunt: "paramecio", graze: "rotifero", tough: "deinococo", virus: "fago", germ: "gripe" };
+const NAKED = new Set([B.phage, B.crown, B.bullet, B.crystal]), ANIMAL = new Set(Object.values(Z)), own = new Map();      // own: the colour of each species
 
-const kept = new Map();
-function colours(hex) {
-  let c = kept.get(hex);
-  if (c) return c;
-  const [r, gg, b] = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)), mix = (f, a, add = 0) => `rgba(${[r, gg, b].map(v => Math.min(255, Math.round(v * f + add)))},${a})`;
-  // clear in the middle and brighter to the rim, as a cell with light behind it
-  const f = g.createRadialGradient(-0.05, -0.06, 0.02, 0, 0, 0.48); f.addColorStop(0, mix(1, 0.22, 90)); f.addColorStop(0.45, mix(1, 0.34, 30)); f.addColorStop(1, mix(0.9, 0.66));
-  c = { fill: f, solid: mix(1, 0.9), rim: mix(1.05, 0.95, 40), core: mix(0.55, 0.85), pale: mix(1, 0.35, 70) };
-  kept.set(hex, c);
-  return c;
+export function shapeOf(m) { const key = BOOK[m.key] ? m.key : LIKE[m.role] || "bacilo"; own.set(key, m.color); return key; }
+// Real sizes go from 0.1 to 120 µm. The order is kept; the smallest are helped to be seen.
+export const lengthOf = m => Math.max(0.34, 0.42 * (m.size || 1) ** 0.45);
+
+const FILMS = 12, SIZES = [64, 128, 256, 512, 1024], REST = { sick: 0, div: 0, act: 0 };
+// A budget for each picture on the screen: "spent" ms went into new kept pictures, "alive" into what is painted anew.
+// Where many are large, only the largest are painted anew: "least" is how many pixels long they must be.
+let bytes = 0, spent = 0, alive = 0, last = 0, least = 96;
+const CYST = [B.cyst, {}], SPORE = [B.cyst, { spore: 1 }];
+
+// The byte of the engine (microbe_state in src/life/microbes.lych): 1 infected, 2..8 how far a division is,
+// 16..64 what it does: 1 conjugation, 2 a meal, 3 holds on to something, 4 a cyst or a spore.
+const read = n => n ? { sick: n & 1, div: n >> 1 & 7, act: n >> 4 & 7 } : REST;
+
+function whole(g, c, [form, o = {}], w, T, v, px, s) { form.under?.(g, c, w, T, v, o, px, s); form.body?.(g, c, v, o, px); form.over?.(g, c, w, T, v, o, px, s); }
+
+// Living matter is never smooth: fine grain over what is painted, as proteins and tiny vesicles look.
+let grain = null;
+function speckle(g, e) {
+  if (!grain) {
+    grain = document.createElement("canvas"); grain.width = grain.height = 256; const k = grain.getContext("2d"), d = k.createImageData(256, 256);
+    const at = (x, y, s) => hash((x / s | 0) + 7, (y / s | 0) * 1.7 + s);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const o = (y * 256 + x) * 4, n = at(x, y, 1) * 0.35 + at(x, y, 2) * 0.4 + at(x, y, 5) * 0.25 - 0.5; d.data[o] = n > 0 ? 255 : 30; d.data[o + 1] = n > 0 ? 250 : 26; d.data[o + 2] = n > 0 ? 226 : 24; d.data[o + 3] = Math.abs(n) * 210; }
+    k.putImageData(d, 0, 0);
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-atop"; g.globalAlpha = 0.6; const s = Math.max(256, e); g.drawImage(grain, 0, 0, s, s); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
 }
 
-export function drawMicrobe(ctx, shape, color, t, seed) { g = ctx; DRAW[shape](colours(color), t, seed); }
+// Kept pictures of 1.6 x 1.6 of a drawing, the newest last. Each look (species, variant, rest) has a list with a
+// place for each size, sharp or soft, and frame of the film.
+const kept = new Set(), looks = new Map();
+const lookOf = (shape, color, rest, v) => { let m = looks.get(shape); if (!m) looks.set(shape, m = []); const k = rest * 3 + v; return m[k] ||= { c: tint(color), page: rest ? BOOK[shape][0] === B.rod ? SPORE : CYST : BOOK[shape], v, list: [] }; };
+function make(look, at, e, soft, paint) {      // without time left in this picture it gives nothing
+  if (spent > 1.5) return null;
+  const t = performance.now(), c = document.createElement("canvas"); c.width = c.height = e; const g = c.getContext("2d"); let p = c;
+  g.setTransform(e / 1.6, 0, 0, e / 1.6, e / 2, e / 2); paint(g); if (e > 64) speckle(g, e);
+  if (soft) { p = document.createElement("canvas"); p.width = p.height = e; const k = p.getContext("2d"); k.filter = `blur(${e * 0.012}px)`; k.drawImage(c, 0, 0); }
+  bytes += e * e * 4; for (const old of kept) { if (bytes < 9e7) break; kept.delete(old); delete old.look.list[old.at]; bytes -= old.e * old.e * 4; }
+  kept.add({ look, at, e }); look.list[at] = p; spent += performance.now() - t;
+  return p;
+}
+const FILM = 8;      // places 0..7 are for the bodies of what is painted anew, then one film for each size, then the soft one
+function still(look, form, o, px) {
+  const n = px > 330 ? 4 : px > 165 ? 3 : px > 80 ? 2 : 1, l = look.list;
+  return l[n] || make(look, n, SIZES[n], false, k => form.body(k, look.c, look.v, o, SIZES[n] / 1.6)) || l[4] || l[3] || l[2] || l[1];
+}
+function film(look, moves, soft, px, T) {
+  const n = soft ? 4 : px > 165 ? 3 : px > 80 ? 2 : px > 40 ? 1 : 0, e = soft ? 160 : SIZES[n], frame = moves ? T % 1 * FILMS | 0 : 0, l = look.list, at = FILM + n * FILMS;
+  let p = l[at + frame] || make(look, at + frame, e, soft, k => whole(k, look.c, look.page, frame / FILMS * TAU, look.v * 7.3 + 1, look.v, e / 1.6, REST));
+  for (let k = 1; !p && k < FILMS; k++) p = l[at + (frame + k) % FILMS];
+  for (let k = 0; !p && k < 4; k++) p = l[FILM + k * FILMS];
+  return p;
+}
+
+function one(g, look, soft, px, w, T, s) {
+  const form = look.page[0], o = look.page[1] || {}, moves = form.under || form.over;
+  if (moves && !soft && px >= (form.flow ? least * 0.5 : least)) {
+    const t = performance.now(), had = spent; form.under?.(g, look.c, w, T, look.v, o, px, s);
+    if (form.body) { const b = still(look, form, o, px); if (b) g.drawImage(b, -0.8, -0.8, 1.6, 1.6); }
+    form.over?.(g, look.c, w, T, look.v, o, px, s); alive += performance.now() - t - spent + had;
+  } else { const p = film(look, moves, soft, px, T); if (p) g.drawImage(p, -0.8, -0.8, 1.6, 1.6); }
+}
+
+export function drawMicrobe(g, shape, color, t, seed, state = 0) {
+  if (!BOOK[shape]) shape = "bacilo";
+  const s = read(state), m = g.getTransform(), px = Math.hypot(m.a, m.b), natural = own.get(shape) || color, v = px < 48 ? 0 : seed % 3, T = t * 2, w = T % 1 * TAU, look = lookOf(shape, natural, s.act === 4 && !NAKED.has(BOOK[shape][0]) ? 1 : 0, v), form = look.page[0];
+  if (g.canvas.width < 300) { whole(g, look.c, look.page, w, T, v, px, s); return; }      // an icon
+  const now = performance.now();
+  if (now - last > 4) { if (alive > 1.1) least = Math.min(900, least * 1.12); else if (alive < 0.6 && least > 96) least *= 0.985; spent = alive = 0; }
+  last = now;
+  // Smaller than this it would be a dot or a dash and no living thing: it fades in as it gets near.
+  const near = Math.min(1, (px / Math.min(2, globalThis.devicePixelRatio || 1) - 7) / 7); if (near <= 0) return;
+  const before = g.globalAlpha, alpha = before * near; g.globalAlpha = alpha; const soft = !form.flow && px > 24 && hash(seed, 5) > 0.8; if (soft) g.globalAlpha = alpha * 0.62;
+  // A dividing cell grows long, narrows in the middle, and is two.
+  if (s.div && !ANIMAL.has(form) && form !== B.yeast && !NAKED.has(form)) { const f = s.div / 7, k = 1 - 0.14 * f, d = (0.05 + 0.33 * f) / k; g.scale(k, k); g.translate(-d, 0); one(g, look, soft, px, w, T, s); g.translate(d * 2, 0); one(g, look, soft, px, w, T, s); g.translate(-d, 0); g.scale(1 / k, 1 / k); }
+  else one(g, look, soft, px, w, T, s);
+  if (s.act === 1) { thin(g, 0.02, px, look.c.line); g.beginPath(); whip(g, 0.3, 0, 0, 0.6, 0.02, 0.8, T * 0.6, 8); g.stroke(); }      // the bridge of a conjugation
+  if (s.sick || color !== natural) for (let k = 0; k < 5; k++) { const a = k * 1.3 + v, x = Math.cos(a) * 0.34, y = Math.sin(a) * 0.17; dot(g, x * 0.6, y * 0.5, 0.026, "rgba(110,20,90,.8)"); dot(g, x, y, 0.036, "#e070c8"); thin(g, 0.014, px, "#e070c8"); g.beginPath(); g.moveTo(x, y); g.lineTo(x * 0.84, y * 0.8); g.stroke(); }
+  g.globalAlpha = before;
+}
+
+// The light of the lamp under the glass and the dust that floats in the water, to be painted before the microbes:
+// W x H in pixels of the page, open 0..1, cam and seconds make the dust drift with the view.
+export function drawField(g, W, H, open, cam, seconds) {
+  if (open <= 0) return;
+  const f = g.createRadialGradient(W * 0.47, H * 0.44, 0, W / 2, H / 2, Math.hypot(W, H) * 0.56); f.addColorStop(0, `rgba(255,240,206,${0.4 * open})`); f.addColorStop(0.55, `rgba(214,214,180,${0.24 * open})`); f.addColorStop(1, `rgba(26,34,36,${0.45 * open})`);
+  g.fillStyle = f; g.fillRect(0, 0, W, H);
+  for (let k = 0; k < 46; k++) {
+    const deep = 0.35 + 0.65 * hash(k, 1), x = ((hash(k, 2) * W * 1.2 - cam.x * cam.z * deep + Math.sin(seconds * 0.11 + k) * 9) % (W * 1.2) + W * 1.2) % (W * 1.2) - W * 0.1, y = ((hash(k, 3) * H * 1.2 - cam.y * cam.z * deep + Math.cos(seconds * 0.09 + k * 2) * 9) % (H * 1.2) + H * 1.2) % (H * 1.2) - H * 0.1, r = 1 + 5 * (1 - deep) * hash(k, 4) * 2;
+    g.fillStyle = `rgba(${k % 3 ? "255,248,226" : "70,60,40"},${(0.05 + 0.09 * deep) * open})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+}

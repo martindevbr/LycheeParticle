@@ -30,6 +30,10 @@ struct Microbe {
 	virus int        // species of that virus
 	turn float       // where it is heading, in radians
 	wall bool        // gene: a coat to which no virus sticks
+	aim float        // the heading it turns to, little by little
+	taste float      // how good its place was at the last look
+	act int          // 0 swims, else one of the ACT_ of microbes.lych
+	left int         // ticks left of that
 }
 
 struct Animal {
@@ -166,6 +170,25 @@ struct Body {
 	dens float
 	a float
 	bounce float
+	w float          // turn per tick, clockwise
+	hx float         // half length and half height of a box, 0 for a ball
+	hy float
+	mat int
+	grip float
+	t float
+	pop float        // bursts at this temperature
+	fire int         // visits since it caught fire, 0 when it does not burn
+	burnt float      // part of it that is gone
+	still int        // ticks without moving; asleep after SLEEPS
+	seen int         // what was around when it was last looked at
+	wet float        // part of it in liquid
+	id int
+	to int           // id of the body it is tied to, 0 for none
+	tie float        // length of that tie
+	pin bool         // fixed to the wall
+	sinks bool       // the grains under it give way
+	keys []int       // places where it was touched in the last step, and how hard
+	held []float
 }
 
 // What happens when two materials touch, from data/reactions.lych.
@@ -292,6 +315,7 @@ struct World {
 	dug_day int      // the day + 1 for which dug_from holds: what was dug out before it
 	dug_from int
 	vel []int        // speed of a falling cell, 256 is one cell per tick; counts when it moved in the last tick
+	germ_way []int   // how each species of microbe moves, from data/microbes.lych
 }
 
 fn world_new(w int, h int, seed int) World {

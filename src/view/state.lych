@@ -24,7 +24,7 @@ fn info(s World, stats bool, probe_text str) str {
 	}
 	append(out, ",\"animals\":[${join(xs, ",")}]")
 	xs = make([]str, 0)
-	for b in s.bodies { append(xs, "[${b.kind},${_r(b.x)},${_r(b.y)},${_r(b.r)},${_r(b.a)}]") }
+	for b in s.bodies { append(xs, "[${b.kind},${_r(b.x)},${_r(b.y)},${_r(b.r)},${_r(b.a)},${_r(b.hx)},${_r(b.hy)},${b.id},${b.to}]") }
 	append(out, ",\"bodies\":[${join(xs, ",")}]")
 	xs = make([]str, 0)
 	for r in s.rays { append(xs, "[${r.kind},${_r(r.x)},${_r(r.y)},${_r(r.vx)},${_r(r.vy)}]") }

@@ -1,6 +1,7 @@
 // Turns the world into the buffers of docs/PROTOCOL.md: colour and class of each cell, light and air of each chunk.
 import "../core/world.lych"
 import "../phys/gadgets.lych"
+import "../life/microbes.lych"
 
 const CLASS_SOLID = 1
 const CLASS_LIQUID = 2
@@ -195,7 +196,7 @@ fn render(s World, f Frame) {
 		x := clampi(int(b.x * 32.0), 0, 65535)
 		y := clampi(int(b.y * 64.0), 0, 65535)
 		f.microbes[k * 6] = byte(b.sp)
-		if b.phage > 0 { f.microbes[k * 6 + 1] = 1 }
+		f.microbes[k * 6 + 1] = byte(microbe_state(s, b))
 		f.microbes[k * 6 + 2] = byte(x & 255)
 		f.microbes[k * 6 + 3] = byte(x >> 8)
 		f.microbes[k * 6 + 4] = byte(y & 255)

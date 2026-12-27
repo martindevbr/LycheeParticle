@@ -3,6 +3,7 @@
 import "../core/world.lych"
 import "blast.lych"
 import "gadgets.lych"
+import "light.lych"
 
 const REST = 9
 
@@ -21,28 +22,39 @@ fn pulse(s World, i int) {
 	if len(s.pulses) < 30000 { append(s.pulses, i) }
 }
 
+fn _is_logic(id int) bool { return id >= M_DIODO && id <= M_TEMPORIZADOR }
+
+// Generators and sensors that are no conductors: their cells pass on what one of them makes, and take none.
+fn _makes(id int) bool { return id >= M_SENSOR_LUZ && id <= M_TERMOGERADOR }
+
+// Machines that work by themselves pass a pulse on among their own cells, to be driven by it.
+fn _takes(s World, i int) bool { return conducts(s, i) || is_auto(s.m[i]) }
+
 fn electric_step(s World) {
 	if len(s.pulses) == 0 { return }
 	now := s.pulses
 	s.pulses = make([]int, 0)
 	for i in now {
-		if s.m[i] == M_DIODO {
-			if conducts(s, i + 1) { pulse(s, i + 1) } else if s.m[i + 1] == M_DIODO { _gate(s, i, i + 1) }
+		id := s.m[i]
+		if id == M_DIODO {
+			_give(s, i, i + 1)
 			continue
 		}
-		if s.m[i] == M_PORTA_E {
-			_start(s, i)
+		if !conducts(s, i) {
+			if _makes(id) { for k in 0..4 { if s.m[near4(s, i, k)] == id { pulse(s, near4(s, i, k)) } else { _give(s, i, near4(s, i, k)) } } }
+			if is_auto(id) { for k in 0..4 { if s.m[near4(s, i, k)] == id { pulse(s, near4(s, i, k)) } } }
 			continue
 		}
-		if !conducts(s, i) { continue }
 		_act(s, i)
-		for k in 0..4 {
-			j := near4(s, i, k)
-			if s.m[j] >= M_DIODO && s.m[j] <= M_TEMPORIZADOR { _gate(s, i, j) }
-			else if conducts(s, j) && s.m[j] != M_BATERIA && s.m[j] != M_SOLAR { pulse(s, j) }
-			else if s.m[j] == M_AGUA && s.ph[j] == LIQUID && rnd(s) % 400 == 0 { _electrolysis(s, j) }
-		}
+		for k in 0..4 { _give(s, i, near4(s, i, k)) }
 	}
+}
+
+// A pulse goes from cell i to its neighbour j.
+fn _give(s World, i int, j int) {
+	if _is_logic(s.m[j]) { _gate(s, i, j) }
+	else if _takes(s, j) { if s.m[j] != M_BATERIA && s.m[j] != M_SOLAR { pulse(s, j) } }
+	else if s.m[j] == M_AGUA && s.ph[j] == LIQUID && rnd(s) % 400 == 0 { _electrolysis(s, j) }
 }
 
 fn _act(s World, i int) {
@@ -58,7 +70,7 @@ fn _act(s World, i int) {
 		wake(s, i)
 		warm_xy(s, i % s.w, i / s.w)
 	}
-	else if id == M_LAMPADA || id == M_NEON_L { s.t[i] = min(60.0, s.t[i] + 0.4) }
+	else if id == M_LAMPADA || id == M_NEON_L { if s.t[i] < 60.0 { s.t[i] = s.t[i] + 0.4 } }
 	else if id == M_VENTILADOR {
 		c := chunk_of(s, i)
 		if c > s.cw * 2 {
@@ -75,28 +87,44 @@ fn _act(s World, i int) {
 	else if id == M_AGUA && s.ax[i] != 0 && rnd(s) % 300 == 0 { _electrolysis(s, i) }
 }
 
-// Current through water splits it.
+// Current through water splits it: two gases of hydrogen and one of oxygen for a cell of water. What was
+// dissolved in it goes to the water beside it, or stays as grains.
 fn _electrolysis(s World, i int) {
 	left := s.ax[i]
 	gas := 1
 	if rnd(s) % 3 == 0 { gas = 8 }
 	if left == M_SAL && gas == 8 && rnd(s) & 1 == 0 { gas = 17 }
-	if release(s, i, gas, s.t[i]) { say(s, "eletrolise", "2 H₂O → 2 H₂ + O₂: a corrente está separando a água.") }
-	if gas == 1 && rnd(s) & 1 == 0 { clear(s, i) }
+	if !release(s, i, gas, s.t[i]) { return }
+	say(s, "eletrolise", "2 H₂O → 2 H₂ + O₂: a corrente está separando a água.")
+	if gas == 17 { s.ax[i] = 0 }
+	if gas != 1 || rnd(s) & 1 == 0 { return }
+	if left != 0 { for k in 0..4 {
+		j := near4(s, i, k)
+		if s.m[j] == M_AGUA && s.ph[j] == LIQUID && s.ax[j] == 0 {
+			s.ax[j] = left
+			left = 0
+		}
+	} }
+	if left == 0 { clear(s, i) } else { put(s, i, left, s.t[i]) }
 }
 
 // Sources, visited by chem/react.lych.
 fn source_cell(s World, i int) {
 	id := s.m[i]
+	_source(s, i, id)
+	if id == M_BATERIA || id == M_SOLAR || id == M_SENSOR || (id >= M_PORTA_NAO && id <= M_TERMOGERADOR) { on_duty(s, i) }
+}
+
+fn _source(s World, i int, id int) {
 	if id == M_BATERIA { _start(s, i) }
 	else if id == M_SOLAR {
 		c := chunk_of(s, i)
-		if s.sun[c] > 0.15 && rndf(s) < s.sun[c] && _day(s) { _start(s, i) }
+		if s.sun[c] * daylight(s) > 0.15 && rndf(s) < s.sun[c] * daylight(s) { _start(s, i) }
 	}
 	else if id == M_SENSOR && s.t[i] > 60.0 { _start(s, i) }
 	else if id == M_SENSOR_LUZ {
 		c := chunk_of(s, i)
-		if s.lr[c] + s.lg[c] > 0.5 || (s.sun[c] > 0.3 && _day(s)) { _start(s, i) }
+		if s.lr[c] + s.lg[c] + s.lb[c] > 0.5 || s.sun[c] * daylight(s) > 0.3 { _start(s, i) }
 	}
 	else if id == M_SENSOR_AGUA { for k in 0..4 { if s.ph[near4(s, i, k)] == LIQUID {
 		_start(s, i)
@@ -104,14 +132,24 @@ fn source_cell(s World, i int) {
 	} } }
 	else if id == M_SENSOR_VIDA { for a in s.animals { if a.state != 5 && abs(a.x - float(i % s.w)) < 10.0 && abs(a.y - float(i / s.w)) < 10.0 {
 		_start(s, i)
-		break
-	} } }
+		return
+	} }
+		for b in s.bodies { if abs(b.vx) + abs(b.vy) > 0.1 && abs(b.x - float(i % s.w)) < 10.0 + b.r && abs(b.y - float(i / s.w)) < 10.0 + b.r {
+			_start(s, i)
+			return
+		} }
+	}
 	else if id == M_TURBINA {
 		c := chunk_of(s, i)
 		moved := false
 		for k in 0..4 { j := near4(s, i, k)
 			if s.ph[j] == LIQUID && s.tick - s.mv[j] < 3 { moved = true } }
-		if moved || abs(s.vx[c]) + abs(s.vy[c]) > 1.2 { _start(s, i) }
+		if moved || abs(s.vx[c]) + abs(s.vy[c]) > 1.2 {
+			// The current comes out of the wind.
+			s.vx[c] = s.vx[c] * 0.93
+			s.vy[c] = s.vy[c] * 0.93
+			_start(s, i)
+		}
 	}
 	else if id == M_TERMOGERADOR {
 		low := s.t[i]
@@ -122,29 +160,69 @@ fn source_cell(s World, i int) {
 		}
 		if high - low > 40.0 { _start(s, i) }
 	}
-	else if id == M_PORTA_NAO { if s.tick - s.ax[i] > 24 { _start(s, i) } }
-	else if id == M_TEMPORIZADOR { if s.ax[i] > 0 && s.tick >= s.ax[i] {
-		s.ax[i] = 0
-		_start(s, i)
-	} else { wake(s, i) } }
+	else if id == M_PORTA_NAO { if s.tick - s.ax[i] / 16 > QUIET { _emit(s, i, s.ax[i] & 15 | _entry(s, i)) } }
+	else if id == M_TEMPORIZADOR { if s.ax[i] > 0 {
+		if s.tick >= s.ax[i] / 16 {
+			from := s.ax[i] & 15
+			s.ax[i] = 0
+			_emit(s, i, from)
+		} else { wake(s, i) }
+	} }
 }
 
-fn _day(s World) bool { return s.time > 0.26 && s.time < 0.74 }
+// Where the current comes in to a gate that is alone the source: the first joined side of left, up, down, right,
+// when there is another one to go out by. Without this its own pulses would meet those of the input half way.
+fn _entry(s World, i int) int {
+	first := 0
+	joined := 0
+	for k in [3, 0, 2, 1] {
+		j := near4(s, i, k)
+		if !_is_logic(s.m[j]) && !_takes(s, j) && s.m[j] != M_INTERRUPTOR { continue }
+		joined += 1
+		if first == 0 { first = 1 << k }
+	}
+	if joined < 2 { return 0 }
+	return first
+}
 
-// A pulse from cell i comes to the logic component j.
+const QUIET = 40        // a source is seen many times in so many ticks
+
+// Which side of j the cell i is on, as a bit.
+fn _side(s World, i int, j int) int {
+	for k in 0..4 { if near4(s, j, k) == i { return 1 << k } }
+	return 0
+}
+
+// A pulse from cell i comes to the logic component j. Its own pulse, coming back from the wire that it
+// has just fed, has the same tick and does not count. Sides from which current came are inputs.
 fn _gate(s World, i int, j int) {
 	id := s.m[j]
-	if id == M_DIODO { if j == i + 1 { pulse(s, j) } }
-	else if id == M_PORTA_NAO { s.ax[j] = s.tick }
-	else if id == M_TEMPORIZADOR { if s.ax[j] == 0 { s.ax[j] = s.tick + 60 } }
+	if id == M_DIODO {
+		if j == i + 1 { pulse(s, j) }
+		return
+	}
+	if s.el[i] == s.el[j] && !_is_logic(s.m[i]) { return }
+	side := _side(s, i, j)
+	if id == M_PORTA_NAO { s.ax[j] = s.tick * 16 + (s.ax[j] & 15 | side) }
+	else if id == M_TEMPORIZADOR { if s.ax[j] == 0 { s.ax[j] = (s.tick + 60) * 16 + side } }
 	else if id == M_PORTA_E {
-		// ax: tick of the last pulse and the side it came from.
-		side := 0
-		if i == j + 1 { side = 1 } else if i == j - s.w { side = 2 } else if i == j + s.w { side = 3 }
-		if s.ax[j] > 0 && s.ax[j] % 4 != side && s.tick - s.ax[j] / 4 < 40 {
-			s.ax[j] = 0
-			pulse(s, j)
-		} else { s.ax[j] = s.tick * 4 + side }
+		other := s.ax[j] & 15
+		if other != 0 && other != side && s.tick - s.ax[j] / 16 < QUIET {
+			_emit(s, j, other | side)
+		}
+		s.ax[j] = s.tick * 16 + side
+	}
+}
+
+// A gate gives a pulse to all sides but its inputs.
+fn _emit(s World, i int, inputs int) {
+	wake(s, i)
+	if s.tick == s.el[i] { return }
+	s.el[i] = s.tick
+	for k in 0..4 {
+		if inputs >> k & 1 == 1 { continue }
+		j := near4(s, i, k)
+		if _is_logic(s.m[j]) { _gate(s, i, j) } else if _takes(s, j) { pulse(s, j) }
 	}
 }
 
@@ -152,7 +230,11 @@ fn _start(s World, i int) {
 	wake(s, i)
 	for k in 0..4 {
 		j := near4(s, i, k)
-		if conducts(s, j) && s.m[j] != s.m[i] { pulse(s, j) }
+		if s.m[j] == s.m[i] {
+			if _makes(s.m[i]) { pulse(s, j) }
+			continue
+		}
+		if _is_logic(s.m[j]) { _gate(s, i, j) } else if _takes(s, j) { pulse(s, j) }
 	}
 }
 

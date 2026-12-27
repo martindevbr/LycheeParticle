@@ -1,133 +1,477 @@
-// Round things that move as one: balls of cork, steel, rubber, wood, stone, a balloon. They float by
-// the density of what they push aside, bounce off solids and off each other.
+// Balls, boxes, planks, ropes and chains: rigid bodies over the grid. Here is what the world does to them
+// (weight, buoyancy, drag, wind, heat, fire) and what they do to it (splashes, dents, craters); how they
+// touch and turn is in solid.lych, the kinds are lines of data/bodies.lych.
+import "../data/bodies.lych"
 import "../core/world.lych"
+import "../chem/burn.lych"
+import "solid.lych"
 
-const KINDS = 7
+const KINDS = 11
+const ROPE = 9
+const CHAIN = 10
+const LINKS = 12
+const MAX_BODIES = 160
+const WEIGHT = 0.09         // cells per tick² at 9.8 m/s²
+const FAST = 5.0
 
-fn body_name(k int) str { return ["Cortiça", "Aço", "Borracha", "Madeira", "Pedra", "Balão", "Bola de praia"][k] }
+fn _line(kind int) []str { return split(split(data_bodies(), "\n")[clampi(kind, 0, KINDS - 1)], "|") }
+
+fn body_name(k int) str { return _line(k)[0] }
+
+fn body_of(s World, kind int, x float, y float) Body {
+	p := _line(kind)
+	z := make([]float, 0)
+	for k in 2..9 { append(z, parse_float(p[k]) or NEVER) }
+	b := Body{kind: kind, x: x, y: y, dens: z[0], bounce: z[1], grip: z[2], r: z[3], hx: z[4], hy: z[5], pop: z[6], mat: s.mats.by_key[p[1]], id: s.next_id, t: 21.0, seen: -1}
+	if b.hx > 0.0 { b.r = sqrt(b.hx * b.hx + b.hy * b.hy) }     // the page scales by it
+	s.next_id += 1
+	return b
+}
 
 fn body_new(s World, kind int, x float, y float) {
-	if len(s.bodies) >= 60 { return }
-	dens := [0.24, 7.8, 1.1, 0.65, 2.7, 0.0008, 0.05][kind]
-	bounce := [0.35, 0.25, 0.8, 0.3, 0.15, 0.5, 0.75][kind]
-	r := [4.0, 4.0, 4.0, 5.0, 6.0, 6.0, 7.0][kind]
-	append(s.bodies, Body{kind: kind, x: x, y: y, r: r, dens: dens, bounce: bounce})
+	if kind == ROPE || kind == CHAIN {
+		_rope(s, kind, x, y)
+		return
+	}
+	if len(s.bodies) >= MAX_BODIES { return }
+	append(s.bodies, body_of(s, kind, x, y))
+}
+
+// Hangs down from x, y. An end that lies on a wall is nailed to it, one that lies on a body is tied to it.
+fn _rope(s World, kind int, x float, y float) {
+	if len(s.bodies) + LINKS > MAX_BODIES { return }
+	step := body_of(s, kind, x, y).r * 2.0
+	old := len(s.bodies)
+	last := 0
+	for k in 0..LINKS {
+		b := body_of(s, kind, x, min(y + float(k) * step, float(s.h) - 4.0))
+		b.to = last
+		b.tie = step
+		last = b.id
+		if k == 0 {
+			b.pin = _on_wall(s, b)
+			if !b.pin { for o in s.bodies[..old] { if depth_in(o, b.x, b.y, fast_cos(o.a), fast_sin(o.a)) > -2.0 {
+				b.to = o.id
+				b.tie = _apart(o, b) + 0.3
+				break
+			} } }
+		}
+		else if k == LINKS - 1 { for o in s.bodies[..old] { if o.to == 0 && o.id != s.bodies[old].to && depth_in(o, b.x, b.y, fast_cos(o.a), fast_sin(o.a)) > -2.0 {
+			o.to = b.id
+			o.tie = _apart(o, b) + 0.3
+			o.still = 0
+			break
+		} } }
+		append(s.bodies, b)
+	}
+}
+
+fn _apart(a Body, b Body) float { return max(b.r, sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))) }
+
+fn _on_wall(s World, b Body) bool {
+	x := int(b.x)
+	y := int(b.y)
+	if !inside(s, x, y) { return true }
+	for i in [y * s.w + x, y * s.w + x - 1, y * s.w + x + 1, (y - 1) * s.w + x, (y + 1) * s.w + x] { if s.ph[i] == RIGID && !is_soft(s.m[i]) { return true } }
+	return false
 }
 
 fn bodies_step(s World) {
-	g := s.gravity / 9.8 * 0.09
+	if len(s.bodies) == 0 { return }
+	_look(s)
+	n := len(s.bodies)
+	acc := make([]float, n * 2)
+	g := s.gravity / 9.8 * WEIGHT
+	most := 0.0
+	awake := false
+	for i, b in s.bodies {
+		if !(abs(b.x) + abs(b.y) + abs(b.vx) + abs(b.vy) + abs(b.w) < 1.0e6) {      // also when it is no number
+			b.x = clampf(float(s.w) * 0.5, 0.0, 9999.0)
+			b.y = 8.0
+			b.vx = 0.0
+			b.vy = 0.0
+			b.w = 0.0
+			b.a = 0.0
+		}
+		if b.pin {
+			b.vx = 0.0
+			b.vy = 0.0
+			if !_on_wall(s, b) { b.pin = false }
+			continue
+		}
+		if asleep(b) && abs(b.vx) + abs(b.vy) > 0.02 { b.still = 0 }
+		if asleep(b) { continue }
+		awake = true
+		_medium(s, b, acc, i, g)
+		if s.gravity != 0.0 { _dig(s, b, acc, i, g) }
+		most = max(most, abs(b.vx) + abs(b.vy) + abs(b.w) * body_size(b))
+	}
+	if !awake { return }
+	steps := clampi(int(most / 0.8) + 1, 1, 8)
+	ties := _ties(s)
+	for q in 0..steps { solve(s, acc, ties, 1.0 / float(steps)) }
+	for b in s.bodies {
+		if asleep(b) || b.pin { continue }
+		b.vx = clampf(b.vx, -FAST, FAST)
+		b.vy = clampf(b.vy, -FAST, FAST)
+		b.w = clampf(b.w, -1.0, 1.0)
+		if b.a > 6.2831853 { b.a -= 6.2831853 } else if b.a < 0.0 { b.a += 6.2831853 }
+		e := body_size(b)
+		if b.hx > 0.0 { e = min(b.hx, b.hy) }
+		b.x = clampf(b.x, e + 1.0, float(s.w) - e - 1.0)
+		b.y = clampf(b.y, e + 1.0, float(s.h) - e - 1.0)
+		if abs(b.vx) + abs(b.vy) + abs(b.w) * body_size(b) < 0.035 { b.still += 1 } else { b.still = 0 }
+		if asleep(b) {
+			b.vx = 0.0
+			b.vy = 0.0
+			b.w = 0.0
+			b.seen = -1
+		}
+	}
+}
+
+fn _ties(s World) []Tie {
+	out := make([]Tie, 0)
+	at := make(map[int]int)
+	for b in s.bodies { if b.to != 0 {
+		for i, o in s.bodies { at[o.id] = i }
+		break
+	} }
+	for i, b in s.bodies {
+		if b.to == 0 { continue }
+		if !has(at, b.to) {
+			b.to = 0
+			b.still = 0
+			continue
+		}
+		append(out, Tie{a: i, b: at[b.to], long: b.tie})
+		// One that moves pulls the next awake.
+		o := s.bodies[at[b.to]]
+		if b.still == 0 && asleep(o) && abs(b.vx) + abs(b.vy) > 0.08 { o.still = 0 }
+		if o.still == 0 && asleep(b) && abs(o.vx) + abs(o.vy) > 0.08 { b.still = 0 }
+		// The nail at the far end holds it too, so a heavy ball does not stretch a light rope.
+		far := b.tie
+		k := at[b.to]
+		for q in 0..LINKS * 3 {
+			e := s.bodies[k]
+			if e.pin {
+				if q > 0 { append(out, Tie{a: i, b: k, long: far}) }
+				break
+			}
+			if e.to == 0 || !has(at, e.to) { break }
+			far += e.tie
+			k = at[e.to]
+		}
+	}
+	return out
+}
+
+// Air and water around it: buoyancy of what it pushes aside, drag, wind and currents, splashes.
+fn _medium(s World, b Body, acc []float, k int, g float) {
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	size := body_size(b)
+	n := 0.0
+	wet := 0.0
+	leaves := 0
+	rho := 0.0
+	fx := 0.0
+	thick := 0
+	for y in clampi(int(b.y - size), 1, s.h - 2)..clampi(int(b.y + size), 1, s.h - 2) + 1 {
+		for x in clampi(int(b.x - size), 1, s.w - 2)..clampi(int(b.x + size), 1, s.w - 2) + 1 {
+			full := clampf(depth_in(b, float(x) + 0.5, float(y) + 0.5, c, d) + 0.5, 0.0, 1.0)     // part of the cell that it covers
+			if full == 0.0 { continue }
+			i := y * s.w + x
+			p := s.ph[i]
+			if p == LIQUID {
+				q := s.mats.dens[s.m[i]] * full
+				n += full
+				wet += full
+				rho += q
+				fx += q * (float(x) + 0.5 - b.x)
+				thick = max(thick, s.mats.visc[s.m[i]])
+			}
+			else if p == GAS {
+				n += full
+				rho += s.mats.gdens[s.m[i]] * full * 295.0 / max(40.0, s.t[i] + 273.0)
+			}
+			else if p == RIGID && is_soft(s.m[i]) { leaves += 1 }
+		}
+	}
+	acc[k * 2 + 1] = g
+	if n == 0.0 { return }
+	part := wet / n
+	rho = rho / n
+	// Some of what is around has to move with it.
+	heavy := b.dens + rho * 0.5
+	acc[k * 2 + 1] = g * (b.dens - rho) / heavy
+	if b.hx > 0.0 && wet > 0.0 {
+		// Buoyancy acts in the middle of the wet part: a plank lies down on water.
+		b.w += -g * fx / n / heavy * 3.0 / (b.hx * b.hx + b.hy * b.hy)
+	}
+	at := chunk_at(s, clampi(int(b.x), 1, s.w - 2), clampi(int(b.y), 1, s.h - 2))
+	ease := 0.7 - part * 0.35
+	ux := s.vx[at] * ease - b.vx
+	uy := s.vy[at] * ease - b.vy
+	speed := sqrt(ux * ux + uy * uy)
+	wide := min(size, body_area(b) / size * 0.5)
+	drag := (rho * (1.0 + 5.0 * (1.0 - part)) * speed * 0.4 + part * (0.02 + float(thick * thick) * 0.012)) / (heavy * wide)
+	drag += float(leaves) * 0.012 / (body_area(b) * b.dens + 1.0)
+	drag = drag / (1.0 + drag)
+	b.vx += ux * drag
+	b.vy += uy * drag
+	b.w = b.w * (0.999 - part * 0.03 - drag * 0.3)
+	if part > 0.0 && speed > 0.3 {
+		// It stirs the liquid; what is lighter than it follows it less.
+		s.vx[at] = clampf(s.vx[at] + b.vx * 0.05 * min(1.0, heavy), -4.0, 4.0)
+		s.vy[at] = clampf(s.vy[at] + b.vy * 0.05 * min(1.0, heavy), -4.0, 4.0)
+		wake_xy(s, int(b.x), int(b.y))
+	}
+	if part > b.wet + 0.03 && part < 0.9 && b.vy > 0.7 { _splash(s, b, size) }
+	b.wet = part
+}
+
+// Cells of the surface fly up at both sides.
+fn _splash(s World, b Body, size float) {
+	n := clampi(int(b.vy * size * min(1.0, b.dens + 0.2) * 0.8), 1, 14)
+	for q in 0..n {
+		side := 1.0 - float(rnd(s) & 1) * 2.0
+		x := int(b.x + between(s, -0.8, 0.8) * size)
+		if x < 2 || x > s.w - 3 { continue }
+		i := clampi(int(b.y - size), 1, s.h - 2) * s.w + x
+		while i < s.n - s.w * 2 && s.ph[i] == GAS { i += s.w }
+		if s.ph[i] != LIQUID { continue }
+		tx := int(b.x + side * (size + rndf(s) * 5.0))
+		ty := i / s.w - 1 - int(rndf(s) * b.vy * 3.0)
+		if !inside(s, tx, ty) || s.ph[ty * s.w + tx] != GAS { continue }
+		swap_cells(s, i, ty * s.w + tx)
+		wake(s, i)
+		wake_xy(s, tx, ty)
+	}
+}
+
+// What a grain of the ground bears: snow and mud little, dry sand and soil much.
+fn _firm(s World, i int) float {
+	id := s.m[i]
+	if id == M_AGUA { return 2.0 }
+	if id == M_TERRA || id == M_HUMUS || id == M_ARGILA { return clampf(5.0 + float(50 - s.ax[i]) * 1.25, 5.0, 30.0) }
+	if s.ph[i - s.w] == LIQUID { return 14.0 }
+	return 30.0
+}
+
+// How deep the body lies in the ground beside it.
+fn _sunk(s World, b Body, size float) float {
+	top := 0.0
+	for side in [-1.0, 1.0] {
+		x := clampi(int(b.x + side * (size + 5.0)), 1, s.w - 2)
+		y := clampi(int(b.y - size * 2.0), 1, s.h - 2)
+		if is_hard(s, y * s.w + x) { for q in 0..60 { if y > 1 && is_hard(s, (y - 1) * s.w + x) { y -= 1 } else { break } } }
+		while y < s.h - 2 && float(y) < b.y + size && !is_hard(s, y * s.w + x) { y += 1 }
+		top += float(y) * 0.5
+	}
+	return max(0.0, b.y + size - top)
+}
+
+// Under a weight, or before a fast body, the grains give way: it goes in, slower and slower, and what it
+// covers comes out at its sides.
+fn _dig(s World, b Body, acc []float, k int, g float) {
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	size := body_size(b)
+	speed := sqrt(b.vx * b.vx + b.vy * b.vy)
+	n := 0
+	under := 0
+	firm := 0.0
+	e := size + 1.0 + speed
+	for y in clampi(int(b.y - e), 1, s.h - 2)..clampi(int(b.y + e), 1, s.h - 2) + 1 {
+		for x in clampi(int(b.x - e), 1, s.w - 2)..clampi(int(b.x + e), 1, s.w - 2) + 1 {
+			i := y * s.w + x
+			if s.ph[i] != POWDER { continue }
+			deep := depth_in(b, float(x) + 0.5, float(y) + 0.5, c, d)
+			if deep < -0.9 - speed { continue }
+			n += 1
+			firm += _firm(s, i)
+			if deep > 0.5 && (float(y) + 0.5 - b.y) * g > 0.0 { under += 1 }
+			if deep > 0.9 && rnd(s) & 1 == 0 { _aside(s, b, i, x, size, speed) }
+		}
+	}
+	if n == 0 {
+		b.sinks = false
+		return
+	}
+	mud := firm / float(n) < 16.0
+	firm = firm / float(n) * (1.0 + _sunk(s, b, size) * 0.7)
+	load := body_area(b) / (2.0 * size) * max(0.0, b.dens - b.wet) * abs(g) / WEIGHT + 0.6 * b.dens * speed * speed
+	if load > firm * 1.25 { b.sinks = true } else if load < firm { b.sinks = false }
+	if !b.sinks {
+		if float(under) > body_area(b) * 0.12 {
+			// Buried: the grains around hold it.
+			acc[k * 2 + 1] = 0.0
+			b.vx = b.vx * 0.5
+			b.vy = b.vy * 0.5
+			b.w = b.w * 0.5
+		}
+		return
+	}
+	b.still = 0
+	slow := 1.0 / (1.0 + 4.0 * speed / (b.dens * size))
+	if mud { slow = slow * 0.75 }
+	b.vx = b.vx * slow
+	b.vy = b.vy * slow
+	b.w = b.w * 0.9
+}
+
+// Moves a grain to the first free place beside the body. False when there is none.
+fn _aside(s World, b Body, i int, x int, size float, speed float) bool {
+	side := 1
+	if float(x) + 0.5 < b.x { side = -1 }
+	for q in 0..6 {
+		if q == 3 { side = -side }
+		tx := int(b.x + float(side) * (size + 1.2 + float(q % 3) + rndf(s) * (1.0 + speed * 4.0)))
+		if tx < 1 || tx > s.w - 2 { continue }
+		y := clampi(int(b.y - size), 1, s.h - 2)
+		if s.ph[y * s.w + tx] != GAS && s.ph[y * s.w + tx] != LIQUID { continue }
+		while y < s.h - 2 && (s.ph[(y + 1) * s.w + tx] == GAS || s.ph[(y + 1) * s.w + tx] == LIQUID) && float(y) < b.y + size * 2.0 { y += 1 }
+		swap_cells(s, i, y * s.w + tx)
+		wake(s, i)
+		wake_xy(s, tx, y)
+		return true
+	}
+	return false
+}
+
+// Every fourth tick: heat, fire, bursting, melting; and whether the surroundings of a sleeper changed.
+fn _look(s World) {
 	k := 0
 	while k < len(s.bodies) {
 		b := s.bodies[k]
-		if _step(s, b, g) { k += 1 } else { remove(s.bodies, k) }
+		if (s.tick + b.id) & 3 == 0 && !_warm(s, b) {
+			remove(s.bodies, k)
+			for o in s.bodies { if abs(o.x - b.x) + abs(o.y - b.y) < 40.0 || o.to == b.id { o.still = 0 } }
+			continue
+		}
+		k += 1
 	}
-	for a in 0..len(s.bodies) { for c in a + 1..len(s.bodies) { _hit(s.bodies[a], s.bodies[c]) } }
 }
 
-fn _step(s World, b Body, g float) bool {
-	// 12 points on the edge and 5 inside feel what is around.
-	push := 0.0
-	nx := 0.0
-	ny := 0.0
-	hits := 0
-	drag := 0.0
-	hot := 0.0
-	flow_x := 0.0
-	flow_y := 0.0
-	for k in 0..12 {
-		ux := [1.0, 0.866, 0.5, 0.0, -0.5, -0.866, -1.0, -0.866, -0.5, 0.0, 0.5, 0.866][k]
-		uy := [0.0, 0.5, 0.866, 1.0, 0.866, 0.5, 0.0, -0.5, -0.866, -1.0, -0.866, -0.5][k]
-		x := clampi(int(b.x + ux * b.r), 0, s.w - 1)
-		y := clampi(int(b.y + uy * b.r), 0, s.h - 1)
-		i := y * s.w + x
-		hot = max(hot, s.t[i])
-		p := s.ph[i]
-		if p == RIGID || p == POWDER {
-			hits += 1
-			nx -= ux
-			ny -= uy
+// False when it is gone.
+fn _warm(s World, b Body) bool {
+	q := s.mats
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	size := body_size(b) + 1.0
+	hold := body_holds(s, b)
+	hot := -999.0
+	seen := int(s.gravity * 10.0) * 100000
+	air := -1
+	pick := rnd(s) % 7
+	for y in clampi(int(b.y - size), 1, s.h - 2)..clampi(int(b.y + size), 1, s.h - 2) + 1 {
+		for x in clampi(int(b.x - size), 1, s.w - 2)..clampi(int(b.x + size), 1, s.w - 2) + 1 {
+			deep := depth_in(b, float(x) + 0.5, float(y) + 0.5, c, d)
+			if deep < -0.8 || deep > 0.9 { continue }
+			i := y * s.w + x
+			id := s.m[i]
+			if id == M_BURACO { return false }
+			if s.ph[i] == LIQUID { seen += 50 } else if s.ph[i] != GAS { seen += 1 }
+			t := s.t[i]
+			if t > hot { hot = t }
+			if id == M_AR && (air < 0 || (x + y) % 7 == pick) { air = i }
+			e := t - b.t
+			if e < 0.05 && e > -0.05 { continue }
+			// The same rule as between two cells, so no heat is made or lost.
+			v := e * min(q.cond[b.mat], q.cond[id]) * 2.0
+			v = clampf(v, -abs(e) * 0.4 * min(q.cap[id], hold / 60.0), abs(e) * 0.4 * min(q.cap[id], hold / 60.0))
+			s.t[i] = t - v / q.cap[id]
+			b.t += v / hold
+			if e > 8.0 || e < -8.0 { warm_xy(s, x, y) }
 		}
-		else if p == LIQUID {
-			push += s.mats.dens[s.m[i]] / 12.0
-			drag += 0.004
-		} else { push += 0.00129 / 12.0 }
-		c := chunk_at(s, x, y)
-		flow_x += s.vx[c] / 12.0
-		flow_y += s.vy[c] / 12.0
 	}
-	b.vy += g * (1.0 - clampf(push / b.dens, 0.0, 3.0))
-	ease := min(1.0, 0.03 / (b.dens + 0.1))
-	b.vx += (flow_x * 0.5 - b.vx) * ease * 0.5
-	b.vy += (flow_y * 0.5 - b.vy) * ease * 0.5 * float_sign(abs(flow_y))
-	b.vx = b.vx * (0.999 - drag)
-	b.vy = b.vy * (0.999 - drag)
-	if hits > 0 {
-		d := sqrt(nx * nx + ny * ny)
-		if d > 0.01 {
-			nx = nx / d
-			ny = ny / d
-			v := b.vx * nx + b.vy * ny
-			if v < 0.0 {
-				b.vx -= nx * v * (1.0 + b.bounce)
-				b.vy -= ny * v * (1.0 + b.bounce)
-				b.vx = b.vx * 0.985
+	// A wind that would move it wakes it.
+	at := chunk_at(s, clampi(int(b.x), 1, s.w - 2), clampi(int(b.y), 1, s.h - 2))
+	if asleep(b) && s.vx[at] * s.vx[at] + s.vy[at] * s.vy[at] > (b.dens + b.wet * 0.5) * b.r / (2.0 + b.wet * 400.0) { b.still = 0 }
+	if seen != b.seen {
+		if b.seen >= 0 { b.still = 0 }
+		b.seen = seen
+	}
+	if hot > b.pop || b.t > b.pop {
+		_burst(s, b)
+		return false
+	}
+	if b.t > q.mp[b.mat] + 1.0 && q.fl[b.mat] & F_BURNS == 0 {
+		_spill(s, b, b.mat, int(body_area(b) * min(1.0, b.dens)), b.t)
+		say(s, "corpo_l", "${body_name(b.kind)}: derreteu a ${int(b.t)} °C.")
+		return false
+	}
+	if q.fl[b.mat] & F_BURNS == 0 { return true }
+	if b.fire == 0 && b.wet < 0.3 && air >= 0 && (b.t > q.ign[b.mat] || (hot > q.ign[b.mat] + 40.0 && rnd(s) & 15 == 0)) { b.fire = 1 }
+	if b.fire > 0 { return _burning(s, b, air) }
+	return true
+}
+
+fn _burning(s World, b Body, air int) bool {
+	q := s.mats
+	if b.wet > 0.35 {
+		b.fire = 0
+		b.t = min(b.t, 95.0)
+		return true
+	}
+	if air < 0 || s.o2[chunk_of(s, air)] < O2_FIRE {
+		if air >= 0 && rnd(s) & 7 == 0 { put(s, air, M_FUMACA, 120.0) }
+		b.fire = 0
+		b.t = min(b.t, q.ign[b.mat] - 60.0)
+		return true
+	}
+	o := chunk_of(s, air)
+	s.o2[o] = max(0.0, s.o2[o] - 0.012)
+	s.co2[o] += 0.03
+	b.fire += 1
+	b.still = 0
+	b.t = min(b.t + 4.0, q.ign[b.mat] + q.heat[b.mat])
+	if s.m[air] == M_AR { flame(s, air, 500.0 + q.heat[b.mat], b.mat) }
+	pace := float(q.rate[b.mat]) * 0.0006 * max(1.0, 4.0 / body_size(b))      // thin things burn fast
+	b.burnt += pace
+	k := 1.0 - pace
+	b.r = b.r * k
+	b.hx = b.hx * k
+	b.hy = b.hy * k
+	if b.burnt < 1.0 { return true }
+	ash := q.ash[b.mat]
+	if ash == 0 { ash = M_CINZA }
+	_spill(s, b, ash, int(body_area(b) * 0.3) + 1, 300.0)
+	return false
+}
+
+fn _burst(s World, b Body) {
+	c := chunk_at(s, int(b.x), int(b.y))
+	s.p[c] += 4.0
+	if b.kind == 5 { _spill(s, b, 2, 10, b.t) }     // helium
+	_spill(s, b, b.mat, 3, min(b.t, 100.0))
+	label(s, int(b.y) * s.w + int(b.x), "pá!")
+	for o in s.bodies { if o.id != b.id {
+		dx := o.x - b.x
+		dy := o.y - b.y
+		d := dx * dx + dy * dy + 1.0
+		if d < 400.0 {
+			o.vx += dx / d * 0.3 / (o.dens + 0.2)
+			o.vy += dy / d * 0.3 / (o.dens + 0.2)
+		}
+	} }
+}
+
+// The body becomes n cells of a material. Liquid that is in the way goes up to the surface.
+fn _spill(s World, b Body, id int, n int, t float) {
+	left := n
+	for r in 0..int(body_size(b)) + 12 {
+		for y in int(b.y) - r..int(b.y) + r + 1 {
+			for x in int(b.x) - r..int(b.x) + r + 1 {
+				if left <= 0 { return }
+				if max(abs(x - int(b.x)), abs(y - int(b.y))) != r || !inside(s, x, y) { continue }
+				i := y * s.w + x
+				if make_room(s, i) {
+					put(s, i, id, t)
+					left -= 1
+				}
 			}
-			b.x += nx * 0.25 * float(min(hits, 4))
-			b.y += ny * 0.25 * float(min(hits, 4))
 		}
 	}
-	b.vx = clampf(b.vx, -5.0, 5.0)
-	b.vy = clampf(b.vy, -5.0, 5.0)
-	b.x = clampf(b.x + b.vx, b.r + 1.0, float(s.w) - b.r - 2.0)
-	b.y = clampf(b.y + b.vy, b.r + 1.0, float(s.h) - b.r - 2.0)
-	b.a += b.vx / b.r
-	// Splash: a fast body stirs the liquid around it.
-	if drag > 0.0 && abs(b.vx) + abs(b.vy) > 0.4 {
-		c := chunk_at(s, int(b.x), int(b.y))
-		s.vx[c] = clampf(s.vx[c] + b.vx * 0.12, -4.0, 4.0)
-		s.vy[c] = clampf(s.vy[c] + b.vy * 0.12, -4.0, 4.0)
-		wake_xy(s, int(b.x), int(b.y))
-	}
-	burst := [400.0, 1500.0, 350.0, 450.0, 1300.0, 90.0, 130.0][b.kind]
-	return hot < burst
-}
-
-fn float_sign(x float) float {
-	if x > 0.02 { return 1.0 }
-	return 0.0
-}
-
-fn _hit(a Body, b Body) {
-	dx := b.x - a.x
-	dy := b.y - a.y
-	d := sqrt(dx * dx + dy * dy) + 0.001
-	o := a.r + b.r - d
-	if o <= 0.0 { return }
-	ma := a.dens * a.r * a.r + 0.01
-	mb := b.dens * b.r * b.r + 0.01
-	k := mb / (ma + mb)
-	ux := dx / d
-	uy := dy / d
-	a.x -= ux * o * k
-	a.y -= uy * o * k
-	b.x += ux * o * (1.0 - k)
-	b.y += uy * o * (1.0 - k)
-	v := (a.vx - b.vx) * ux + (a.vy - b.vy) * uy
-	if v > 0.0 {
-		e := (1.0 + min(a.bounce, b.bounce)) * v
-		a.vx -= ux * e * k
-		a.vy -= uy * e * k
-		b.vx += ux * e * (1.0 - k)
-		b.vy += uy * e * (1.0 - k)
-	}
-}
-
-test "cork floats and steel sinks" {
-	s := world_new(96, 64, 2)
-	for y in 30..63 { for x in 1..95 { put(s, y * 96 + x, M_AGUA, 20.0) } }
-	body_new(s, 0, 30.0, 45.0)
-	body_new(s, 1, 60.0, 20.0)
-	for k in 0..900 { bodies_step(s) }
-	assert s.bodies[0].y < 34.0
-	assert s.bodies[1].y > 54.0
 }

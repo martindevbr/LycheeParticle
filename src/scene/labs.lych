@@ -364,7 +364,17 @@ fn _playground(s World) {
 	box(s, M_MADEIRA, 376, h - 74, 448, h - 71, 20.0)
 	box(s, M_POLVORA, 400, h - 20, 424, h - 13, 20.0)
 	box(s, M_ESTOPIM, 425, h - 14, 438, h - 13, 20.0)
-	for k in 0..KINDS { body_new(s, k, 40.0 + float(k) * 34.0, 40.0) }
+	for k in 0..ROPE { body_new(s, k, 40.0 + float(k) * 34.0, 40.0) }
+	// A pendulum on a rope, a weight on a chain, a pile of boxes to knock over, a seesaw.
+	box(s, M_ACO, 340, h - 176, 470, h - 174, 20.0)
+	for k in 0..2 {
+		x := 370.0 + float(k) * 50.0
+		body_new(s, 1 + k * 3, x, float(h - 173 + 29))
+		body_new(s, [ROPE, CHAIN][k], x, float(h - 173))
+	}
+	for k in 0..5 { body_new(s, 7, 474.0, float(h - 17 - k * 10)) }
+	box(s, M_GRANITO, 355, h - 18, 357, h - 13, 20.0)
+	body_new(s, 8, 356.0, float(h - 21))
 	body_new(s, 2, 262.0, float(h - 130))
 	body_new(s, 1, 200.0, 60.0)
 }
