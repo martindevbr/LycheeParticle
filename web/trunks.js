@@ -14,6 +14,7 @@ export const FLOATS = 7;      // of a corner: x, y, across, along, radius, angle
 const lists = new Map();      // the species whose wood may have a colour, looked up once for each colour
 function woods(pix, i, v) { let l = lists.get(v); if (l === undefined) { l = []; each(pix, i, p => { if (WOODY.has(p.shape)) l.push(p); return false; }); if (!l.length) l = null; if (lists.size > 30000) lists.clear(); lists.set(v, l); } return l; }
 
+const BESIDE = [-1, 1, -2, 2, -4, 4, -7, 7];
 export function makeTrunks() {
   let boughs = [], fill = [], cells = [], was = [], mark = 0, axes = [], data = new Float32Array(0), used = 0, palette = [], version = 0;
 
@@ -110,7 +111,7 @@ export function makeTrunks() {
       rows.forEach((q, n) => { const some = rows.slice(Math.max(0, n - 4), n + 5), m = k => Math.round(some.reduce((v, o) => v + o[k] - o[1], 0) / some.length) + q[1], l = Math.max(0, m(2)), r = Math.min(w - 1, m(3)), o = [q[0], q[1], l, r]; boughs.push(o); let from = 0; for (let k = l; k <= r; k++) { const i = q[0] * w + k; if (leaf(i)) from = i; else if (from || leaf(i + 1)) fill.push(i, from || i + 1); } });
     }
   }
-  function hide(all, raw) { for (let k = 0; k < cells.length; k++) { const i = cells[k]; if (raw[i] !== was[k]) continue; let to = 0; for (const d of [-1, 1, -2, 2, -4, 4, -7, 7]) if (raw[i + d] >>> 29 === 2) { to = raw[i + d]; break; }
+  function hide(all, raw) { for (let k = 0; k < cells.length; k++) { const i = cells[k]; if (raw[i] !== was[k]) continue; let to = 0; for (let q = 0; q < 8; q++) if (raw[i + BESIDE[q]] >>> 29 === 2) { to = raw[i + BESIDE[q]]; break; }
     if (!to) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && i * 0.618 % 1 < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
     for (let k = 0; k < fill.length; k += 2) { const c = raw[fill[k]] >>> 29; if ((c === 0 || c === 1 && all[fill[k]] === 0) && raw[fill[k + 1]] >>> 29 === 5) all[fill[k]] = raw[fill[k + 1]]; } }
   return { step, hide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get mesh() { return { data, used, palette, version }; } };

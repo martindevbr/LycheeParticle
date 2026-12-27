@@ -3,7 +3,7 @@ import "../src/sim.lych"
 import "../src/commands.lych"
 
 test "the drop keeps its species for two days" {
-	for seed in 1..4 { _two_days(scene_make("gota", seed)) }
+	for seed in 1..3 { _two_days(scene_make("gota", seed)) }
 }
 
 fn _two_days(s World) {

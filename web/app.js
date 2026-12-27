@@ -129,7 +129,7 @@ function paint(now) {
 // The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again
 // after some calm; when that fails it waits twice as long before the next try.
 function pace(ms) {
-  if (document.hidden || ms >= 100) return; mean += (ms - mean) * 0.04; if (mean > 18) { heavy += ms; light_ = 0; } else { heavy = 0; if (mean < 17.4) light_ += ms; }
+  if (document.hidden || ms >= 100) return; mean += (ms - mean) * 0.04; if (mean > 18) { heavy += ms; light_ = 0; } else { heavy = 0; if (mean < 11 || mean > 16.3 && mean < 17.2) light_ += ms; }      // well below, or held at 60 by the screen
   if (heavy > 2000 && renderer.grade < renderer.grades - 1) { if (light_ === 0 && risen) { tries = Math.min(240, tries * 2); risen = false; } renderer.grade++; heavy = 0; mean = 16.7; }
   if (light_ > tries * 1000 && renderer.grade > 0) { renderer.grade--; light_ = 0; risen = true; }
 }

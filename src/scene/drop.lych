@@ -13,7 +13,7 @@ fn drop_make(s World) {
 	s.base_temp = 22.0
 	for x in 1..s.w - 1 {
 		bed := s.h - 4 - int(noise1(float(x) / 13.0, 5) * 3.0)
-		for y in 1..s.h - 1 {
+		for y in 6..s.h - 1 {      // some air above, so that what falls in finds room for the water it pushes away
 			id := M_AGUA
 			if y >= bed { id = M_AREIA }
 			put(s, y * s.w + x, id, 22.0)
@@ -40,7 +40,7 @@ fn drop_make(s World) {
 }
 
 fn _grow(s World, key str, x int) {
-	y := 4
+	y := 8
 	while y < s.h - 2 && s.ph[y * s.w + x] == LIQUID { y += 1 }
 	sp := flora_find(s.flora, key)
 	if sp >= 0 { grow_now(s, sp, x, y - 1, 1.0) }
@@ -52,7 +52,7 @@ fn _place(s World, k int) {
 	near := key == "hidra" || key == "vorticela" || key == "estentor" || key == "tardigrado" || key == "nematoide"
 	for try in 0..400 {
 		x := between(s, 3.0, float(s.w - 3))
-		y := between(s, 3.0, float(s.h - 7))
+		y := between(s, 7.0, float(s.h - 7))
 		i := int(y) * s.w + int(x)
 		if s.ph[i] != LIQUID { continue }
 		if near && s.ph[i + s.w] != RIGID && s.ph[i - 1] != RIGID && s.ph[i + 1] != RIGID { continue }

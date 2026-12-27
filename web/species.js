@@ -27,6 +27,7 @@ const all = (pix, i) => table.get((pix[i * 4] << 16) + (pix[i * 4 + 1] << 8) + p
 // In water only plants of the water count, on land the others first. Returns whether most cells were known.
 export function sort(pix, w, group, out, wet) {
   const maybe = (pix, i) => { const c = all(pix, i); if (c.length < 2 && !wet) return c; const own = c.filter(n => list[n].group === "agua" === wet); return own.length || wet ? own : c; };
+  if (own) { let some = 0; for (const i of group) { const o = own[i]; out[i] = o && pix[i * 4 + 3] !== 191 ? own[ownW * ownH + o - 1] - 1 : -1; if (out[i] >= 0) some++; } if (some > group.length * 0.3) return true; }
   let sure = 0, leaves = 0; for (const i of group) out[i] = -2;
   for (const i of group) {
     if (pix[i * 4 + 3] === 191) { out[i] = -1; continue; } leaves++;

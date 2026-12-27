@@ -17,7 +17,15 @@ export function makePlants() {
   const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), FLOWER = 191;      // leaf, extra 31
   let blossoms = [], leafy = [], blade_ = new Uint8Array(0), dust = [], litter = [], lastPix = null, who = new Int16Array(0), list = [], turf = [], hide = [], old = new Map(), count = 0, drawn = 0, w = 0, h = 0, out = null;
 
-  function read(f) {
+  // The search for the plants is long. It runs in slices on one frame, with lists of its apart, and what is shown
+  // stays the last complete result; only a new world or a new nearness of the camera is read at once.
+  const take = () => ({ blossoms, leafy, blade_, dust, litter, who, list, turf, hide }), give = s => { ({ blossoms, leafy, blade_, dust, litter, who, list, turf, hide } = s); };
+  let work = null, apart = null, until = 0; const late = () => performance.now() > until;
+  function begin(f) { work = read(f); apart = take(); apart.who = new Int16Array(f.w * f.h); }
+  function go(ms) { const shown = take(); give(apart); until = performance.now() + ms; const end = work.next().done; if (end) { work = apart = null; } else { apart = take(); give(shown); } return end; }
+  function readNow(f) { work = null; begin(f); while (!go(1e9)); }
+
+  function* read(f) {
     const { pix } = f; if (f.w !== w || f.h !== h) old.clear(); w = f.w; h = f.h;
     const n = w * h, seen = new Uint8Array(n), gone = new Uint8Array(n), kind = i => gone[i] ? 0 : pix[i * 4 + 3] >> 5; dust = []; list = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; const loose = []; if (who.length !== n) who = new Int16Array(n);
     blade_ = new Uint8Array(n);
@@ -31,25 +39,27 @@ export function makePlants() {
     // lie on the ground instead, and nothing grows on them.
     const put = (i, wet, what) => { const x = i % w; let y = i / w | 0; for (; y < h - 1; y++) { const c = kind(y * w + x); if (c === 1 || c === 6 || c === 2 && !wet) break; } litter.push({ x: x + 0.5, y, c: [0, 1, 2].map(k => pix[i * 4 + k]), what, seed: i * 0.618 % 1 }); };
     for (let s = w; s < n - w; s++) {
+      if (s % 4096 === 0 && late()) yield;
       if (seen[s] || pix[s * 4 + 3] !== 33 || kind(s + w) !== 5) continue;
       const q = [s]; seen[s] = 1; for (let k = 0; k < q.length && q.length < 500; k++) for (const d of [1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1]) { const j = q[k] + d; if (j >= 0 && j < n && !seen[j] && kind(j) === 1) { seen[j] = 1; q.push(j); } }
       if (q.length < 500) for (const i of q) if (pix[i * 4 + 3] === 33) { gone[i] = 1; dust.push(i); }
     }
     for (let k = 0; k < dust.length; k += 4) put(dust[k], false, "seed");
-    seen.fill(0); for (let i = 0; i < n; i++) if (kind(i) === 5 && pix[i * 4 + 3] !== FLOWER && petal(pix, i)) pix[i * 4 + 3] = FLOWER;
+    seen.fill(0); for (let i = 0; i < n; i++) if (i % 4096 === 0 && late()) yield; else if (kind(i) === 5 && pix[i * 4 + 3] !== FLOWER && petal(pix, i)) pix[i * 4 + 3] = FLOWER;
     for (let s = 0; s < n; s++) {
+      if (s % 2048 === 0 && late()) yield;
       if (seen[s] || kind(s) !== 5) continue;
       const group = [s]; seen[s] = 1; let inner = 0, held = false;
       for (let k = 0; k < group.length; k++) { const i = group[k], x = i % w; let near = 0; for (let d = 0; d < 8; d++) { const X = x + SIDE[d][0], j = i + SIDE[d][0] + SIDE[d][1] * w; if (X < 0 || X >= w || j < 0 || j >= n) continue; const c = kind(j); if (c === 1 || c === 6) held = true; if (c !== 5) continue; if (d < 4) near++; if (!seen[j]) { seen[j] = 1; group.push(j); } } if (near === 4) inner++; }
       let damp = 0; for (let k = 0; k < group.length; k += 3) if (wetAt(group[k])) damp += 3;
       if (!held && !damp) { drop(group, false); continue; }
-      if (known() && sort(pix, w, group, who, damp > group.length * 0.4)) { bySpecies(group, f, firm, kind, loose, wetAt); continue; }
+      if (known() && sort(pix, w, group, who, damp > group.length * 0.4)) { yield* bySpecies(group, f, firm, kind, loose, wetAt); if (late()) yield; continue; }
       const roots = group.filter(i => i + w < n && soil(i) && firm(i)).map(i => ({ i, x: i % w, y: i / w | 0, cells: [] }));
       if (!roots.length && wetAt(s)) { loose.push(group); continue; }
       if (!roots.length || inner / group.length > 0.30 || group.length > 30 && inner / group.length > 0.22 && roots.length < 3) continue;
       roots.sort((a, b) => a.x - b.x);
       for (const i of group) { const x = i % w, y = i / w | 0; let best = null, d = 1e9; for (const r of roots) { const e = Math.abs(r.x - x) + Math.max(0, y - r.y) * 9; if (e < d) { d = e; best = r; } } best.cells.push([x, y, i]); hide.push(i); }
-      for (const r of roots) shape(r, f);
+      for (const r of roots) { shape(r, f); if (late()) yield; }
     }
     // In water a leaf may be bitten through: pieces near each other are one ribbon again, tied to the
     // plant where it is near. Larger pieces get a stem down to the bed, or drift when they are far from it.
@@ -58,13 +68,14 @@ export function makePlants() {
     const near2 = (a, b) => { let best = null, d = 8; for (const p of a) for (const q of b) { const e = Math.hypot(p[0] - q[0], p[1] - q[1]); if (e < d) { d = e; best = q; } } return best; };
     const strands = [];
     for (const q of loose) {
+      if (late()) yield;
       hide.push(...q); const cells = q.map(i => [i % w, i / w | 0, i]);
       if (q.length < 14 && q.sp?.shape !== "pad") { let s = { cells }; for (let k = strands.length - 1; k >= 0; k--) if (near2(strands[k].cells, s.cells)) { s = { cells: strands[k].cells.concat(s.cells) }; strands.splice(k, 1); } strands.push(s); continue; }
       let low = q[0]; for (const i of q) if (i > low) low = i; const x = low % w, y = low / w | 0;
       let bed = y + 1; while (bed < h - 1 && kind(bed * w + x) !== 1 && kind(bed * w + x) !== 6) bed++;
       shape({ i: low, x, y: bed - 1, cells, sp: q.sp?.shape === "pad" ? q.sp : null, free: true }, f);
     }
-    for (let k = 0; k < strands.length; k++) {      // a wide gap in the chain: these are two leaves
+    for (let k = 0; k < strands.length; k++) { if (late()) yield;      // a wide gap in the chain: these are two leaves
       const { cells } = strands[k]; chain(cells); const cut = cells.findIndex((c, i) => i && Math.hypot(c[0] - cells[i - 1][0], c[1] - cells[i - 1][1]) > 4.5); if (cut > 0) strands.push({ cells: cells.splice(cut) });
       let tie = null, d = 1e9; for (const p of list) if (p.wet && Math.abs(p.x - cells[0][0]) < 40) { const q = near2(cells, p.cells); if (q) { const e = near2([q], cells), l = Math.hypot(q[0] - e[0], q[1] - e[1]); if (l < d) { d = l; tie = q; } } }
       if (tie && Math.hypot(tie[0] - cells[0][0], tie[1] - cells[0][1]) > Math.hypot(tie[0] - cells[cells.length - 1][0], tie[1] - cells[cells.length - 1][1])) cells.reverse();
@@ -74,7 +85,7 @@ export function makePlants() {
       list.push({ id: a[2], x: a[0] + 0.5, y: a[1] + 1, tall: 1 + Math.max(...way.map(q => q[1])) - Math.min(...way.map(q => q[1])), pads: [], lean: 0, wide: Math.max(...xs) - Math.min(...xs), color: c, wet: true, tied: !!tie, line, seed: a[2] * 0.618 % 1, cells: [], leaves: [], flowers: [], many: cells.length });
     }
     // The edge of living soil in the open is grassy: near plants, not in water, not on sand or rock.
-    turf = []; const alive = new Uint8Array(w); for (let i = 0; i < n; i++) if (kind(i) === 5 && (kind(Math.max(0, i - w)) !== 2)) alive[i % w] = 1;
+    if (late()) yield; turf = []; const alive = new Uint8Array(w); for (let i = 0; i < n; i++) if (kind(i) === 5 && (kind(Math.max(0, i - w)) !== 2)) alive[i % w] = 1;
     for (let x = 0; x < w; x++) {
       let near = 0; for (let d = -14; d <= 14; d++) near += alive[x + d] || 0; if (!near) continue;
       for (let y = 1, open = false; y < h; y++) { const i = y * w + x, c = kind(i); if (c === 0 || c === 3 || c === 5) { open = true; continue; } if (c !== 1) break; const a = pix[i * 4], b = pix[i * 4 + 1], q = pix[i * 4 + 2]; if (open && y + 6 < h && firm(i - w) && pix[i * 4 + 3] === 33 && a > q * 1.18 && a * 0.35 + b * 0.5 + q * 0.15 < 118) { turf.push([x, y, Math.min(1, near / 12)]); break; } break; }
@@ -83,10 +94,10 @@ export function makePlants() {
   }
   // Plants that grew into each other are told apart by species: slender ones become blades, the others
   // keep their crown and get flowers and fruit upon it.
-  function bySpecies(group, f, firm, kind, loose, wetAt) {
+  function* bySpecies(group, f, firm, kind, loose, wetAt) {
     const { pix } = f, parts = new Map(), n = w * h, near = [1, -1, w, -w, w + 1, w - 1, -w - 1, 1 - w], bunches = [];
     const open = new Set(group.filter(i => pix[i * 4 + 3] === FLOWER));
-    for (const s of open) {      // each flower whole: its species is one around it that has this colour, or the nearest
+    for (const s of open) { if (late()) yield;      // each flower whole: its species is one around it that has this colour, or the nearest
       const q = [s], tally = new Map(); open.delete(s); for (let k = 0; k < q.length; k++) for (const d of near) if (open.has(q[k] + d) && q.length < 48 && Math.abs(pix[q[k] * 4] - pix[(q[k] + d) * 4]) + Math.abs(pix[q[k] * 4 + 2] - pix[(q[k] + d) * 4 + 2]) < 110) { open.delete(q[k] + d); q.push(q[k] + d); }
       const c = [0, 1, 2].map(k => q.reduce((v, i) => v + pix[i * 4 + k], 0) / q.length), first = [0, 1, 2].map(k => pix[s * 4 + k]);
       for (let r = 1; r < 5; r++) for (const i of q) for (const d of near) { const s = who[i + d * r]; if (s >= 0 && kind(i + d * r) === 5) tally.set(s, (tally.get(s) || 0) + 1 / r); }
@@ -99,6 +110,7 @@ export function makePlants() {
     for (const a of bunches) if (a.s >= 0 && flowerKind(plant(a.s)) === "sun") for (const b of bunches) if (b.s !== a.s && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 6 && b.first[0] > b.first[2] * 1.4 && !isGreen(b.first) && (b.s < 0 || !flowers(plant(b.s), b.first))) b.s = a.s;
     for (const i of group) { const s = who[i]; if (s >= 0 && SLIM.has(plant(s).shape) && pix[i * 4 + 3] !== FLOWER) { if (!parts.has(s)) parts.set(s, []); parts.get(s).push(i); } }
     for (const [s, cells] of parts) {
+      if (late()) yield;
       const sp = plant(s), foot = cells.filter(i => i + w < n && firm(i)).map(i => [i % w, i / w | 0, i]).sort((a, b) => a[0] - b[0]);
       if (!foot.length) { if (cells.some(wetAt)) loose.push(Object.assign(cells, { sp })); continue; }
       const roots = []; for (const [x, y, i] of foot) { const q = roots[roots.length - 1]; if (q && x - q.x1 <= 1 && x - q.x0 < (sp.shape === "grass" ? 4 : 2)) { q.x1 = x; q.y = Math.max(q.y, y); } else roots.push({ i, x0: x, x1: x, y, cells: [], sp }); }
@@ -110,9 +122,9 @@ export function makePlants() {
       const owner = (x, y) => { let best = null, d = 1e9; for (const q of roots) { const e = Math.abs(q.x - x) + Math.max(0, y - q.y) * 9; if (e < d) { d = e; best = q; } } return best; };
       for (const i of cells) { const x = i % w, y = i / w | 0; hide.push(i); blade_[i] = 1; owner(x, y).cells.push([x, y, i]); }
       for (const b of bunches) if (b.s === s && !b.own) { const o = owner(b.x, b.lo); if (Math.abs(o.x - b.x) > (sp.shape === "pad" ? 16 : 3 + (o.y - b.y) * 0.25)) continue; b.own = true; hide.push(...b.cells); (o.flowers ||= []).push(b); }
-      for (const q of roots) if (q.cells.length > 1 || q.flowers || roots.length < 3) shape(q, f);
+      for (const q of roots) if (q.cells.length > 1 || q.flowers || roots.length < 3) { shape(q, f); if (late()) yield; }
     }
-    for (const b of bunches) if (!b.own) crownFlower(b, pix, kind, bunches);
+    for (const b of bunches) if (!b.own) { crownFlower(b, pix, kind, bunches); if (late()) yield; }
   }
   // Flowers, fruit and traps of a crown: each hangs from the nearest leaf or branch by a stalk of its own,
   // and the crown closes over its cells. Without anything near it, it has fallen and lies on the ground.
@@ -151,15 +163,19 @@ export function makePlants() {
     const wide = Math.max(...r.cells.map(q => q[0])) - Math.min(...r.cells.map(q => q[0]));
     list.push({ sp: r.sp, pads: pads.map(q => [(q[0] + q[1]) / 2 - r.x, (q[1] - q[0]) / 2 + 0.8]), girth: r.girth || 1, id: r.i, x: r.x + 0.5, y: r.y + 1.3, tall, lean: tip - r.x, free: r.free, stem: wet && (!green(color) || r.free), cells: r.cells.map(q => [q[0], q[1]]), wide, color, wet, seed, leaves, flowers: flowers.map(q => ({ ...q, dx: q.x - r.x, up: r.y - q.y + 0.5 })), many: r.cells.length });
   }
+  const ASIDE = [-1, 1, -2, 2, -3, 3, -4, 4, -6, 6];
   let hour = 0.5, readAt = 0; const ambient = makeAmbient();
   function strip(f, on, blades = true) {
     hour = f.info?.time ?? hour;
-    lastPix = f.pix; if (!on) { trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
-    if (count++ >= readAt || f.w !== w || f.h !== h || blades !== near) { near = blades; const from = performance.now(); if (blades) read(f); else { list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } readAt = count + Math.max(10, Math.min(60, (performance.now() - from) * 3)); }      // the dearer the search, the rarer
+    lastPix = f.pix; if (!on) { work = null; trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
+    if (f.w !== w || f.h !== h || blades !== near) {
+      near = blades; if (blades) readNow(f); else { work = null; list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } readAt = count + 10;
+    } else if (work) { if (go(2)) readAt = count + 10; } else if (blades && count >= readAt) begin(f);
+    count++;
     if (count % 10 === 1) corals.read(f); trunks.step(f, count % 24 === 3 || count < 3);
     if (!out || out.length !== f.pix.length) out = new Uint8Array(f.pix.length); out.set(f.pix);
     const all = new Uint32Array(out.buffer), raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4);
-    for (const i of hide) { if (raw[i] >>> 29 !== 5) continue; let to = 0; for (const d of [-1, 1, -2, 2, -3, 3, -4, 4, -6, 6]) { const v = raw[i + d] || 0; if (v >>> 29 === 2) { to = v; break; } }
+    for (const i of hide) { if (raw[i] >>> 29 !== 5) continue; let to = 0; for (let k = 0; k < 10; k++) { const v = raw[i + ASIDE[k]] || 0; if (v >>> 29 === 2) { to = v; break; } }
       if (!to) { let a = 0, b = 0; for (let d = 1; d < 6; d++) { if (!a && raw[i - d] >>> 29 === 1) a = raw[i - d]; if (!b && raw[i + d] >>> 29 === 1) b = raw[i + d]; } if (a && b) to = a; } all[i] = to; }      // a stem in front of a wall leaves the wall
     for (const i of dust) if (raw[i] >>> 29 === 1) all[i] = raw[i - 1] >>> 29 === 2 ? raw[i - 1] : raw[i + 1] >>> 29 === 2 ? raw[i + 1] : 0;
     for (let k = 0; k < leafy.length; k += 2) { const i = leafy[k], v = raw[leafy[k + 1]]; if (raw[i] >>> 29 === 5) all[i] = leafy[k + 1] && v >>> 29 === 5 ? v : 0; }
@@ -171,11 +187,11 @@ export function makePlants() {
   let air = [], trace = [], near = null;
   function bubbles(all, raw) {
     const found = [], n = raw.length - 3 * w, liquid = i => all[i] >>> 29 === 2;
-    for (let i = 3 * w; i < n && found.length < 600; i++) {
-      const c = raw[i] >>> 29; if (c !== 0 && c !== 3) continue;
-      const a = liquid(i - 1) ? 1 : liquid(i - 2) ? 2 : 0; if (!a) continue;
+    for (let i = 3 * w, wet = -9; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
+      const c = all[i] >>> 29; if (c === 2) { wet = i; continue; } if (i - wet > 2) continue; const own = raw[i] >>> 29; if (own !== 0 && own !== 3) continue;
+      const a = i - wet;
       const up = liquid(i - w) || liquid(i - 2 * w) || liquid(i - 3 * w); if (!up || !(liquid(i + 1) || liquid(i + 2))) continue;
-      found.push([i % w + 0.5, (i / w | 0) + 0.5]); all[i] = all[i - a];
+      found.push([i % w + 0.5, (i / w | 0) + 0.5]); all[i] = all[i - a]; wet = i;
     }
     // The engine lets a bubble cross the water in a few ticks. Each one is shown at the pace the eye
     // expects: it starts where the gas was first seen and rises by itself (drawAir) up to the surface.
@@ -189,7 +205,8 @@ export function makePlants() {
   function level(all) {
     if (surface.length !== w * 2) { surface = new Float32Array(w * 2); line = new Float32Array(w).fill(-99); }
     const top = new Float32Array(w).fill(-1), kind = i => all[i] >>> 29, LIQ = i => kind(i) === 2, loose = i => { const c = kind(i); return c === 0 || c === 3; };
-    for (let x = 0; x < w; x++) { surface[x * 2] = -99; surface[x * 2 + 1] = 0; for (let y = 1; y < h - 2; y++) { const i = y * w + x, c = kind(i); if (c === 2) { if (LIQ(i + w) && LIQ(i + 2 * w)) { top[x] = y; break; } } else if (c !== 0 && c !== 3 && c !== 5) break; } }
+    for (let x = 0; x < w; x++) { surface[x * 2] = -99; surface[x * 2 + 1] = 0; const from = line[x] > 16 && kind((line[x] - 14 | 0) * w + x) === 0 ? line[x] - 14 | 0 : 1; for (let y = from; y < h - 2; y++) {      // begins near the line of the last picture
+       const i = y * w + x, c = kind(i); if (c === 2) { if (LIQ(i + w) && LIQ(i + 2 * w)) { top[x] = y; break; } } else if (c !== 0 && c !== 3 && c !== 5) break; } }
     // something stands or floats in the water: the line goes on behind it when there is water beneath
     for (let x = 1, from = -1; x < w; x++) {
       if (top[x] >= 0) { from = x; continue; } if (from < 0 || x - from > 1) continue; let b = x; while (b < w && top[b] < 0 && b - from < 30) b++;
