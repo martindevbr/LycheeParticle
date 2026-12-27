@@ -1,0 +1,117 @@
+// How each shape of animal moves, one per line; a line with the key of a species goes before that of its shape.
+//   shape or key | way | habits | go | rest | jump | sit
+// way, on the ground and on the floor of the water:
+//   creep slowly and steadily; walk with short stops; trail in lines, as ants; dash in bursts and freeze between;
+//   jump sits still and leaps; hop a bird on foot; wait for prey and strike; fixed grown to its place
+// way in the air:
+//   flutter up and down in uneven curves; bee straight from flower to flower; dart and stand still; zigzag; swarm in
+//   loops; drift slowly; wing flaps and glides; bat turns all the time; hum stands before the flower
+// way in the water: stroke bursts and glides; pulse a jellyfish; jet a squid; hover upright; snake along the floor
+// way in the earth: burrow
+// habits: c climbs, f lives on the floor of the water, h hides in itself instead of fleeing, s runs on the water,
+//   b looks after its brood, n lives on nectar, t also sits on trunks, i dives for fish, - none
+// go, rest: ticks of a trip and of the stop after it (60 are a second); jump: height in lengths of the body
+// sit: how many of 100 trips through the air end on a seat, or of 100 pauses in the water on the floor
+fn data_gaits() str {
+	return "ant|trail|c|500|10|0|0
+bug|walk|c|130|80|0|0
+ladybug|walk|c|110|70|0|0
+spider|wait|c|50|260|0|0
+scorpion|wait|c|70|240|0|0
+mantis|wait|c|60|300|0|0
+grasshopper|jump|c|50|190|2.6|0
+frog|jump|-|40|230|1.1|0
+lizard|dash|c|26|130|0|0
+salamander|walk|-|150|90|0|0
+mouse|dash|-|40|60|0|0
+squirrel|dash|cb|45|55|.5|0
+hedgehog|walk|h|200|60|0|0
+hen|walk|b|120|60|0|0
+snail|creep|chf|700|160|0|0
+slug|creep|cf|700|160|0|0
+centipede|dash|c|60|70|0|0
+armadillo|walk|h|160|80|0|0
+star|creep|cf|900|200|0|0
+urchin|creep|chf|600|400|0|0
+clam|fixed|fh|0|0|0|0
+crab|dash|cf|45|80|0|0
+lobster|walk|f|150|110|1|0
+shrimp|walk|f|110|80|1.2|0
+isopod|walk|f|160|90|0|0
+octopus|walk|cfb|140|120|0|0
+flatfish|wait|f|80|300|0|0
+axolotl|walk|f|120|200|0|0
+fanworm|fixed|f|0|0|0|0
+gardeneel|fixed|f|0|0|0|0
+butterfly|flutter|n|200|190|0|75
+bee|bee|n|160|50|0|80
+dragonfly|dart|-|24|45|0|25
+fly|zigzag|-|150|140|0|60
+firefly|drift|-|260|200|0|50
+hummingbird|hum|nb|70|60|0|45
+bird|wing|b|150|220|0|85
+parrot|wing|b|170|240|0|85
+owl|wing|b|160|420|0|95
+bat|bat|b|300|100|0|10
+fish|stroke|-|26|70|0|0
+predfish|stroke|-|26|110|0|0
+squid|jet|-|12|50|0|0
+jelly|pulse|-|22|90|0|0
+seahorse|hover|-|200|170|0|0
+eel|snake|-|140|90|0|0
+waterbug|stroke|-|22|90|0|40
+waterspider|stroke|-|24|60|0|40
+worm|burrow|-|200|90|0|0
+toupeira|burrow|-|200|60|0|0
+molerat|burrow|-|200|60|0|0
+molecricket|burrow|-|160|80|0|0
+grub|burrow|-|120|240|0|0
+springtail|burrow|-|80|60|0|0
+molecrab|burrow|-|50|110|0|0
+barata|dash|c|60|60|0|0
+patinador|dash|s|14|70|0|0
+formiga_leao|wait|-|30|600|0|0
+pulgao|creep|c|200|500|0|0
+opiliao|walk|c|160|80|0|0
+acaro|creep|c|200|120|0|0
+saltadora|jump|c|40|150|2.5|0
+bicho_pau|creep|c|160|420|0|0
+camaleao|creep|c|160|240|0|0
+diabo_espinhoso|walk|-|130|120|0|0
+piolho_cobra|creep|ch|500|120|0|0
+efemera|swarm|-|200|160|0|40
+mosquito|swarm|-|240|160|0|45
+mosquito_artico|swarm|-|240|160|0|45
+mosca_fruta|zigzag|-|160|140|0|60
+cigarra|zigzag|t|60|1100|0|100
+pica_pau|wing|bt|120|260|0|90
+andorinha|wing|b|400|90|0|20
+martim_pescador|wing|bi|120|420|0|95
+morcego_pescador|bat|bi|300|100|0|10
+esfinge|hum|n|80|40|0|20
+mariposa|flutter|nt|160|500|0|85
+borboleta_coruja|flutter|t|180|380|0|80
+mariposa_seda|flutter|-|60|700|0|95
+tesourinha|walk|cb|110|90|0|0
+sanguessuga|creep|f|160|160|0|0
+poliqueta|creep|f|240|120|0|0
+poliqueta_rio|creep|f|140|260|0|0
+lacraia|dash|c|90|80|0|0
+peixe_machado|stroke|-|26|70|4|0
+vieira|jump|f|30|420|1.6|0
+krill|stroke|-|30|40|0|0
+triops|stroke|-|30|30|0|0
+lula_vampira|jet|-|16|110|0|0
+nautilo|jet|-|12|70|0|0
+peixe_pedra|wait|f|50|500|0|0
+peixe_sapo|wait|f|60|420|0|0
+diabo_negro|stroke|-|20|260|0|0
+coridora|snake|-|70|60|0|0
+cascudo|wait|f|60|240|0|0
+saltador_lodo|jump|-|50|160|.8|0
+polvo_dumbo|jet|-|30|60|0|0
+sepia|jet|-|40|60|0|0
+sepia_flamejante|walk|f|140|140|0|0
+crinoide|fixed|f|0|0|0|0
+dragao_azul|hover|-|200|120|0|0"
+}

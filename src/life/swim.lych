@@ -1,0 +1,137 @@
+// Swimming: fishes beat and glide, squids and jellyfish push water, sea horses hover.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+import "limbs.lych"
+
+fn swim(s World, a Animal, f Fauna, k float) {
+	i := cell_at(s, a.x, a.y)
+	if !wet_cell(s, i) {
+		_out_of_water(s, a, f)
+		return
+	}
+	if a.act == ACT_AIR { a.act = ACT_GO }
+	half := length(s, a) * 0.35
+	// Turns before the wall, not at it.
+	side := 1.0
+	if a.vx < 0.0 { side = -1.0 }
+	if a.state != 4 && a.act != ACT_STRIKE && !wet_cell(s, cell_at(s, a.x + side * (half + 2.0 + abs(a.vx) * 14.0), a.y)) {
+		if (a.tx - a.x) * side > 0.0 && a.prey == 0 && a.state != 6 { a.tx = a.x - side * 24.0 }
+		a.vx = a.vx * 0.9
+	}
+	t := s.tick + a.id * 37
+	if a.state == 4 {
+		// Asleep it hangs still and sinks a little.
+		a.vx = a.vx * 0.95
+		a.vy = a.vy * 0.95 + wave(t, 190) * 0.0012 + 0.0004
+	}
+	else if a.act == ACT_EAT || a.act == ACT_COURT {
+		a.vx = a.vx * 0.93
+		a.vy = a.vy * 0.9 + wave(t, 170) * 0.0015
+	}
+	else if a.act == ACT_STRIKE { _steer(a, k * 1.3, 0.2) }
+	else if a.act == ACT_HOVER { _to_surface(s, a, k) }
+	else if f.way == PULSE { _pulse(s, a, k, t) }
+	else if f.way == JET && a.state != 1 { _push(s, a, f, k, t, 2.4) }
+	else if f.way == HOVER { _steer(a, k * (0.7 + 0.3 * wave(t, 150)), 0.04) }
+	else if a.state == 1 && a.prey > 0 || a.state == 2 { _steer(a, k, 0.09) }
+	else if f.way == SNAKE {
+		_steer(a, k, 0.05)
+		a.vy += wave(t, 60) * 0.004
+	}
+	else { _push(s, a, f, k, t, 1.9) }
+	if a.act == ACT_AIR { return }
+	c := chunk_of(s, i)
+	nx := a.x + a.vx + clampf(s.vx[c] * 0.05, -0.2, 0.2)
+	ny := a.y + a.vy + clampf(s.vy[c] * 0.05, -0.2, 0.2)
+	if nx < a.x { side = -1.0 } else { side = 1.0 }
+	if wet_cell(s, cell_at(s, nx + side * half, a.y)) || !wet_cell(s, cell_at(s, a.x + side * half, a.y)) && wet_cell(s, cell_at(s, nx, a.y)) && s.tick % 3 == 0 { a.x = nx }
+	else { a.vx = a.vx * 0.5 }
+	tall := min(half, 4.0) * 0.7
+	if a.act == ACT_HOVER { tall = 0.0 }
+	if ny < a.y { tall = -tall }
+	if wet_cell(s, cell_at(s, a.x, ny + tall)) { a.y = ny }
+	else {
+		a.vy = 0.0
+		if a.act != ACT_HOVER { a.ty = a.y - tall * 2.0 }
+	}
+}
+
+// How far above the water a fish gets.
+fn leap_high(f Fauna) float { return max(f.jump, f.size * 2.0) }
+
+fn _steer(a Animal, k float, ease float) {
+	dx := a.tx - a.x
+	dy := a.ty - a.y
+	d := sqrt(dx * dx + dy * dy)
+	v := min(k, d * 0.1)
+	if d < 0.5 { v = 0.0 }
+	a.vx += (dx / max(0.5, d) * v - a.vx) * ease
+	a.vy += (dy / max(0.5, d) * v - a.vy) * ease
+}
+
+// A few strokes, then a glide; between two trips it hangs in the water.
+fn _push(s World, a Animal, f Fauna, k float, t int, hard float) {
+	beat := t % (f.go + f.rest * (4 + a.id % 5) / 6)
+	rest := (t / 400 + a.id * 7) % 5 == 0 && a.state == 0
+	if beat < f.go && !rest { _steer(a, k * hard, 0.06) }
+	else {
+		drag := 0.984
+		if rest { drag = 0.96 }
+		a.vx = a.vx * drag
+		a.vy = a.vy * drag * 0.985 + wave(t, 170) * 0.0014
+	}
+}
+
+// The bell closes and pushes it up, then it opens and sinks.
+fn _pulse(s World, a Animal, k float, t int) {
+	p := 100 + a.id % 4 * 9
+	if t % p < 20 {
+		up := 0.5
+		if a.ty < a.y { up = 1.0 }
+		a.vy -= k * 0.075 * up
+		a.vx += clampf((a.tx - a.x) * 0.02, -1.0, 1.0) * k * 0.05
+	}
+	a.vx = a.vx * 0.975
+	a.vy = a.vy * 0.97 + 0.0022
+}
+
+// Swims up below an insect and bursts through the surface: feed.lych says when.
+fn _to_surface(s World, a Animal, k float) {
+	a.vx += (clampf((a.tx - a.x) * 0.12, -0.6, 0.6) - a.vx) * 0.2
+	a.vy += (-max(k, 0.75) - a.vy) * 0.18
+	if a.wait == 0 { a.act = ACT_GO }
+	up := cell_at(s, a.x, a.y - 1.2)
+	if s.ph[up] == GAS && has(s.by_id, a.prey) {
+		o := s.by_id[a.prey]
+		// Its strokes throw it out by two lengths of its body at most, the hatchetfish by four.
+		high := clampf(a.y - o.y + 0.5, 1.0, max(1.0, leap_high(s.fauna[a.sp]) * a.size))
+		a.y -= 1.0
+		leap(s, a, clampf(o.x - a.x, -10.0, 10.0) * 2.0, high)
+		a.vy = -sqrt(2.0 * max(0.015, pull(s)) * high)
+		a.e -= 0.004
+		a.hunt += 40
+		say(s, "salto" + s.fauna[a.sp].key, "${s.fauna[a.sp].name} saltou para fora da água atrás de um inseto.")
+	}
+}
+
+fn _out_of_water(s World, a Animal, f Fauna) {
+	if a.act != ACT_AIR && !stands(s, a, f) {
+		a.act = ACT_AIR
+		a.ground = false
+	}
+	if a.act == ACT_AIR {
+		if airborne(s, a, f) {
+			a.act = ACT_STILL
+			a.wait = 30 + rnd(s) % 40
+		}
+		return
+	}
+	// On dry land it flaps about, towards the water if there is some.
+	if a.wait == 0 {
+		side := 1.0
+		if rnd(s) & 1 == 0 { side = -1.0 }
+		for d in 1..24 { for q in [1, -1] { if s.ph[cell_at(s, a.x + float(d * q), a.y + 2.0)] == LIQUID { side = float(q) } } }
+		leap(s, a, side * 5.0, 3.0)
+	}
+}

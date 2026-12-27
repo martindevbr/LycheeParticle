@@ -36,6 +36,7 @@ fn app_new() App { return App{s: sim_new(64, 48, 1), view: "normal", body: -1, a
 // What hangs in a scene as it begins is meant to hang there.
 fn _settled(s World) World {
 	hold_all(s)
+	springs(s)
 	return s
 }
 

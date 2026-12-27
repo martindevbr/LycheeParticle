@@ -1,0 +1,93 @@
+// Life in the earth: a slow winding way through soil and galleries, in pushes, as a worm stretches and draws in.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+import "limbs.lych"
+import "gallery.lych"
+
+fn in_earth(s World, i int) bool { return is_soil(s, i) || in_gallery(s, i) || s.m[i] == M_RAIZ && s.ph[i] == RIGID }
+
+fn burrow(s World, a Animal, f Fauna, k float) {
+	i := cell_at(s, a.x, a.y)
+	if !in_earth(s, i) {
+		_get_in(s, a, f, k)
+		return
+	}
+	a.ground = true
+	if a.act == ACT_AIR { a.act = ACT_GO }
+	v := 0.0
+	if a.act == ACT_GO || a.act == ACT_STRIKE {
+		v = k * (0.55 + 0.6 * max(-0.6, wave(s.tick + a.id * 31, 64)))
+		if a.act == ACT_STRIKE { v = k * 1.5 }
+	}
+	if a.state == 4 {
+		v = 0.0
+		// Sleeps with its back covered: sinks in when the earth over it has gone.
+		if !in_earth(s, cell_at(s, a.x, a.y - 1.0 - length(s, a) * 0.35)) && in_earth(s, cell_at(s, a.x, a.y + 2.0)) { a.y += 0.06 }
+	}
+	if v > 0.0 {
+		// Bends towards its aim little by little.
+		dx := a.tx - a.x
+		dy := a.ty - a.y
+		// Its back stays under the turf, unless it is after something there.
+		if a.prey == 0 && !in_earth(s, cell_at(s, a.x, a.y - 1.0 - length(s, a) * 0.35)) { dy = max(dy, abs(dx) * 0.6 + 3.0) }
+		if abs(dx) + abs(dy) < 1.0 { v = 0.0 }
+		cx := fast_cos(a.turn)
+		cy := fast_sin(a.turn)
+		bend := 0.05
+		if a.prey > 0 || a.state == 2 { bend = 0.12 }
+		if cx * dy - cy * dx < 0.0 { bend = -bend }
+		if cx * dx + cy * dy > 0.0 && abs(cx * dy - cy * dx) < 0.15 * (abs(dx) + abs(dy)) { bend = 0.0 }
+		far := 2.0 + length(s, a) * 0.15
+		ahead := cell_at(s, a.x + cx * far, a.y + cy * far)
+		if !in_earth(s, ahead) {
+			// The surface, water or a stone: turns away from it, to the side where the earth is.
+			left := cell_at(s, a.x + fast_cos(a.turn - 1.0) * far, a.y + fast_sin(a.turn - 1.0) * far)
+			bend = 0.16
+			if in_earth(s, left) { bend = -0.16 }
+			v = v * 0.5
+			if rnd(s) % 30 == 0 { a.think = 0
+				a.tx = a.x }
+		}
+		a.turn += bend
+		if a.turn > 3.14159265 { a.turn -= 6.2831853 }
+		if a.turn < -3.14159265 { a.turn += 6.2831853 }
+		if digs(f) && is_soil(s, ahead) && s.tick % 5 == a.id % 5 && may_dig(s) && rnd(s) % 3 == 0 {
+			n := dig(s, ahead % s.w, ahead / s.w, int(length(s, a) * 0.2))
+			if n > 0 { heap(s, int(a.x), n) }
+		}
+	}
+	a.vx += (fast_cos(a.turn) * v - a.vx) * 0.2
+	a.vy += (fast_sin(a.turn) * v - a.vy) * 0.2
+	if in_earth(s, cell_at(s, a.x + a.vx, a.y)) { a.x += a.vx } else { a.vx = 0.0 }
+	if in_earth(s, cell_at(s, a.x, a.y + a.vy)) { a.y += a.vy } else { a.vy = 0.0 }
+	// Worms turn litter into black earth and let water and air in.
+	if rnd(s) % 60 == 0 {
+		j := near4(s, i, rnd(s))
+		if s.m[j] == M_ORGANICO {
+			turn(s, j, M_HUMUS)
+			a.e = min(1.0, a.e + 0.2)
+		}
+		if s.m[j] == M_TERRA && rnd(s) & 7 == 0 { s.nut[chunk_of(s, j)] += 0.02 }
+	}
+}
+
+// Lies on the ground: falls first, then works its way in, or creeps on to where the earth is soft.
+fn _get_in(s World, a Animal, f Fauna, k float) {
+	if a.act == ACT_AIR || !stands(s, a, f) {
+		a.act = ACT_AIR
+		if airborne(s, a, f) { a.act = ACT_GO }
+		return
+	}
+	under := cell_at(s, a.x, a.y + foot_of(s, a) + 1.0)
+	if is_soil(s, under) || is_soil(s, under + s.w) {
+		a.vx = 0.0
+		a.y += 0.12
+		a.turn = 1.4
+		a.ty = a.y + 6.0
+		return
+	}
+	a.x += float(a.dir) * min(0.1, k)
+	if s.ph[cell_at(s, a.x + float(a.dir) * 3.0, a.y + foot_of(s, a) + 1.0)] == LIQUID { a.dir = -a.dir }
+	else if !free_cell(s, cell_at(s, a.x + float(a.dir) * 2.0, a.y)) || a.x < 6.0 || a.x > float(s.w) - 7.0 { a.dir = -a.dir }
+}

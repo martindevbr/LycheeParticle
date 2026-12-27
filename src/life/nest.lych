@@ -5,6 +5,7 @@ import "../core/world.lych"
 import "species.lych"
 import "body.lych"
 import "breed.lych"
+import "limbs.lych"
 
 const NEST_WATER = 0
 const NEST_LEAF = 1
@@ -15,7 +16,7 @@ const NEST_HERE = 5
 
 fn nest_of(f Fauna) int {
 	if f.nymph { return NEST_WATER }
-	if f.mode == BURROW { return NEST_HERE }
+	if f.mode == BURROW || f.way == PULSE { return NEST_HERE }       // jellyfish leave them to the water
 	if f.mode == SWIM { return NEST_FLOOR }
 	if one_of(f.shape, "butterfly ladybug hummingbird") && f.birth == 'm' { return NEST_LEAF }
 	if f.mode == FLY && f.birth == 'o' && f.size > 4.0 { return NEST_CROWN }
@@ -40,13 +41,15 @@ fn is_leafy(s World, i int) bool { return s.ph[i] == RIGID && (s.m[i] == M_FOLHA
 fn seek_nest(s World, a Animal, f Fauna) bool {
 	if a.preg != 1 || f.birth == 'v' { return false }
 	kind := nest_of(f)
-	i := cell_at(s, a.tx, a.ty)
 	if kind == NEST_HERE {
+		a.aim = cell_at(s, a.x, a.y)
 		lay(s, a, f)
 		return true
 	}
-	if a.state == 3 && nest_fits(s, kind, i) {
-		if abs(a.tx - a.x) < f.size + 3.0 && abs(a.ty - a.y) < f.size + 6.0 { lay(s, a, f) }
+	if a.state == 3 && a.aim > 0 && nest_fits(s, kind, a.aim) && rnd(s) % 40 != 0 {
+		if abs(float(a.aim % s.w) - a.x) < f.size * 0.6 + 2.5 && abs(float(a.aim / s.w) - a.y) < f.size * 0.6 + 4.0 { lay(s, a, f) }
+		else if f.mode == FLY && a.act != ACT_LAND { _go_there(s, a, f, a.aim) }
+		else if a.act == ACT_STILL { a.wait = 0 }
 		return true
 	}
 	best := 1.0e9
@@ -64,21 +67,37 @@ fn seek_nest(s World, a Animal, f Fauna) bool {
 		if !nest_fits(s, kind, j) { continue }
 		d := abs(float(j % s.w) - a.x) + abs(float(j / s.w) - a.y)
 		if d < best {
+			if f.mode == FLY && (s.ph[j - s.w] != GAS || !clear_way(s, a.x, a.y, float(j % s.w), float(j / s.w) - f.size * 0.5 - 1.5, false)) { continue }
 			best = d
+			a.aim = j
 			a.tx = float(j % s.w)
 			a.ty = float(j / s.w)
 		}
 	}
 	if best > 1.0e8 { return false }
 	a.state = 3
+	a.prey = 0
+	if f.mode == FLY { _go_there(s, a, f, a.aim) } else if a.act == ACT_STILL { a.act = ACT_GO }
 	return true
+}
+
+// A flying one sits down where it lays; over water it dips its tail in from the air.
+fn _go_there(s World, a Animal, f Fauna, i int) {
+	j := i
+	if s.ph[i] == GAS { j = i + s.w }
+	seat_on(s, a, j)
+	if s.ph[i] == LIQUID { a.ty = a.ty + 0.3 }
 }
 
 fn lay(s World, a Animal, f Fauna) {
 	a.preg = 0
 	a.state = 0
-	children(s, a, f, a.tx, a.ty)
+	children(s, a, f, float(a.aim % s.w) + 0.5, float(a.aim / s.w) + 0.5)
+	a.aim = 0
+	a.act = ACT_STILL
+	a.wait = 60
 	place := ["na água", "em uma folha", "no fundo", "no ninho, entre as folhas", "no chão", "debaixo da terra"][nest_of(f)]
+	if f.way == PULSE { place = "na água" }
 	say(s, "postura" + f.key, "${f.name} pôs ovos ${place}.")
 }
 
@@ -99,11 +118,13 @@ test "each kind lays in its own place" {
 		a.father = [1.0, 1.0, 1.0, 0.0]
 		a.preg = 1
 		assert seek_nest(s, a, f)
-		assert nest_fits(s, nest_of(f), cell_at(s, a.tx, a.ty))
-		a.x = a.tx
-		a.y = a.ty
+		assert nest_fits(s, nest_of(f), a.aim)
+		a.x = float(a.aim % s.w)
+		a.y = float(a.aim / s.w)
 		n := len(s.animals)
-		assert seek_nest(s, a, f)
+		for q in 0..9 { if a.preg == 1 { assert seek_nest(s, a, f)
+			a.x = float(a.aim % s.w)
+			a.y = float(a.aim / s.w) } }
 		assert len(s.animals) > n && a.preg == 0
 	}
 }

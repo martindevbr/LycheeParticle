@@ -55,19 +55,21 @@ export function makeRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.uLand); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, paintLand(key)); gl.generateMipmap(gl.TEXTURE_2D);
   }
   // the strips of the trunks and the picture they are drawn into
-  const wood = gl.createVertexArray(), corners = gl.createBuffer(), woodTo = gl.createFramebuffer(), blank = gl.createVertexArray(); let woodSize = "", woodSeen = -1, trunks = null, moss = 0; const bark = new Float32Array(128);
+  const wood = gl.createVertexArray(), corners = gl.createBuffer(), woodTo = gl.createFramebuffer(), blank = gl.createVertexArray(); let woodSize = "", woodSeen = -1, trunks = null, moss = 0, wetness = 0, heat = 0; const bark = new Float32Array(128);
   gl.bindVertexArray(wood); gl.bindBuffer(gl.ARRAY_BUFFER, corners); for (const [name, size, from] of [["aAt", 2, 0], ["aTube", 4, 2], ["aSlot", 1, 6]]) { const at = gl.getAttribLocation(tubes.p, name); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, FLOATS * 4, from * 4); }
-  function drawTubes(cam, zoom) {
-    const W = canvas.width, H = canvas.height; gl.activeTexture(gl.TEXTURE0); gl.bindFramebuffer(gl.FRAMEBUFFER, woodTo);
-    if (woodSize !== W + "x" + H) { woodSize = W + "x" + H; gl.bindTexture(gl.TEXTURE_2D, tex.uTubes); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16UI, W, H, 0, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex.uTubes, 0); }
-    gl.viewport(0, 0, W, H); gl.clearBufferuiv(gl.COLOR, 0, [0, 0, 0, 0]); const m = trunks?.mesh; if (!m || !m.used) return;
+  const NOTHING = new Uint32Array(4), seenTubes = { x: 0, y: 0, zoom: 0, W: 0, H: 0, version: -2 };
+  function drawTubes(cam, zoom, W, H) {      // W, H: how much of the picture is used
+    const s = seenTubes, m = trunks?.mesh, version = m ? m.version : -1; if (s.x === cam.x && s.y === cam.y && s.zoom === zoom && s.W === W && s.H === H && s.version === version) return;
+    s.x = cam.x; s.y = cam.y; s.zoom = zoom; s.W = W; s.H = H; s.version = version; gl.activeTexture(gl.TEXTURE0); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, woodTo);
+    if (woodSize !== canvas.width + "x" + canvas.height) { woodSize = canvas.width + "x" + canvas.height; gl.bindTexture(gl.TEXTURE_2D, tex.uTubes); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16UI, canvas.width, canvas.height, 0, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex.uTubes, 0); }
+    gl.viewport(0, 0, W, H); gl.clearBufferuiv(gl.COLOR, 0, NOTHING); if (!m || !m.used) return;
     gl.bindVertexArray(wood); if (m.version !== woodSeen) { woodSeen = m.version; gl.bindBuffer(gl.ARRAY_BUFFER, corners); gl.bufferData(gl.ARRAY_BUFFER, m.data.subarray(0, m.used * FLOATS), gl.DYNAMIC_DRAW); m.palette.forEach((q, k) => bark.set([...q.color.map(v => v / 255), q.bark], k * 4)); }
     gl.useProgram(tubes.p); gl.uniform2f(tubes.at.uView, W, H); gl.uniform2f(tubes.at.uCam, cam.x, cam.y); gl.uniform1f(tubes.at.uZoom, zoom); gl.drawArrays(gl.TRIANGLES, 0, m.used); gl.bindVertexArray(blank);
   }
   const names = Object.keys(tex), fbo = [gl.createFramebuffer(), gl.createFramebuffer()], PARTS = [["uMask", "uSolid", "uLiquid"], ["uGlow", "uSmoke", null]];
   gl.bindVertexArray(gl.createVertexArray());
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  let forms, sizes = {}, w = 0, h = 0, depth, hollow, both, bytes, lines, line = null, settle = 3, moved = false, lastTick = 0, raw = false, fresh = false, count = 0, horizon = 100, level = 100, info = null, water = [0.2, 0.5, 0.7];
+  let forms, sizes = {}, w = 0, h = 0, depth, hollow, both, bytes, lines, line = null, settle = 3, moved = false, lastTick = 0, raw = false, fresh = false, news = true, count = 0, horizon = 100, level = 100, info = null, water = [0.2, 0.5, 0.7];
 
   function resize(f) {
     w = f.w; h = f.h; depth = new Uint8Array(w * h); forms = new Uint8Array(w * h * 4); hollow = new Uint8Array(w * h); both = new Uint16Array(w * h); bytes = new Uint8Array(both.buffer); lines = new Float32Array(w * 4).fill(h); count = 0;
@@ -153,15 +155,16 @@ export function makeRenderer(canvas) {
   function upload(f) {
     if (f.w !== w || f.h !== h) resize(f);
     trunks = f.trunks; info = f.info; raw = f.pix[3] >> 5 === 7;
-    if (!raw) { if (count % (w * h > 7e5 ? 4 : 1) === 0) findDepth(f.pix); const grown = !line || line.w !== w || line.h !== h; const step = f.info.tick - lastTick; if (step < 0 || step > (moved ? 40 : 600) || grown && !f.info.grown) { settle = 3; moved = false; } lastTick = f.info.tick;      // another world, by its clock
-      if (settle-- > 0 || grown) keepGround(f.pix, f.info.grown); if (grown || count % (w * h > 7e5 ? 30 : 12) === 0) { findHollows(f.pix); } if (count % 30 === 0) { leafForms(f.pix, forms, w, f.trunks?.boughs || []); fresh = true; } count++; }
+    if (!raw) { let deep = false; if (count % (w * h > 7e5 ? 6 : 3) === 0) { findDepth(f.pix); deep = true; } const grown = !line || line.w !== w || line.h !== h; const step = f.info.tick - lastTick; if (step < 0 || step > (moved ? 40 : 600) || grown && !f.info.grown) { settle = 3; moved = false; } lastTick = f.info.tick;      // another world, by its clock
+      if (settle-- > 0 || grown) keepGround(f.pix, f.info.grown); if (grown || count % (w * h > 7e5 ? 30 : 18) === 1) { findHollows(f.pix); deep = true; } if (leafForms(f.pix, forms, w, f.trunks?.boughs || [], count)) fresh = true; count++;
+      if (deep) { for (let i = 0, n = w * h; i < n; i++) both[i] = depth[i] | hollow[i] << 8; news = true; } }      // one texture: a card has 16 places
     const put = (n, fmt, W, H, format, type, data) => { gl.bindTexture(gl.TEXTURE_2D, tex[n]); const size = W + "x" + H; if (sizes[n] === size) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, format, type, data); else { sizes[n] = size; gl.texImage2D(gl.TEXTURE_2D, 0, fmt, W, H, 0, format, type, data); } };
     gl.activeTexture(gl.TEXTURE0);
+    wetness = f.ambient?.wet || 0; heat = f.ambient?.heat || 0;
     put("uPix", gl.RGBA8, w, h, gl.RGBA, gl.UNSIGNED_BYTE, f.pix);
     put("uLight", gl.RGBA8, f.cw, f.ch, gl.RGBA, gl.UNSIGNED_BYTE, f.light);
     put("uAux", gl.RGBA8, f.cw, f.ch, gl.RGBA, gl.UNSIGNED_BYTE, f.aux);
-    for (let i = 0, n = w * h; i < n; i++) both[i] = depth[i] | hollow[i] << 8;      // one texture: a card has 16 places
-    put("uDepth", gl.RG8, w, h, gl.RG, gl.UNSIGNED_BYTE, bytes);
+    if (news) { news = false; put("uDepth", gl.RG8, w, h, gl.RG, gl.UNSIGNED_BYTE, bytes); }
     if (fresh) { fresh = false; put("uForm", gl.RGBA8, w, h, gl.RGBA, gl.UNSIGNED_BYTE, forms); }
     const flat = f.surface?.length === w * 2; for (let x = 0; x < w; x++) { lines[x * 4] = flat ? f.surface[x * 2] : -99; lines[x * 4 + 1] = flat ? f.surface[x * 2 + 1] : 0; }
     put("uLines", gl.RGBA16F, w, 1, gl.RGBA, gl.FLOAT, lines);      // of each column: water, its slope, ground, face of the ground
@@ -177,22 +180,39 @@ export function makeRenderer(canvas) {
     for (const name of PARTS.flat()) if (name) { gl.bindTexture(gl.TEXTURE_2D, tex[name]); gl.generateMipmap(gl.TEXTURE_2D); }
   }
 
+  // The shader of the world is dear, so it paints into a picture of its own. While the camera rests only one
+  // part of the strips is painted anew each time, the others are a picture old; while it moves the whole is painted
+  // with fewer pixels. How far this goes is the grade, which app.js moves by the speed of the machine.
+  const GRADES = [{ parts: 1, move: 1 }, { parts: 2, move: 0.8 }, { parts: 2, move: 0.65 }, { parts: 3, move: 0.5 }], ACROSS = 4;
+  const sheet = { t: texture(L, L), f: gl.createFramebuffer() }, rough = { t: texture(L, L), f: gl.createFramebuffer() }, last = { x: 0, y: 0, z: 0, W: 0, H: 0, place: null, indoor: null, raw: null };
+  let grade = 1, done = 0, turn = 0, size = 0;      // done: a bit for each part that shows the present view
+  function room() {
+    for (const o of [sheet, rough]) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.t, 0); }
+  }
+  const one = (n, v) => gl.uniform1f(scene.at[n], v);
+  function world(to, cam, zoom, W, H, time, flash, indoor, parts, part) {
+    if (!raw) drawTubes(cam, zoom, W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, W, H); gl.useProgram(scene.p);
+    for (let k = 0; k < names.length; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[names[k]]); gl.uniform1i(scene.at[names[k]], k); }
+    one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", Math.max(-4, Math.min(4, info.wind || 0))); one("uHorizon", horizon); one("uLevel", level);
+    one("uReef", reef); one("uMoss", moss); one("uWet", wetness); one("uHeat", heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
+    gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
+    gl.uniform3fv(scene.at.uWater, water); gl.uniform3fv(scene.at.uTint, tint); gl.uniform4fv(scene.at["uBark[0]"], bark);
+    if (parts === 1) { gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
+    gl.enable(gl.SCISSOR_TEST); const n = parts * ACROSS; for (let k = part; k < n; k += parts) { const a = Math.round(W * k / n); gl.scissor(a, 0, Math.round(W * (k + 1) / n) - a, H); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.disable(gl.SCISSOR_TEST);
+  }
   // cam: x, y the cell in the middle, z pixels of the page for a cell; ratio: pixels of the canvas for one of the page.
   function draw(cam, ratio, time, flash, indoor) {
-    if (!info) return;
-    if (!raw) drawTubes(cam, cam.z * ratio);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.useProgram(scene.p);
-    names.forEach((n, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[n]); gl.uniform1i(scene.at[n], k); });
-    const set = { uZoom: cam.z * ratio, uTime: time % 3600, uHour: info.time, uDay: info.day, uSeason: info.season, uWeather: info.weather, uWind: Math.max(-4, Math.min(4, info.wind || 0)), uHorizon: horizon, uLevel: level, uReef: reef, uMoss: moss, uFlash: flash, uRaw: raw ? 1 : 0, uIndoor: indoor ? 1 : 0 };
-    for (const n in set) gl.uniform1f(scene.at[n], set[n]);
-    gl.uniform2f(scene.at.uView, canvas.width, canvas.height);
-    gl.uniform2f(scene.at.uCam, cam.x, cam.y);
-    gl.uniform2f(scene.at.uSize, w, h);
-    gl.uniform3fv(scene.at.uWater, water); gl.uniform3fv(scene.at.uTint, tint); gl.uniform4fv(scene.at["uBark[0]"], bark);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!info) return; const W = canvas.width, H = canvas.height, { parts, move } = GRADES[grade], o = last;
+    if (o.W !== W || o.H !== H) { room(); done = 0; size = 0; } const cut = o.place !== place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== cam.x || o.y !== cam.y || o.z !== cam.z;
+    o.x = cam.x; o.y = cam.y; o.z = cam.z; o.W = W; o.H = H; o.place = place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
+    if (moves && !cut && move < 1) { done = 0; size = move; world(rough, cam, cam.z * ratio * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }
+    else if (parts === 1 || cut || moves || flash > 0.02 || !size && done !== all) { world(sheet, cam, cam.z * ratio, W, H, time, flash, indoor, 1, 0); done = all; }
+    else { turn = (turn + 1) % parts; world(sheet, cam, cam.z * ratio, W, H, time, flash, indoor, parts, turn); done |= 1 << turn; }
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    if (done !== all) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rough.f); gl.blitFramebuffer(0, 0, Math.round(W * size), Math.round(H * size), 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR); }
+    if (done) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sheet.f); if (done === all) gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); else { const n = parts * ACROSS; for (let k = 0; k < n; k++) if (done >> k % parts & 1) { const a = Math.round(W * k / n), b = Math.round(W * (k + 1) / n); gl.blitFramebuffer(a, 0, b, H, a, 0, b, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); } } }
   }
 
-  return { setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, setLand, upload, draw, hollow: (x, y) => hollow && hollow[y * w + x] === 255, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };
+  return { grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, setLand, upload, draw, hollow: (x, y) => hollow && hollow[y * w + x] === 255, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };
 }

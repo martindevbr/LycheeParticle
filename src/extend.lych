@@ -4,6 +4,7 @@ import "core/world.lych"
 import "sim.lych"
 import "phys/chunks.lych"
 import "phys/light.lych"
+import "phys/bodies.lych"
 import "life/grow.lych"
 import "scene/land.lych"
 
@@ -28,9 +29,13 @@ fn extend(s World, side str, cells int) bool {
 	if nw == s.w && nh == s.h { return false }
 	if side == "left" { o.dx = nw - s.w }
 	if side == "up" { o.dy = nh - s.h }
+	uncover(s)
+	s.body = make([]int, 0)
+	s.body_cells = make([]int, 0)
 	_cells(s, o, nw, nh)
 	_chunks(s, o)
 	_things(s, o)
+	cover_first(s)
 	s.grown = [o.dx, o.dy]
 	chunks_all(s)
 	if side == "left" { _plants(s, o, 1, o.dx) }
@@ -247,6 +252,11 @@ fn _things(s World, o _Shift) {
 		b.y += dy
 		b.keys = make([]int, 0)      // numbers of cells
 		b.held = make([]float, 0)
+	}
+	for f in s.falls {
+		f.x += dx
+		f.y += dy
+		for k, i in f.at { if i >= 0 { f.at[k] = (i / o.w + o.dy) * s.w + i % o.w + o.dx } }
 	}
 	for r in s.rays {
 		r.x += dx

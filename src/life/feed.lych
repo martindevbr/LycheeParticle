@@ -4,6 +4,7 @@ import "../core/world.lych"
 import "bio.lych"
 import "body.lych"
 import "organs.lych"
+import "limbs.lych"
 
 // How much it likes item k of the menu.
 fn liking(a Animal, f Fauna, k int) float {
@@ -24,11 +25,12 @@ fn seek_food(s World, a Animal, f Fauna) bool {
 	see := f.sight * a.sight
 	best := 0.0
 	a.prey = 0
+	a.aim = 0
 	if is_larva(s, a) { 
 		if f.nymph && _seek_plankton(s, a, f, see * 0.6, 0.0) { return true }
 		return _seek_cells(s, a, f, EAT_LEAF | EAT_ALGA | EAT_ORGANIC, see * 0.6, 0.0)
 	}
-	if len(f.prey) > 0 && age01(s, a) > YOUNG * 0.6 {
+	if len(f.prey) > 0 && a.hunt >= 0 && age01(s, a) > YOUNG * 0.6 {
 		for o in s.animals {
 			dx := o.x - a.x
 			dy := o.y - a.y
@@ -38,9 +40,11 @@ fn seek_food(s World, a Animal, f Fauna) bool {
 			// A fish gets an insect only from just above the water.
 			dry := f.mode == SWIM && s.ph[cell_at(s, o.x, o.y)] != LIQUID
 			top := 0.0
+			if !dry && !_reaches(s, a, f, o) { continue }
+			if dry && f.floor { continue }
 			if dry {
 				top = _water_below(s, o)
-				if top < 0.0 { continue }
+				if top < 0.0 || top - o.y > max(f.jump, f.size * 2.0) + 1.0 { continue }
 			}
 			m := 0
 			for q, b in f.kinds { if b == -1 - o.sp { m = q } }
@@ -48,9 +52,11 @@ fn seek_food(s World, a Animal, f Fauna) bool {
 			// The young, the ill and the slow are easier.
 			if o.sick > 0 || age01(s, o) < YOUNG { v = v * 1.5 }
 			if o.state == 5 && !one_of(f.shape, "lizard snake fox crab") { v = v * 0.3 }
+			if f.mode == FLY && v > best && !clear_way(s, a.x, a.y, o.x, o.y - 1.5, false) { continue }
 			if v > best {
 				best = v
 				a.prey = o.id
+				a.act = ACT_GO
 				a.tx = o.x
 				a.ty = o.y
 				if dry { a.ty = top + 1.0 }
@@ -78,6 +84,59 @@ fn index_in(xs []int, x int) int {
 	return -1
 }
 
+// Can it get at that animal at all? Not into the earth, not into the water, not up in the air.
+fn _reaches(s World, a Animal, f Fauna, o Animal) bool {
+	i := cell_at(s, o.x, o.y)
+	if f.mode == SWIM || f.mode == BURROW { return true }
+	if s.ph[i] == LIQUID { return f.dives || f.home == 'B' }
+	if is_solid(s, i) && !free_cell(s, i) {
+		// A bird pulls a worm out only from right under the turf.
+		return f.mode == FLY && f.size > 5.0 && i >= 3 * s.w && s.ph[i - 3 * s.w] == GAS
+	}
+	return f.mode == FLY || in_reach(s, a, f, o)
+}
+
+// Is what it is going for still there?
+fn still_food(s World, a Animal, f Fauna) bool {
+	if a.aim <= 0 || a.aim >= s.n || s.m[a.aim] >= len(s.bio) { return false }
+	bits := f.eats
+	if is_larva(s, a) { bits = EAT_LEAF | EAT_ALGA | EAT_ORGANIC }
+	return s.bio[s.m[a.aim]].eat & bits != 0
+}
+
+// Heads for a cell with food. False when there is no way for its kind to get there.
+fn to_cell(s World, a Animal, f Fauna, i int) bool {
+	x := float(i % s.w) + 0.5
+	y := float(i / s.w)
+	if f.mode == FLY && !is_larva(s, a) {
+		if f.way == HUM && s.m[i] == M_FLOR {
+			// Stands in the air beside it.
+			side := 1.0
+			if a.x < x { side = -1.0 }
+			tx := x + side * (f.size * 0.5 + 0.5)
+			if !airy(s, cell_at(s, tx, y)) || !clear_way(s, a.x, a.y, tx, y, false) { return false }
+			a.tx = tx
+			a.ty = y
+			a.act = ACT_LAND
+			a.wait = 400
+			a.ground = false
+			a.aim = i
+			return true
+		}
+		j := i
+		for q in 0..3 { if s.m[j - s.w] == M_FLOR { j -= s.w } }
+		if s.ph[j - s.w] != GAS || !clear_way(s, a.x, a.y, x, float(j / s.w) - foot_of(s, a) - 1.0, false) { return false }
+		seat_on(s, a, j)
+		a.aim = i
+		return true
+	}
+	a.tx = x
+	a.ty = y
+	a.aim = i
+	if a.act == ACT_STILL { a.wait = min(a.wait, 20) }
+	return true
+}
+
 fn _seek_plankton(s World, a Animal, f Fauna, see float, best float) bool {
 	found := false
 	top := best
@@ -91,6 +150,7 @@ fn _seek_plankton(s World, a Animal, f Fauna, see float, best float) bool {
 		if v > top {
 			top = v
 			a.prey = 0
+			a.aim = -1
 			a.tx = x
 			a.ty = y
 			found = true
@@ -102,7 +162,9 @@ fn _seek_plankton(s World, a Animal, f Fauna, see float, best float) bool {
 fn _seek_cells(s World, a Animal, f Fauna, bits int, see float, best float) bool {
 	found := false
 	top := best
-	for q in 0..46 {
+	looks := 46
+	if a.e < 0.35 { looks = 90 }
+	for q in 0..looks {
 		// More looks near by than far away.
 		r := see * rndf(s)
 		x := int(a.x + between(s, -r, r))
@@ -113,14 +175,14 @@ fn _seek_cells(s World, a Animal, f Fauna, bits int, see float, best float) bool
 		e := s.bio[s.m[i]].eat & bits
 		if e == 0 { continue }
 		if f.mode == SWIM && s.ph[i - s.w] != LIQUID && s.ph[i - 1] != LIQUID && s.ph[i + 1] != LIQUID { continue }
+		if f.mode == FLY && (s.ph[i] == LIQUID || s.ph[i - s.w] == LIQUID) || f.mode == WALK && f.home != 'B' && s.ph[i - s.w] == LIQUID { continue }
+		if f.floor && !_reach(s, a, f, x, y) && !f.climbs { continue }
 		if f.mode == WALK && !f.climbs && !_reach(s, a, f, x, y) { continue }
 		k := max(0, _menu_of(f, e))
 		v := liking(a, f, k) / (10.0 + abs(float(x) - a.x) + abs(float(y) - a.y) * 1.5)
-		if v > top {
+		if v > top && !(f.nectar && s.m[i] == M_FLOR && abs(float(x) - a.x) < 4.0) && to_cell(s, a, f, i) {
 			top = v
 			a.prey = 0
-			a.tx = float(x)
-			a.ty = float(y)
 			found = true
 		}
 	}
@@ -129,7 +191,7 @@ fn _seek_cells(s World, a Animal, f Fauna, bits int, see float, best float) bool
 
 // A walker reaches as high as its neck goes.
 fn _reach(s World, a Animal, f Fauna, x int, y int) bool {
-	up := length(s, a) * 0.8 + 3.0
+	up := length(s, a) * 0.5 + 2.0
 	if f.shape == "giraffe" || f.shape == "elephant" { up = length(s, a) * 1.6 }
 	for d in 0..int(up) + 1 {
 		yy := y + d
@@ -143,7 +205,7 @@ fn _reach(s World, a Animal, f Fauna, x int, y int) bool {
 // At the target: eats what is there. False when nothing was.
 fn eat_here(s World, a Animal, f Fauna) bool {
 	size := length(s, a)
-	if a.prey > 0 && !is_larva(s, a) { return _bite(s, a, f, size) }
+	if a.prey > 0 && !is_larva(s, a) { return bite(s, a, f, size) }
 	r := max(1, int(size * 0.35))
 	bits := f.eats
 	if is_larva(s, a) { bits = EAT_LEAF | EAT_ALGA | EAT_ORGANIC
@@ -151,11 +213,16 @@ fn eat_here(s World, a Animal, f Fauna) bool {
 	if bits & EAT_PLANKTON != 0 && _filter(s, a, size) { return true }
 	bites := 1 + int(size) / 14
 	done := 0
+	ax := int(a.tx)
+	ay := int(a.ty)
+	if a.aim > 0 { ax = a.aim % s.w
+		ay = a.aim / s.w }
+	if abs(float(ax) - a.x) > size * 0.6 + 3.5 || abs(float(ay) - a.y) > size * 0.6 + 4.0 { return false }
 	for q in 0..14 {
-		x := int(a.tx) + rnd(s) % (2 * r + 1) - r
-		y := int(a.ty) + rnd(s) % (2 * r + 1) - r
-		if q == 0 { x = int(a.tx)
-			y = int(a.ty) }
+		x := ax + rnd(s) % (2 * r + 1) - r
+		y := ay + rnd(s) % (2 * r + 1) - r
+		if q == 0 { x = ax
+			y = ay }
 		if !inside(s, x, y) { continue }
 		i := y * s.w + x
 		if s.m[i] >= len(s.bio) || s.bio[s.m[i]].eat & bits == 0 { continue }
@@ -191,8 +258,10 @@ fn _swallow(s World, a Animal, f Fauna, i int, size float) {
 	gain := 0.6
 	for q, w in worth { if b.eat & (1 << q) != 0 { gain = w } }
 	// Nectar is taken without harm to the flower.
-	if id == M_FLOR && one_of(f.shape, "bee butterfly hummingbird fly bat bug firefly ladybug") {
-		a.e = min(1.0, a.e + 0.18)
+	if id == M_FLOR && (f.nectar || one_of(f.shape, "bee butterfly hummingbird fly bat bug firefly ladybug")) {
+		a.e = min(1.0, a.e + 0.14)
+		a.thirst = max(0.0, a.thirst - 0.25)
+		a.meals += 1
 		return
 	}
 	a.e = min(1.0, a.e + gain * 2.4 / size)
@@ -233,14 +302,14 @@ fn _dung(s World, a Animal, f Fauna, size float) {
 	if one_of(f.shape, "cow sheep deer giraffe") && s.m[i] != M_AR { release(s, i - s.w, M_METANO, 30.0) }
 }
 
-fn _bite(s World, a Animal, f Fauna, size float) bool {
+fn bite(s World, a Animal, f Fauna, size float) bool {
 	if !has(s.by_id, a.prey) { return false }
 	o := s.by_id[a.prey]
 	if o.hp <= 0.0 { return false }
 	g := s.fauna[o.sp]
 	os := length(s, o)
 	d := abs(o.x - a.x) + abs(o.y - a.y)
-	if d > size * 0.5 + os * 0.4 + 2.0 { return false }
+	if d > size * 0.5 + os * 0.4 + 2.5 { return false }
 	// Big prey fights back, a mother most of all.
 	if os > size * 1.3 && rnd(s) % 5 == 0 { a.hp -= 0.12 }
 	o.fear = 300
@@ -258,6 +327,8 @@ fn _bite(s World, a Animal, f Fauna, size float) bool {
 	// A pack shares.
 	if f.social { for c in s.animals { if c.sp == a.sp && c.id != a.id && abs(c.x - a.x) < 40.0 { c.e = min(1.0, c.e + os / size * 0.3) } } }
 	a.prey = 0
+	a.meals += 1
+	a.hunt = 0
 	say(s, "caca" + f.key + g.key, "${f.name} capturou ${lower(g.name)}.")
 	return true
 }

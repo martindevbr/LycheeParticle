@@ -1,0 +1,36 @@
+// A fish leaps two lengths of its body above the water at most, the hatchetfish four.
+import "../src/commands.lych"
+import "../src/sim.lych"
+import "../src/life/walk.lych"
+
+test "fishes leap low" {
+	// The top of all leaps of a school below mosquitoes.
+	s := scene_make("pantano", 1)
+	from := make(map[int]float)
+	leaps := 0
+	fly := fauna_find(s.fauna, "mosquito")
+	for t in 0..2000 {
+		// Insects low over the water, and hungry fishes below them.
+		if t % 250 == 0 { for x in 0..s.w / 24 {
+			i := (s.h / 4) * s.w + x * 24 + 8
+			while i < s.n - s.w && s.ph[i] == GAS { i += s.w }
+			if s.ph[i] == LIQUID && len(s.animals) < 160 { animal_add(s, fly, float(i % s.w), float(i / s.w - 5)) }
+		}
+			for a in s.animals { if s.fauna[a.sp].mode == SWIM { a.e = min(a.e, 0.4)
+				a.full = false } } }
+		sim_step(s)
+		for a in s.animals {
+			f := s.fauna[a.sp]
+			if f.mode != SWIM { continue }
+			if a.act != ACT_AIR || s.ph[cell_at(s, a.x, a.y)] != GAS { from[a.id] = a.y
+				continue }
+			high := (from[a.id] or a.y) - a.y
+			if high > 1.5 { leaps += 1 }
+			most := 2.0
+			if f.key == "peixe_machado" { most = 4.0 }
+			if high > f.size * most * 1.2 + 2.0 { println("${f.key} leaps ${high} cells, ${f.size} long") }
+			assert high <= f.size * most * 1.2 + 2.0
+		}
+	}
+	assert leaps > 0
+}

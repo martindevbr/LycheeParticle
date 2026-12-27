@@ -5,6 +5,8 @@ import "body.lych"
 import "mind.lych"
 import "feed.lych"
 import "walk.lych"
+import "limbs.lych"
+import "species.lych"
 import "gallery.lych"
 import "breed.lych"
 import "organs.lych"
@@ -48,36 +50,124 @@ fn count_animals(s World) {
 	}
 }
 
+// What it came for: a strike, a mouthful, a sip. Each takes its time.
 fn _arrive(s World, a Animal, f Fauna) {
 	if a.state == 5 || a.state == 4 { return }
 	t := s.tick + a.id
-	air := f.mode == SWIM && a.prey > 0 && s.ph[cell_at(s, a.x, a.y)] == GAS      // in a leap
-	if t % 12 != 0 && !(air && t % 3 == 0) { return }
 	size := length(s, a)
-	near := abs(a.tx - a.x) < size * 0.5 + 2.5 && abs(a.ty - a.y) < size * 0.9 + 5.0
-	if a.state == 1 && (near || a.prey > 0) {
-		if !eat_here(s, a, f) && near && a.prey == 0 { a.think = 0 }
+	if a.state == 1 && a.prey > 0 && !is_larva(s, a) { _hunt(s, a, f, size, t) }
+	else if a.act == ACT_EAT {
+		if a.wait == 0 { _mouthful(s, a, f, size) }
 	}
-	else if a.state == 6 && near {
-		i := cell_at(s, a.tx, a.ty)
-		for q in 0..6 {
-			j := i + q * s.w
-			if j >= s.n || s.ph[j] != LIQUID { continue }
-			if s.mats.fl[s.m[j]] & F_WATERY != 0 { a.thirst = max(0.0, a.thirst - 0.35) }
-			b := bio_of(s, s.m[j])
-			if s.m[j] == M_AGUA && s.ax[j] != 0 { b = bio_of(s, s.ax[j]) }
-			a.hp -= b.animal * 0.2
-			a.thirst = min(1.0, a.thirst + b.salt * 0.2)
-			a.metal = min(1.0, a.metal + b.metal * 0.05)
-			a.drunk = min(1.0, a.drunk + b.drunk * 0.3)
-			break
+	else if (a.state == 1 || a.state == 6) && t % 6 == 0 && f.mode != FLY || is_larva(s, a) && a.state == 1 && t % 6 == 0 {
+		x := a.tx
+		y := a.ty
+		if a.aim > 0 { x = float(a.aim % s.w) + 0.5
+			y = float(a.aim / s.w) }
+		reach := size * 0.5 + 1.5
+		if a.state == 6 { reach += 2.5 }
+		if abs(x - a.x) < reach && abs(y - a.y) < size * 0.6 + 3.5 && a.act != ACT_AIR {
+			a.act = ACT_EAT
+			a.wait = 14 + int(size * 1.5) + rnd(s) % 12
+			if f.eats & EAT_PLANKTON != 0 && a.aim < 0 { a.wait = 8 }
 		}
 	}
 	// Whoever comes near a flower or a trap touches it.
-	if f.mode == FLY && f.size < 7.0 && t % 36 == 0 && !is_larva(s, a) {
+	if f.mode == FLY && f.size < 7.0 && t % 24 == 0 && a.act != ACT_GO && !is_larva(s, a) {
 		if touch(s, a, false) { a.hp = -2.0 }
 	}
 	else if f.mode == WALK && t % 96 == 0 { touch(s, a, f.size > 5.0) }
+}
+
+fn _mouthful(s World, a Animal, f Fauna, size float) {
+	a.act = ACT_GO
+	if a.state == 6 {
+		if a.aim > 0 && s.ph[a.aim] == LIQUID { _sip(s, a, a.aim) }
+		if a.thirst > 0.1 && a.aim > 0 && s.ph[a.aim] == LIQUID { a.act = ACT_EAT
+			a.wait = 22 } else { a.state = 0
+			a.aim = 0
+			a.think = 0 }
+		return
+	}
+	if a.state != 1 { return }
+	if a.aim < 0 { a.aim = 0 }
+	flower := a.aim > 0 && s.m[a.aim] == M_FLOR
+	ate := eat_here(s, a, f)
+	if ate && !(flower && f.nectar) && a.e < 0.97 {
+		// Chews, then takes the next bite if there is one left.
+		a.act = ACT_EAT
+		a.wait = 16 + int(size * 2.0) + rnd(s) % 20
+		return
+	}
+	if ate && f.way == TRAIL { a.trail = a.x }
+	a.aim = 0
+	a.state = 0
+	a.think = 0
+	if a.ground && f.mode == FLY && flower { a.act = ACT_STILL
+		a.wait = 6 + rnd(s) % 14 }
+}
+
+// Near enough it lunges, for some ticks, and then it has it or not.
+fn _hunt(s World, a Animal, f Fauna, size float, t int) {
+	if !has(s.by_id, a.prey) || s.by_id[a.prey].hp <= 0.0 {
+		a.prey = 0
+		a.think = 0
+		if a.act == ACT_STRIKE { a.act = ACT_GO }
+		return
+	}
+	o := s.by_id[a.prey]
+	if a.act == ACT_STRIKE {
+		a.tx = o.x
+		a.ty = o.y
+		if a.wait > 0 { return }
+		a.act = ACT_GO
+		if bite(s, a, f, size) && a.prey == 0 {
+			a.act = ACT_EAT
+			a.aim = 0
+			a.wait = 50 + int(60.0 * min(2.0, length(s, o) / size))
+			if f.mode == FLY && !a.ground {
+				if is_held(s, a) || stands(s, a, f) { a.ground = true } else { a.act = ACT_GO }      // on the wing
+			}
+			if f.mode == SWIM && s.ph[cell_at(s, a.x, a.y)] == GAS { a.act = ACT_AIR }
+		}
+		return
+	}
+	d := abs(o.x - a.x) + abs(o.y - a.y)
+	air := s.ph[cell_at(s, a.x, a.y)] == GAS
+	if f.mode == SWIM && !f.floor {
+		if air {
+			if t % 3 == 0 && bite(s, a, f, size) { a.act = ACT_AIR }
+			return
+		}
+		if s.ph[cell_at(s, o.x, o.y)] != LIQUID {
+			if a.act == ACT_GO && abs(o.x - a.x) < f.size + 3.0 && a.y - o.y < max(f.jump, f.size * 2.0) + 4.0 { a.act = ACT_HOVER
+				a.wait = 50 }
+			return
+		}
+	}
+	else if t % 4 == 0 {
+		a.tx = o.x
+		a.ty = o.y
+	}
+	if f.mode == FLY && s.ph[cell_at(s, o.x, o.y + 2.0)] != GAS { a.ty = o.y - foot_of(s, a) }
+	if a.act == ACT_AIR || a.act == ACT_EAT { return }
+	reach := size * 0.6 + length(s, o) * 0.4 + 3.0
+	if f.shape == "frog" { reach += 3.0 }
+	if d < reach {
+		a.act = ACT_STRIKE
+		a.wait = 6
+		if o.x > a.x { a.dir = 1 } else { a.dir = -1 }
+	}
+}
+
+fn _sip(s World, a Animal, j int) {
+	if s.mats.fl[s.m[j]] & F_WATERY != 0 { a.thirst = max(0.0, a.thirst - 0.3) }
+	b := bio_of(s, s.m[j])
+	if s.m[j] == M_AGUA && s.ax[j] != 0 { b = bio_of(s, s.ax[j]) }
+	a.hp -= b.animal * 0.2
+	a.thirst = min(1.0, a.thirst + b.salt * 0.2)
+	a.metal = min(1.0, a.metal + b.metal * 0.05)
+	a.drunk = min(1.0, a.drunk + b.drunk * 0.3)
 }
 
 fn _meadow(seed int) World {

@@ -12,6 +12,7 @@ fn weather_step(s World) {
 	}
 	_evaporate(s)
 	_clouds(s)
+	if s.spring > 0 && s.tick % 8 == 0 { _well_up(s) }
 	if s.weather >= 2 { _forced(s) }
 	if s.weather == 4 && rnd(s) % 260 == 0 { lightning(s, rnd(s) % s.w, 0) }
 	if s.tornado > 0 { _tornado(s) }
@@ -46,6 +47,46 @@ fn _evaporate(s World) {
 		else if p == POWDER && (s.m[i] == M_TERRA || s.m[i] == M_HUMUS) && s.ax[i] > 30 && s.ph[i - s.w] == GAS && rnd(s) & 7 == 0 {
 			s.ax[i] = s.ax[i] - 5
 			s.hum[chunk_of(s, i - s.w)] += 0.1
+		}
+	}
+}
+
+// A pond, a river and the sea lose water to the air and the ground; ground water from beyond the edge of
+// the world keeps them as they were. Called once for a new landscape.
+fn springs(s World) {
+	n := 0
+	top := s.h
+	for i in s.w..s.n - s.w {
+		if s.m[i] != M_AGUA || s.ph[i] != LIQUID { continue }
+		n += 1
+		if s.ph[i - s.w] == GAS && s.ph[i + s.w] == LIQUID { top = min(top, i / s.w) }
+	}
+	s.spring = 0
+	if s.sealed || n < 120 { return }
+	s.spring = n
+	s.spring_y = top
+}
+
+fn _well_up(s World) {
+	if s.sealed || s.gravity < 0.05 { return }
+	if s.tick % 240 == 0 {
+		n := 0
+		for i in 0..s.n { if s.m[i] == M_AGUA && s.ph[i] == LIQUID { n += 1 } }
+		s.wells = clampi(s.spring - n, 0, 60)
+	}
+	if s.wells <= 0 { return }
+	// At the bed of a pond, seen as one more cell at its surface.
+	for try in 0..12 {
+		x := rnd(s) % (s.w - 4) + 2
+		for y in max(2, s.spring_y)..s.h - 4 {
+			i := y * s.w + x
+			if s.ph[i] == GAS { continue }
+			if s.m[i] == M_AGUA && s.ph[i] == LIQUID && s.ph[i + s.w] == LIQUID && s.ph[i + 2 * s.w] == LIQUID && y > s.spring_y && s.m[i - s.w] == M_AR {
+				put(s, i - s.w, M_AGUA, s.t[i])
+				s.wells -= 1
+				return
+			}
+			break
 		}
 	}
 }
@@ -161,4 +202,19 @@ test "the water cycle keeps its water" {
 	}
 	assert abs(water_sum(s) - before) < 0.5
 	assert sum(s.hum) > 60.0
+}
+
+test "ground water keeps a pond" {
+	s := world_new(96, 64, 5)
+	for x in 1..95 { for y in 40..60 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+	springs(s)
+	assert s.spring == 94 * 20 && s.spring_y == 40
+	for x in 1..95 { clear(s, 40 * 96 + x) }
+	for k in 0..2400 {
+		s.tick += 1
+		_well_up(s)
+	}
+	n := 0
+	for i in 0..s.n { if s.m[i] == M_AGUA { n += 1 } }
+	assert n <= s.spring && n > s.spring - 4
 }

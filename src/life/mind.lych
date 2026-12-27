@@ -6,17 +6,48 @@ import "body.lych"
 import "breed.lych"
 import "feed.lych"
 import "nest.lych"
+import "limbs.lych"
+import "gallery.lych"
 
 fn think(s World, a Animal, f Fauna) {
 	a.think = 10 + rnd(s) % 10
-	if a.state == 5 { return }
+	if a.state == 5 || a.act == ACT_AIR || a.act == ACT_STRIKE || a.act == ACT_HOVER && a.prey > 0 && f.mode == SWIM { return }
+	if a.hunt < 0 { a.hunt = min(0, a.hunt + 15) }
+	if a.e > 0.9 { a.full = true }
+	if a.e < 0.62 { a.full = false }
 	if is_larva(s, a) && age01(s, a) > 0.12 {
 		a.state = 4                       // chrysalis
 		if f.birth == 'm' && age01(s, a) < 0.121 { say(s, "pupa" + f.key, "A larva de ${lower(f.name)} parou de comer e está se transformando.") }
 		return
 	}
-	if _danger(s, a, f) { return }
-	awake := _awake(s, f)
+	mode := mode_of(s, a)
+	if _danger(s, a, f) {
+		a.aim = 0
+		a.prey = 0
+		if a.act != ACT_GO && !(f.hides && a.act == ACT_STILL) { a.act = ACT_GO
+			a.wait = 0 }
+		return
+	}
+	if a.state == 2 {
+		// Safe again: stops and looks round.
+		a.state = 0
+		if mode != FLY && f.way != STROKE { a.act = ACT_STILL
+			a.wait = 40 }
+	}
+	if (a.act == ACT_EAT || a.act == ACT_BROOD) && a.wait > 0 { return }
+	if a.act == ACT_COURT {
+		if a.wait > 0 { return }
+		a.act = ACT_GO
+		_seek_mate(s, a, f, true)
+		return
+	}
+	if (mode == WALK || mode == BURROW) && f.home != 'B' && s.ph[cell_at(s, a.x, a.y)] == LIQUID && !f.skates {
+		a.state = 0
+		a.aim = 0
+		_go_ashore(s, a)
+		return
+	}
+	awake := _awake(s, f) || is_larva(s, a)
 	if !awake && a.e > 0.25 && a.thirst < 0.75 && a.fear == 0 {
 		_rest(s, a, f)
 		return
@@ -25,33 +56,136 @@ fn think(s World, a Animal, f Fauna) {
 		_rest(s, a, f)
 		return
 	}
+	if a.state == 4 { a.state = 0 }
+	// On its way to a seat, or sitting on it.
+	if a.act == ACT_LAND && a.wait > 0 { return }
+	if mode == FLY && a.act == ACT_STILL && a.wait > 0 && a.preg != 1 && (a.e > 0.4 || a.wait > f.rest * 2) { return }
 	if a.mother > 0 && age01(s, a) < YOUNG && _with_mother(s, a, f) { return }
-	if a.thirst > 0.5 && _seek_water(s, a, f) {
-		a.state = 6
-		return
-	}
-	if a.preg == 1 && a.e > 0.2 && seek_nest(s, a, f) { return }
-	if can_breed(s, a, f) && _seek_mate(s, a, f) { return }
-	if a.e < 0.72 {
+	if a.preg == 1 && a.e > 0.15 && seek_nest(s, a, f) { return }
+	if f.brood && _brood(s, a, f) { return }
+	if a.thirst > 0.5 && _seek_water(s, a, f) { return }
+	if can_breed(s, a, f) && _seek_mate(s, a, f, false) { return }
+	if !a.full && a.e < 0.9 {
 		// One who is chasing goes on, but not for ever.
-		if a.prey > 0 && has(s.by_id, a.prey) && rnd(s) % 14 != 0 {
+		if a.prey > 0 && has(s.by_id, a.prey) {
 			o := s.by_id[a.prey]
-			if o.hp > 0.0 && abs(o.x - a.x) < f.sight * 1.4 {
-				a.tx = o.x
-				if f.mode != SWIM || s.ph[cell_at(s, o.x, o.y)] == LIQUID { a.ty = o.y }
-				a.state = 1
+			a.hunt += 15
+			if a.hunt > 420 {
+				// Out of breath.
+				a.hunt = -300
+				a.prey = 0
+				a.state = 0
+				a.act = ACT_STILL
+				a.wait = 60
+				if mode == FLY { a.act = ACT_GO }
 				return
 			}
+			if o.hp > 0.0 && abs(o.x - a.x) < f.sight * 1.4 && _can_follow(s, a, f, o) {
+				if mode != FLY || rnd(s) & 3 != 0 || clear_way(s, a.x, a.y, o.x, o.y - 1.5, false) {
+					follow(s, a, o)
+					return
+				}
+				a.hunt = -200
+			}
+			a.prey = 0
 		}
+		if a.state == 1 && a.aim > 0 && a.act == ACT_GO && still_food(s, a, f) && rnd(s) % 20 != 0 { return }
+		if a.trail > 0.0 && f.way == TRAIL && a.e > 0.3 && _on_trail(s, a, f) { return }
 		if seek_food(s, a, f) {
 			a.state = 1
+			if a.prey > 0 && a.hunt == 0 { a.hunt = 1 }
 			return
 		}
 	}
 	a.state = 0
 	a.prey = 0
-	if f.social && _with_group(s, a, f) { return }
-	_wander(s, a, f)
+	a.aim = 0
+	if a.hunt > 0 { a.hunt = 0 }
+	if f.way == TRAIL && _on_trail(s, a, f) { return }
+	if f.social && mode == SWIM && !f.floor && _with_group(s, a, f) { return }
+	_wander(s, a, f, mode)
+}
+
+// Goes after its prey, and strikes when it is near enough.
+fn follow(s World, a Animal, o Animal) {
+	a.state = 1
+	a.tx = clampf(o.x, 8.0, float(s.w) - 8.0)
+	a.ty = o.y
+}
+
+// A fish cannot leave the water, a land animal does not go in, nobody follows into the earth.
+fn _can_follow(s World, a Animal, f Fauna, o Animal) bool {
+	i := cell_at(s, o.x, o.y)
+	wet := s.ph[i] == LIQUID
+	if f.mode == SWIM { return wet || a.act == ACT_HOVER }
+	if f.mode == BURROW { return !wet }
+	if is_solid(s, i) && !(s.ph[i] == RIGID && s.m[i] >= M_CAULE && s.m[i] <= M_MUSGO) { return false }
+	if f.mode == WALK && !in_reach(s, a, f, o) { return false }
+	return !wet || f.dives || f.home == 'B'
+}
+
+// Ants go in lines between their nest and what one of them has found; they learn the place from each other.
+fn _on_trail(s World, a Animal, f Fauna) bool {
+	if a.trail == 0.0 {
+		for o in s.animals { if o.sp == a.sp && o.trail > 0.0 && abs(o.x - a.x) < 14.0 && abs(o.y - a.y) < 10.0 {
+			a.trail = o.trail
+			a.home_x = o.home_x
+			break
+		} }
+		if a.trail == 0.0 { return false }
+	}
+	if abs(a.trail - a.home_x) < 10.0 { return false }
+	a.state = 0
+	// Full ones carry it home, the others go to fetch.
+	if abs(a.tx - a.home_x) > 2.0 && abs(a.tx - a.trail) > 2.0 {
+		a.tx = a.trail
+		if a.full || a.e > 0.8 { a.tx = a.home_x }
+	}
+	if abs(a.x - a.tx) < 4.0 {
+		if abs(a.tx - a.trail) < 2.0 {
+			// Nothing there any more?
+			if !a.full && seek_food(s, a, f) { a.state = 1
+				return true }
+			if rnd(s) % 3 == 0 { a.trail = 0.0
+				return false }
+			a.tx = a.home_x
+		} else { a.tx = a.trail }
+	}
+	a.ty = a.y
+	return true
+}
+
+// Sits on its eggs and brings food to its young.
+fn _brood(s World, a Animal, f Fauna) bool {
+	if a.e < 0.3 { return false }
+	for o in s.animals {
+		if o.mother != a.id || o.hp <= 0.0 || age01(s, o) > 0.12 { continue }
+		egg := o.state == 5
+		if !egg && o.e > 0.65 || egg && (s.tick / 700 + a.id) % 3 == 0 || abs(o.x - a.x) > 160.0 { continue }
+		if abs(o.x - a.x) < f.size * 0.6 + 1.5 && abs(o.y - a.y) < f.size * 0.6 + 2.0 && (a.ground || f.mode != FLY) {
+			if !egg {
+				o.e = min(1.0, o.e + 0.2)
+				o.thirst = max(0.0, o.thirst - 0.3)
+				a.e -= 0.03
+				say(s, "ninhada" + f.key, "${f.name} alimentou os filhotes.")
+			}
+			a.act = ACT_BROOD
+			a.wait = 60
+			if egg { a.wait = 240 }
+			a.state = 0
+			return true
+		}
+		a.state = 0
+		a.tx = o.x
+		a.ty = o.y
+		if f.mode == FLY {
+			i := cell_at(s, o.x, o.y)
+			for d in 0..6 { if s.ph[i] == GAS && i < s.n - 2 * s.w { i += s.w } }
+			seat_on(s, a, i)
+		}
+		return true
+	}
+	return false
 }
 
 fn _awake(s World, f Fauna) bool {
@@ -86,7 +220,7 @@ fn _danger(s World, a Animal, f Fauna) bool {
 		if dy > near || dy < -near { continue }
 		g := s.fauna[o.sp]
 		if g.mode == SWIM && f.mode != SWIM && abs(dx) + abs(dy) > 5.0 { continue }      // unseen under the water
-		if len(g.prey) == 0 || index_in(g.prey, a.sp) < 0 { continue }
+		if len(g.prey) == 0 || g.way == FIXED || index_in(g.prey, a.sp) < 0 { continue }
 		// One that is full or after something else can come closer.
 		d := abs(dx) + abs(dy)
 		if o.e > 0.72 && o.prey != a.id { d = d * 2.5 }
@@ -106,8 +240,19 @@ fn _danger(s World, a Animal, f Fauna) bool {
 	if px > a.x { k = -1.0 }
 	if a.x < 20.0 && k < 0.0 { k = 1.0 }
 	if a.x > float(s.w) - 20.0 && k > 0.0 { k = -1.0 }
-	a.tx = a.x + k * 50.0
+	a.tx = clampf(a.x + k * 50.0, 8.0, float(s.w) - 8.0)
 	a.ty = a.y + (a.y - py) * 0.8
+	if f.mode == FLY {
+		a.ty = min(a.ty, a.y - 12.0)
+		// Through a gap, whichever is open.
+		for q in 0..8 {
+			if clear_way(s, a.x, a.y, a.x + (a.tx - a.x) * 0.4, a.y + (a.ty - a.y) * 0.4, false) { break }
+			if q > 4 { k = -k }
+			a.tx = clampf(a.x + k * between(s, 10.0, 50.0), 8.0, float(s.w) - 8.0)
+			a.ty = max(8.0, a.y + between(s, -30.0, 16.0))
+		}
+	}
+	if f.mode == BURROW { a.ty = a.y + 8.0 }
 	// The herd hears the alarm.
 	if f.social { for o in s.animals { if o.sp == a.sp && o.state != 5 && o.fear == 0 && abs(o.x - a.x) < 35.0 && abs(o.y - a.y) < 25.0 {
 		o.fear = 240
@@ -118,29 +263,26 @@ fn _danger(s World, a Animal, f Fauna) bool {
 	return true
 }
 
-// Sleeps, but only where something holds it: who flies looks for a perch first, who walks leaves the water.
+// Sleeps, but only where something holds it: who flies looks for a seat first, who walks leaves the water.
 fn _rest(s World, a Animal, f Fauna) {
 	mode := mode_of(s, a)
-	if mode == FLY && !is_held(s, a) {
+	a.prey = 0
+	a.aim = 0
+	if mode == FLY && !(a.ground && is_held(s, a)) {
 		a.state = 0
-		a.think = 5
-		if !_is_perch(s, cell_at(s, a.tx, a.ty + length(s, a) * 0.3 + 1.0)) { _perch(s, a) }
+		a.think = 6
+		if a.act == ACT_LAND && a.wait > 0 { return }
+		if !find_seat(s, a, f, f.sight * 1.3) { _open_air(s, a, f) }
 		return
 	}
-	if mode == WALK && s.ph[cell_at(s, a.x, a.y)] == LIQUID && _go_ashore(s, a) {
+	if mode == WALK && s.ph[cell_at(s, a.x, a.y)] == LIQUID && !f.floor && !f.skates && _go_ashore(s, a) {
 		a.state = 0
 		return
 	}
 	a.state = 4
+	a.act = ACT_STILL
+	a.wait = 0
 }
-
-// Is there something under its feet?
-fn is_held(s World, a Animal) bool {
-	p := s.ph[cell_at(s, a.x, a.y + length(s, a) * 0.3 + 1.0)]
-	return p == RIGID || p == POWDER
-}
-
-fn _is_perch(s World, i int) bool { return (s.ph[i] == RIGID || s.ph[i] == POWDER) && s.ph[i - s.w] == GAS }
 
 fn _go_ashore(s World, a Animal) bool {
 	y := int(a.y)
@@ -150,7 +292,8 @@ fn _go_ashore(s World, a Animal) bool {
 			if x < 3 || x > s.w - 4 { continue }
 			for up in -3..4 {
 				i := cell_at(s, float(x), float(y + up))
-				if _is_perch(s, i) && s.ph[i + s.w] != LIQUID {
+				// Earth or stone: a leaf on the water is no shore.
+				if s.ph[i - s.w] != LIQUID && free_cell(s, i - s.w) && !free_cell(s, i) && !free_cell(s, i + s.w) {
 					a.tx = float(x + 3 * (side * 2 - 1))
 					a.ty = float(y + up - 1)
 					return true
@@ -161,29 +304,20 @@ fn _go_ashore(s World, a Animal) bool {
 	return false
 }
 
-fn _perch(s World, a Animal) {
-	for q in 0..40 {
-		far := 14.0 + float(q) * 4.0
-		x := a.x + between(s, -far, far)
-		y := a.y + between(s, -10.0, 45.0)
-		if !inside(s, int(x), int(y)) { continue }
-		i := cell_at(s, x, y)
-		if _is_perch(s, i) {
-			a.tx = x
-			a.ty = y - length(s, a) * 0.3 - 1.0
-			return
-		}
-	}
-	a.tx = a.x + float(a.dir) * 50.0       // none in sight: flies on
-}
-
 fn _with_mother(s World, a Animal, f Fauna) bool {
 	if !has(s.by_id, a.mother) {
 		a.mother = 0
 		return false
 	}
 	m := s.by_id[a.mother]
-	if f.birth != 'v' && !one_of(f.shape, "bird hen owl hawk duck penguin parrot toucan croc ostrich flamingo hummingbird") {
+	// Nestlings wait on their branch and are fed there.
+	if f.brood && f.mode == FLY && age01(s, a) < 0.1 {
+		a.state = 0
+		if a.ground { a.act = ACT_STILL
+			a.wait = 60 }
+		return true
+	}
+	if f.birth != 'v' && !(f.brood && f.mode != SWIM) || f.size < 4.0 {
 		a.mother = 0
 		return false
 	}
@@ -203,29 +337,42 @@ fn _with_mother(s World, a Animal, f Fauna) bool {
 	return d < 160.0
 }
 
+// The nearest open water: a.aim is a cell of its surface.
 fn _seek_water(s World, a Animal, f Fauna) bool {
+	if a.state == 6 && a.aim > 0 && s.ph[a.aim] == LIQUID && rnd(s) % 40 != 0 { return true }
 	cx := int(a.x) >> 2
 	cy := int(a.y) >> 2
-	far := int(f.sight * 1.6) / 4
+	far := int(f.sight * 1.6) / 4 + 6
 	for d in 0..far {
 		for side in 0..2 {
 			x := cx + d * (side * 2 - 1)
 			if x < 1 || x >= s.cw - 1 { continue }
-			for y in max(1, cy - 6)..min(s.ch - 1, cy + 8) {
+			for y in max(1, cy - 10)..min(s.ch - 1, cy + 14) {
 				c := y * s.cw + x
-				if s.n_water[c] >= 4 && s.n_gas[c - s.cw] > 6 {
-					a.tx = float(x * 4 + 2)
-					a.ty = float(y * 4)
-					return true
+				if s.n_water[c] < 4 || s.n_gas[c - s.cw] < 6 { continue }
+				i := y * 4 * s.w + x * 4 + 2
+				for q in 0..4 { if s.ph[i] != LIQUID { i += s.w } }
+				if s.ph[i] != LIQUID || s.ph[i - s.w] != GAS || !is_water(s, i) { continue }
+				a.state = 6
+				a.aim = i
+				a.tx = float(i % s.w)
+				a.ty = float(i / s.w)
+				if f.mode == FLY {
+					// Drinks on the wing, just over the water.
+					a.ty = float(i / s.w) - foot_of(s, a) - 0.6
+					a.act = ACT_LAND
+					a.wait = 500
 				}
+				return true
 			}
 		}
 	}
 	return false
 }
 
-fn _seek_mate(s World, a Animal, f Fauna) bool {
-	see := f.sight * a.sight * 1.6
+fn _seek_mate(s World, a Animal, f Fauna, now bool) bool {
+	// Song, light and scent call from further away than the eye sees.
+	see := f.sight * a.sight * 1.6 + 70.0
 	best := 0.0
 	found := 0
 	for o in s.animals {
@@ -240,13 +387,37 @@ fn _seek_mate(s World, a Animal, f Fauna) bool {
 	if found == 0 { return false }
 	o := s.by_id[found]
 	a.state = 3
+	a.aim = 0
 	a.tx = o.x
 	a.ty = o.y
-	if abs(o.x - a.x) + abs(o.y - a.y) < f.size + 4.0 && rnd(s) & 3 == 0 {
-		o.state = 3
-		mate(s, a, o, f)
-		say(s, "corte" + f.key, "Casal de ${lower(f.name)} formado.")
+	d := abs(o.x - a.x) + abs(o.y - a.y)
+	// What is fixed to the ground leaves it to the water.
+	if d < f.size * 1.2 + 5.0 || f.way == FIXED && s.tick % 7 == 0 {
+		if now {
+			a.state = 0
+			o.state = 0
+			o.act = ACT_GO
+			mate(s, a, o, f)
+			say(s, "corte" + f.key, "Casal de ${lower(f.name)} formado.")
+			return true
+		}
+		// The courtship: both face each other.
+		for q in [a, o] {
+			q.state = 3
+			if q.act != ACT_AIR { q.act = ACT_COURT
+				q.wait = 70 }
+			q.prey = 0
+		}
+		o.wait = 74
+		if o.x > a.x { a.dir = 1
+			o.dir = -1 } else { a.dir = -1
+			o.dir = 1 }
+		return true
 	}
+	if a.act == ACT_STILL || a.act == ACT_LAND { a.act = ACT_GO
+		a.wait = 0 }
+	// The other one comes too, or at least waits.
+	if o.act == ACT_LAND || o.state == 4 && _awake(s, f) { o.act = ACT_GO }
 	return true
 }
 
@@ -275,15 +446,22 @@ fn _with_group(s World, a Animal, f Fauna) bool {
 	if dir < 0 { k = -1.0 }
 	a.tx = mx / float(n) + k * f.sight * 0.8 + between(s, -f.size, f.size)
 	a.ty = my / float(n) + between(s, -f.size, f.size) * 0.6
-	if a.tx < 12.0 || a.tx > float(s.w) - 12.0 { a.dir = -a.dir
-		a.tx = a.x - k * 60.0 }
+	if a.tx < 12.0 || a.tx > float(s.w) - 12.0 || !wet_cell(s, cell_at(s, clampf(a.x + k * 14.0, 2.0, float(s.w) - 3.0), a.y)) {
+		a.dir = -int(k)
+		a.vx = a.vx * 0.5
+		a.tx = clampf(a.x - k * 60.0, 12.0, float(s.w) - 12.0)
+	}
+	for q in 0..6 { if !wet_cell(s, cell_at(s, a.tx, a.ty)) {
+		a.tx += (mx / float(n) - a.tx) * 0.3
+		a.ty += (my / float(n) - a.ty) * 0.5
+	} }
 	_keep_apart(s, a, f)
 	return true
 }
 
 // Swimmers of other kinds leave each other room: the target moves away from the nearest one.
 fn _keep_apart(s World, a Animal, f Fauna) bool {
-	swims := f.mode == SWIM
+	swims := f.mode == SWIM && !f.floor
 	if !swims && (f.mode != WALK || f.size < 4.0) { return false }
 	for o in s.animals {
 		if o.id == a.id || (o.sp == a.sp && swims) || o.state == 5 || s.fauna[o.sp].mode != f.mode { continue }
@@ -302,43 +480,126 @@ fn _keep_apart(s World, a Animal, f Fauna) bool {
 	return false
 }
 
-fn _wander(s World, a Animal, f Fauna) {
-	if _keep_apart(s, a, f) { return }
+fn _wander(s World, a Animal, f Fauna, mode int) {
+	if mode == FLY {
+		_next_flight(s, a, f)
+		return
+	}
+	if mode == SWIM && !f.floor || mode == BURROW {
+		if a.act != ACT_GO && mode == BURROW { return }
+		if mode == SWIM && _keep_apart(s, a, f) { return }
+		if abs(a.tx - a.x) + abs(a.ty - a.y) > 5.0 && rnd(s) % 24 != 0 { return }
+		_open_place(s, a, f, mode)
+		return
+	}
+	if a.act != ACT_GO && a.act != ACT_CROUCH || f.way == FIXED { return }
+	if abs(a.tx - a.x) > 2.0 && rnd(s) % 30 != 0 { return }
+	r := f.sight
 	// Two of a kind that live alone keep away from each other.
-	if !f.social && len(f.prey) > 0 && f.size > 12.0 {
+	if !f.social && f.size > 4.0 {
 		for o in s.animals {
-			if o.sp == a.sp && o.id != a.id && o.sex == a.sex && abs(o.x - a.x) < 30.0 && o.state != 5 {
-				a.tx = a.x + (a.x - o.x) * 3.0
+			if o.sp == a.sp && o.id != a.id && o.sex == a.sex && abs(o.x - a.x) < f.size * 2.5 && abs(o.y - a.y) < 12.0 && o.state != 5 {
+				a.tx = clampf(a.x + (a.x - o.x) * 3.0 + 1.0, 8.0, float(s.w) - 8.0)
 				a.home_x = a.tx
 				return
 			}
 		}
 	}
-	if rnd(s) & 3 != 0 && abs(a.tx - a.x) + abs(a.ty - a.y) > 4.0 { return }
-	r := f.sight
-	a.tx = a.x + between(s, -r, r)
-	if abs(a.tx - a.home_x) > r * 4.0 { a.tx = a.home_x }
-	a.ty = a.y + between(s, -r, r) * 0.4
-	a.tx = clampf(a.tx, 6.0, float(s.w) - 6.0)
-	if f.climbs && f.size > 6.0 {
-		for q in 0..12 {
+	a.ty = a.y
+	if f.climbs && !f.floor && !f.skates && rnd(s) & 1 == 0 {
+		for q in 0..14 {
 			i := cell_at(s, a.x + between(s, -r, r), a.y + between(s, -r, r * 0.3))
-			if s.m[i] == M_FOLHA && s.ph[i] == RIGID && is_wood(s, a) {
+			if s.ph[i] == RIGID && (s.m[i] == M_FOLHA || s.m[i] == M_CAULE || s.m[i] == M_TRONCO) && s.ph[i - s.w] != LIQUID {
 				a.tx = float(i % s.w)
 				a.ty = float(i / s.w)
 				return
 			}
 		}
 	}
-	if f.mode == FLY && s.ph[cell_at(s, a.x, a.y + 14.0)] == RIGID { a.ty = a.y - 10.0 }
+	// Mostly on in the same direction, seldom far from home.
+	d := float(a.dir)
+	if rnd(s) % 4 == 0 { d = -d }
+	a.tx = a.x + d * between(s, r * 0.25, r)
+	if abs(a.tx - a.home_x) > r * 4.0 { a.tx = a.home_x }
+	if a.x < 20.0 { a.tx = a.x + r * 0.7 }
+	if a.x > float(s.w) - 20.0 { a.tx = a.x - r * 0.7 }
+	// Mice and lizards stop under something.
+	if f.way == DASH && !f.floor { for q in 0..8 {
+		x := a.x + d * between(s, 6.0, r)
+		i := cell_at(s, x, a.y)
+		if s.ph[i] == RIGID && s.m[i] >= M_CAULE && s.m[i] <= M_FLOR { a.tx = x
+			break }
+	} }
+	a.tx = clampf(a.tx, 8.0, float(s.w) - 8.0)
 }
 
-// Is it on a plant now?
-fn is_wood(s World, a Animal) bool {
-	i := cell_at(s, a.x, a.y)
-	for q in 0..5 {
-		j := i + q - 2
-		if s.m[j] >= M_CAULE && s.m[j] <= M_FRUTO && s.ph[j] == RIGID { return true }
+// A free place in the water or in the earth, straight ahead rather than behind.
+fn _open_place(s World, a Animal, f Fauna, mode int) {
+	r := f.sight
+	for q in 0..12 {
+		x := a.x + between(s, -r * 0.4, r) * float(a.dir)
+		if q > 6 { x = a.x - between(s, 0.0, r) * float(a.dir) }
+		y := a.y + between(s, -r, r) * 0.4
+		if f.way == SNAKE || f.way == HOVER { y = a.y + between(s, -4.0, 7.0) }
+		if x < 10.0 || x > float(s.w) - 10.0 || y < 4.0 || y > float(s.h) - 5.0 { continue }
+		if mode == BURROW {
+			i := cell_at(s, x, y)
+			if !is_soil(s, i) || !is_solid(s, i - (2 + int(f.size * 0.4)) * s.w) { continue }
+		}
+		else if !wet_cell(s, cell_at(s, x, y - 3.0)) || !clear_way(s, a.x, a.y, x, y, true) { continue }
+		a.tx = x
+		a.ty = y
+		return
+	}
+	a.tx = clampf(a.x - float(a.dir) * r * 0.4, 8.0, float(s.w) - 8.0)
+	a.ty = a.y
+}
+
+// Where to now? To a flower, to a seat, or through the open air.
+fn _next_flight(s World, a Animal, f Fauna) {
+	if a.act != ACT_GO { return }
+	if !a.ground && abs(a.tx - a.x) + abs(a.ty - a.y) > 6.0 && rnd(s) % 24 != 0 && clear_way(s, a.x, a.y, a.tx, a.ty, false) { return }
+	// Who is hungry looks further instead of sitting down again.
+	sit := f.sit
+	if a.e < 0.45 { sit = sit / 3 }
+	if rnd(s) % 100 < sit {
+		if f.nectar && rnd(s) % 3 > 0 && _next_flower(s, a, f) { return }
+		if find_seat(s, a, f, f.sight) { return }
+	}
+	_open_air(s, a, f)
+}
+
+fn _next_flower(s World, a Animal, f Fauna) bool {
+	for q in 0..60 {
+		x := a.x + between(s, -f.sight, f.sight)
+		y := a.y + between(s, -f.sight, f.sight) * 0.7
+		if !inside(s, int(x), int(y)) || abs(x - a.x) < 5.0 { continue }
+		i := cell_at(s, x, y)
+		if s.m[i] == M_FLOR && s.ph[i] == RIGID && to_cell(s, a, f, i) {
+			a.state = 1
+			return true
+		}
 	}
 	return false
+}
+
+fn _open_air(s World, a Animal, f Fauna) {
+	r := f.sight
+	a.act = ACT_GO
+	if a.ground && a.state != 2 { a.vx = 0.0 }
+	for q in 0..14 {
+		x := a.x + between(s, -r * 0.4, r) * float(a.dir)
+		if q > 7 { x = a.x - between(s, 0.0, r) * float(a.dir) }
+		y := a.y + between(s, -r, r) * 0.45
+		// Who looks for something to eat flies low.
+		if a.e < 0.5 && f.eats != 0 { y += r * 0.25 }
+		if x < 12.0 || x > float(s.w) - 12.0 || y < 8.0 || y > float(s.h) - 6.0 { continue }
+		if s.ph[cell_at(s, x, y)] != GAS || s.ph[cell_at(s, x, y + f.size * 0.4 + 5.0)] != GAS { continue }
+		if !clear_way(s, a.x, a.y, x, y, false) { continue }
+		a.tx = x
+		a.ty = y
+		return
+	}
+	a.tx = clampf(a.x - float(a.dir) * 20.0, 12.0, float(s.w) - 12.0)
+	a.ty = max(8.0, a.y - 10.0)
 }

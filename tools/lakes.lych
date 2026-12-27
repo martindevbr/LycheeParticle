@@ -1,0 +1,31 @@
+// Where the water of a scene goes, twice a day: lychee run tools/lakes.lych SCENE [DAYS]
+import "../src/commands.lych"
+import "../src/core/world.lych"
+import "../src/sim.lych"
+
+fn _tell(s World, name str) {
+	open := 0
+	soil := 0
+	drops := 0
+	for i in 0..s.n {
+		if s.m[i] == M_AGUA {
+			if s.ph[i] == LIQUID { open += 1 } else { drops += 1 }
+		}
+		if s.ph[i] == POWDER && s.m[i] != M_AGUA { soil += s.ax[i] }
+	}
+	vapour := 0.0
+	for h in s.hum { vapour += h }
+	print("${name}: pond ${open}, other water ${drops}, moisture of the soil ${soil}, vapour ${int(vapour)}")
+}
+
+fn main() {
+	key := args()[0]
+	halves := 2
+	if len(args()) > 1 { halves = (parse_int(args()[1]) or 1) * 2 }
+	s := scene_make(key, 1)
+	_tell(s, "${key} start")
+	for h in 0..halves {
+		for t in 0..int(DAY_TICKS / 2.0) { sim_step(s) }
+		_tell(s, "${key} day ${float(h + 1) / 2.0}")
+	}
+}

@@ -1,0 +1,62 @@
+// All land scenes from their first tick: who has nothing to hold on to must be falling, and
+// worms keep their whole body in the earth.
+import "../src/commands.lych"
+import "../src/sim.lych"
+import "../src/scene/land.lych"
+import "../src/life/walk.lych"
+import "../src/life/burrow.lych"
+import "../src/life/gallery.lych"
+
+// Ground or water under it, a plant, or for climbers a wall beside it.
+fn has_hold(s World, a Animal, f Fauna) bool {
+	foot := foot_of(s, a)
+	if on_wood(s, a) || is_held(s, a) || s.ph[cell_at(s, a.x, a.y)] == LIQUID || s.ph[cell_at(s, a.x, a.y + foot + 1.0)] == LIQUID { return true }
+	if !f.climbs { return false }
+	for d in [-1.6, 1.6] { for y in [a.y + foot, a.y, a.y + foot + 1.4] { if !free_cell(s, cell_at(s, a.x + d, y)) { return true } } }
+	return false
+}
+
+test "nobody hangs in the air" {
+	for line in scene_lines() {
+		key := split(line, "|")[0]
+		s := scene_make(key, 1)
+		free := make(map[int]int)
+		last := make(map[int]float)
+		out := 0
+		worms := 0
+		for t in 0..240 {
+			sim_step(s)
+			for a in s.animals {
+				f := s.fauna[a.sp]
+				if a.state == 5 { continue }
+				if f.shape == "worm" && mode_of(s, a) == BURROW {
+					worms += 1
+					if !in_earth(s, cell_at(s, a.x, a.y - length(s, a) * 0.3)) { out += 1 }
+				}
+				if mode_of(s, a) != WALK { continue }
+				falls := a.act == ACT_AIR && a.vy != 0.0 || a.y > (last[a.id] or a.y) + 0.02
+				last[a.id] = a.y
+				if has_hold(s, a, f) || falls { free[a.id] = 0 } else { free[a.id] = (free[a.id] or 0) + 1 }
+				if (free[a.id] or 0) > 3 { println("${key}: ${f.key} hangs at ${a.x}, ${a.y}") }
+				assert (free[a.id] or 0) <= 3
+			}
+		}
+		if out * 20 > worms { println("${key}: worms out of the earth ${out} of ${worms} ticks") }
+		assert out * 20 <= worms
+	}
+}
+
+test "a climber put into the air falls" {
+	s := scene_make("campo", 1)
+	for key in ["lagartixa", "louva_deus", "esquilo", "formiga", "aranha"] {
+		sp := fauna_find(s.fauna, key)
+		n := len(s.animals)
+		animal_add(s, sp, 200.0, 20.0)
+		a := s.animals[n]
+		assert !has_hold(s, a, s.fauna[sp])
+		y := a.y
+		for t in 0..20 { sim_step(s) }
+		// Half g t squared is ten cells.
+		assert a.y - y > 7.0 && a.y - y < 13.0
+	}
+}

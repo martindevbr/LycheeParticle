@@ -59,11 +59,11 @@ function speckle(g, e) {
 const kept = new Set(), looks = new Map();
 const lookOf = (shape, color, rest, v) => { let m = looks.get(shape); if (!m) looks.set(shape, m = []); const k = rest * 3 + v; return m[k] ||= { c: tint(color), page: rest ? BOOK[shape][0] === B.rod ? SPORE : CYST : BOOK[shape], v, list: [] }; };
 function make(look, at, e, soft, paint) {      // without time left in this picture it gives nothing
-  if (spent > 1.5) return null;
+  if (spent > 0.6) return null;
   const t = performance.now(), c = document.createElement("canvas"); c.width = c.height = e; const g = c.getContext("2d"); let p = c;
   g.setTransform(e / 1.6, 0, 0, e / 1.6, e / 2, e / 2); paint(g); if (e > 64) speckle(g, e);
   if (soft) { p = document.createElement("canvas"); p.width = p.height = e; const k = p.getContext("2d"); k.filter = `blur(${e * 0.012}px)`; k.drawImage(c, 0, 0); }
-  bytes += e * e * 4; for (const old of kept) { if (bytes < 9e7) break; kept.delete(old); delete old.look.list[old.at]; bytes -= old.e * old.e * 4; }
+  bytes += e * e * 4; for (const old of kept) { if (bytes < 1.4e8) break; kept.delete(old); delete old.look.list[old.at]; bytes -= old.e * old.e * 4; }
   kept.add({ look, at, e }); look.list[at] = p; spent += performance.now() - t;
   return p;
 }
@@ -91,10 +91,10 @@ function one(g, look, soft, px, w, T, s) {
 
 export function drawMicrobe(g, shape, color, t, seed, state = 0) {
   if (!BOOK[shape]) shape = "bacilo";
-  const s = read(state), m = g.getTransform(), px = Math.hypot(m.a, m.b), natural = own.get(shape) || color, v = px < 48 ? 0 : seed % 3, T = t * 2, w = T % 1 * TAU, look = lookOf(shape, natural, s.act === 4 && !NAKED.has(BOOK[shape][0]) ? 1 : 0, v), form = look.page[0];
+  const s = read(state), m = g.getTransform(), px = Math.hypot(m.a, m.b), natural = own.get(shape) || color, v = px < 96 ? 0 : seed % 3, T = t * 2, w = T % 1 * TAU, look = lookOf(shape, natural, s.act === 4 && !NAKED.has(BOOK[shape][0]) ? 1 : 0, v), form = look.page[0];
   if (g.canvas.width < 300) { whole(g, look.c, look.page, w, T, v, px, s); return; }      // an icon
   const now = performance.now();
-  if (now - last > 4) { if (alive > 1.1) least = Math.min(900, least * 1.12); else if (alive < 0.6 && least > 96) least *= 0.985; spent = alive = 0; }
+  if (now - last > 4) { if (alive > 0.7) least = Math.min(900, least * 1.12); else if (alive < 0.4 && least > 96) least *= 0.985; spent = alive = 0; }
   last = now;
   // Smaller than this it would be a dot or a dash and no living thing: it fades in as it gets near.
   const near = Math.min(1, (px / Math.min(2, globalThis.devicePixelRatio || 1) - 7) / 7); if (near <= 0) return;

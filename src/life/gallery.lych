@@ -5,7 +5,7 @@ import "species.lych"
 import "body.lych"
 
 const MOST_DUG = 160     // one cell of so many of the world may be dug out
-const DUG_A_DAY = 1200   // and one of so many in a day by the animals
+const DUG_A_DAY = 4000   // and one of so many in a day by the animals
 const SHALLOW = 14       // so far under the turf there are only narrow ways, no chambers
 const HALL = 4            // a hollow under the turf wider and higher than this fills up again
 const CHAMBER = 7        // the widest chamber
@@ -167,6 +167,7 @@ fn mend_halls(s World) {
 		put(s, i, M_TERRA, s.t[i])
 		s.ax[i] = 30
 		s.dug = max(0, s.dug - 1)
+		s.dug_from = max(0, s.dug_from - 1)      // what falls in does not allow more digging
 	}
 }
 

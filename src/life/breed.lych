@@ -11,8 +11,9 @@ fn full(s World) bool {
 	return len(s.animals) >= s.n / 650
 }
 
+// Who lives only for days has young in all seasons, or its kind would be gone before the next spring.
 fn can_breed(s World, a Animal, f Fauna) bool {
-	return a.e > 0.6 && a.thirst < 0.7 && a.cool == 0 && a.preg == 0 && a.sick == 0 && a.hp > 0.7 && age01(s, a) > YOUNG && (f.season == 9 || f.season == s.season)
+	return a.e > 0.6 && a.thirst < 0.7 && a.cool == 0 && a.preg == 0 && a.sick == 0 && a.hp > 0.7 && age01(s, a) > YOUNG && (f.season == 9 || f.season == s.season || f.life < 6.0)
 }
 
 fn mate(s World, a Animal, b Animal, f Fauna) {
@@ -25,7 +26,10 @@ fn mate(s World, a Animal, b Animal, f Fauna) {
 	b.cool = rest + rnd(s) % 600
 	mother.father = [father.size, father.spd, father.sight, float(father.taste)]
 	mother.e -= 0.2
-	if full(s) || a.sp < len(s.pop) && s.pop[a.sp] >= most_of(s, f) { return }
+	n := 0
+	if a.sp < len(s.pop) { n = s.pop[a.sp] }
+	// In a crowded world only the rare ones still have young, so that no kind is lost to the common ones.
+	if n >= most_of(s, f) || full(s) && (n > max(4, most_of(s, f) / 3) || len(s.animals) * 4 > s.n / 130) { return }
 	if f.birth == 'v' { mother.preg = int(min(1.0, f.life * 0.04) * DAY_TICKS) }
 	else { mother.preg = int(clampf(f.life * 0.01, 0.03, 0.12) * DAY_TICKS) }      // the eggs ripen
 }

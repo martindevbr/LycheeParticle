@@ -1,0 +1,19 @@
+// Galleries stay narrow near the turf, and a day of digging takes little of the earth.
+import "../src/commands.lych"
+import "../src/sim.lych"
+import "../src/life/gallery.lych"
+
+test "the turf is not hollow" {
+	for key in ["jardim", "outono"] {
+		s := scene_make(key, 2)
+		soil := 0
+		for i in 0..s.n { if is_soil(s, i) { soil += 1 } }
+		dug := s.dug
+		for t in 0..2400 {
+			sim_step(s)
+			if t % 600 == 599 { assert widest_hollow(s, SHALLOW) <= HALL + 2 }
+		}
+		// The digging of a whole day may fall into its first hours: at most one percent of the earth.
+		assert (s.dug - dug) * 100 <= soil
+	}
+}

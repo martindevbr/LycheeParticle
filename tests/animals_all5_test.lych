@@ -1,0 +1,5 @@
+// Every eighth species of the catalogue, alone, in a pair and asleep: see animal_kit.lych. The other parts
+// are in the files beside this one; what is wrong with a species is printed.
+import "animal_kit.lych"
+
+test "all animals are lifelike, part 5" { assert go_through(5, 8) == 0 }

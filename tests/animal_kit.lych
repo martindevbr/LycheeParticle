@@ -1,0 +1,462 @@
+// For the tests of the animals: a meadow with a pond, a tank, one species in it, and a watcher that
+// measures each step it takes. trial() runs a species, faults() tells in words what was not lifelike.
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/life/species.lych"
+import "../src/life/body.lych"
+import "../src/life/breed.lych"
+import "../src/life/mind.lych"
+import "../src/life/gallery.lych"
+import "../src/life/walk.lych"
+import "../src/life/bio.lych"
+import "../src/life/grow.lych"
+import "../src/life/microbes.lych"
+
+const W = 176
+const H = 112
+const GROUND = 78
+const POND_X = 112
+const POND_W = 34
+const SURFACE = 24       // of the tank
+const FLOOR = 96
+
+struct Watch {
+	a Animal
+	x float
+	y float
+	ticks int
+	moving int       // ticks with a step
+	far float        // way gone
+	most float       // longest step
+	dir int
+	turns int        // changes of side
+	burst int        // most changes of side in two seconds
+	recent int
+	up int           // sign of the last climb or fall
+	shakes int
+	hover int        // ticks a walker hangs in the air without falling
+	sunk int         // in the earth
+	drowned int      // a land animal under water
+	afloat int       // stands on the water
+	leaves int       // flies through a crown or a trunk
+	flew int
+	dry int          // a swimmer out of the water
+	slept int
+	loose int        // asleep with nothing under it
+	edge int
+	x0 float
+	x1 float
+	y0 float
+	y1 float
+	still int        // longest time without a step while awake
+	quiet int
+	fast float       // longest way in one second, in lengths of the body
+	mark_x float
+	mark_y float
+	jumps int
+	air int          // ticks of the jump or fall going on
+	vy float
+	stuck int        // longest time a flier fluttered at one spot
+	here int
+	hx float
+	hy float
+	jolts int        // ticks with a sudden change of speed
+	vx float
+	bent int         // ticks of a fall that did not follow gravity
+	ate bool
+	mated bool
+	laid bool
+	preg int
+	dead str
+}
+
+fn _ground(s World, pond bool) {
+	s.base_temp = 22.0
+	for x in 1..W - 1 { for y in GROUND..H - 1 {
+		id := M_TERRA
+		if y > GROUND + 24 { id = M_GRANITO }
+		put(s, y * W + x, id, 22.0)
+		if id == M_TERRA { s.ax[y * W + x] = 50 }
+	} }
+	if pond { for x in POND_X..POND_X + POND_W { for y in GROUND..GROUND + 14 {
+		if x - POND_X < (y - GROUND) / 2 || POND_X + POND_W - x < (y - GROUND) / 2 { continue }
+		put(s, y * W + x, M_AGUA, 22.0)
+	} } }
+	for c in 0..s.cn { s.nut[c] = 0.6 }
+}
+
+fn _plant(s World, key str, x int, y int) {
+	k := flora_find(s.flora, key)
+	if s.ph[y * W + x] == GAS || s.ph[y * W + x] == LIQUID { grow_now(s, k, x, y, 1.0) }
+}
+
+fn meadow(seed int) World {
+	s := sim_new(W, H, seed)
+	_ground(s, true)
+	for x in [8, 14, 20, 26, 62, 68, 74, 80, 86, 92, 98, 104, 152, 158, 164] { _plant(s, "grama", x, GROUND - 1) }
+	for x in [11, 23, 65, 71, 77, 89, 101, 155, 161] { _plant(s, "margarida", x, GROUND - 1) }
+	_plant(s, "macieira", 44, GROUND - 1)
+	return s
+}
+
+fn tank(seed int) World {
+	s := sim_new(W, H, seed)
+	s.base_temp = 22.0
+	for x in 1..W - 1 { for y in SURFACE..H - 1 {
+		if y < FLOOR + int(fast_sin(float(x) * 0.06) * 3.0) { put(s, y * W + x, M_AGUA, 22.0) } else { put(s, y * W + x, M_AREIA, 22.0) }
+	} }
+	for x in 60..76 { for y in FLOOR - 12 + abs(x - 68)..FLOOR { put(s, y * W + x, M_CALCARIO, 22.0) } }
+	for c in 0..s.cn { s.org[c] = 0.3
+		s.nut[c] = 0.5 }
+	for x in [16, 22, 40, 100, 108, 140, 148] { _plant(s, "alga_f", x, FLOOR - 6 + int(fast_sin(float(x) * 0.06) * 3.0)) }
+	for q in 0..160 { for g in ["diatomea", "copepode"] { microbe_new(s, germ_find(s.germs, g), between(s, 6.0, float(W - 6)), between(s, float(SURFACE + 3), float(FLOOR - 6))) } }
+	return s
+}
+
+fn in_water(f Fauna) bool { return f.home == 'W' }
+
+// Puts what the species eats within its reach.
+fn feed_all(s World, f Fauna, x int) {
+	wet := in_water(f)
+	n := 0
+	for k in f.kinds {
+		if k < 0 {
+			g := s.fauna[-1 - k]
+			if n >= 2 { continue }
+			n += 1
+			for q in 0..4 {
+				px := float(clampi(x + (q * 2 - 3) * 12 + rnd(s) % 7, 8, W - 9))
+				py := float(GROUND - 2)
+				if g.mode == FLY { py = float(GROUND - 12) }
+				if g.mode == BURROW { py = float(GROUND + 5) }
+				if wet {
+					py = float(FLOOR - 8)
+					if g.mode != SWIM { py = float(SURFACE - 4) }
+				}
+				animal_add(s, -1 - k, px, py)
+			}
+			continue
+		}
+		id := -1
+		if k == 8 { id = M_SEMENTE }
+		if k == 16 { id = M_FRUTO }
+		if k == 128 { id = M_ORGANICO }
+		if k == 256 { id = M_CARNE }
+		if k == 512 { id = M_MADEIRA }
+		if k == EAT_ALGA && wet { _plant(s, "alga_f", x + 9, FLOOR - 13) }
+		if id < 0 && f.mode != BURROW { continue }
+		if id < 0 { id = M_RAIZ }
+		for q in 0..14 {
+			px := clampi(x + rnd(s) % 71 - 35, 4, W - 5)
+			y := 6
+			while y < H - 3 && !(is_solid(s, y * W + px) && (s.m[y * W + px] < M_RAIZ || s.m[y * W + px] > M_CORAL)) { y += 1 }
+			i := (y - 1) * W + px
+			if f.mode == BURROW { i = (y + 3 + rnd(s) % 8) * W + px }
+			else if s.ph[i] == LIQUID != wet || s.ph[i] == RIGID { continue }
+			put(s, i, id, 22.0)
+			if id == M_MADEIRA || id == M_RAIZ { s.ph[i] = RIGID }
+		}
+	}
+}
+
+fn noon_of(f Fauna) float {
+	if f.awake == 'N' { return 0.85 }
+	if f.awake == 'C' { return 0.68 }
+	return 0.4
+}
+
+fn night_of(f Fauna) float {
+	if f.awake == 'N' || f.awake == 'C' { return 0.45 }
+	return 0.9
+}
+
+fn home_of(f Fauna, seed int) World {
+	if in_water(f) { return tank(seed) }
+	return meadow(seed)
+}
+
+fn place(s World, sp int, x float) Animal {
+	f := s.fauna[sp]
+	y := float(GROUND) - f.size * 0.3 - 0.5
+	if f.mode == FLY { y = float(GROUND - 24) }
+	if f.mode == BURROW { y = float(GROUND + 7) }
+	if in_water(f) {
+		y = 60.0
+		if on_floor(f) {
+			row := SURFACE
+			while s.ph[row * W + int(x)] == LIQUID { row += 1 }
+			y = float(row) - f.size * 0.3 - 0.5
+		}
+	}
+	n := len(s.animals)
+	animal_add(s, sp, x, y)
+	return s.animals[n]
+}
+
+fn watch(a Animal) Watch { return Watch{a: a, x: a.x, y: a.y, dir: a.dir, x0: a.x, x1: a.x, y0: a.y, y1: a.y, mark_x: a.x, mark_y: a.y} }
+
+fn _earth(s World, x float, y float) bool {
+	i := cell_at(s, x, y)
+	return is_solid(s, i) && !(s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL)
+}
+
+// Has a climber a wall of earth or stone beside it?
+fn _beside(s World, a Animal, f Fauna, foot float) bool {
+	if !f.climbs { return false }
+	for d in [-1.6, 1.6] { for y in [a.y + foot, a.y, a.y + foot + 1.4] { if _earth(s, a.x + d, y) { return true } } }
+	return false
+}
+
+fn _crown(s World, i int) bool {
+	id := s.m[i]
+	if s.ph[i] != RIGID || id != M_TRONCO && id != M_FOLHA && id != M_CAULE { return false }
+	sh := s.flora[s.ax[i] / 4096 % len(s.flora)].shape
+	return sh == SH_TREE || sh == SH_CONIFER || sh == SH_PALM || sh == SH_BUSH || sh == SH_WILLOW || sh == SH_UMBRELLA
+}
+
+fn look(s World, w Watch) {
+	a := w.a
+	f := s.fauna[a.sp]
+	if a.hp <= 0.0 {
+		if w.dead == "" { w.dead = "tick ${w.ticks}: e ${a.e} thirst ${a.thirst} age ${age01(s, a)}" }
+		return
+	}
+	w.ticks += 1
+	dx := a.x - w.x
+	dy := a.y - w.y
+	step := sqrt(dx * dx + dy * dy)
+	w.x = a.x
+	w.y = a.y
+	w.far += step
+	w.most = max(w.most, step)
+	if step > 0.01 { w.moving += 1
+		w.quiet = 0 } else if a.state != 4 { w.quiet += 1
+		w.still = max(w.still, w.quiet) }
+	if a.dir != w.dir {
+		w.turns += 1
+		w.recent += 1
+		w.dir = a.dir
+	}
+	if w.ticks % 120 == 0 { w.burst = max(w.burst, w.recent)
+		w.recent = 0 }
+	if abs(dy) > 0.12 {
+		u := 1
+		if dy < 0.0 { u = -1 }
+		if u != w.up { w.shakes += 1 }
+		w.up = u
+	}
+	if w.ticks % 60 == 0 {
+		gone := sqrt((a.x - w.mark_x) * (a.x - w.mark_x) + (a.y - w.mark_y) * (a.y - w.mark_y))
+		w.fast = max(w.fast, gone / length(s, a))
+		w.mark_x = a.x
+		w.mark_y = a.y
+	}
+	w.x0 = min(w.x0, a.x)
+	w.x1 = max(w.x1, a.x)
+	w.y0 = min(w.y0, a.y)
+	w.y1 = max(w.y1, a.y)
+	if a.x < 7.0 || a.x > float(s.w) - 8.0 { w.edge += 1 }
+	i := cell_at(s, a.x, a.y)
+	foot := length(s, a) * 0.3
+	under := cell_at(s, a.x, a.y + foot + 1.0)
+	held := s.ph[under] == RIGID || s.ph[under] == POWDER || f.skates && s.ph[under] == LIQUID
+	wet := s.ph[i] == LIQUID
+	mode := mode_of(s, a)
+	if a.state == 4 {
+		w.slept += 1
+		if !held && !wet && mode != BURROW && !on_wood(s, a) { w.loose += 1 }
+	}
+	if mode == WALK || on_floor(f) && wet {
+		if _earth(s, a.x, a.y + foot - 1.2) && !_earth(s, a.x, a.y - foot - 1.0) { w.sunk += 1 }
+		if !wet && !held && !on_wood(s, a) && !_beside(s, a, f, foot) {
+			// In the air: each tick must add the weight, whatever way it goes.
+			w.air += 1
+			if w.air > 2 && abs(dy - w.vy - 0.05) > 0.03 && dy < 2.9 { w.bent += 1 }
+			if abs(dy) < 0.01 && abs(w.vy) < 0.01 { w.hover += 1 }
+		} else { w.air = 0 }
+		if f.home == 'L' && wet && s.ph[cell_at(s, a.x, a.y - foot - 2.0)] == LIQUID { w.drowned += 1 }
+		if s.ph[under] == LIQUID && !wet && f.key != "patinador" && abs(dy) < 0.02 { w.afloat += 1 }
+	}
+	if mode == FLY && !held {
+		w.flew += 1
+		if abs(a.x - w.hx) + abs(a.y - w.hy) > 7.0 || a.act != ACT_GO {
+			w.hx = a.x
+			w.hy = a.y
+			w.here = 0
+		}
+		w.here += 1
+		w.stuck = max(w.stuck, w.here)
+		if _crown(s, i) && step > 0.2 { w.leaves += 1 }
+	}
+	if mode == SWIM && !wet && !(s.m[i] == M_ALGA && s.ph[i] == RIGID) { w.dry += 1 }       // weeds stand in the water
+	if mode == BURROW && !(is_soil(s, i) || in_gallery(s, i) || s.m[i] == M_RAIZ) { w.dry += 1 }
+	if (mode == FLY && !held || mode == SWIM && !f.floor) && w.ticks > 2 && abs(dx - w.vx) + abs(dy - w.vy) > 0.6 { w.jolts += 1 }
+	w.vx = dx
+	w.vy = dy
+	if a.meals > 0 || a.full { w.ate = true }
+	if a.preg > 0 || len(a.father) > 0 { w.mated = true }
+	if a.act == ACT_AIR && a.vy < -0.3 && w.jumps < 9999 { w.jumps += 1 }
+	if w.preg > 0 && a.preg == 0 { w.laid = true }
+	w.preg = a.preg
+}
+
+struct Trial {
+	f Fauna
+	w []Watch
+	births int
+	eggs int
+}
+
+// A tick without the parts of the world that no animal notices here: heat, chemistry, light, weather.
+fn pass_tick(s World) {
+	s.tick += 1
+	move_step(s)
+	chunks_step(s)
+	if s.tick % 4 == 0 { air_step(s) }
+	if len(s.microbes) > 0 && s.tick % 2 == 0 { microbes_step(s) }
+	animals_step(s)
+}
+
+// One species for some time: alone and hungry among its food, or a pair that is fed and ripe.
+fn trial(sp int, pair bool, ticks int, seed int) Trial {
+	s := home_of(fauna_new()[sp], seed)
+	f := s.fauna[sp]
+	s.season = f.season % 9 % 4
+	s.base_temp = clampf(22.0, f.cold + 4.0, f.hot - 4.0)
+	for i in 0..s.n { s.t[i] = s.base_temp }
+	s.time = noon_of(f)
+	s.run_time = false
+	settle(s)
+	s.sealed = true
+	r := Trial{f: f}
+	if !pair {
+		feed_all(s, f, 60)
+		a := place(s, sp, 60.0)
+		a.e = 0.4
+		append(r.w, watch(a))
+	} else {
+		for q in 0..2 {
+			a := place(s, sp, 54.0 + float(q) * (min(12.0, 2.0 + f.sight * 0.3) + f.size))
+			a.sex = q
+			a.e = 0.95
+			a.full = true
+			a.thirst = 0.0
+			a.age = int(f.life * DAY_TICKS * 0.35)
+			append(r.w, watch(a))
+		}
+	}
+	n := len(s.animals)
+	for t in 0..ticks {
+		pass_tick(s)
+		for w in r.w { look(s, w) }
+		// The eggs ripen at once.
+		if pair { for w in r.w { if w.a.preg > 60 { w.a.preg = 60 } } }
+	}
+	for w in r.w { if w.laid { r.eggs += 1 } }
+	return r
+}
+
+// The night, or the day for those of the night: they find a place and sleep there.
+fn night(sp int, ticks int, seed int) Trial {
+	s := home_of(fauna_new()[sp], seed)
+	f := s.fauna[sp]
+	s.time = night_of(f)
+	s.run_time = false
+	s.base_temp = clampf(22.0, f.cold + 7.0, f.hot - 4.0)
+	for i in 0..s.n { s.t[i] = s.base_temp }
+	settle(s)
+	s.sealed = true
+	a := place(s, sp, 60.0)
+	a.e = 0.9
+	a.full = true
+	a.thirst = 0.0
+	r := Trial{f: f, w: [watch(a)]}
+	for t in 0..ticks {
+		pass_tick(s)
+		look(s, r.w[0])
+	}
+	return r
+}
+
+// The fastest it may go, in lengths of its body in a second.
+fn most_lengths(f Fauna) float {
+	if f.way == CREEP { return 5.0 }
+	if f.way == FIXED { return 0.5 }
+	if f.mode == FLY { return 60.0 }
+	if f.mode == BURROW { return 20.0 }
+	if f.size < 2.5 { return 40.0 }
+	return 22.0
+}
+
+fn faults(r Trial, pair bool) []str {
+	out := make([]str, 0)
+	f := r.f
+	for w in r.w {
+		n := float(max(1, w.ticks))
+		sec := n / 60.0
+		if w.dead != "" { append(out, "died ${w.dead}") }
+		most := top_speed(f) + 0.55
+		if f.mode != FLY { most = max(most, 3.2) }
+		if f.mode == BURROW { most = 3.2 }
+		if w.most > most { append(out, "a step of ${w.most} cells, speed ${f.speed}") }
+		if w.fast > most_lengths(f) { append(out, "${w.fast} lengths in a second") }
+		if float(w.turns) / sec > 1.2 { append(out, "turns round ${float(w.turns) / sec} times a second") }
+		if w.burst > 7 { append(out, "turns round ${w.burst} times in two seconds") }
+		shakes := 4.0
+		if f.mode == FLY { shakes = 7.0 }
+		if float(w.shakes) / sec > shakes { append(out, "shakes ${float(w.shakes) / sec} times a second") }
+		if float(w.hover) > n * 0.005 { append(out, "hangs in the air ${w.hover} ticks") }
+		if float(w.bent) > n * 0.02 { append(out, "a fall without weight ${w.bent} ticks") }
+		if float(w.sunk) > n * 0.02 { append(out, "in the ground ${w.sunk} ticks") }
+		if float(w.drowned) > n * 0.02 { append(out, "under water ${w.drowned} ticks") }
+		if float(w.afloat) > 1.0 + n * 0.002 { append(out, "walks on water ${w.afloat} ticks") }
+		if float(w.leaves) > float(w.flew) * 0.02 + 3.0 { append(out, "flies through crowns ${w.leaves} of ${w.flew} ticks") }
+		if float(w.dry) > n * 0.12 { append(out, "out of its element ${w.dry} ticks") }
+		if w.stuck > 260 { append(out, "flutters at one spot ${w.stuck} ticks") }
+		if float(w.jolts) > n * 0.01 { append(out, "${w.jolts} jolts") }
+		if w.loose > 3 { append(out, "sleeps without a hold ${w.loose} ticks") }
+		if float(w.edge) > n * 0.2 { append(out, "at the edge ${w.edge} ticks") }
+		if f.way != FIXED && !pair && w.far < f.size { append(out, "does not move: ${w.far} cells") }
+		if f.way != FIXED && !f.brood && w.still > f.rest * 3 + 700 { append(out, "stands ${w.still} ticks") }
+		if !pair && !w.ate { append(out, "ate nothing, e ${w.a.e}") }
+	}
+	if pair {
+		mated := false
+		for w in r.w { if w.mated { mated = true } }
+		if !mated { append(out, "no mating") }
+		else if r.eggs == 0 { append(out, "no eggs or young") }
+	}
+	return out
+}
+
+fn night_faults(r Trial) []str {
+	out := make([]str, 0)
+	f := r.f
+	w := r.w[0]
+	if w.loose > 3 { append(out, "sleeps without a hold ${w.loose} ticks") }
+	if f.awake != 'T' && f.way != FIXED && w.slept < w.ticks / 3 { append(out, "slept ${w.slept} of ${w.ticks}") }
+	if w.dead != "" { append(out, "died at night ${w.dead}") }
+	return out
+}
+
+// All species of one part of the catalogue; prints what is wrong and gives how many have faults.
+fn go_through(part int, parts int) int {
+	bad := 0
+	all := fauna_new()
+	for sp, f in all {
+		if sp % parts != part { continue }
+		out := make([]str, 0)
+		// One may have a bad day: a longer try with another seed must be clean, or else a third.
+		for x in faults(trial(sp, false, 1500, 3), false) { append(out, "alone: " + x) }
+		for seed in [8, 18] { if len(out) > 0 { out = map(faults(trial(sp, false, 4000, seed), false), x => "alone: " + x) } }
+		two := faults(trial(sp, true, 1200, 5), true)
+		for seed in [9, 19] { if len(two) > 0 { two = faults(trial(sp, true, 2400, seed), true) } }
+		for x in two { append(out, "pair: " + x) }
+		for x in night_faults(night(sp, 900, 4)) { append(out, "night: " + x) }
+		if len(out) > 0 {
+			bad += 1
+			println("${f.key}: ${join(out, "; ")}")
+		}
+	}
+	return bad
+}

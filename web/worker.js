@@ -4,7 +4,7 @@
 "use strict";
 
 const text = new TextDecoder();
-const KINDS = { 1: "pix", 2: "light", 3: "aux", 4: "microbes" };
+const KINDS = { 1: "pix", 2: "light", 3: "aux", 4: "microbes", 8: "owners" };
 let memory = null;      // (ptr, n) => view of the engine's memory
 let frame = {};
 let pending = [];
@@ -28,12 +28,12 @@ function send(kind, ptr, n) {
 }
 
 function sendFrame(info) {
-  const { pix, light, aux, microbes = new Uint8Array(0) } = frame;
+  const { pix, light, aux, microbes = new Uint8Array(0), owners } = frame;      // owners: only now and then
   frame = {};
   // The size of the world comes in info; a chunk is 4 x 4 cells.
   const { w, h, cw = w / 4, ch = h / 4 } = info;
-  const message = { type: "frame", w, h, cw, ch, pix, light, aux, microbes, info };
-  postMessage(message, [pix, light, aux, microbes].filter(Boolean).map(b => b.buffer));
+  const message = { type: "frame", w, h, cw, ch, pix, light, aux, microbes, owners, info };
+  postMessage(message, [pix, light, aux, microbes, owners].filter(Boolean).map(b => b.buffer));
 }
 
 function request(m) {

@@ -1,0 +1,62 @@
+// A drop of a lake under the microscope: a stem with a hydra, a leaf of moss with a tardigrade, a few grains of
+// sand, and in the water between them the food web of the small. To change who lives in it, edit the list.
+import "../core/world.lych"
+import "../sim.lych"
+import "../life/microbes.lych"
+import "../life/grow.lych"
+import "land.lych"
+
+const DROP_LIFE = "diatomea:46 clorela:26 desmidia:12 clamidomonas:16 euglena:20 volvox:7 espirulina:12 ciano:24 anabaena:12 nostoc:8 microcystis:8 bacilo:26 pseudomonas:14 azospirillum:10 celulomonas:8 paramecio:7 ameba:4 heliozoario:4 didinium:2 estentor:4 vorticela:9 rotifero:6 dafnia:3 nematoide:3 tardigrado:4 hidra:2"
+
+fn drop_make(s World) {
+	s.sealed = true
+	s.base_temp = 22.0
+	for x in 1..s.w - 1 {
+		bed := s.h - 4 - int(noise1(float(x) / 13.0, 5) * 3.0)
+		for y in 1..s.h - 1 {
+			id := M_AGUA
+			if y >= bed { id = M_AREIA }
+			put(s, y * s.w + x, id, 22.0)
+		}
+	}
+	for c in 0..s.cn {
+		s.nut[c] = 0.9
+		s.org[c] = 0.7
+	}
+	// A dead twig across a corner gives a hold to those who stand on a foot.
+	for k in 0..34 {
+		x := 58 + k
+		y := s.h - 6 - k * 3 / 5 - int(fast_sin(float(k) * 0.23) * 2.0)
+		for d in 0..2 { put(s, (y + d) * s.w + x, M_MADEIRA, 22.0) }
+	}
+	_grow(s, "elodea", 17)
+	for x in [27, 30, 33, 36, 48, 51, 74, 78] { _grow(s, "musgo_java", x) }
+	s.germ_home = make([]int, len(s.germs))
+	for kv in key_counts(DROP_LIFE) {
+		k := germ_find(s.germs, kv[0])
+		s.germ_home[k] = parse_int(kv[1]) or 1
+		for q in 0..s.germ_home[k] { _place(s, k) }
+	}
+}
+
+fn _grow(s World, key str, x int) {
+	y := 4
+	while y < s.h - 2 && s.ph[y * s.w + x] == LIQUID { y += 1 }
+	sp := flora_find(s.flora, key)
+	if sp >= 0 { grow_now(s, sp, x, y - 1, 1.0) }
+}
+
+// Who holds on begins beside something solid, the tardigrade on the moss, the others where there is water.
+fn _place(s World, k int) {
+	key := s.germs[k].key
+	near := key == "hidra" || key == "vorticela" || key == "estentor" || key == "tardigrado" || key == "nematoide"
+	for try in 0..400 {
+		x := between(s, 3.0, float(s.w - 3))
+		y := between(s, 3.0, float(s.h - 7))
+		i := int(y) * s.w + int(x)
+		if s.ph[i] != LIQUID { continue }
+		if near && s.ph[i + s.w] != RIGID && s.ph[i - 1] != RIGID && s.ph[i + 1] != RIGID { continue }
+		microbe_new(s, k, x, y)
+		return
+	}
+}

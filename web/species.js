@@ -11,6 +11,13 @@ export function learn(catalog) {
     for (const [from, to] of [[rgb(p.c1), rgb(p.c3)], p.stem ? [rgb(p.stem), rgb(p.stem)] : []]) if (from) for (let g = 0; g < 256; g++) { const f = g / 255, m = 1 + (f - 0.5) * 0.24; put(from.reduce((s, v, i) => s * 256 + Math.min(255, Math.trunc(Math.trunc(v * (1 - f) + to[i] * f) * m)), 0), n); }
   });
 }
+// The engine may say to which plant each cell belongs: for each cell the place of its plant + 1, and after
+// the cells for each plant its place in the catalog + 1. Kept until the next one; without it colours decide.
+let own = null, ownW = 0, ownH = 0;
+export function setOwners(bytes, w, h) { if (bytes) { own = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 1); ownW = w; ownH = h; } else if (w !== ownW || h !== ownH) own = null; }
+export const owned = () => own !== null;
+export const ownerOf = i => own ? own[i] : 0;      // 0: none
+export const speciesOf = i => { const o = own ? own[i] : 0; return o ? list[own[ownW * ownH + o - 1] - 1] || null : null; };
 export const plant = n => list[n];
 export const known = () => table.size > 0;
 const NONE = [];

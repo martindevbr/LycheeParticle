@@ -9,6 +9,14 @@ const SLACK = 0.04          // depth that stays, for the same reason
 const ROUNDS = 10
 const BELT = 0.3            // speed of a conveyor
 
+const J_ROPE = 0            // no further than `tie` from the other
+const J_HINGE = 1           // one point of both stays together
+const J_SPRING = 2          // rests at a place beside the other, and swings back to it
+const J_PULLEY = 3          // hangs on a rope over the other, with whatever hangs on its other side
+const WHEEL = 11
+const SPRING = 0.05         // stiffness per weight of a crate, and how fast it calms down
+const CALM = 0.06
+
 struct Contact {
 	a int
 	b int            // -1: the ground
@@ -35,6 +43,15 @@ struct Tie {
 	a int
 	b int
 	long float
+	joint int
+	c int            // the wheel of a pulley
+	ox float
+	oy float
+	tx float
+	ty float
+	px float         // what a spring has given in this step
+	py float
+	pw float
 }
 
 fn body_size(b Body) float {
@@ -54,8 +71,34 @@ fn body_holds(s World, b Body) float { return body_area(b) * s.mats.cap[b.mat] *
 fn depth_in(b Body, x float, y float, c float, d float) float {
 	dx := x - b.x
 	dy := y - b.y
+	if b.kind == WHEEL { return _in_wheel(b, dx * c + dy * d, dy * c - dx * d) }
 	if b.hx > 0.0 { return min(b.hx - abs(dx * c + dy * d), b.hy - abs(dy * c - dx * d)) }
 	return b.r - sqrt(dx * dx + dy * dy)
+}
+
+// A water wheel: the hub and six paddles, each with a lip at its end that holds water.
+fn _in_wheel(b Body, x float, y float) float {
+	r := sqrt(x * x + y * y)
+	best := max(b.r * 0.2 - r, -9.0)
+	if r > b.r + 1.0 { return b.r - r }
+	for k in 0..6 {
+		a := float(k) * 1.0471976
+		u := x * fast_cos(a) + y * fast_sin(a)
+		if u < 0.0 { continue }
+		v := abs(y * fast_cos(a) - x * fast_sin(a))
+		best = max(best, min(b.r - u, 0.9 - v))
+		best = max(best, min(0.9 - abs(u - b.r + 0.9), b.r * 0.24 - v))
+	}
+	return best
+}
+
+// The body over a cell; ropes and chains let everything pass and do not count.
+fn body_at(s World, x int, y int) ?Body {
+	if len(s.body) != s.n || x < 0 || y < 0 || x >= s.w || y >= s.h { return none }
+	id := s.body[y * s.w + x]
+	if id == 0 { return none }
+	for b in s.bodies { if b.id == id { return b } }
+	return none
 }
 
 // Leaves and grass give way; trunks and corals do not.
@@ -84,6 +127,7 @@ fn _ground(s World, out []Contact, a int, b Body, i int, px float, py float, nx 
 		k.bounce = b.bounce * 0.15
 		k.sep = max(sep, -SLACK)        // grains stop it, but do not lift it
 	}
+	else if ny > 0.3 { k.sep = max(sep, -SLACK) }       // a piece that lies on it does not press it into the ground
 	id := s.m[i]
 	if ny < -0.7 && (id == M_ESTEIRA_D || id == M_ESTEIRA_E) && gadget_on(s, i) {
 		k.belt = BELT
@@ -111,6 +155,7 @@ fn _round(s World, out []Contact, a int, b Body, cx float, cy float, r float, pa
 			if d2 > reach || !is_hard(s, i) { continue }
 			if dx == 0.0 && dy == 0.0 {
 				if s.ph[i] == RIGID { _inside(s, out, a, b, i, cx, cy, part) }
+				else if y > 1 && !is_hard(s, i - s.w) { _ground(s, out, a, b, i, cx, float(y), 0.0, -1.0, float(y) - cy - r, part) }
 				continue
 			}
 			// Faces and corners that a neighbour covers do not count: a floor of cells is one flat floor.
@@ -343,7 +388,7 @@ fn contacts(s World, ties []Tie) []Contact {
 			if asleep(a) && asleep(b) { continue }
 			r := ra + body_size(b)
 			if abs(a.x - b.x) > r || abs(a.y - b.y) > r { continue }
-			if a.to == b.id || b.to == a.id { continue }
+			if (a.to == b.id && a.joint < J_SPRING) || (b.to == a.id && b.joint < J_SPRING) || (a.joint == J_HINGE && a.to == b.to) { continue }
 			known := len(out)
 			if a.hx > 0.0 && b.hx > 0.0 { _boxes(out, i, j, a, b) }
 			else if b.hx > 0.0 { _ball_box(out, i, j, a, b) }
@@ -372,7 +417,11 @@ fn solve(s World, acc []float, ties []Tie, h float) {
 		x0[i] = b.x
 		y0[i] = b.y
 		a0[i] = b.a
-		if asleep(b) || b.pin { continue }
+		if asleep(b) { continue }
+		if b.pin {
+			if b.kind == WHEEL { ii[i] = 2.0 / (body_area(b) * b.dens * b.r * b.r) }
+			continue
+		}
 		im[i] = 1.0 / (body_area(b) * b.dens)
 		if b.hx > 0.0 { ii[i] = im[i] * 3.0 / (b.hx * b.hx + b.hy * b.hy) }
 		else if b.pop < NEVER { ii[i] = im[i] / (b.r * b.r) }      // hollow
@@ -418,13 +467,17 @@ fn solve(s World, acc []float, ties []Tie, h float) {
 		} }
 	}
 	for q in 0..ROUNDS {
-		for t in ties { _pull(s, t, im, h) }
+		for t in ties {
+			if t.joint == J_ROPE { _pull(s, t, im, h) }
+			else if t.joint == J_PULLEY { _over(s, t, im, ii, h) }
+			else { _join(s, t, im, ii, h) }
+		}
 		// To and fro, so no contact always has the last word.
 		for k in 0..len(cs) {
 			if q & 1 == 0 { _push(s, cs[k], im, ii) } else { _push(s, cs[len(cs) - 1 - k], im, ii) }
 		}
 	}
-	for i, b in s.bodies { if im[i] > 0.0 && len(b.keys) > 0 {
+	for i, b in s.bodies { if im[i] + ii[i] > 0.0 && len(b.keys) > 0 {
 		b.keys = make([]int, 0)
 		b.held = make([]float, 0)
 	} }
@@ -435,6 +488,7 @@ fn solve(s World, acc []float, ties []Tie, h float) {
 		append(b.held, c.pt / h)
 	} }
 	for i, b in s.bodies {
+		if b.pin && b.axle { b.a += b.w * h }
 		if im[i] == 0.0 { continue }
 		b.x += b.vx * h
 		b.y += b.vy * h
@@ -465,6 +519,7 @@ fn solve(s World, acc []float, ties []Tie, h float) {
 			}
 		}
 		for t in ties {
+			if t.joint != J_ROPE { continue }
 			a := s.bodies[t.a]
 			b := s.bodies[t.b]
 			dx := a.x - b.x
@@ -537,6 +592,107 @@ fn _pull(s World, t Tie, im []float, h float) {
 	a.vy -= dy * k * im[t.a]
 	b.vx += dx * k * im[t.b]
 	b.vy += dy * k * im[t.b]
+}
+
+// A point of the body in the world, seen from its middle.
+fn arm(b Body, x float, y float) []float {
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	return [x * c - y * d, x * d + y * c]
+}
+
+// The angle between -pi and pi.
+fn half_turn(a float) float {
+	x := a
+	while x > 3.1415927 { x -= 6.2831853 }
+	while x < -3.1415927 { x += 6.2831853 }
+	return x
+}
+
+// Hinge: both points stay together. Spring: they come back, and so does the angle.
+fn _join(s World, t Tie, im []float, ii []float, h float) {
+	a := s.bodies[t.a]
+	b := s.bodies[t.b]
+	ma := im[t.a]
+	mb := im[t.b]
+	ia := ii[t.a]
+	ib := ii[t.b]
+	if ma + mb + ia + ib == 0.0 { return }
+	p := arm(a, t.ox, t.oy)
+	q := arm(b, t.tx, t.ty)
+	soft := 0.0
+	pace := 0.25 / h
+	if t.joint == J_SPRING {
+		m := body_area(a) * a.dens + 60.0
+		soft = 1.0 / (h * m * (CALM + h * SPRING))
+		pace = SPRING / (CALM + h * SPRING)
+		// First the angle: a stiff guide, so that it does not fall over.
+		if ia + ib > 0.0 {
+			jw := -(a.w - b.w + clampf(half_turn(a.a - b.a) * 0.2 / h, -0.3, 0.3)) / (ia + ib)
+			a.w += jw * ia
+			b.w -= jw * ib
+		}
+	}
+	else if ia + ib > 0.0 {
+		// The pin rubs a little.
+		jw := (b.w - a.w) * 0.0015 / (ia + ib)
+		a.w += jw * ia
+		b.w -= jw * ib
+	}
+	vx := a.vx - a.w * p[1] - b.vx + b.w * q[1] + clampf((a.x + p[0] - b.x - q[0]) * pace, -4.0, 4.0) + soft * t.px
+	vy := a.vy + a.w * p[0] - b.vy - b.w * q[0] + clampf((a.y + p[1] - b.y - q[1]) * pace, -4.0, 4.0) + soft * t.py
+	kx := ma + mb + ia * p[1] * p[1] + ib * q[1] * q[1] + soft
+	ky := ma + mb + ia * p[0] * p[0] + ib * q[0] * q[0] + soft
+	kz := -ia * p[0] * p[1] - ib * q[0] * q[1]
+	det := kx * ky - kz * kz
+	if det < 1.0e-12 { return }
+	jx := -(ky * vx - kz * vy) / det
+	jy := -(kx * vy - kz * vx) / det
+	t.px += jx
+	t.py += jy
+	a.vx += jx * ma
+	a.vy += jy * ma
+	a.w += (p[0] * jy - p[1] * jx) * ia
+	b.vx -= jx * mb
+	b.vy -= jy * mb
+	b.w -= (q[0] * jy - q[1] * jx) * ib
+}
+
+// The rope over a pulley: what one side gains the other loses.
+fn _over(s World, t Tie, im []float, ii []float, h float) {
+	a := s.bodies[t.a]
+	b := s.bodies[t.b]
+	o := s.bodies[t.c]
+	p := arm(a, t.ox, t.oy)
+	q := arm(b, t.ox, t.oy)
+	ax := a.x + p[0] - o.x - t.tx
+	ay := a.y + p[1] - o.y
+	bx := b.x + q[0] - o.x + t.tx
+	by := b.y + q[1] - o.y
+	la := sqrt(ax * ax + ay * ay) + 0.001
+	lb := sqrt(bx * bx + by * by) + 0.001
+	ax = ax / la
+	ay = ay / la
+	bx = bx / lb
+	by = by / lb
+	va := (a.vx - a.w * p[1]) * ax + (a.vy + a.w * p[0]) * ay
+	vb := (b.vx - b.w * q[1]) * bx + (b.vy + b.w * q[0]) * by
+	free := t.long - la - lb
+	pull := va + vb - max(0.0, free) / h + clampf(max(0.0, -free) * 0.2 / h, 0.0, 2.0)
+	ra := p[0] * ay - p[1] * ax
+	rb := q[0] * by - q[1] * bx
+	m := im[t.a] + ra * ra * ii[t.a] + im[t.b] + rb * rb * ii[t.b]
+	if pull > 0.0 && m > 0.0 {
+		k := -pull / m
+		a.vx += ax * k * im[t.a]
+		a.vy += ay * k * im[t.a]
+		a.w += ra * k * ii[t.a]
+		b.vx += bx * k * im[t.b]
+		b.vy += by * k * im[t.b]
+		b.w += rb * k * ii[t.b]
+	}
+	o.w = clampf((va - vb) * 0.5 / o.r, -1.0, 1.0)
+	if t.tx < 0.0 { o.w = -o.w }
 }
 
 // The ground gives a little under a ball: it comes to rest.

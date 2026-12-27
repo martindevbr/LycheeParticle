@@ -37,7 +37,7 @@ uniform highp usampler2D uTubes;
 uniform vec4 uBark[32];
 uniform vec2 uView, uCam, uSize;
 uniform vec3 uWater, uTint;
-uniform float uZoom, uTime, uHour, uDay, uSeason, uWeather, uWind, uHorizon, uFlash, uRaw, uIndoor, uLevel, uReef, uMoss;
+uniform float uZoom, uTime, uHour, uDay, uSeason, uWeather, uWind, uHorizon, uFlash, uRaw, uIndoor, uLevel, uReef, uMoss, uWet, uHeat;
 out vec4 color;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -116,15 +116,17 @@ void main() {
 
   // near a flat surface the cells are read a little higher or lower, which gives it slopes and ripples
   vec4 rows = textureLod(uLines, vec2(uv.x, 0.5), 0.0); vec2 flat_ = rows.rg, own_ = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).rg, pw = p; bool still = own_.x > 0.0;
-  if (still) { float dy = abs(flat_.x - own_.x) < 0.6 ? flat_.y : own_.y, a = uWind * 0.03 + 0.10;
-    dy += sin(p.x * 0.55 - uTime * 2.1) * a * 0.7 + sin(p.x * 0.23 + uTime * 1.2) * a + sin(p.x * 1.27 - uTime * 3.3) * a * 0.3; pw.y -= dy * (1.0 - smoothstep(4.0, 16.0, abs(p.y - own_.x))); }
+  if (still) { float dy = abs(flat_.x - own_.x) < 0.6 ? flat_.y : own_.y, a = uWind * 0.03 + 0.07;
+    dy += sin(p.x * 0.55 - uTime * 1.1) * a * 0.7 + sin(p.x * 0.23 + uTime * 0.7) * a + sin(p.x * 1.27 - uTime * 1.6) * a * 0.3; pw.y -= dy * (1.0 - smoothstep(4.0, 16.0, abs(p.y - own_.x))); }
   vec4 what = cubic(uMask, p), liq = cubic(uLiquid, pw), hot = cubic(uGlow, p);
   if (still) what.a = cubic(uMask, pw).a;
   float solid = what.r + what.g, open = max(0.0, 1.0 - solid - what.b - what.a - hot.a);
   vec2 lines = rows.ba; float ground = lines.x, under = uIndoor > 0.5 ? -9.0 : p.y - lines.y;      // under: how far below the face of the earth
 
   // backdrop, clouds, the walls of caves
-  vec3 c = backdrop(p, px);
+  // hot air over dry ground and over lava bends what is seen through it
+  float shimmer = uHeat * smoothstep(46.0, 4.0, ground - p.y) * step(p.y, ground) + clamp(textureLod(uGlow, uv + vec2(0.0, 7.0) / uSize, 3.0).a * 2.5, 0.0, 1.0);
+  vec3 c = backdrop(p + shimmer * vec2(sin(p.y * 1.5 + uTime * 5.0) + 0.6 * sin(p.y * 2.9 + uTime * 7.3 + p.x * 0.3), 0.5 * sin(p.x * 0.8 + p.y * 1.1 + uTime * 6.0)) * 0.55, px);
   if (above && p.x > 0.0 && p.x < uSize.x) { color = vec4(c, 1.0); return; }      // the sky goes on over the world
   float vapour = air.r * 255.0;
   if (vapour > 12.0) { float n = fbm((p - vec2(uTime * (0.5 + uWind * 0.8), 0.0)) * vec2(0.020, 0.042)), body = smoothstep(50.0, 210.0, vapour + (n - 0.5) * 220.0) * mix(0.15, 0.85, 1.0 - smoothstep(0.45, 0.85, p.y / uHorizon)); c = mix(c, (vec3(0.80, 0.85, 0.85) + (n - 0.5) * 0.3) * sky * (1.0 - grey * 0.4) + uFlash * 0.5, body); }
@@ -223,6 +225,7 @@ void main() {
       body *= 1.0 - 0.34 * clamp(textureLod(uMask, uv - vec2(0.0, 7.0) / uSize, 3.0).b * 1.3 + textureLod(uMask, uv - vec2(0.0, 20.0) / uSize, 4.2).b * 0.8, 0.0, 1.0) * top_ * uDay;
     }
     vec3 lit3 = body * max(tone, vec3(0.70, 0.68, 0.70) * smoothstep(-0.5, 5.0, under));      // the cut through the earth is shown by night too
+    lit3 = mix(lit3, lit3 * 0.80 + sky * (0.55 * clamp(lit, 0.0, 1.0) + 0.10 * tile.g) * (0.35 + 0.65 * uDay), uWet * (1.0 - glass) * (1.0 - smoothstep(0.5, 4.0, under)));      // rain leaves a dark shine
     if (glass > 0.01) {
       float sheen = pow(0.5 + 0.5 * sin((p.x * 0.7 + p.y) * 0.16), 12.0) * 0.10 + clamp(lit, 0.0, 1.0) * 0.2 + 0.10;
       lit3 = mix(lit3, mix(c, vec3(0.86, 0.95, 0.95) * sky, 0.16) + sheen * sky, glass);
@@ -237,7 +240,7 @@ void main() {
   // leaves: many small lit ones over the cells of a crown
   float leafy = soft(uMask, uv, 1.6).b;
   if (leafy > 0.003) {
-    float wind = clamp((air.b * 255.0 - 128.0) / 16.0, -3.0, 3.0) + uWind * 0.3;
+    float wind = clamp((air.b * 255.0 - 128.0) / 16.0, -3.0, 3.0) + uWind * 0.3, dir = uWind < 0.0 ? -1.0 : 1.0, gust = pow(max(0.0, sin(p.x * 0.045 - dir * uTime * 0.7)), 5.0) * (0.55 + 0.45 * sin(p.x * 0.013 + uTime * 0.11)) * min(2.6, 0.5 + abs(uWind) * 1.6); wind = clamp(wind + dir * gust * 1.3, -4.0, 4.0);      // the same wave as in ambient.js
     vec2 off = sunAt * 3.0 / uSize;
     float inside = soft(uMask, uv, 3.0).b, lit = textureLod(uMask, uv - off, 2.4).b - textureLod(uMask, uv + off, 2.4).b, bulk = textureLod(uMask, uv - off * 2.4, 3.6).b - textureLod(uMask, uv + off * 2.4, 3.6).b;
     lit = lit * 0.75 + bulk * 0.6; float edge = 1.0 - smoothstep(0.45, 0.92, inside), veins = smoothstep(7.0, 13.0, uZoom), skin = smoothstep(24.0, 46.0, uZoom); int many = uZoom > 13.0 ? 2 : 1;
@@ -245,14 +248,15 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     if (fir) { float dx = way * hang.y * 255.0, row = (p.y - abs(dx) * 0.52 + dx * dx * 0.006) / 4.8 + (dx > 0.0 ? 0.45 : 0.0) + (noise(p * vec2(0.25, 0.12)) - 0.5) * 0.9, f = fract(row); layer = mix(1.45, 0.42, smoothstep(0.0, 1.0, f)) * (0.86 + 0.28 * hash(vec2(floor(row), sign(dx)))); cut = smoothstep(0.0, 0.10, abs(way) - (1.02 - 0.34 * f)); }
     float best = -1.0, cover = 0.0; float stout = 0.0; vec3 leaf = vec3(0.0), sum = vec3(0.0); float n = 0.0;
     vec3 wet = mix(vec3(1.0), vec3(0.55, 0.85, 0.92), smoothstep(0.0, 30.0, cubic(uDepth, p).r * 255.0) * 0.7);
-    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
-      if (i * i + j * j > 7) continue; vec2 k = floor(p) + vec2(i, j); vec4 t = texelFetch(uPix, clamp(ivec2(k), ivec2(0), ivec2(uSize) - 1), 0);
+    ivec2 last = ivec2(uSize) - 1; bool cactus = int(texelFetch(uForm, clamp(ivec2(p), ivec2(0), last), 0).r * 255.0 + 0.5) == 7; vec2 first = floor(p - 0.5) - 1.0;      // 4 x 4 cells are all that can reach this point
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+      vec2 k = first + vec2(i, j), mid = p - k - 0.5; if (dot(mid, mid) > 3.6) continue; vec4 t = texelFetch(uPix, clamp(ivec2(k), ivec2(0), ivec2(uSize) - 1), 0);
       int v = int(t.a * 255.0 + 0.5); if (v >> 5 != 5) continue;
       sum += t.rgb; n += 1.0; float high = float(v & 31) / 31.0;
       vec2 sway = vec2((sin(uTime * 1.2 + k.x * 0.09 + k.y * 0.05) * 0.5 + wind * 0.2) * (0.2 + high * 1.1) * 0.6, 0.0);
-      int form = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), ivec2(uSize) - 1), 0).r * 255.0 + 0.5); if (form == 7) { stout += 1.0; continue; }
+      if (cactus) { stout += 1.0; continue; }
       for (int m = 0; m < many; m++) {
-        vec2 h = hash2(k + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.5 + sway; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; if (dot(p - at, p - at) > 1.7) continue;
+        vec2 h = hash2(k + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.2 + sway; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; if (dot(p - at, p - at) > 1.6) continue; int form = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5);
         float a = fir ? (way > 0.0 ? 0.55 : 2.6) + (h.x - 0.5) * 0.9 : (h.x - 0.5) * 2.4 + (h.y > 0.5 ? 0.6 : 2.5), r = 0.86 + 0.40 * h.y; vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / r;
         if (abs(q.x) >= 1.0) continue; float x2 = 1.0 - q.x * q.x, y = abs(q.y), tilt = 1.0 - 0.28 * q.x;
         float half_ = form == 0 ? 0.50 * x2 * tilt : form == 2 ? 0.21 * x2 * tilt : form == 3 ? 0.60 * x2 * (0.70 + 0.36 * cos(q.x * 10.5)) : form == 5 ? 0.66 * sqrt(x2) * tilt : form == 6 ? 0.15 * sqrt(x2) : 0.46 * sqrt(x2) * tilt, d = y - half_, order = h.y + float(m) * 0.3;
@@ -270,7 +274,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     }
     float clump = noise(p * 0.21 + 3.0) * 0.6 + noise(p * 0.45) * 0.4, mass = smoothstep(0.40 - aa, 0.62 + aa, what.b);
     vec3 glow_ = wet * (1.06 + lit * 0.95 - inside * 0.34 + (clump - 0.5) * 0.65) * (sky * (0.62 + 0.38 * sun) + lamp);
-    glow_ *= layer; cover *= 1.0 - cut; mass *= 1.0 - cut;
+    glow_ *= 1.0 + gust * 0.13; glow_ *= layer; cover *= 1.0 - cut; mass *= 1.0 - cut;
     if (n > 0.0) c = mix(c, sum / n * (fir ? 0.75 : 0.52) * glow_, mass);
     if (n > 0.0 && stout > n * 0.5) {      // a cactus: round, with ribs and pale spines in tufts
       float round2 = smoothstep(0.42 - aa, 0.42 + aa, what.b / max(0.01, what.b + open + what.a)), wave_ = sin(p.x * 4.2 + noise(p * 0.25)), tuft = length(fract(vec2(p.x * 0.669, p.y * 0.55 + floor(p.x * 0.669) * 0.5)) - 0.5);

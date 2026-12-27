@@ -1,6 +1,7 @@
 // The tables of animals and microbes as structs.
 import "../data/animals.lych"
 import "../data/microbes.lych"
+import "../data/gaits.lych"
 import "../core/mats.lych"
 
 // Food that is not an animal, as bits of Fauna.eats.
@@ -20,6 +21,43 @@ const WALK = 0
 const SWIM = 1
 const FLY = 2
 const BURROW = 3
+
+// The ways of data/gaits.lych, in this order.
+const CREEP = 0
+const STEP = 1
+const TRAIL = 2
+const DASH = 3
+const JUMP = 4
+const HOP = 5
+const WAIT = 6
+const FIXED = 7
+const FLUTTER = 8
+const BEE = 9
+const DART = 10
+const ZIGZAG = 11
+const SWARM = 12
+const DRIFT = 13
+const WING = 14
+const BAT = 15
+const HUM = 16
+const STROKE = 17
+const PULSE = 18
+const JET = 19
+const HOVER = 20
+const SNAKE = 21
+const DIG = 22
+
+// What the body does now, Animal.act.
+const ACT_GO = 0
+const ACT_STILL = 1      // stands, sits or hangs for a while
+const ACT_CROUCH = 2     // gathers itself for a jump
+const ACT_AIR = 3        // in a jump or a fall, on its way by weight alone
+const ACT_EAT = 4        // has something in its mouth
+const ACT_STRIKE = 5     // lunges at prey
+const ACT_LAND = 6       // flies to its seat
+const ACT_HOVER = 7      // stands in the air
+const ACT_COURT = 8      // before its mate
+const ACT_BROOD = 9      // sits on its eggs or feeds its young
 
 const R_LIGHT = 0
 const R_ROT = 1
@@ -60,6 +98,19 @@ struct Fauna {
 	birth int       // a byte: 'o' 'v' 'm'
 	season int
 	desc str
+	way int         // CREEP ...
+	go int          // ticks of a trip, and of the stop after it
+	rest int
+	jump float      // height in cells
+	sit int
+	floor bool      // lives on the floor of the water
+	hides bool
+	skates bool
+	brood bool
+	nectar bool
+	trunks bool
+	dives bool
+	fasts bool      // cold-blooded hunters live for weeks on one meal
 }
 
 struct Germ {
@@ -84,6 +135,8 @@ fn fauna_new() []Fauna {
 	out := make([]Fauna, 0)
 	lines := split(data_animals(), "\n")
 	place := make(map[str]int)
+	gaits := {}
+	for line in split(data_gaits(), "\n") { gaits[split(line, "|")[0]] = line }
 	for i, line in lines { place[split(line, "|")[0]] = i }
 	for line in lines {
 		p := split(line, "|")
@@ -104,18 +157,40 @@ fn fauna_new() []Fauna {
 		if f.home == 'W' { f.mode = SWIM }
 		if f.home == 'A' { f.mode = FLY }
 		if f.home == 'S' { f.mode = BURROW }
-		f.climbs = one_of(f.shape, "monkey ape sloth squirrel ant spider waterspider bug waterbug ladybug snail lizard snake cat jaguar mantis grasshopper caterpillar scorpion centipede slug")
+		_gait(f, gaits)
 		f.nymph = f.birth == 'm' && (f.home == 'B' && f.shape != "crab" || f.shape == "dragonfly" || starts_with(f.key, "mosquito"))
 		append(out, f)
 	}
 	return out
 }
 
-// Lives on the floor of the water, some of them fixed to it.
-fn is_rooted(f Fauna) bool { return one_of(f.shape, "fanworm gardeneel") }
-fn on_floor(f Fauna) bool {
-	return is_rooted(f) || one_of(f.shape, "crab lobster star urchin clam slug snail flatfish octopus isopod") || (f.shape == "shrimp" && f.menu[0] != "plancton")
+fn _gait(f Fauna, gaits map[str]str) {
+	line := gaits["fish"]
+	if v := gaits[f.shape] { line = v }
+	if f.mode == BURROW { line = gaits["worm"]
+		if v := gaits[f.shape] { if contains(v, "|burrow|") { line = v } } }
+	if v := gaits[f.key] { line = v }
+	p := split(line, "|")
+	for i, x in ["creep", "walk", "trail", "dash", "jump", "hop", "wait", "fixed", "flutter", "bee", "dart", "zigzag", "swarm", "drift", "wing", "bat", "hum", "stroke", "pulse", "jet", "hover", "snake", "burrow"] { if x == p[1] { f.way = i } }
+	if f.mode == SWIM && f.way == DIG { f.way = CREEP }
+	f.go = parse_int(p[3]) or 100
+	f.rest = parse_int(p[4]) or 60
+	f.jump = (parse_float(p[5]) or 0.0) * f.size
+	f.sit = parse_int(p[6]) or 0
+	f.climbs = contains(p[2], "c")
+	f.floor = f.mode == SWIM && contains(p[2], "f")
+	f.hides = contains(p[2], "h")
+	f.skates = contains(p[2], "s")
+	f.brood = contains(p[2], "b")
+	f.nectar = contains(p[2], "n")
+	f.trunks = contains(p[2], "t")
+	f.dives = contains(p[2], "i")
+	f.fasts = contains(" frog lizard snake salamander turtle croc spider scorpion mantis centipede ", " " + f.shape + " ")
 }
+
+// Lives on the floor of the water, some of them fixed to it.
+fn is_rooted(f Fauna) bool { return f.way == FIXED }
+fn on_floor(f Fauna) bool { return f.floor }
 
 fn fauna_find(f []Fauna, key str) int {
 	for i, x in f { if x.key == key { return i } }

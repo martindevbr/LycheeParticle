@@ -43,15 +43,15 @@ struct SavedAnimal {
 }
 
 struct SavedBody {
-	n []int        // kind id to pin fire
-	v []float      // x y vx vy a w r hx hy t burnt tie
+	n []int        // kind id to pin fire, later also axle joint
+	v []float      // x y vx vy a w r hx hy t burnt tie, later also ox oy tx ty
 }
 
 struct Save {
 	version int
 	w int
 	h int
-	set []float    // gravity temp time wind swing season weather clock sealed tick
+	set []float    // gravity temp time wind swing season weather clock sealed tick spring spring_y wells
 	made [][]int   // element numbers of the compounds, from Mats.known on
 	cells []int    // runs: count, material, phase, ax, temperature, colour
 	fields [][]int // o2 co2 hum nut org abx in hundredths
@@ -68,8 +68,9 @@ struct Save {
 
 fn save_world(s World) str {
 	b := Save{version: SAVE_VERSION, w: s.w, h: s.h}
-	b.set = [s.gravity, s.base_temp, s.time, s.wind, s.swing, float(s.season), float(s.weather), float_of(s.run_time), float_of(s.sealed), float(s.tick)]
+	b.set = [s.gravity, s.base_temp, s.time, s.wind, s.swing, float(s.season), float(s.weather), float_of(s.run_time), float_of(s.sealed), float(s.tick), float(s.spring), float(s.spring_y), float(s.wells)]
 	for i in s.mats.known..s.mats.n { append(b.made, [s.mats.cat[i], s.mats.an[i]]) }
+	uncover(s)
 	i := 0
 	while i < s.n {
 		n := 1
@@ -104,7 +105,7 @@ fn save_world(s World) str {
 		b.held = runs
 	}
 	bodies := make([]SavedBody, 0)
-	for o in s.bodies { append(bodies, SavedBody{n: [o.kind, o.id, o.to, int(float_of(o.pin)), o.fire], v: [o.x, o.y, o.vx, o.vy, o.a, o.w, o.r, o.hx, o.hy, o.t, o.burnt, o.tie]}) }
+	for o in s.bodies { append(bodies, SavedBody{n: [o.kind, o.id, o.to, int(float_of(o.pin)), o.fire, int(float_of(o.axle)), o.joint], v: [o.x, o.y, o.vx, o.vy, o.a, o.w, o.r, o.hx, o.hy, o.t, o.burnt, o.tie, o.ox, o.oy, o.tx, o.ty]}) }
 	b.bodies = bodies
 	for k, p in s.plants { if p.alive {
 		tips := make([]float, 0)
@@ -122,6 +123,7 @@ fn save_world(s World) str {
 	genes := make([]float, 0)
 	for m in living { for x in [float(_cents(m.spd * 100.0)) / 10000.0, float(m.age), float(m.phage), float(m.virus), float_of(m.wall)] { append(genes, x) } }
 	b.genes = genes
+	cover_again(s)
 	return json_encode(b)
 }
 
@@ -203,6 +205,12 @@ fn load_world(text str) ?World {
 	s.weather = clampi(int(clampf(b.set[6], 0.0, 4.0)), 0, 4)
 	s.run_time = b.set[7] > 0.0
 	s.sealed = b.set[8] > 0.0
+	if len(b.set) > 11 {
+		s.spring = int(b.set[10])
+		s.spring_y = int(b.set[11])
+		if len(b.set) > 12 { s.wells = int(b.set[12]) }
+	}
+	cover_first(s)
 	chunks_all(s)
 	light_all(s)
 	count_all(s)
@@ -238,7 +246,7 @@ fn _bodies(s World, b Save) {
 	used := make(map[int]bool)
 	for a in s.animals { used[a.id] = true }
 	for o in (b.bodies or []) {
-		if len(o.n) < 5 || len(o.v) < 12 || o.n[0] < 0 || o.n[0] >= KINDS || len(s.bodies) >= MAX_BODIES { continue }
+		if len(o.n) < 5 || len(o.v) < 12 || o.n[0] < 0 || o.n[0] >= ALL_KINDS || len(s.bodies) >= MAX_BODIES { continue }
 		x := clampf(o.v[0], 1.0, float(s.w - 2))
 		y := clampf(o.v[1], 1.0, float(s.h - 2))
 		e := body_of(s, o.n[0], x, y)
@@ -256,7 +264,15 @@ fn _bodies(s World, b Save) {
 		e.hy = clampf(o.v[8], e.hy * 0.2, e.hy)
 		e.t = clampf(o.v[9], -273.0, 6000.0)
 		e.burnt = clampf(o.v[10], 0.0, 1.0)
-		e.tie = clampf(o.v[11], 0.5, 100.0)
+		e.tie = clampf(o.v[11], 0.0, 100.0)
+		if len(o.n) >= 7 && len(o.v) >= 16 {
+			e.axle = o.n[5] & 1 == 1
+			if o.n[6] >= J_ROPE && o.n[6] <= J_PULLEY { e.joint = o.n[6] }
+			e.ox = clampf(o.v[12], -40.0, 40.0)
+			e.oy = clampf(o.v[13], -40.0, 40.0)
+			e.tx = clampf(o.v[14], -40.0, 40.0)
+			e.ty = clampf(o.v[15], -40.0, 40.0)
+		}
 		append(s.bodies, e)
 	}
 }

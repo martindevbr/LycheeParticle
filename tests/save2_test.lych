@@ -1,0 +1,6 @@
+// The other half of the scenes through save_kit.
+import "save_kit.lych"
+
+test "scenes, part 2" { part(2) }
+
+test "scenes, part 3" { part(3) }

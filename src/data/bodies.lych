@@ -1,6 +1,8 @@
 // Things that move as one, one per line; the place in the list is the number that the page gets:
 //   name | material | density g/cm³ | bounce | grip | radius | half length | half height | bursts at °C
-// A ball has no half length. A rope or chain is a row of LINKS small balls tied to each other.
+// A ball has no half length. A rope or chain is a row of LINKS small balls tied to each other. The machines
+// from Roda d'água to Carrinho are put together by _machine in phys/bodies.lych; the lines after them are parts
+// that nobody can choose.
 fn data_bodies() str {
 	return "Cortiça|serragem|.24|.35|.5|4|0|0|-
 Aço|aco|7.8|.25|.3|4|0|0|-
@@ -12,5 +14,15 @@ Bola de praia|plastico|.05|.75|.5|7|0|0|130
 Caixa|madeira|.65|.15|.6|0|5|5|-
 Prancha|madeira|.65|.15|.6|0|13|1.5|-
 Corda|couro|.9|.05|.7|1.1|0|0|-
-Corrente|aco|5|.1|.4|1.1|0|0|-"
+Corrente|aco|5|.1|.4|1.1|0|0|-
+Roda d'água|madeira|.65|.1|.5|14|0|0|-
+Alavanca|madeira|.65|.1|.7|0|18|1.3|-
+Dobradiça|madeira|.65|.1|.6|0|9|1.3|-
+Mola|borracha|1.1|.1|.8|0|7|1.3|-
+Roldana|aco|7.8|.1|.4|5|0|0|-
+Carrinho|madeira|.65|.1|.6|0|11|1.5|-
+Roda|borracha|1.1|.2|.95|3.5|0|0|-
+Eixo|aco|7.8|.1|.4|1.3|0|0|-
+Base da mola|aco|7.8|.1|.7|0|7|1.5|-
+Caçamba|madeira|.65|.1|.6|0|4|4|-"
 }

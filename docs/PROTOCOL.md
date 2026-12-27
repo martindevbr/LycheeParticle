@@ -27,9 +27,13 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
 ```
 w, h (cells), tick, time (0 midnight .. 0.5 noon), day (daylight 0..1), season 0..3 (spring summer autumn winter),
 weather 0 natural 1 clear 2 rain 3 snow 4 storm, wind, gravity, temp (base °C), sealed, clock, swing (how much the seasons matter here, 0..1)
-animals  [[id, species, x, y, dir, size, state, sick, age01], ...]   x, y: middle; size: length in cells now;
+animals  [[id, species, x, y, dir, size, state, sick, age01, act, vy, ground], ...]   x, y: middle; size: length in cells now;
          state 0 wander 1 eat 2 flee 3 mate 4 sleep 5 egg 6 drink; age01 < 0.15 is young, larva where the species has birth "m"
+         act: 0 goes, 1 stands or sits still, 2 crouches before a jump, 3 in the air by its weight alone (jump, fall, leap of a fish),
+         4 eats, 5 strikes at prey, 6 flies to its seat, 7 hovers, 8 courts, 9 broods or feeds its young;
+         vy: cells per tick, down is positive; ground: 1 when something holds its feet (wings folded, legs on the ground)
 bodies   [[kind, x, y, r, angle, half length, half height (0 for a ball), id, id of the one it is tied to or 0], ...]
+ties     [[x0, y0, x1, y1, joint, kind of body], ...]   0 rope or chain, 1 hinge (nothing to draw), 2 spring, 3 rope of a pulley
 rays     [[kind, x, y, vx, vy], ...]    0 neutron 1 gamma 2 alpha 3 beta 4 light
 labels   [[x, y, text], ...]            new formulas to float over the place; the page animates and drops them
 bolts    [x, y, x, y, -1, -1, ...]      new lightning, -1 between two

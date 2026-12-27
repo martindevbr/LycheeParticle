@@ -1,0 +1,402 @@
+// Cells against bodies (water that rises, sand, blocks, crates that hold water), animals against bodies, and
+// the machines: wheel, lever, hinge, spring, pulley, cart.
+import "../src/sim.lych"
+import "../src/save.lych"
+import "../src/phys/bodies.lych"
+import "../src/life/body.lych"
+import "../src/scene/labs.lych"
+
+fn _room(floor int) World {
+	s := sim_new(192, 128, 5)
+	s.life_on = false
+	s.run_time = false
+	s.weather = 1
+	s.base_temp = 20.0
+	s.sealed = true
+	for y in 120..127 { for x in 1..191 { put(s, y * 192 + x, floor, 20.0)
+		s.ph[y * 192 + x] = RIGID } }
+	settle(s)
+	return s
+}
+
+fn _run(s World, n int) { for k in 0..n { sim_step(s) } }
+
+// Only movement: no evaporation, no chemistry.
+fn _move(s World, n int) { for k in 0..n {
+	s.tick += 1
+	move_step(s)
+	bodies_step(s)
+} }
+
+fn _count(s World, id int) int {
+	n := 0
+	for x in s.m { if x == id { n += 1 } }
+	return n
+}
+
+// Lower side of a body.
+fn _foot(b Body) float {
+	if b.hx > 0.0 { return b.y + abs(b.hx * fast_sin(b.a)) + abs(b.hy * fast_cos(b.a)) }
+	return b.y + b.r
+}
+
+fn _water(s World, top int, x0 int, x1 int) {
+	for y in top..120 { for x in x0..x1 { put(s, y * 192 + x, M_AGUA, 20.0) } }
+}
+
+
+fn _tank(s World, x0 int, x1 int, top int, level int, id int) {
+	for y in top..120 { for x in [x0, x1] { put(s, y * 192 + x, M_GRANITO, 20.0) } }
+	for y in level..120 { for x in x0 + 1..x1 { put(s, y * 192 + x, id, 20.0) } }
+	hold_all(s)
+}
+
+// Mean height of the liquid over the columns x0..x1.
+fn _level(s World, x0 int, x1 int, id int) float {
+	n := 0
+	for x in x0..x1 { for y in 1..120 { if s.m[y * 192 + x] == id {
+		n += 120 - y
+		break
+	} } }
+	return float(n) / float(x1 - x0)
+}
+
+fn _pull_up(b Body, x float, y float) { b.vx = clampf((x - b.x) * 0.3, -4.0, 4.0)
+	b.vy = clampf((y - b.y) * 0.3, -4.0, 4.0)
+	b.still = 0 }
+
+test "water rises by the volume of what sinks into it, and falls when it is taken out" {
+	for kind in [1, 3, 4, 7, 8] { for id in [M_AGUA, M_OLEO] {
+		s := _room(M_GRANITO)
+		_tank(s, 40, 100, 40, 80, id)
+		n := _count(s, id)
+		body_new(s, kind, 60.0, 60.0)
+		b := s.bodies[0]
+		_move(s, 900)
+		full := body_area(b) * min(1.0, b.dens / s.mats.dens[id])
+		high := _level(s, 76, 100, id)
+		under := 0.0
+		for i, o in s.body { if o > 0 && float(120 - i / 192) <= high + 0.5 { under += 1.0 } }
+		rise := high * 59.0 - float(n)
+		print("${body_name(kind)} in ${s.mats.key[id]}: pushes ${full} aside, ${under} cells under the surface, rise ${rise}\n")
+		assert abs(under - full) < full * 0.2 + 4.0 && abs(rise - under) < 30.0
+		assert _count(s, id) == n
+		for k in 0..200 { _pull_up(b, 60.0, 20.0)
+			_move(s, 1) }
+		for k in 0..500 { b.y = 20.0
+			b.vy = 0.0
+			_move(s, 1) }
+		assert abs(_level(s, 41, 100, id) - 40.0) < 0.1 && _count(s, id) == n
+	} }
+}
+
+test "a crate that fills the channel holds the water back" {
+	s := _room(M_GRANITO)
+	for y in 100..110 { for x in 1..191 { put(s, y * 192 + x, M_GRANITO, 20.0) } }
+	for y in 110..120 { for x in 1..191 { clear(s, y * 192 + x) } }
+	hold_all(s)
+	body_new(s, 7, 90.0, 115.0)
+	s.bodies[0].dens = 7.0
+	_move(s, 60)
+	for y in 111..120 { for x in 2..60 { put(s, y * 192 + x, M_AGUA, 20.0) } }
+	_move(s, 900)
+	past := 0
+	for y in 1..120 { for x in 97..191 { if s.m[y * 192 + x] == M_AGUA { past += 1 } } }
+	print("past the crate: ${past}\n")
+	assert past == 0
+}
+
+test "sand and blocks lie on a crate, and nothing is lost" {
+	for id in [M_AREIA, M_TERRA, M_GRANITO, M_ACO, M_AGUA] {
+		s := _room(M_CONCRETO)
+		body_new(s, 7, 90.0, 115.0)
+		body_new(s, 7, 80.0, 115.0)
+		body_new(s, 7, 100.0, 115.0)
+		_run(s, 60)
+		b := s.bodies[0]
+		y0 := b.y
+		for y in 80..86 { for x in 87..93 { put(s, y * 192 + x, id, s.base_temp - 25.0 * float_of(id == M_AGUA)) } }
+		n := _count(s, id)
+		_move2(s, 200)
+		on := 0
+		for y in 90..110 { for x in 74..107 { if s.m[y * 192 + x] == id { on += 1 } } }
+		print("${s.mats.key[id]}: ${on} of ${n} on the crate, it moved ${b.y - y0}\n")
+		least := 30
+		if id == M_AREIA || id == M_TERRA { least = 12 }          // a heap has its slope
+		assert on >= least && _count(s, id) == n && abs(b.y - y0) < 0.3
+		// Taken away from under it, the load comes down.
+		for q, o in s.bodies { o.x = 30.0 + 11.0 * float(q)
+			o.still = 0 }
+		_move2(s, 200)
+		on = 0
+		for y in 80..110 { for x in 84..97 { if s.m[y * 192 + x] == id { on += 1 } } }
+		assert on == 0 && _count(s, id) == n
+	}
+}
+
+fn _move2(s World, n int) { for k in 0..n {
+	s.tick += 1
+	move_step(s)
+	fall_step(s)
+	bodies_step(s)
+} }
+
+test "a load presses a raft deeper" {
+	s := _room(M_GRANITO)
+	_tank(s, 40, 140, 40, 80, M_AGUA)
+	body_new(s, 7, 90.0, 74.0)
+	b := s.bodies[0]
+	_move2(s, 500)
+	before := b.wet
+	for y in 55..57 { for x in 86..94 { put(s, y * 192 + x, M_AREIA, 20.0) } }
+	_move2(s, 400)
+	print("crate wet ${before}, with sand ${b.wet}\n")
+	assert abs(before - 0.65) < 0.08 && b.wet > before + 0.05
+}
+
+test "animals stand on bodies, are pushed, and a hard knock hurts" {
+	for kind in 0..KINDS {
+		if kind == ROPE || kind == CHAIN || kind == 5 { continue }
+		s := _room(M_GRANITO)
+		for q, f in s.fauna { if f.key == "rato" { animal_add(s, q, 90.0, 118.0) } }
+		assert len(s.animals) == 1
+		a := s.animals[0]
+		a.hp = 1.0
+		body_new(s, kind, 90.0, 90.0)
+		for b in s.bodies { if !b.pin { b.vy = 4.0 } }
+		heavy := !s.bodies[0].pin && s.bodies[0].dens > 1.0
+		_move(s, 40)
+		print("${body_name(kind)}: health ${a.hp}, at ${a.x} ${a.y}\n")
+		if heavy { assert a.hp < 0.9 }
+		if s.bodies[0].dens < 0.1 { assert a.hp > 0.95 }
+	}
+}
+
+test "body_at knows who covers a cell" {
+	s := _room(M_GRANITO)
+	for k in 0..9 { body_new(s, k, 20.0 + 19.0 * float(k), 100.0) }
+	body_new(s, CHAIN, 100.0, 20.0)
+	_run(s, 200)
+	for b in s.bodies {
+		o := body_at(s, int(b.x), int(b.y))
+		if b.kind == CHAIN { continue }
+		assert o != none
+		if q := o { assert q.id == b.id }
+	}
+	assert body_at(s, 10, 10) == none && body_at(s, -4, 10) == none && body_at(s, 100, 5000) == none
+	s.bodies = make([]Body, 0)
+	_run(s, 2)
+	for i in 0..s.n { assert !(s.m[i] == M_AR && s.ph[i] != GAS) }
+}
+
+test "a water wheel turns with the side that the water falls on and lights a lamp" {
+	for side in [-1, 1] {
+		s := _room(M_GRANITO)
+		body_new(s, WHEEL, 90.0, 90.0)
+		b := s.bodies[0]
+		for x in 91..150 { put(s, 90 * 192 + x, M_FIO, 20.0) }
+		put(s, 90 * 192 + 150, M_LAMPADA, 20.0)
+		hold_all(s)
+		lit := 0
+		for k in 0..900 {
+			if k % 3 == 0 { for q in 0..2 { put(s, 60 * 192 + 90 + side * 8 + q, M_AGUA, 20.0) } }
+			_run(s, 1)
+			if s.el[90 * 192 + 150] > s.tick - 20 { lit += 1 }
+		}
+		print("side ${side}: turns ${b.w}, lamp ${lit} ticks, at ${b.x} ${b.y}\n")
+		assert b.w * float(side) > 0.01 && lit > 300 && b.x == 90.0 && b.y == 90.0
+		_run(s, 100)
+		for y in 60..120 { for x in 60..121 { if s.m[y * 192 + x] == M_AGUA { clear(s, y * 192 + x) } } }
+		_run(s, 700)
+		assert abs(b.w) < 0.002
+	}
+}
+
+test "a wheel deep in still water stands" {
+	s := _room(M_GRANITO)
+	_tank(s, 40, 140, 40, 90, M_AGUA)
+	n := _count(s, M_AGUA)
+	body_new(s, WHEEL, 90.0, 90.0)
+	_move(s, 1200)
+	print("still water turns it ${s.bodies[0].w}\n")
+	assert abs(s.bodies[0].w) < 0.006 && _count(s, M_AGUA) == n
+}
+
+test "lever: half the weight on the long arm lifts the short one" {
+	s := _room(M_GRANITO)
+	body_new(s, LEVER, 90.0, 95.0)
+	arm1 := s.bodies[1]
+	_run(s, 300)
+	assert abs(arm1.w) < 0.02
+	assert s.bodies[0].x == 90.0
+	q := arm(arm1, -6.0, 1.3)
+	assert abs(arm1.x + q[0] - 90.0) < 0.3 && abs(arm1.y + q[1] - 95.0) < 0.3
+	s = _room(M_GRANITO)
+	body_new(s, LEVER, 90.0, 117.0)
+	bar := s.bodies[1]
+	_run(s, 200)
+	assert half_turn(bar.a) > 0.05                      // the long arm lies on the ground
+	body_new(s, 7, 84.0, 108.0)
+	s.bodies[2].dens = 3.0
+	_run(s, 300)
+	short := half_turn(bar.a)
+	body_new(s, 7, 107.0, 102.0)
+	s.bodies[3].dens = 2.0
+	_run(s, 300)
+	print("weight on the short arm ${short}, and two thirds of it on the long arm ${half_turn(bar.a)}\n")
+	assert short < -0.1 && half_turn(bar.a) > 0.05
+}
+
+test "hinge: both leaves stay together, fall and rest; on a wall it hangs" {
+	s := _room(M_GRANITO)
+	body_new(s, HINGE, 60.0, 80.0)
+	for x in 120..150 { put(s, 40 * 192 + x, M_ACO, 20.0) }
+	hold_all(s)
+	body_new(s, HINGE, 135.0, 41.5)
+	assert !s.bodies[0].pin && s.bodies[3].pin
+	gap := 0.0
+	for k in 0..900 {
+		_run(s, 1)
+		for b in s.bodies { if b.to != 0 { for o in s.bodies { if o.id == b.to {
+			q := arm(b, b.ox, b.oy)
+			gap = max(gap, abs(b.x + q[0] - o.x) + abs(b.y + q[1] - o.y))
+		} } } }
+	}
+	print("widest gap ${gap}\n")
+	assert gap < 1.5
+	for b in s.bodies { print("${body_name(b.kind)} ${b.x} ${b.y} a ${b.a} still ${b.still}\n") }
+	assert _foot(s.bodies[1]) > 119.0 && s.bodies[1].still > 20
+	assert s.bodies[4].y > 48.0 && s.bodies[3].y == 41.5
+}
+
+test "spring: gives under a weight, comes back, throws a ball" {
+	s := _room(M_GRANITO)
+	body_new(s, SPRUNG, 90.0, 100.0)
+	_run(s, 300)
+	top := s.bodies[1]
+	free := s.bodies[0].y - top.y
+	body_new(s, 7, 90.0, top.y - 8.0)
+	_run(s, 400)
+	load := s.bodies[0].y - top.y
+	print("spring ${free}, under a crate ${load}, box at ${s.bodies[2].x} still ${s.bodies[2].still} tilt ${half_turn(top.a)}\n")
+	assert free > 9.5 && load < free - 0.7 && load > 3.0 && s.bodies[2].still > 20
+	remove(s.bodies, 2)
+	top.still = 0
+	_run(s, 300)
+	assert abs(s.bodies[0].y - top.y - free) < 0.4
+	body_new(s, 1, 90.0, 40.0)
+	b := s.bodies[2]
+	low := 0.0
+	high := 999.0
+	for k in 0..200 { _run(s, 1)
+		low = max(low, b.y)
+		if b.vy < 0.0 { high = min(high, b.y) } }
+	print("steel ball down to ${low}, back up to ${high}\n")
+	assert high < low - 6.0
+	_run(s, 900)
+	for o in s.bodies { assert o.still > 20 }
+}
+
+test "pulley: equal tubs stand, the heavier one goes down and lifts the other" {
+	s := _room(M_GRANITO)
+	body_new(s, PULLEY, 90.0, 50.0)
+	_run(s, 400)
+	a := s.bodies[1]
+	b := s.bodies[2]
+	print("tubs ${a.y} ${b.y} still ${a.still}\n")
+	assert abs(a.y - b.y) < 1.0 && a.still > 20
+	body_new(s, 3, a.x, a.y - 11.0)
+	s.bodies[3].x = a.x
+	most := 0.0
+	for k in 0..300 {
+		_run(s, 1)
+		pa := arm(a, 0.0, -4.0)
+		pb := arm(b, 0.0, -4.0)
+		la := sqrt((a.x + pa[0] - 85.0) * (a.x + pa[0] - 85.0) + (a.y + pa[1] - 50.0) * (a.y + pa[1] - 50.0))
+		lb := sqrt((b.x + pb[0] - 95.0) * (b.x + pb[0] - 95.0) + (b.y + pb[1] - 50.0) * (b.y + pb[1] - 50.0))
+		most = max(most, la + lb)
+	}
+	print("with a ball: ${a.y} ${b.y}, rope at most ${most}\n")
+	assert a.y > b.y + 8.0 && most < 41.5
+}
+
+test "cart: rolls down a slope, carries a load, stands on the flat" {
+	s := _room(M_GRANITO)
+	for x in 1..90 { for y in 90 + x / 3..120 { put(s, y * 192 + x, M_GRANITO, 20.0) } }
+	hold_all(s)
+	body_new(s, CART, 22.0, 88.0)
+	_run(s, 700)
+	c := s.bodies[0]
+	print("cart at ${c.x} ${c.y} tilt ${half_turn(c.a)} still ${c.still}\n")
+	assert c.x > 80.0 && abs(half_turn(c.a)) < 0.3 && c.y < 118.0
+	_run(s, 1500)
+	assert c.still > 20
+	body_new(s, 7, c.x, c.y - 8.0)
+	_run(s, 300)
+	assert s.bodies[3].y < c.y && c.still > 20
+	x := c.x
+	c.vx = -1.0
+	c.still = 0
+	_run(s, 60)
+	print("pushed ${c.x - x}, load went ${s.bodies[3].x - x}\n")
+	assert c.x < x - 5.0
+}
+
+test "machines saved and loaded go on as they were" {
+	for kind in WHEEL..KINDS {
+		s := _room(M_GRANITO)
+		body_new(s, kind, 90.0, 80.0)
+		_run(s, 50)
+		text := save_world(s)
+		if o := load_world(text) { _same(s, o, text) } else { assert false }
+	}
+}
+
+fn _same(s World, o World, text str) {
+	assert len(o.bodies) == len(s.bodies) && save_world(o) == text
+	_run(s, 100)
+	_run(o, 100)
+	for k, b in s.bodies { assert abs(b.x - o.bodies[k].x) < 0.6 && abs(b.y - o.bodies[k].y) < 0.6 }
+}
+
+test "animals walk on crates and planks and do not go through them" {
+	for kind in [4, 7, 8, CART] {
+		s := _room(M_GRANITO)
+		s.life_on = true
+		body_new(s, kind, 90.0, 100.0)
+		for k in 0..200 { sim_step(s) }
+		b := s.bodies[0]
+		for q, f in s.fauna { if f.key == "rato" { animal_add(s, q, b.x, b.y - 12.0) } }
+		a := s.animals[0]
+		stood := false
+		for k in 0..60 {
+			sim_step(s)
+			if a.ground && a.y < b.y { stood = true }
+			if k > 5 && body_at(s, int(a.x), int(a.y)) != none { print("in ${body_name(kind)} at ${k}\n") }
+		}
+		print("${body_name(kind)}: stood ${stood}, animal ${a.x} ${a.y}, body ${b.y}, health ${a.hp}\n")
+		assert stood && a.hp > 0.8 && body_at(s, int(a.x), int(a.y)) == none
+	}
+}
+
+test "the playground is calm: all rests but the wheel, and that lights its lamp" {
+	s := lab_make("playground", 512, 288, 1)
+	assert len(s.bodies) > 45
+	at := make([]float, 0)
+	for b in s.bodies { append(at, b.x) }
+	for k in 0..2500 { sim_step(s) }
+	restless := 0
+	for k, b in s.bodies {
+		if b.kind == WHEEL {
+			print("wheel ${b.w}\n")
+			assert b.w > 0.01
+			continue
+		}
+		if !b.pin && b.still < 20 { restless += 1 }
+		assert abs(b.x - at[k]) < 30.0
+	}
+	lit := 0
+	for i in 0..s.n { if s.m[i] == M_LAMPADA && s.el[i] > s.tick - 20 { lit += 1 } }
+	print("${restless} restless, ${lit} lamp cells lit\n")
+	assert restless <= 3 && lit > 0
+}

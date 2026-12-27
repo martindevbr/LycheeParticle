@@ -3,10 +3,11 @@
 // the last two states, matching animals by id. Speed, tilt and turning are eased, so nothing jumps.
 import { S, phone } from "./state.js";
 import { drawAnimal, drawBody, shine, shapeFor, WATER } from "./sprites.js";
+import { drawBox, drawWheel, drawPlate, drawTies } from "./things.js";
 import { stance, youngShape, drops, perch, HUNTER } from "./stance.js";
 import { act, crumbs, wave } from "./act.js";
 import { buildOf, glideOf } from "./birdbuild.js";
-import { drawMicrobe, shapeOf, lengthOf } from "./micro.js";
+import { drawMicrobe, drawField, shapeOf, lengthOf } from "./micro.js";
 
 const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -73,7 +74,12 @@ export function makeOverlay(canvas, plants, under_) {
 
 
     plants.draw(g, cam, W, H, ratio, calm.matches ? 0 : seconds, light, now.info.wind || 0, still);
-    for (const [kind, x, y, r, angle] of now.info.bodies || []) if (seen(x, y, r * 3)) {
+    const ties = (now.info.ties || []).filter(t => t[4] !== 1 && (seen(t[0], t[1], 20) || seen(t[2], t[3], 20)));
+    if (ties.length) { place(0, 0, z, z); drawTies(g, ties); }
+    for (const [kind, x, y, r, angle, hx, hy] of now.info.bodies || []) if (kind !== 9 && kind !== 10 && seen(x, y, r * 3)) {
+      if (kind === 14 || kind === 19) { place(x, y, z, z, angle); drawPlate(g, hx, hy); continue; }
+      if (hx) { place(x, y, z, z, angle); drawBox(g, kind, hx, hy, angle); continue; }
+      if (kind > 10) { place(x, y, z, z, angle); drawWheel(g, kind, r, angle); continue; }
       place(x, y, r * z, r * z, kind === 5 ? 0 : angle); drawBody(g, kind);
       place(x, y, r * z, r * z); shine(g, kind);
     }
@@ -193,11 +199,13 @@ export function makeOverlay(canvas, plants, under_) {
       let drawn = 0;
       for (let k = 0; k < n && drawn < 900; k++) {
         const kind = kinds[kindOf[k]], x = own[k * 4], y = own[k * 4 + 1]; if (!kind || !inside(x, y)) continue; drawn++;
-        const px = kind.length * zoom, born = own[k * 4 + 3], seed = born / 10 | 0, t = calm.matches ? seed : clock * 0.5 + seed, a = own[k * 4 + 2]; g.globalAlpha = alpha * 0.92;
-        g.setTransform(ratio * px * Math.cos(a), ratio * px * Math.sin(a), -ratio * px * Math.sin(a), ratio * px * Math.cos(a), ratio * X(x), ratio * Y(y)); drawMicrobe(g, kind.shape, now.microbes[k * 6 + 1] & 1 ? "#d060b0" : kind.color, t, seed);
+        const px = kind.length * zoom; if (px < 15) continue;      // a mere dash tells nothing
+        const born = own[k * 4 + 3], seed = born / 10 | 0, t = calm.matches ? seed : clock * 0.5 + seed, a = own[k * 4 + 2]; g.globalAlpha = alpha * 0.92 * clamp((px - 15) / 11, 0, 1);
+        g.setTransform(ratio * px * Math.cos(a), ratio * px * Math.sin(a), -ratio * px * Math.sin(a), ratio * px * Math.cos(a), ratio * X(x), ratio * Y(y)); drawMicrobe(g, kind.shape, now.microbes[k * 6 + 1] & 1 ? "#d060b0" : kind.color, t, seed, now.microbes[k * 6 + 1]);
       }
       g.globalAlpha = 1;
     };
+    if (open) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open, S.cam, calm.matches ? 0 : clock); }
     if (open) paint(z, X, Y, (x, y) => seen(x, y, 3), open);
     if (lens) {
       // A microscope: the nearest microbes, however far apart they are, share the field of view.

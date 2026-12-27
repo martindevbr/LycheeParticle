@@ -1,0 +1,188 @@
+// What all ways of moving share: what holds an animal, the arc of a jump or a fall, a free way through
+// the air or the water, and seats for those that fly.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+
+// Can it be walked through? Plants do not stop animals of the ground: they go in front of them or behind.
+fn free_cell(s World, i int) bool {
+	p := s.ph[i]
+	if p == GAS || p == LIQUID { return true }
+	id := s.m[i]
+	return p == RIGID && id >= M_CAULE && id <= M_MUSGO
+}
+
+// Does this cell stop its feet? Water does it for those that run on it.
+fn stops(s World, f Fauna, i int) bool {
+	if s.ph[i] == LIQUID { return f.skates }
+	return !free_cell(s, i)
+}
+
+fn foot_of(s World, a Animal) float { return length(s, a) * 0.3 }
+
+fn stands(s World, a Animal, f Fauna) bool { return stops(s, f, cell_at(s, a.x, a.y + foot_of(s, a) + 1.0)) }
+
+// Is there something under its feet, a leaf too?
+fn is_held(s World, a Animal) bool {
+	p := s.ph[cell_at(s, a.x, a.y + length(s, a) * 0.3 + 1.0)]
+	return p == RIGID || p == POWDER
+}
+
+// Can one that goes on foot or climbs get at that animal? Up in the air it cannot, on a leaf a climber can.
+fn in_reach(s World, a Animal, f Fauna, o Animal) bool {
+	if a.y - o.y < f.size * 0.8 + 6.0 + f.jump { return true }
+	return f.climbs && (is_held(s, o) || on_wood(s, o))
+}
+
+// Is it on a plant now?
+fn on_wood(s World, a Animal) bool {
+	i := cell_at(s, a.x, a.y)
+	for q in 0..5 {
+		j := i + q - 2
+		if s.m[j] >= M_CAULE && s.m[j] <= M_FRUTO && s.ph[j] == RIGID { return true }
+	}
+	return false
+}
+
+fn wave(t int, period int) float { return fast_sin(6.2831853 * float(t % period) / float(period) - 3.14159265) }
+
+// ---- weight ----
+
+fn pull(s World) float { return 0.05 * s.gravity / 9.8 }
+
+// Jumps so that it comes down dx further at the same height.
+fn leap(s World, a Animal, dx float, high float) {
+	g := max(0.015, pull(s))
+	up := high
+	// Water holds back.
+	if s.ph[cell_at(s, a.x, a.y)] == LIQUID { up = high * 2.5 }
+	a.vy = -sqrt(2.0 * g * clampf(up, 0.5, 24.0))
+	a.vx = clampf(dx * g / (-2.0 * a.vy), -1.5, 1.5)
+	a.act = ACT_AIR
+	a.wait = 0
+	a.ground = false
+	if a.vx > 0.02 { a.dir = 1 }
+	if a.vx < -0.02 { a.dir = -1 }
+}
+
+// One tick in the air by weight alone. True when it has come down.
+fn airborne(s World, a Animal, f Fauna) bool {
+	foot := foot_of(s, a)
+	wet := s.ph[cell_at(s, a.x, a.y)] == LIQUID && !f.skates
+	a.vy = clampf(a.vy + pull(s), -3.0, 3.0)
+	if wet {
+		a.vx = a.vx * 0.95
+		a.vy = min(a.vy * 0.93, 0.35)
+	}
+	if f.climbs && a.vy > 0.3 && !wet && on_wood(s, a) {
+		// Catches hold of a leaf.
+		a.vx = 0.0
+		a.vy = 0.0
+		return true
+	}
+	n := int(max(abs(a.vx), abs(a.vy))) + 1
+	for q in 0..n {
+		nx := a.x + a.vx / float(n)
+		if stops(s, f, cell_at(s, nx, a.y + foot)) || stops(s, f, cell_at(s, nx, a.y)) { if a.vy > -0.05 { a.vx = -a.vx * 0.1 } } else { a.x = nx }
+		ny := a.y + a.vy / float(n)
+		if a.vy >= 0.0 {
+			if stops(s, f, cell_at(s, a.x, ny + foot)) {
+				a.y = min(ny, float(int(ny + foot)) - foot - 0.05)
+				if a.vy > 2.6 && length(s, a) > 8.0 { a.hp -= (a.vy - 2.4) * 0.3 }
+				a.vx = 0.0
+				a.vy = 0.0
+				a.ground = true
+				return true
+			}
+		} else if stops(s, f, cell_at(s, a.x, ny - foot)) {
+			a.vy = 0.0
+			return false
+		}
+		a.y = ny
+	}
+	return false
+}
+
+// ---- free ways ----
+
+// Low herbs are pushed aside or flown around, before or behind; crowns and trunks are not.
+fn is_herb(s World, i int) bool {
+	id := s.m[i]
+	if s.ph[i] != RIGID || id < M_CAULE || id > M_COGUMELO { return false }
+	if id == M_FLOR || id == M_MUSGO { return true }
+	if id == M_TRONCO || id == M_ALGA { return false }
+	sh := s.flora[s.ax[i] / 4096 % len(s.flora)].shape
+	return !(sh == SH_TREE || sh == SH_CONIFER || sh == SH_PALM || sh == SH_BUSH || sh == SH_WILLOW || sh == SH_UMBRELLA || sh == SH_CACTUS)
+}
+
+fn airy(s World, i int) bool { return s.ph[i] == GAS || is_herb(s, i) }
+
+fn wet_cell(s World, i int) bool { return s.ph[i] == LIQUID || s.ph[i] == RIGID && s.m[i] == M_ALGA }
+
+// Nothing in the way of a straight line, looked at every second cell.
+fn clear_way(s World, x0 float, y0 float, x1 float, y1 float, wet bool) bool {
+	dx := x1 - x0
+	dy := y1 - y0
+	n := int(max(abs(dx), abs(dy)) * 0.5)
+	for k in 1..n {
+		i := cell_at(s, x0 + dx * float(k) / float(n), y0 + dy * float(k) / float(n))
+		if wet { if !wet_cell(s, i) { return false } }
+		else if !airy(s, i) { return false }
+	}
+	return true
+}
+
+// ---- seats ----
+
+// Flies to sit on this cell.
+fn seat_on(s World, a Animal, i int) {
+	a.tx = float(i % s.w) + 0.5
+	a.ty = float(i / s.w) - foot_of(s, a) - 0.95
+	a.act = ACT_LAND
+	a.wait = 700
+	a.ground = false
+}
+
+fn _seat_fits(s World, a Animal, f Fauna, i int) bool {
+	if s.ph[i] != RIGID && s.ph[i] != POWDER || s.ph[i - s.w] != GAS || s.t[i] > 45.0 || s.m[i] == M_COGUMELO && f.size > 5.0 { return false }
+	// Birds sit on wood and crowns, or walk on the ground, but no blade of grass carries them.
+	if f.size > 5.0 && is_herb(s, i) { return false }
+	up := i - int(length(s, a) * 0.6) * s.w
+	return up > s.w && airy(s, up)
+}
+
+// Looks for a place to sit down and starts to fly there.
+fn find_seat(s World, a Animal, f Fauna, see float) bool {
+	if f.trunks || f.shape == "bat" { for q in 0..40 {
+		i := cell_at(s, a.x + between(s, -see, see), a.y + between(s, -see * 0.7, see * 0.7))
+		if s.ph[i] != RIGID || s.m[i] != M_TRONCO || i < 3 * s.w || i > s.n - 3 * s.w { continue }
+		side := 1
+		if a.x < float(i % s.w) { side = -1 }
+		j := i
+		for d in 0..8 { if s.m[j + side] == M_TRONCO { j += side } else { break } }
+		if !airy(s, j + side * 2) || !clear_way(s, a.x, a.y, float(j % s.w + side * 2), float(j / s.w), false) { continue }
+		k := j + int(foot_of(s, a) + 1.0) * s.w
+		if k < s.n - s.w && s.m[k] == M_TRONCO {
+			seat_on(s, a, k)
+			return true
+		}
+	} }
+	for q in 0..26 {
+		x := a.x + between(s, -see, see)
+		y := a.y + between(s, -see * 0.6, see * 0.3)
+		if x < 9.0 || x > float(s.w) - 9.0 || y < 4.0 || y > float(s.h) - 4.0 { continue }
+		i := cell_at(s, x, y)
+		if s.ph[i] != GAS { continue }
+		for d in 0..60 {
+			if i >= s.n - 2 * s.w || s.ph[i] != GAS { break }
+			i += s.w
+		}
+		ground := s.ph[i] == POWDER || s.ph[i] == RIGID && s.m[i] < M_RAIZ
+		if f.size > 5.0 && ground && q < 18 && f.shape != "owl" { continue }      // rather a branch
+		if !_seat_fits(s, a, f, i) { continue }
+		if !clear_way(s, a.x, a.y, x, float(i / s.w) - foot_of(s, a) - 1.5, false) { continue }
+		seat_on(s, a, i)
+		return true
+	}
+	return false
+}

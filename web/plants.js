@@ -2,6 +2,7 @@
 // of cells. read(frame) finds them in the picture of the engine now and then: by species where the colours
 // tell it, else groups of leaf cells with little inside, standing on soil. strip(frame) gives the picture without those cells to gl.js; crowns
 // and bushes stay there and become leaves in the shader. draw() paints under the animals.
+import { makeAmbient, gust } from "./ambient.js";
 import { rgb, css, dark, pale, blend, TAU, sin } from "./paint.js";
 import { plant, sort, petal, known, flowers, anyFlower } from "./species.js";
 import { bloom, spike, ripeSun, trap, harvest, flowerWidth, flowerKind, isGreen, lotus, leafSkin } from "./flowers.js";
@@ -150,19 +151,19 @@ export function makePlants() {
     const wide = Math.max(...r.cells.map(q => q[0])) - Math.min(...r.cells.map(q => q[0]));
     list.push({ sp: r.sp, pads: pads.map(q => [(q[0] + q[1]) / 2 - r.x, (q[1] - q[0]) / 2 + 0.8]), girth: r.girth || 1, id: r.i, x: r.x + 0.5, y: r.y + 1.3, tall, lean: tip - r.x, free: r.free, stem: wet && (!green(color) || r.free), cells: r.cells.map(q => [q[0], q[1]]), wide, color, wet, seed, leaves, flowers: flowers.map(q => ({ ...q, dx: q.x - r.x, up: r.y - q.y + 0.5 })), many: r.cells.length });
   }
-  let hour = 0.5;
+  let hour = 0.5, readAt = 0; const ambient = makeAmbient();
   function strip(f, on, blades = true) {
     hour = f.info?.time ?? hour;
     lastPix = f.pix; if (!on) { trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
-    if (count++ % (f.pix.length > 3e6 ? 30 : 10) === 0 || f.w !== w || f.h !== h || blades !== near) { near = blades; if (blades) read(f); else { list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } }
-    if (count % 10 === 1) corals.read(f); trunks.step(f, count % 10 === 3 || count < 3);
+    if (count++ >= readAt || f.w !== w || f.h !== h || blades !== near) { near = blades; const from = performance.now(); if (blades) read(f); else { list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } readAt = count + Math.max(10, Math.min(60, (performance.now() - from) * 3)); }      // the dearer the search, the rarer
+    if (count % 10 === 1) corals.read(f); trunks.step(f, count % 24 === 3 || count < 3);
     if (!out || out.length !== f.pix.length) out = new Uint8Array(f.pix.length); out.set(f.pix);
     const all = new Uint32Array(out.buffer), raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4);
     for (const i of hide) { if (raw[i] >>> 29 !== 5) continue; let to = 0; for (const d of [-1, 1, -2, 2, -3, 3, -4, 4, -6, 6]) { const v = raw[i + d] || 0; if (v >>> 29 === 2) { to = v; break; } }
       if (!to) { let a = 0, b = 0; for (let d = 1; d < 6; d++) { if (!a && raw[i - d] >>> 29 === 1) a = raw[i - d]; if (!b && raw[i + d] >>> 29 === 1) b = raw[i + d]; } if (a && b) to = a; } all[i] = to; }      // a stem in front of a wall leaves the wall
     for (const i of dust) if (raw[i] >>> 29 === 1) all[i] = raw[i - 1] >>> 29 === 2 ? raw[i - 1] : raw[i + 1] >>> 29 === 2 ? raw[i + 1] : 0;
     for (let k = 0; k < leafy.length; k += 2) { const i = leafy[k], v = raw[leafy[k + 1]]; if (raw[i] >>> 29 === 5) all[i] = leafy[k + 1] && v >>> 29 === 5 ? v : 0; }
-    corals.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); splashes.push(f, surface);
+    corals.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); splashes.push(f, surface); ambient.push(f, out, surface);
     return out;
   }
 
@@ -181,24 +182,34 @@ export function makePlants() {
     const still = trace; trace = [];
     for (const [x, y] of found) { const k = still.findIndex(o => Math.abs(o[0] - x) < 4 && y - o[1] < 3 && o[1] - y < 45); if (k >= 0) still.splice(k, 1); else if (air.length < 260) { const e = Math.abs(sin(x * 91.7 + y * 47.3 + count)); air.push({ x, y, r: 0.25 + 0.35 * e * e, seed: e * 40, age: 0 }); } trace.push([x, y]); }
   }
-  // The open surface of still water moves by whole cells: each stretch is laid flat at one height and the
-  // difference, smoothed over some cells, goes to the shader in surface: [height, difference] for each column.
-  let surface = new Float32Array(0);
+  // The open surface of water moves by whole cells: all water that is joined gets one smooth line, also behind
+  // stems, pads and floating things. Steps of a cell are left out, real waves stay, and changes come softly.
+  // For the shader, in surface: [row where the cells are laid flat, difference to the line] of each column.
+  let surface = new Float32Array(0), line = new Float32Array(0);
   function level(all) {
-    if (surface.length !== w * 2) surface = new Float32Array(w * 2);
-    const top = new Int16Array(w).fill(-1), LIQ = i => all[i] >>> 29 === 2;
-    for (let x = 0; x < w; x++) { surface[x * 2] = -99; surface[x * 2 + 1] = 0; for (let y = 1; y < h - 2; y++) { const i = y * w + x, c = all[i] >>> 29; if (c === 2) { if (LIQ(i + w) && LIQ(i + 2 * w)) { top[x] = y; break; } } else if (c !== 0 && c !== 3 && c !== 5) break; } }
+    if (surface.length !== w * 2) { surface = new Float32Array(w * 2); line = new Float32Array(w).fill(-99); }
+    const top = new Float32Array(w).fill(-1), kind = i => all[i] >>> 29, LIQ = i => kind(i) === 2, loose = i => { const c = kind(i); return c === 0 || c === 3; };
+    for (let x = 0; x < w; x++) { surface[x * 2] = -99; surface[x * 2 + 1] = 0; for (let y = 1; y < h - 2; y++) { const i = y * w + x, c = kind(i); if (c === 2) { if (LIQ(i + w) && LIQ(i + 2 * w)) { top[x] = y; break; } } else if (c !== 0 && c !== 3 && c !== 5) break; } }
+    // something stands or floats in the water: the line goes on behind it when there is water beneath
+    for (let x = 1, from = -1; x < w; x++) {
+      if (top[x] >= 0) { from = x; continue; } if (from < 0 || x - from > 1) continue; let b = x; while (b < w && top[b] < 0 && b - from < 30) b++;
+      if (b >= w || top[b] < 0 || Math.abs(top[b] - top[from]) > 3) continue;
+      let wet = true; for (let k = x; k < b && wet; k++) { wet = false; for (let y = Math.round(top[from]); y < Math.min(h, top[from] + 14); y++) if (LIQ(y * w + k)) { wet = true; break; } }
+      if (wet) for (let k = x; k < b; k++) top[k] = top[from] + (top[b] - top[from]) * (k - from) / (b - from);
+    }
     for (let a = 0; a < w; a++) {
-      if (top[a] < 0) continue;
-      let b = a, sum = 0; while (b < w && (b === a || top[b] >= 0 && Math.abs(top[b] - top[b - 1]) < 5)) sum += top[b++];
-      if (b - a < 6) { a = b; continue; }
-      const base = Math.round(sum / (b - a)), s = new Float32Array(b - a); let far = 0;
-      for (let k = a; k < b; k++) { let v = 0, q = 0; for (let d = -7; d <= 7; d++) { const m = Math.max(a, Math.min(b - 1, k + d)), e = 8 - Math.abs(d); v += top[m] * e; q += e; } s[k - a] = v / q; far = Math.max(far, Math.abs(s[k - a] - base)); }
+      if (top[a] < 0) { line[a] = -99; continue; }
+      let b = a; while (b < w && (b === a || top[b] >= 0 && Math.abs(top[b] - top[b - 1]) < 5)) b++;
+      if (b - a < 6) { line.fill(-99, a, b); a = b - 1; continue; }
+      const mid = Float32Array.from(top.subarray(a, b)).sort()[(b - a) >> 1], off = k => { const d = top[k] - mid; return Math.abs(d) <= 1.5 ? 0 : d - Math.sign(d) * 1.5; }; let far = 0, sum = 0;
+      for (let k = a; k < b; k++) { let v = 0; for (let d = -9; d <= 9; d++) v += off(Math.max(a, Math.min(b - 1, k + d))) * (10 - Math.abs(d)); const s = mid + v / 100; line[k] = line[k] < 0 || Math.abs(line[k] - s) > 4 ? s : line[k] + (s - line[k]) * 0.15; sum += line[k]; }
+      for (let k = a + 1; k < b; k++) line[k] = line[k - 1] + Math.max(-0.3, Math.min(0.3, line[k] - line[k - 1])) ;
+      const base = Math.round(sum / (b - a)); for (let k = a; k < b; k++) far = Math.max(far, Math.abs(line[k] - base));
       if (far < 9) for (let x = a; x < b; x++) {
-        const t = top[x], fill = all[(t + 1) * w + x]; surface[x * 2] = base; surface[x * 2 + 1] = s[x - a] - base;
-        for (let y = base; y < t; y++) if (all[y * w + x] >>> 29 !== 5) all[y * w + x] = fill; for (let y = t; y < base; y++) if (all[y * w + x] >>> 29 === 2) all[y * w + x] = 0;
+        const t = Math.round(top[x]); let fill = 0; for (let y = t + 1; y < Math.min(h, t + 14) && !fill; y++) if (LIQ(y * w + x)) fill = all[y * w + x]; surface[x * 2] = base; surface[x * 2 + 1] = line[x] - base; if (!fill) continue;
+        for (let y = base; y < Math.max(t, base + 3); y++) if (loose(y * w + x) || y < t && kind(y * w + x) !== 5 && kind(y * w + x) !== 1) all[y * w + x] = fill; for (let y = Math.min(t, base - 3); y < base; y++) if (LIQ(y * w + x)) all[y * w + x] = 0;
       }
-      a = b;
+      a = b - 1;
     }
   }
   function drawAir(g, cam, z, left, right, top, bottom, t, light, still) {
@@ -300,12 +311,12 @@ export function makePlants() {
     }
   }
 
-  function lawn(g, z, left, right, t, light, wind) {
+  function lawn(g, z, left, right, t, light, breeze) {
     const rows = [["#2c4a1c", 1.5, 0], ["#4a7a2c", 1.25, 1], ["#7aa845", 0.95, 2]];
     for (const [c, long, row] of rows) {
       let q = null; g.lineWidth = Math.max(0.16, 1 / z);
       for (let k = 0; k < turf.length; k++) {
-        const [x, y, thick] = turf[k]; if (x < left - 3 || x > right + 3) continue;
+        const [x, y, thick] = turf[k]; if (x < left - 3 || x > right + 3) continue; const wind = breeze + (t ? gust(x, t, breeze) : 0);
         if (k % 8 === 0 || !q) { if (q) g.stroke(); const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62); g.strokeStyle = g.fillStyle = css(blend([14, 34, 58], c, f)); g.beginPath(); q = true; }
         for (let b = 0; b < 3; b++) { const r = (Math.sin((x * 3 + b) * 12.9 + row * 78.2) * 43758.5) % 1, e = Math.abs(r), a = x + (b + e) / 3, l = long * (0.45 + e * 0.9) * thick, s = (r * 0.7 + sin(t * 1.4 + x * 0.12 + b) * 0.12 + wind * 0.08) * l; g.moveTo(a, y + 0.7); g.quadraticCurveTo(a + s * 0.3, y - l * 0.5, a + s, y - l + 0.2); }
       }
@@ -324,16 +335,17 @@ export function makePlants() {
     }
     const z = cam.z; g.setTransform(ratio * z, 0, 0, ratio * z, ratio * (W / 2 - cam.x * z), ratio * (H / 2 - cam.y * z));
     drawAir(g, cam, z, cam.x - W / 2 / z, cam.x + W / 2 / z, cam.y - H / 2 / z, cam.y + H / 2 / z, t, light, still); splashes.draw(g, surface, t, z, light);
+    ambient.draw(g, { left: cam.x - W / 2 / z, right: cam.x + W / 2 / z, top: cam.y - H / 2 / z, bottom: cam.y + H / 2 / z, z }, t, light, still, surface, turf);
   }
-  function paintAll(g, cam, W, H, ratio, t, light, wind, still) {
+  function paintAll(g, cam, W, H, ratio, t, light, breeze, still) {
     if (!list.length && !turf.length && !blossoms.length && !litter.length && !corals.size) return;
     const z = cam.z, left = cam.x - W / 2 / z, right = cam.x + W / 2 / z, top = cam.y - H / 2 / z, bottom = cam.y + H / 2 / z;
     g.setTransform(ratio * z, 0, 0, ratio * z, ratio * (W / 2 - cam.x * z), ratio * (H / 2 - cam.y * z)); g.lineCap = "round";
     corals.draw(g, z, ratio, { left, right, top, bottom }, t, light, still);
-    lawn(g, z, left, right, t, light, wind);
+    lawn(g, z, left, right, t, light, breeze);
     for (const p of list) {
       if (p.x < left - p.tall - p.wide || p.x > right + p.tall + p.wide || p.y - p.tall > bottom + 2 || p.y < top - 2) continue;
-      p.now += (p.tall - p.now) * 0.04; const l = p.now, lit = light(p.x, p.y - l * 0.6, p.wet), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), day = c => css(blend([14, 34, 58], blend(c, [20, 74, 84], p.wet ? 0.24 : 0), Math.min(1, 0.45 + f * 0.62)));
+      const wind = breeze + (still || p.wet ? 0 : gust(p.x, t, breeze)); p.now += (p.tall - p.now) * 0.04; const l = p.now, lit = light(p.x, p.y - l * 0.6, p.wet), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), day = c => css(blend([14, 34, 58], blend(c, [20, 74, 84], p.wet ? 0.24 : 0), Math.min(1, 0.45 + f * 0.62)));
       const base = p.color, tone = [day(dark(base, 0.62)), day(dark(base, 0.12)), day(pale(base, 0.24))], seen = c => blend([14, 34, 58], c, Math.min(1, 0.5 + f * 0.62)), tone2 = [day(dark(base, 0.7)), day(dark(base, 0.32)), day(pale(base, 0.06))];
       const move = (k, amp = 1) => u => { const s = u * u * l * amp; return p.wet ? sin(t * 0.9 + p.seed * 40 + k * 1.3 + u * 2.6) * s * 0.075 : (sin(t * 1.3 + p.x * 0.12 + k * 0.5 + u) * 0.035 + sin(t * 3.1 + p.seed * 50 + k) * 0.010 + wind * 0.06) * s; };
       if (p.pads.length) lily(g, p, l, tone, tone2, t, z, seen);
@@ -376,5 +388,5 @@ export function makePlants() {
     }
   }
   const clampLean = v => Math.max(-0.5, Math.min(0.5, v));
-  return { strip, draw, corals, trunks, get list() { return list; }, get surface() { return surface; }, get size() { return list.length; } };
+  return { strip, draw, corals, trunks, ambient, get list() { return list; }, get surface() { return surface; }, get size() { return list.length; } };
 }

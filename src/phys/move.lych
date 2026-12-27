@@ -5,7 +5,10 @@ import "../core/world.lych"
 fn move_step(s World) {
 	if len(s.vel) != s.n { s.vel = make([]int, s.n) }
 	g := s.gravity
-	if g > 0.05 { _vessels(s) }
+	if g > 0.05 {
+		_vessels(s)
+		_calm(s)
+	}
 	for by0 in 0..s.bh {
 		by := s.bh - 1 - by0
 		for bx in 0..s.bw {
@@ -22,6 +25,94 @@ fn move_step(s World) {
 			}
 		}
 	}
+}
+
+// The whole surface of a pond finds one level: from some places the surface is followed to both sides,
+// under floating leaves and around stems, and the highest column gives to the lowest.
+const SHORE = 700
+
+fn _calm(s World) {
+	if s.gravity < 0.05 { return }
+	w := s.w
+	for try in 0..4 {
+		x := 1 + rnd(s) % (w - 2)
+		top := -1
+		seen := 0
+		for y in 2..s.h - 1 {
+			i := y * w + x
+			if s.ph[i] == LIQUID && s.m[i - w] != s.m[i] && s.ph[i + w] == LIQUID {
+				seen += 1
+				if rnd(s) % seen == 0 { top = i }
+			}
+		}
+		if top < 0 { continue }
+		id := s.m[top]
+		if rnd(s) % 10 < s.mats.visc[id] { continue }
+		high := top
+		low := top
+		for side in [-1, 1] {
+			i := top
+			for k in 0..SHORE {
+				n := _beside(s, i, side, id)
+				if n < 0 { break }
+				i = n
+				if s.m[i] != id { continue }       // inside a stem
+				if i / w < high / w { high = i }
+				if i / w > low / w && _light(s, i - w, id) { low = i }
+			}
+		}
+		if !_light(s, low - w, id) { continue }
+		for q in 0..clampi((low / w - high / w) / 2, 0, 4) {
+			a := high + q * w
+			c := low - (q + 1) * w
+			if s.m[a] != id || s.ph[a] != LIQUID || !_light(s, c, id) { break }
+			_go(s, a, c, a % w, a / w)
+		}
+	}
+}
+
+// The surface in the next column, joined to that of cell i; -1 at a shore.
+fn _beside(s World, i int, side int, id int) int {
+	w := s.w
+	x := i % w + side
+	if x < 1 || x >= w - 1 { return -1 }
+	j := i + side
+	if _lets(s, j, id) {
+		best := j
+		for k in 0..60 {
+			if s.m[j] == id { best = j }
+			if j < 3 * w || !_lets(s, j - w, id) { break }
+			j -= w
+		}
+		if s.m[best] == id { return best }
+		// Leaves only, down to the water under them.
+		j = i + side
+		for k in 0..40 {
+			if j >= s.n - 2 * w || !_lets(s, j, id) { break }
+			if s.m[j] == id { return j }
+			j += w
+		}
+		return i + side
+	}
+	if !_light(s, j, id) { return -1 }
+	c := i
+	for k in 0..60 {
+		c += w
+		if c >= s.n - w || !_lets(s, c, id) { return -1 }
+		o := c + side
+		if s.m[o] == id && s.ph[o] == LIQUID { return o }
+		if !_light(s, o, id) && !_lets(s, o, id) { return -1 }
+	}
+	return -1
+}
+
+fn _lets(s World, i int, id int) bool { return s.m[i] == id && s.ph[i] == LIQUID || _green(s, i) || _taken(s, i) }
+
+fn _taken(s World, i int) bool { return len(s.body) == s.n && s.body[i] > 0 }      // something floats there
+
+// Air, or a lighter liquid that lies on this one.
+fn _light(s World, i int, id int) bool {
+	return s.ph[i] == GAS || s.ph[i] == LIQUID && s.m[i] != id && s.mats.dens[id] > s.mats.dens[s.m[i]] * 1.01
 }
 
 // Water that is joined below stands equally high on both sides of what parts it. Each tick follows the
@@ -291,6 +382,47 @@ fn _land(s World, i int, v int) {
 	}
 }
 
+fn _green(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] > M_RAIZ && s.m[i] <= M_CORAL }
+
+// Leaves and stems are no dam: a liquid drips through a crown and flows around stalks and trunks.
+fn through_plants(s World, i int, x int, y int) bool {
+	if _green(s, i + s.w) {
+		j := i + s.w
+		for k in 0..90 {
+			if j >= s.n - s.w || !_green(s, j) { break }
+			j += s.w
+		}
+		if j < s.n - s.w && s.ph[j] == GAS {
+			_go(s, i, j, x, y)
+			return true
+		}
+	}
+	pressed := s.ph[i - s.w] == LIQUID
+	side := 1 - (rnd(s) & 1) * 2
+	for q in 0..2 {
+		if q == 1 { side = -side }
+		if !_green(s, i + side) { continue }
+		cx := x + side
+		while cx > 1 && cx < s.w - 2 && abs(cx - x) < 60 && _green(s, y * s.w + cx) { cx += side }
+		j := y * s.w + cx
+		if cx < 2 || cx >= s.w - 2 || s.ph[j] != GAS { continue }
+		if pressed || s.ph[j + s.w] == GAS || _green(s, j + s.w) && _drips(s, j + s.w) {
+			_go(s, i, j, x, y)
+			return true
+		}
+	}
+	return false
+}
+
+fn _drips(s World, i int) bool {
+	j := i
+	for k in 0..90 {
+		if j >= s.n - s.w || !_green(s, j) { break }
+		j += s.w
+	}
+	return j < s.n - s.w && s.ph[j] == GAS
+}
+
 fn _liquid(s World, i int, x int, y int, g float) {
 	w := s.w
 	if _blown(s, i, x, y, 0.35) { return }
@@ -304,6 +436,7 @@ fn _liquid(s World, i int, x int, y int, g float) {
 		_fall(s, i, x, y, g)
 		return
 	}
+	if through_plants(s, i, x, y) { return }
 	if _behind(s, i, d, x, y) { return }
 	if s.ph[d] == LIQUID && s.m[d] != s.m[i] && _sinks(s, i, d) && rnd(s) % 3 != 0 {
 		_go(s, i, d, x, y)
@@ -456,4 +589,79 @@ test "oil floats, mercury sinks" {
 	}
 	assert top > 130
 	assert low > 160
+}
+
+test "water passes stalks, trunks and crowns" {
+	s := world_new(96, 64, 3)
+	for x in 1..95 { put(s, 60 * 96 + x, M_AREIA, 20.0)
+		s.ph[60 * 96 + x] = RIGID }
+	for y in 20..60 { for x in 40..46 { put(s, y * 96 + x, M_TRONCO, 20.0)
+		s.ph[y * 96 + x] = RIGID } }
+	for y in 40..60 { for x in 5..40 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+	for x in 60..80 { put(s, 30 * 96 + x, M_FOLHA, 20.0)
+		s.ph[30 * 96 + x] = RIGID
+		put(s, 25 * 96 + x, M_AGUA, 20.0) }
+	for k in 0..1500 {
+		s.tick += 1
+		move_step(s)
+	}
+	left := 0
+	right := 0
+	for y in 1..60 {
+		if s.m[y * 96 + 20] == M_AGUA { left += 1 }
+		if s.m[y * 96 + 70] == M_AGUA { right += 1 }
+	}
+	n := 0
+	for i in 0..s.n { if s.m[i] == M_AGUA { n += 1 } }
+	assert n == 720
+	assert right > 5 && abs(left - right) <= 1
+	for y in 1..30 { for x in 60..80 { assert s.m[y * 96 + x] != M_AGUA } }
+}
+
+test "floating leaves do not part the water" {
+	s := world_new(256, 64, 3)
+	for y in 30..63 { for x in 1..255 { if y >= 34 || x > 150 { put(s, y * 256 + x, M_AGUA, 20.0) } } }
+	for x in 100..150 { if x % 17 != 0 { put(s, 34 * 256 + x, M_FOLHA, 20.0)
+		s.ph[34 * 256 + x] = RIGID } }
+	for x in 150..160 { put(s, 30 * 256 + x, M_FOLHA, 20.0)
+		s.ph[30 * 256 + x] = RIGID }
+	for k in 0..2000 {
+		s.tick += 1
+		move_step(s)
+	}
+	least := 99
+	most := 0
+	for x in 1..255 {
+		y := 1
+		while s.m[y * 256 + x] != M_AGUA { y += 1 }
+		least = min(least, y)
+		most = max(most, y)
+	}
+	assert most - least <= 2          // a leaf is one cell thick
+}
+
+test "oil and water lie level, under a floating thing too" {
+	s := world_new(128, 64, 3)
+	s.body = make([]int, s.n)
+	for x in 1..127 {
+		for y in 30 + x / 12..62 { put(s, y * 128 + x, M_AGUA, 20.0) }
+		for y in 22 + x / 12..30 + x / 12 { put(s, y * 128 + x, M_OLEO, 20.0) }
+	}
+	for y in 20..34 { for x in 60..72 { s.body[y * 128 + x] = 5
+		s.ph[y * 128 + x] = RIGID } }
+	for k in 0..3000 {
+		s.tick += 1
+		move_step(s)
+	}
+	for id in [M_AGUA, M_OLEO] {
+		least := 99
+		most := 0
+		for x in [10, 30, 50, 85, 105, 120] {
+			y := 1
+			while s.m[y * 128 + x] != id { y += 1 }
+			least = min(least, y)
+			most = max(most, y)
+		}
+		assert most - least <= 1
+	}
 }

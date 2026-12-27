@@ -1,0 +1,256 @@
+// Flight. Each way of data/gaits.lych gives the speed an animal wants; its body follows with inertia, and
+// the wind carries the light ones. A flight ends on a seat: whoever sits does not move until it leaves.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+import "limbs.lych"
+
+fn fly(s World, a Animal, f Fauna, k float) {
+	i := cell_at(s, a.x, a.y)
+	if a.act == ACT_AIR {
+		if airborne(s, a, f) {
+			a.act = ACT_STILL
+			a.wait = 8 + rnd(s) % 16
+		}
+		return
+	}
+	if a.ground {
+		_sit(s, a, f, k)
+		return
+	}
+	// One that cannot fly yet, or sleeps, comes down.
+	if a.state == 4 || is_nestling(s, a, f) {
+		a.state = 0
+		if is_nestling(s, a, f) {
+			a.act = ACT_AIR
+			return
+		}
+	}
+	dx := a.tx - a.x
+	dy := a.ty - a.y
+	d := sqrt(dx * dx + dy * dy)
+	if a.act == ACT_LAND {
+		if d < 0.8 {
+			_arrive(s, a, f)
+			return
+		}
+		if a.wait == 0 { _give_up(s, a) }
+	}
+	inside := !airy(s, i) && s.ph[i] != LIQUID
+	v := k
+	if a.act == ACT_LAND { v = min(k, d * 0.07 + 0.08) }
+	if a.act == ACT_HOVER || a.act == ACT_EAT || a.act == ACT_COURT || a.act == ACT_BROOD { v = 0.0 }
+	ux := 0.0
+	uy := 0.0
+	if d > 0.3 {
+		ux = dx / d
+		uy = dy / d
+	}
+	wx := ux * v
+	wy := uy * v
+	near := min(1.0, d * 0.08)           // the closer to its place, the steadier
+	if v == 0.0 { near = 0.35 }
+	t := s.tick + a.id * 37
+	ease := 0.12
+	w := f.way
+	if w == FLUTTER {
+		wx = wx * (0.75 + 0.35 * wave(t, 67)) + wave(t, 97) * k * 0.3 * near
+		wy = wy * 0.8 + (wave(t, 31) * 0.55 + wave(t, 53) * 0.5) * k * near
+		ease = 0.16
+	}
+	else if w == BEE || w == HUM {
+		wx += wave(t, 71) * k * 0.12 * near
+		wy += wave(t, 47) * k * 0.2 * near
+		ease = 0.14
+	}
+	else if w == DART {
+		if a.act == ACT_GO {
+			v = min(k * 1.5, d * 0.12 + 0.05)
+			wx = ux * v
+			wy = uy * v
+			ease = 0.22
+			if d < 3.0 && a.prey == 0 {
+				a.act = ACT_HOVER
+				a.wait = f.rest / 2 + rnd(s) % f.rest
+			}
+		}
+		else { wy += wave(t, 90) * 0.03 }
+		if a.act == ACT_HOVER && a.wait == 0 {
+			a.act = ACT_GO
+			a.think = 0
+		}
+	}
+	else if w == ZIGZAG && a.act != ACT_EAT {
+		if a.act == ACT_GO || d > 12.0 {
+			if t % 19 == 0 || a.turn == 0.0 { a.turn = between(s, -1.0, 1.0) }
+			wx = (ux - uy * a.turn) * v * 0.8
+			wy = (uy + ux * a.turn) * v * 0.8
+		}
+		ease = 0.24
+	}
+	else if w == SWARM || w == DRIFT {
+		p := 130
+		r := 0.6
+		if w == DRIFT {
+			p = 210
+			r = 0.4
+		}
+		wx = wx * 0.6 + wave(t, p) * k * r * near
+		wy = wy * 0.6 + (wave(t + p / 4, p) * r + wave(t, 41) * 0.15) * k * near
+		ease = 0.1
+	}
+	else if w == WING {
+		// Beats its wings for a while and rises, then glides and sinks.
+		if v > 0.0 && d > 10.0 {
+			if t % 74 < 40 { wy -= k * 0.14 } else { wy += k * 0.16
+				wx = wx * 0.92 }
+		}
+		ease = 0.07
+		if a.act == ACT_LAND && d < 16.0 { ease = 0.14 }
+	}
+	else if w == BAT {
+		if a.act == ACT_GO {
+			wx += wave(t, 83) * k * 0.45
+			wy += wave(t, 59) * k * 0.5
+		}
+		ease = 0.11
+	}
+	// Keeps clear of what is before it.
+	if a.act != ACT_LAND && a.act != ACT_EAT {
+		side := 1.0
+		if a.vx < 0.0 { side = -1.0 }
+		ahead := cell_at(s, a.x + side * (f.size * 0.5 + abs(a.vx) * 9.0), a.y)
+		// Unless it goes straight up or down past it.
+		if !airy(s, ahead) && abs(dx) > f.size * 0.6 {
+			wx = wx * 0.35
+			if a.prey == 0 {
+				wy = -k * 0.6
+				if !airy(s, cell_at(s, a.x, a.y - 6.0)) { wy = k * 0.6 }
+			}
+		}
+		low := cell_at(s, a.x, a.y + f.size * 0.3 + 4.0)
+		if s.ph[low] != GAS && a.prey == 0 && a.state != 6 { wy = min(wy, -k * 0.25) }
+		if a.y < 9.0 { wy = max(wy, k * 0.3) }
+		if a.x < 14.0 { wx = max(wx, k * 0.4) }
+		if a.x > float(s.w) - 14.0 { wx = min(wx, -k * 0.4) }
+	}
+	c := chunk_of(s, i)
+	light := 0.22 * min(1.0, 4.0 / f.size)
+	wx += clampf(s.vx[c] * light, -0.5, 0.5)
+	wy += clampf(s.vy[c] * light, -0.3, 0.3)
+	if s.o2[c] <= 0.0 { wy = 0.3 }
+	if s.ph[i] == LIQUID { wy = min(wy, -0.35)
+		if a.prey > 0 && f.dives { wy = uy * k } }
+	a.vx += (wx - a.vx) * ease
+	a.vy += (wy - a.vy) * ease
+	if inside {
+		// Among leaves it creeps and slips through.
+		a.vx = clampf(a.vx, -0.18, 0.18)
+		a.vy = clampf(a.vy, -0.18, 0.18)
+	}
+	_glide(s, a, f, d, inside)
+}
+
+fn is_nestling(s World, a Animal, f Fauna) bool { return f.brood && f.mode == FLY && a.mother > 0 && age01(s, a) < 0.1 }
+
+fn _open(s World, a Animal, f Fauna, i int, d float, inside bool) bool {
+	if airy(s, i) { return true }
+	if s.ph[i] == LIQUID { return s.ph[cell_at(s, a.x, a.y)] == LIQUID || f.dives && a.prey > 0 }
+	return (inside || a.act == ACT_LAND && d < f.size * 0.5 + 3.0) && free_cell(s, i)
+}
+
+fn _glide(s World, a Animal, f Fauna, d float, inside bool) {
+	foot := foot_of(s, a)
+	n := int(max(abs(a.vx), abs(a.vy))) + 1
+	for q in 0..n {
+		nx := a.x + a.vx / float(n)
+		if _open(s, a, f, cell_at(s, nx, a.y), d, inside) { a.x = nx }
+		else {
+			a.vx = -a.vx * 0.2
+			if a.act == ACT_LAND { _give_up(s, a) }
+			// Another way, one that is free.
+			if a.prey == 0 && a.act == ACT_GO { _look_round(a) }
+			if a.prey > 0 && rnd(s) & 15 == 0 { a.prey = 0
+				a.hunt = -200
+				a.think = 0 }
+			break
+		}
+		ny := a.y + a.vy / float(n)
+		below := cell_at(s, a.x, ny + foot)
+		if a.vy > 0.0 && !free_cell(s, below) || !_open(s, a, f, cell_at(s, a.x, ny), d, inside) {
+			a.vy = 0.0
+			if a.act == ACT_GO && a.prey == 0 { _look_round(a) }
+			if a.act == ACT_GO && a.prey > 0 && rnd(s) & 31 == 0 { a.prey = 0
+				a.hunt = -200
+				a.think = 0 }
+			if a.act == ACT_LAND && d > 3.0 { _give_up(s, a) }
+			break
+		}
+		a.y = ny
+	}
+}
+
+fn _look_round(a Animal) {
+	if a.state != 0 { return }
+	a.tx = a.x
+	a.ty = a.y
+	a.think = min(a.think, 3)
+}
+
+fn _give_up(s World, a Animal) {
+	a.act = ACT_GO
+	a.wait = 0
+	a.aim = 0
+	a.think = 0
+	a.tx = a.x - a.vx * 40.0
+	a.ty = a.y - 8.0
+}
+
+fn _arrive(s World, a Animal, f Fauna) {
+	a.x = a.tx
+	a.y = a.ty
+	a.vx = 0.0
+	a.vy = 0.0
+	a.ground = is_held(s, a)
+	a.act = ACT_STILL
+	a.wait = f.rest / 2 + rnd(s) % max(1, f.rest)
+	if a.e < 0.45 { a.wait = a.wait / 3 }
+	a.think = min(a.think, 2)
+	if a.state == 1 || a.state == 6 {
+		a.act = ACT_EAT
+		a.wait = 24
+	}
+	else if a.state == 3 { a.wait = 30 }
+	else if !a.ground {
+		a.act = ACT_GO
+		a.wait = 0
+	}
+}
+
+fn _sit(s World, a Animal, f Fauna, k float) {
+	a.vx = 0.0
+	a.vy = 0.0
+	if !is_held(s, a) {
+		a.ground = false
+		a.act = ACT_GO
+		if a.state == 4 { a.state = 0 }
+		a.think = 0
+		return
+	}
+	if a.state == 4 { return }
+	if a.act == ACT_STILL && a.wait == 0 {
+		a.act = ACT_GO
+		a.think = 0
+		return
+	}
+	if a.act != ACT_GO && a.act != ACT_LAND || a.state == 0 && a.act == ACT_GO && a.think > 0 && abs(a.tx - a.x) < 1.0 { return }
+	dx := a.tx - a.x
+	if f.way == WING && a.act == ACT_GO && a.state == 1 && abs(dx) < 26.0 && abs(a.ty - a.y) < f.size && stands(s, a, f) {
+		if abs(dx) > f.size * 0.5 { leap(s, a, clampf(dx, -5.0, 5.0), 1.6) }
+		return
+	}
+	// Off it goes.
+	a.ground = false
+	a.vy = -min(0.5, k)
+	a.vx = float(a.dir) * 0.1
+}

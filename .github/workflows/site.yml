@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        file: [bodie, conflict, conflict, conflict, conflict, conflict, conflict, fuz, gadget, matte, microbe, name, plant, plants_forc, plants_herbs, plants_herbs, plants_life, plants_life, plants_life, plants_scenes, plants_scenes, plants_scenes, plants_scenes, reacto, sav, scenes, scenes, scenes, sens]
+        file: [animals_all, animals_all, animals_all, animals_all, animals_all, animals_all, animals_all, animals_all, animals_di, animals_hol, animals_lea, animals_wate, animals_way, bodie, conflict, conflict, conflict, conflict, conflict, conflict, dro, fuz, gadget, machine, matte, microbe, name, plant, plants_forc, plants_herbs, plants_herbs, plants_life, plants_life, plants_life, plants_scenes, plants_scenes, plants_scenes, plants_scenes, reacto, sav, save, scenes, scenes, scenes, sens]
     steps:
       - uses: actions/checkout@v4
       - name: Install Lychee

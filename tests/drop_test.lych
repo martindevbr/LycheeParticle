@@ -1,0 +1,16 @@
+// The drop of the lake: its species stay together for two days, whatever the seed.
+import "../src/sim.lych"
+import "../src/commands.lych"
+
+test "the drop keeps its species for two days" {
+	for seed in 1..4 { _two_days(scene_make("gota", seed)) }
+}
+
+fn _two_days(s World) {
+	for k in 0..int(DAY_TICKS) * 2 { sim_step(s) }
+	n := 0
+	for k, v in s.germ_home { if v > 0 && s.germ_pop[k] > 0 { n += 1 } }
+	println("${n} species, ${len(s.microbes)} microbes, ${len(s.plants)} plants")
+	assert n >= 22
+	assert len(s.microbes) > 150 && len(s.microbes) < 1500
+}

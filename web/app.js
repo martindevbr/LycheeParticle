@@ -6,14 +6,13 @@ import { link, start, send, tick } from "./link.js";
 import { makeRenderer } from "./gl.js";
 import { makeOverlay } from "./overlay.js";
 import { makePlants } from "./plants.js";
-import { learn } from "./species.js";
+import { learn, setOwners } from "./species.js";
 import { buildPalette, hold, find, paints } from "./palette.js";
 import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from "./panels.js";
 import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges } from "./input.js";
 
 const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
-let lazy = false, turn = 0, seenFrom = "";      // a slow machine draws the world in every second picture while the camera rests
-let renderer, overlay, sharp = 1, slow = 0, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false;
+let renderer, overlay, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false;
 
 function fail(title, text) {
   if (failed) return; failed = true;
@@ -24,16 +23,16 @@ function fail(title, text) {
 
 try { renderer = makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
 if (!renderer && !failed) fail("Este navegador não tem WebGL2", "Atualize o navegador ou ligue a aceleração gráfica nas configurações.");
-const plants = makePlants(); let slender = true;      // near enough to see blades
+const plants = makePlants(); let slender = true, heavy = 0, light_ = 0, tries = 8, mean = 16.7, risen = false;      // near enough to see blades
 overlay = makeOverlay(over, plants, cells);
 cells.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("A placa de vídeo reiniciou", "O contexto gráfico foi perdido."); });
 
-const dress = f => { const pix = plants.strip(f, S.view === "normal", slender); return { ...f, pix, surface: plants.surface, trunks: plants.trunks }; };
+const dress = f => { setOwners(f.owners, f.w, f.h); plants.ambient.indoor = indoors(); const pix = plants.strip(f, S.view === "normal", slender); return { ...f, pix, surface: plants.surface, trunks: plants.trunks, ambient: plants.ambient }; };
 const ratio = () => Math.min(2, devicePixelRatio || 1);
 function resize() {
   const r = ratio(), { w: W, h: H } = S.box = { w: $("#world").clientWidth, h: $("#world").clientHeight };
   over.width = Math.round(W * r); over.height = Math.round(H * r);
-  cells.width = Math.round(W * r * sharp); cells.height = Math.round(H * r * sharp);
+  cells.width = Math.round(W * r); cells.height = Math.round(H * r);
   if (S.world.w) keepInside();
   if (S.frame && renderer && !failed) paint(performance.now());      // a new size clears both pictures
 }
@@ -42,7 +41,7 @@ new ResizeObserver(resize).observe($("#world"));
 // ---- from the engine ----
 
 link.oncatalog = c => {
-  S.catalog = c; learn(c); overlay.setCatalog(c); renderer.setWater(c.materials.find(m => m.key === "agua").color);
+  S.catalog = c; learn(c); overlay.setCatalog(c); plants.ambient.learn(c); renderer.setWater(c.materials.find(m => m.key === "agua").color);
   buildPalette(c); buildPanels(); buildInput();
   hold(find("matter", "agua") || find("matter", c.materials[0]?.key));
   const wanted = query.get("scene"), scene = c.scenes.find(s => s.key === wanted) || c.scenes.find(s => s.key === "aquario") || c.scenes[0];
@@ -65,7 +64,7 @@ link.onframe = (f, now) => {
 link.onsave = saved;
 link.collect = collect;
 link.onerror = text => { console.error(text); pause(true); fail("O motor parou", text); };
-on("scene", () => { fresh = true; overlay.clear(); $("#card").hidden = true; });
+on("scene", () => { fresh = true; setOwners(null, 0, 0); overlay.clear(); $("#card").hidden = true; });
 on("follow", key => { const k = S.catalog.animals.findIndex(a => a.key === key), list = S.info.animals.filter(a => a[1] === k); if (list.length) { follow = list[Math.random() * list.length | 0][0]; S.cam.z = Math.max(S.cam.z, 7); } });
 over.addEventListener("pointerdown", () => { follow = null; }); over.addEventListener("wheel", () => { follow = null; }, { passive: true });
 
@@ -124,9 +123,15 @@ on("photo", () => {
 function paint(now) {
   if (slender !== S.cam.z > 3.4) { slender = !slender; renderer.upload(dress(S.frame)); }
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
-  const from = [S.cam.x, S.cam.y, S.cam.z, cells.width, S.scene].join();
-  if (!lazy || from !== seenFrom || turn++ % 2 === 0 || overlay.flash > 0.02 || now == null) { seenFrom = from; renderer.setLand(S.scene); renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors()); }
+  renderer.setLand(S.scene); renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors());
   overlay.draw(S.cam, over.width / S.box.w, clock, t, { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null }, link.paused);
+}
+// The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again
+// after some calm; when that fails it waits twice as long before the next try.
+function pace(ms) {
+  if (document.hidden || ms >= 100) return; mean += (ms - mean) * 0.04; if (mean > 18) { heavy += ms; light_ = 0; } else { heavy = 0; if (mean < 17.4) light_ += ms; }
+  if (heavy > 2000 && renderer.grade < renderer.grades - 1) { if (light_ === 0 && risen) { tries = Math.min(240, tries * 2); risen = false; } renderer.grade++; heavy = 0; mean = 16.7; }
+  if (light_ > tries * 1000 && renderer.grade > 0) { renderer.grade--; light_ = 0; risen = true; }
 }
 function loop(now) {
   requestAnimationFrame(loop);
@@ -138,14 +143,11 @@ function loop(now) {
   moveView(ms); placeEdges();
   if (follow != null) { const a = S.info.animals.find(a => a[0] === follow); if (a) { S.cam.x += (a[2] - S.cam.x) * 0.08; S.cam.y += (a[3] - S.cam.y) * 0.08; keepInside(); } else follow = null; }
   paint(now); placeCard();
-  pictures++;
+  pictures++; pace(ms);
   if (now - counted > 700) {
     fps = pictures / (now - counted) * 1000; pictures = 0; counted = now;
     paintMap();
     $("#rate").textContent = `${num(fps)} quadros por segundo, ${num(link.stepMs, 1)} ms por passo` + "."; reach();
-    // a slow graphics card gets fewer pixels for the cells, never the other way more than once
-    slow = fps < (lazy ? 45 : 54) ? slow + 1 : 0;
-    if (slow > 3 && !document.hidden) { slow = 0; if (!lazy) lazy = true; else if (sharp > 0.7) { sharp -= 0.2; resize(); } }
   } else if (pictures % 6 === 0) paintMap();
 }
 

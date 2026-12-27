@@ -1,116 +1,15 @@
-// Each scene is saved, loaded, made larger on all four sides, saved and loaded again: the same world every time.
+// Half of the scenes through save_kit, then a circuit, ropes and damaged texts.
 import "../src/sim.lych"
 import "../src/commands.lych"
 import "../src/save.lych"
 import "../src/extend.lych"
 import "../src/scene/land.lych"
 import "../src/scene/labs.lych"
+import "save_kit.lych"
 
-fn _keys() []str {
-	out := make([]str, 0)
-	for line in scene_lines() { append(out, split(line, "|")[0]) }
-	for line in split(data_labs(), "\n") { append(out, split(line, "|")[0]) }
-	return out
-}
+test "scenes, part 0" { part(0) }
 
-// Says how b is not a; 0 when it is the same world.
-fn _differs(a World, b World, name str) int {
-	bad := make(map[str]int)
-	if a.w != b.w || a.h != b.h { bad["size"] = 1 }
-	else {
-		for i in 0..a.n {
-			if a.m[i] != b.m[i] { bad["material"] = (bad["material"] or 0) + 1 }
-			if a.ph[i] != b.ph[i] { bad["phase"] = (bad["phase"] or 0) + 1 }
-			if a.ax[i] != b.ax[i] { bad["ax"] = (bad["ax"] or 0) + 1 }
-			if a.v[i] >> 8 != b.v[i] >> 8 { bad["colour"] = (bad["colour"] or 0) + 1 }
-			if abs(a.t[i] - b.t[i]) > 5.1 { bad["heat"] = (bad["heat"] or 0) + 1 }
-			if len(a.held) == a.n && (len(b.held) != b.n || a.held[i] != b.held[i]) { bad["held"] = (bad["held"] or 0) + 1 }
-		}
-		one := [a.o2, a.co2, a.hum, a.nut, a.org, a.abx, a.tox, a.rad]
-		two := [b.o2, b.co2, b.hum, b.nut, b.org, b.abx, b.tox, b.rad]
-		for q in 0..8 { if q != 6 { for c in 0..a.cn { if abs(one[q][c] - two[q][c]) > 0.0101 && one[q][c] < 100.0 { bad["field ${q}"] = (bad["field ${q}"] or 0) + 1 } } } }
-	}
-	if a.tick != b.tick || a.time != b.time || a.gravity != b.gravity || a.season != b.season || a.weather != b.weather || a.sealed != b.sealed || a.run_time != b.run_time || a.wind != b.wind || a.pace != b.pace { bad["settings"] = 1 }
-	if len(a.animals) != len(b.animals) { bad["animals"] = len(b.animals) - len(a.animals) }
-	else { for k, p in a.animals {
-		q := b.animals[k]
-		if p.id != q.id || p.sp != q.sp || abs(p.x - q.x) > 0.01 || abs(p.y - q.y) > 0.01 || p.age != q.age || p.size != q.size || p.mother != q.mother || p.preg != q.preg || p.father != q.father || p.sex != q.sex || p.state != q.state || p.germ != q.germ { bad["animal"] = (bad["animal"] or 0) + 1 }
-	} }
-	a.microbes = filter(a.microbes, m => inside(a, int(m.x), int(m.y)))
-	if len(a.microbes) != len(b.microbes) { bad["microbes"] = len(b.microbes) - len(a.microbes) }
-	else { for k, p in a.microbes {
-		q := b.microbes[k]
-		if p.sp != q.sp || abs(p.x - q.x) > 0.011 || p.age != q.age || p.virus != q.virus || p.wall != q.wall || abs(p.spd - q.spd) > 0.001 { bad["microbe"] = (bad["microbe"] or 0) + 1 }
-	} }
-	if len(a.bodies) != len(b.bodies) { bad["bodies"] = len(b.bodies) - len(a.bodies) }
-	else { for k, p in a.bodies {
-		q := b.bodies[k]
-		if p.kind != q.kind || p.id != q.id || p.x != q.x || p.y != q.y || p.vx != q.vx || p.a != q.a || p.w != q.w || p.t != q.t || p.to != q.to || p.pin != q.pin || p.r != q.r || p.hx != q.hx { bad["body"] = (bad["body"] or 0) + 1 }
-	} }
-	for k, p in a.plants {
-		if !p.alive { continue }
-		if k >= len(b.plants) || !b.plants[k].alive { bad["plant gone"] = (bad["plant gone"] or 0) + 1
-			continue }
-		q := b.plants[k]
-		if p.sp != q.sp || p.x != q.x || p.y != q.y || p.e != q.e || p.age != q.age || p.tone != q.tone || p.done != q.done || len(p.tips) != len(q.tips) || p.grown != q.grown { bad["plant"] = (bad["plant"] or 0) + 1 }
-	}
-	live := [0, 0]
-	for o in a.organs { if o.alive { live[0] += 1 } }
-	for o in b.organs { if o.alive { live[1] += 1 } }
-	if live[0] != live[1] { bad["organs"] = live[1] - live[0] }
-	if len(bad) > 0 { print("${name}: ${bad}\n") }
-	return len(bad)
-}
-
-fn _again(s World, name str) int {
-	if b := load_world(save_world(s)) {
-		return _differs(s, b, name)
-	}
-	print("${name}: does not load\n")
-	return 1
-}
-
-// The old world must lie untouched inside the larger one.
-fn _inside_of(a World, b World, dx int, dy int, name str) int {
-	n := 0
-	for y in 1..a.h - 1 { for x in 1..a.w - 1 {
-		i := y * a.w + x
-		j := (y + dy) * b.w + x + dx
-		plant := b.m[j] >= M_RAIZ && b.m[j] <= M_CORAL
-		if (a.m[i] != b.m[j] || a.ph[i] != b.ph[j]) && !plant { n += 1 }
-	} }
-	if n > 0 { print("${name}: ${n} cells changed\n") }
-	return n
-}
-
-fn _part(part int) {
-	bad := 0
-	for k, key in _keys() {
-		if k % 4 != part { continue }
-		s := scene_make(key, 2)
-		body_new(s, 1, float(s.w / 2), 20.0)
-		body_new(s, 7, float(s.w / 3), 20.0)
-		body_new(s, 9, float(s.w / 4), 20.0)
-		for q in 0..12 { sim_step(s) }
-		bad += _again(s, key)
-		old := s
-		b := load_world(save_world(s)) or return
-		for side in ["left", "right", "up", "down"] { assert extend(b, side, 48) }
-		bad += _inside_of(old, b, 48, 48, key)
-		assert len(b.bodies) == len(old.bodies) && b.bodies[0].x == old.bodies[0].x + 48.0 && b.bodies[0].y == old.bodies[0].y + 48.0
-		bad += _again(b, key + " larger")
-		for q in 0..10 { sim_step(b) }
-	}
-	assert bad == 0
-}
-
-test "scenes, part 0" { _part(0) }
-
-test "scenes, part 1" { _part(1) }
-
-test "scenes, part 2" { _part(2) }
-
-test "scenes, part 3" { _part(3) }
+test "scenes, part 1" { part(1) }
 
 test "a circuit goes on after it is saved" {
 	s := scene_make("vazio", 1)
