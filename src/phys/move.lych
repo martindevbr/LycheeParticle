@@ -3,7 +3,9 @@
 import "../core/world.lych"
 
 fn move_step(s World) {
+	if len(s.vel) != s.n { s.vel = make([]int, s.n) }
 	g := s.gravity
+	if g > 0.05 { _vessels(s) }
 	for by0 in 0..s.bh {
 		by := s.bh - 1 - by0
 		for bx in 0..s.bw {
@@ -22,6 +24,59 @@ fn move_step(s World) {
 	}
 }
 
+// Water that is joined below stands equally high on both sides of what parts it. Each tick follows the
+// water under one place of the surface; a lower surface that it reaches gets some of the higher one.
+const FOLLOW = 1200
+const LOOK = 12          // how far a liquid sees a lower place
+
+fn _vessels(s World) {
+	b := -1
+	for try in 0..6 {
+		k := rnd(s) % s.bn
+		if s.awake[k] > 0 || try == 0 && s.tick & 7 == 0 { b = k }
+	}
+	if b < 0 { return }
+	w := s.w
+	x := b % s.bw * 16 + (rnd(s) & 15)
+	from := -1
+	for y in max(1, b / s.bw * 16)..min(s.h - 1, b / s.bw * 16 + 16) {
+		i := y * w + x
+		if s.ph[i] == LIQUID && s.ph[i - w] == GAS && s.ph[i + w] == LIQUID && x > 0 && x < w - 1 {
+			from = i
+			break
+		}
+	}
+	if from < 0 || rnd(s) % 10 < s.mats.visc[s.m[from]] { return }
+	id := s.m[from]
+	if len(s.mark) != s.n { s.mark = make([]int, s.n) }
+	s.marks += 1
+	now := s.marks * 2
+	way := [from]
+	s.mark[from] = now
+	at := 0
+	top := from / w
+	low := -1
+	while at < len(way) && len(way) < FOLLOW && low < 0 {
+		i := way[at]
+		at += 1
+		for k in 0..4 {
+			j := near4(s, i, 2 - k)
+			if s.m[j] == id && s.ph[j] == LIQUID && s.mark[j] != now {
+				s.mark[j] = now
+				append(way, j)
+				if s.ph[j - w] == GAS && j / w > top + 1 && s.ph[j + w] != GAS { low = j }
+			}
+		}
+	}
+	if low < 0 { return }
+	for k in 0..clampi((low / w - top) / 2, 1, 4) {
+		a := from + k * w
+		c := low - (k + 1) * w
+		if s.ph[c] != GAS || s.m[a] != id || s.ph[a] != LIQUID { return }
+		_go(s, a, c, x, a / w)
+	}
+}
+
 fn _row(s World, x0 int, y int, g float) {
 	m := s.m
 	ph := s.ph
@@ -33,10 +88,7 @@ fn _row(s World, x0 int, y int, g float) {
 		i := y * s.w + x
 		if m[i] == M_AR || mv[i] == s.tick || x < 1 || x >= s.w - 1 { continue }
 		p := ph[i]
-		if p == RIGID {
-			if m[i] == M_AGUA { _ice(s, i, x, y, g) }
-			continue
-		}
+		if p == RIGID { continue }
 		if p == GAS { _gas(s, i, x, y, g) }
 		else if p == LIQUID { _liquid(s, i, x, y, g) }
 		else { _powder(s, i, x, y, g) }
@@ -47,6 +99,8 @@ fn _go(s World, i int, j int, x int, y int) {
 	swap_cells(s, i, j)
 	s.mv[j] = s.tick
 	s.mv[i] = s.tick
+	s.vel[i] = 0
+	s.vel[j] = 0
 	wake_xy(s, x, y)
 	jy := j / s.w
 	wake_xy(s, j - jy * s.w, jy)
@@ -100,6 +154,7 @@ fn _powder(s World, i int, x int, y int, g float) {
 		_fall(s, i, x, y, g)
 		return
 	}
+	if _behind(s, i, d, x, y) { return }
 	if s.ph[d] == RIGID && s.m[d] > M_RAIZ && s.m[d] <= M_CORAL && s.m[i] != M_AGUA && _sift(s, i, x, y) { return }
 	if s.ph[d] == LIQUID && _sinks(s, i, d) {
 		if rnd(s) & 3 != 0 { _go(s, i, d, x, y) }
@@ -110,15 +165,70 @@ fn _powder(s World, i int, x int, y int, g float) {
 		if rnd(s) & 1 == 0 { _go(s, i, i - w, x, y) }
 		return
 	}
+	if s.ph[i + 1] != GAS && s.ph[i - 1] != GAS && s.ph[i + 1] != LIQUID && s.ph[i - 1] != LIQUID { return }
 	if rnd(s) & 3 == 0 { return }
 	side := 1 - (rnd(s) & 1) * 2
-	if s.ph[i + side] == GAS || s.ph[i + side] == LIQUID {
-		if _sinks(s, i, d + side) {
-			_go(s, i, d + side, x, y)
-			return
-		}
+	a := slope_of(s, i)
+	if !_slide(s, i, x, y, side, a) { _slide(s, i, x, y, -side, a) }
+}
+
+// The steepest slope on which this grain rests now, in degrees. A little water glues grains together, a
+// lot of it makes them flow, and under water there is no glue.
+fn slope_of(s World, i int) int {
+	id := s.m[i]
+	under := s.ph[i + 1] == LIQUID || s.ph[i - 1] == LIQUID || s.ph[i - s.w] == LIQUID
+	if id == M_TERRA || id == M_HUMUS {
+		if under { return 45 }
+		if s.ax[i] > 85 { return 27 }
+		if s.ax[i] >= 12 { return 63 }
 	}
-	if (s.ph[i - side] == GAS || s.ph[i - side] == LIQUID) && _sinks(s, i, d - side) { _go(s, i, d - side, x, y) }
+	else if id == M_AGUA {
+		if s.t[i] > -3.0 { return 63 }
+		return 45
+	}
+	else if is_sandy(id) && s.ax[i] > 0 && !under { return 63 }
+	return s.mats.rep[id]
+}
+
+fn is_sandy(id int) bool { return id == M_AREIA || id == M_SILTE }
+
+// Down the slope to one side. Every way ends lower than it begins, so a pile comes to rest.
+fn _slide(s World, i int, x int, y int, side int, a int) bool {
+	if !_sinks(s, i, i + side) { return false }
+	d := i + s.w + side
+	if _sinks(s, i, d) {
+		// Glued grains stand two high.
+		if a > 50 && !_sinks(s, i, d + s.w) { return false }
+		_go(s, i, d, x, y)
+		return true
+	}
+	if a > 42 { return false }
+	// A slope of 1 : 1 over `far` cells is too steep: 2 in 3 is left of it for sand, 3 in 4 for gravel.
+	far := 5
+	down := 4
+	if a <= 20 {
+		far = 3
+		down = 1
+	}
+	else if a <= 30 {
+		far = 2
+		down = 1
+	}
+	else if a <= 35 {
+		far = 3
+		down = 2
+	}
+	else if a <= 38 {
+		far = 4
+		down = 3
+	}
+	if x + side * far < 1 || x + side * far >= s.w - 1 || y + down >= s.h - 1 { return false }
+	for k in 2..far + 1 { if !_sinks(s, i, i + side * k) { return false } }
+	for k in 1..down + 1 { if !_sinks(s, i, i + side * far + k * s.w) { return false } }
+	// Roots hold the ground.
+	for j in [i - 1, i + 1, d - side, d - 2 * side, d] { if s.ph[j] == RIGID && s.m[j] >= M_RAIZ && s.m[j] <= M_CORAL { return false } }
+	_go(s, i, i + side * far + down * s.w, x, y)
+	return true
 }
 
 // Earth, sand and litter do not lie on leaves: they slip between them to the ground, the nearest free
@@ -140,17 +250,45 @@ fn _sift(s World, i int, x int, y int) bool {
 	return false
 }
 
-// Down through gas, some cells at once when the gravity is strong.
+// Down through gas, faster and faster. 256 is one cell per tick.
 fn _fall(s World, i int, x int, y int, g float) {
-	most := 2
-	if g > 15.0 { most = 4 }
-	if g < 4.0 { most = 1
-		if rndf(s) > g * 0.3 + 0.1 { return } }
+	v := min(256, int(g * 60.0))
+	if s.mv[i] == s.tick - 1 { v = max(v, s.vel[i]) }
+	v += int(g * 2.6)
+	most := 1500
+	if s.ph[i] == LIQUID { most = 1100 }
+	else if s.mats.dens[s.m[i]] < 1.2 { most = 700 }
+	if v > most { v = most }
+	n := v >> 8
+	if rnd(s) & 255 < v & 255 { n += 1 }
 	j := i
-	for k in 0..most {
-		if s.ph[j + s.w] == GAS && y + k + 1 < s.h - 1 { j += s.w } else { break }
+	for k in 0..n { if s.ph[j + s.w] == GAS { j += s.w } else {
+		_land(s, i, v)
+		break
+	} }
+	if j != i { _go(s, i, j, x, y) } else {
+		s.mv[i] = s.tick
+		wake_xy(s, x, y)
 	}
-	if j != i { _go(s, i, j, x, y) }
+	s.vel[j] = v
+}
+
+// Falls right behind another one: a column comes down as a column.
+fn _behind(s World, i int, d int, x int, y int) bool {
+	if s.vel[d] == 0 || s.mv[d] != s.tick || s.ph[d + s.w] != GAS { return false }
+	s.vel[i] = s.vel[d]
+	s.mv[i] = s.tick
+	wake_xy(s, x, y)
+	return true
+}
+
+// What cannot stand a blow goes off: nitroglycerine.
+fn _land(s World, i int, v int) {
+	id := s.m[i]
+	if v > 640 && s.mats.boom[id] > 20.0 && s.mats.ign[id] < 60.0 {
+		s.t[i] = max(s.t[i], s.mats.ign[id] + 60.0)
+		warm_xy(s, i % s.w, i / s.w)
+	}
 }
 
 fn _liquid(s World, i int, x int, y int, g float) {
@@ -166,6 +304,7 @@ fn _liquid(s World, i int, x int, y int, g float) {
 		_fall(s, i, x, y, g)
 		return
 	}
+	if _behind(s, i, d, x, y) { return }
 	if s.ph[d] == LIQUID && s.m[d] != s.m[i] && _sinks(s, i, d) && rnd(s) % 3 != 0 {
 		_go(s, i, d, x, y)
 		return
@@ -178,30 +317,46 @@ fn _liquid(s World, i int, x int, y int, g float) {
 			return
 		}
 	}
-	// Along the surface to a place that is lower, or just free.
+	// Along the surface to a place that is lower; thick liquids go there in small steps.
 	reach := 10 - thick
-	if reach < 2 { reach = 2 }
+	if reach < 1 { reach = 1 }
+	film := -1
 	for q in 0..2 {
 		if q == 1 { side = -side }
 		j := i
-		for k in 1..reach + 1 {
+		step := i
+		lower := false
+		for k in 1..LOOK + 1 {
 			o := j + side
-			if s.ph[o] == GAS {
-				j = o
-				if s.ph[o + w] == GAS { break }
-			} else { break }
+			if s.ph[o] != GAS { break }
+			j = o
+			if k <= reach { step = o }
+			if s.ph[o + w] == GAS {
+				lower = true
+				break
+			}
 		}
-		if j != i {
-			// A thin film on water would wander for ever: it stays when nothing lies on it.
-			if s.ph[j + w] != GAS && s.ph[i - w] == GAS && rnd(s) & 7 != 0 { return }
-			_go(s, i, j, x, y)
+		if lower || (j != i && s.ph[i - w] != GAS) {
+			_go(s, i, step, x, y)
 			return
 		}
+		if j != i { film = step }
 		o := i + side
 		if s.ph[o] == LIQUID && s.m[o] != s.m[i] && s.mats.dens[s.m[o]] != s.mats.dens[s.m[i]] && s.ph[o + w] == LIQUID && rnd(s) & 3 == 0 && _sinks(s, i, o + w) {
 			_go(s, i, o + w, x, y)
 			return
 		}
+	}
+	// The last thin film wanders over the rest without waking anybody, so that the water comes to rest.
+	if film >= 0 {
+		if rnd(s) & 1 == 0 {
+			swap_cells(s, i, film)
+			s.mv[i] = s.tick
+			s.mv[film] = s.tick
+			s.vel[i] = 0
+			s.vel[film] = 0
+		}
+		return
 	}
 	// Solutions mix.
 	if s.ax[i] != 0 && rnd(s) & 3 == 0 {
@@ -241,17 +396,6 @@ fn _gas(s World, i int, x int, y int, g float) {
 	}
 }
 
-fn _ice(s World, i int, x int, y int, g float) {
-	if g < 0.05 { return }
-	w := s.w
-	if s.ph[i - w] == LIQUID && s.mats.dens[s.m[i - w]] > 0.95 {
-		if rnd(s) & 3 == 0 { _go(s, i, i - w, x, y) }
-		return
-	}
-	// Loose ice falls; ice with a neighbour of ice or rock holds.
-	if s.ph[i + w] == GAS && s.ph[i - 1] != RIGID && s.ph[i + 1] != RIGID && s.ph[i - w] != RIGID { _fall(s, i, x, y, g) }
-}
-
 test "falling and spreading" {
 	s := world_new(64, 48, 3)
 	for y in 10..20 { for x in 28..34 { put(s, y * 64 + x, M_AGUA, 20.0) } }
@@ -275,6 +419,20 @@ test "a lake falls asleep" {
 		s.tick += 1
 		move_step(s)
 	}
+	assert all(s.awake, a => a == 0)
+}
+
+test "joined water stands equally high" {
+	s := world_new(64, 48, 3)
+	for y in 10..44 { put(s, y * 64 + 20, M_ACO, 20.0) }
+	for y in 20..47 { for x in 1..20 { put(s, y * 64 + x, M_AGUA, 20.0) } }
+	for k in 0..3000 {
+		s.tick += 1
+		move_step(s)
+	}
+	n := 0
+	for x in 21..63 { for y in 1..47 { if s.m[y * 64 + x] == M_AGUA { n += 1 } } }
+	assert n > 300 && n < 380
 	assert all(s.awake, a => a == 0)
 }
 

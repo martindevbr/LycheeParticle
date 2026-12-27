@@ -100,6 +100,10 @@ fn phase_change(s World, i int) {
 	t := s.t[i]
 	p := s.ph[i]
 	if t > 30.0 && (t > q.ign[id] || (t > 150.0 && id <= 118)) { wake(s, i) }      // chem/burn.lych goes on
+	if p == LIQUID && is_device(id) {
+		_slag(s, i)
+		return
+	}
 	if p == GAS {
 		if t < q.bp[id] - 4.0 && rnd(s) & 63 == 0 {
 			if q.bp[id] <= q.mp[id] + 2.0 { s.ph[i] = POWDER } else { s.ph[i] = LIQUID }
@@ -123,13 +127,26 @@ fn phase_change(s World, i int) {
 		else if t > q.dec[id] && rnd(s) & 127 == 0 { _decompose(s, i, id) }
 		return
 	}
-	if t > q.mp[id] + 1.0 {
+	if t > min(q.mp[id], q.bp[id]) + 1.0 {
 		s.ph[i] = LIQUID
 		if q.bp[id] <= q.mp[id] + 2.0 { s.ph[i] = GAS }
 		s.ax[i] = 0
 		wake(s, i)
+		if is_device(id) { _slag(s, i) }
 	}
 	else if t > q.dec[id] && rnd(s) & 63 == 0 { _decompose(s, i, id) }
+}
+
+fn is_device(id int) bool { return (id >= M_BATERIA && id <= M_GELADOR) || (id >= M_AERADOR && id <= M_TERMOGERADOR) || id == M_NEON_L }
+
+// A device that melted is only the metal or the glass it was made of.
+fn _slag(s World, i int) {
+	id := s.mats.sol[s.m[i]]
+	if id == s.m[i] { id = 26 }
+	s.m[i] = id
+	s.ax[i] = 0
+	s.ph[i] = LIQUID
+	wake(s, i)
 }
 
 fn _wet_near(s World, i int) bool {

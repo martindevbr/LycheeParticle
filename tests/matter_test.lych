@@ -1,0 +1,267 @@
+// Every material by itself, in the form it has at 20 °C and in the others: powders fall and make a pile
+// of their own angle, liquids level out, gases go up or down by their density, solid pieces fall whole
+// and float or sink, all melt, boil and freeze where the table says. Nothing is made or lost, and
+// everything that is not a gas comes to rest.
+import "../src/core/world.lych"
+import "../src/phys/move.lych"
+import "../src/phys/heat.lych"
+import "../src/phys/fall.lych"
+
+fn _step(s World, n int) { for k in 0..n {
+	s.tick += 1
+	move_step(s)
+	fall_step(s)
+} }
+
+fn _count(s World, id int) int {
+	n := 0
+	for m in s.m { if m == id { n += 1 } }
+	return n
+}
+
+fn _asleep(s World) bool { return all(s.awake, a => a == 0) }
+
+fn _fill(s World, id int, x0 int, y0 int, x1 int, y1 int) {
+	for y in y0..y1 { for x in x0..x1 { put(s, y * s.w + x, id, 20.0) } }
+}
+
+// All materials whose form at 20 °C is `ph`.
+fn _of(s World, ph int) []int {
+	out := make([]int, 0)
+	for id in 1..s.mats.known { if phase_at(s.mats, id, 20.0) == ph && id != M_PAREDE { append(out, id) } }
+	return out
+}
+
+// Prints what is wrong, so that one run shows all of it.
+fn _end(bad []str) {
+	for b in bad { println("  " + b) }
+	assert len(bad) == 0
+}
+
+// Height of the solid column at x.
+fn _high(s World, x int) int {
+	y := s.h - 2
+	while y > 1 && s.m[y * s.w + x] != M_AR { y -= 1 }
+	return s.h - 2 - y
+}
+
+fn _angle(s World, id int, wet int) float {
+	// Poured from a spout above the middle.
+	for k in 0..700 {
+		i := 20 * s.w + s.w / 2 + k % 3 - 1
+		if s.m[i] == M_AR {
+			put(s, i, id, 20.0)
+			s.ax[i] = wet
+		}
+		_step(s, 1)
+	}
+	_step(s, 500)
+	// The slope between a quarter and three quarters of the height, both sides.
+	top := 0
+	for x in 1..s.w - 1 { top = max(top, _high(s, x)) }
+	a := 0
+	b := 0
+	for x in 1..s.w - 1 {
+		if _high(s, x) * 4 >= top { a += 1 }
+		if _high(s, x) * 4 >= top * 3 { b += 1 }
+	}
+	return atan_deg(float(top) / float(a - b))
+}
+
+fn atan_deg(t float) float {
+	// Good to half a degree.
+	if t > 1.0 { return 90.0 - atan_deg(1.0 / t) }
+	return t * (45.0 + 15.64 * (1.0 - t))
+}
+
+test "powders make a pile of their own angle and rest" {
+	s := world_new(16, 16, 1)
+	bad := make([]str, 0)
+	ids := _of(s, POWDER)
+	assert len(ids) > 100
+	for id in ids {
+		s = world_new(128, 64, id)
+		a := _angle(s, id, 0)
+		name := s.mats.key[id]
+		want := float(s.mats.rep[id])
+		if abs(a - want) > 7.0 { append(bad, "${name}: angle ${fmt(a, 1)}, not ${want}") }
+		if _count(s, id) < 100 { append(bad, "${name}: only ${_count(s, id)} cells") }
+		n := _count(s, id)
+		_step(s, 200)
+		if _count(s, id) != n { append(bad, "${name}: ${n} cells became ${_count(s, id)}") }
+		if !_asleep(s) { append(bad, "${name}: never rests") }
+	}
+	_end(bad)
+}
+
+test "water holds earth and sand together, too much of it lets them flow" {
+	dry := _angle(world_new(128, 64, 5), M_AREIA, 0)
+	wet := _angle(world_new(128, 64, 5), M_AREIA, 60)
+	assert dry < 39.0 && wet > dry + 10.0
+	dry = _angle(world_new(128, 64, 5), M_TERRA, 0)
+	wet = _angle(world_new(128, 64, 5), M_TERRA, 50)
+	mud := _angle(world_new(128, 64, 5), M_TERRA, 95)
+	assert wet > dry + 8.0 && mud < dry - 6.0 && mud < 34.0
+}
+
+test "liquids level out and rest" {
+	s := world_new(16, 16, 1)
+	bad := make([]str, 0)
+	for id in _of(s, LIQUID) {
+		s = world_new(64, 48, id)
+		name := s.mats.key[id]
+		_fill(s, id, 2, 20, 12, 47)
+		_step(s, 300)
+		for k in 0..12 { if !_asleep(s) { _step(s, 200) } }
+		lo := 99
+		hi := 0
+		for x in 1..63 {
+			lo = min(lo, _high(s, x))
+			hi = max(hi, _high(s, x))
+		}
+		slack := 2
+		if s.mats.visc[id] > 5 { slack = 3 }
+		if hi - lo > slack { append(bad, "${name}: from ${lo} to ${hi} high") }
+		if _count(s, id) != 270 { append(bad, "${name}: ${_count(s, id)} of 270 cells") }
+		if !_asleep(s) { append(bad, "${name}: never rests") }
+	}
+	_end(bad)
+}
+
+test "gases spread, light ones up and heavy ones down" {
+	s := world_new(16, 16, 1)
+	bad := make([]str, 0)
+	for id in _of(s, GAS) {
+		s = world_new(64, 64, id)
+		s.sealed = true
+		_fill(s, id, 28, 28, 36, 36)
+		_step(s, 1500)
+		name := s.mats.key[id]
+		n := 0
+		high := 0
+		wide := 0
+		for i, m in s.m { if m == id {
+			n += 1
+			high += i / 64
+			wide += abs(i % 64 - 32)
+		} }
+		mid := float(high) / float(max(1, n))
+		if n != 64 { append(bad, "${name}: ${n} of 64 cells") }
+		if float(wide) / 64.0 < 8.0 { append(bad, "${name}: does not spread") }
+		d := s.mats.gdens[id]
+		if d < 0.0011 && mid > 28.0 { append(bad, "${name}: light and at ${mid}") }
+		if d > 0.0016 && mid < 36.0 { append(bad, "${name}: heavy and at ${mid}") }
+	}
+	_end(bad)
+}
+
+fn _box_of(s World, id int) []int {
+	b := [s.w, s.h, 0, 0]
+	for i, m in s.m { if m == id { b = [min(b[0], i % s.w), min(b[1], i / s.w), max(b[2], i % s.w), max(b[3], i / s.w)] } }
+	return b
+}
+
+test "solid pieces fall whole, the brittle ones break from high up" {
+	s := world_new(16, 16, 1)
+	bad := make([]str, 0)
+	for id in _of(s, RIGID) {
+		if id == M_BURACO || (id >= M_RAIZ && id <= M_CORAL) { continue }
+		for high in [5, 150] {
+			s = world_new(48, 176, id)
+			hold_all(s)
+			_fill(s, id, 20, 170 - high, 28, 175 - high)
+			t := 0
+			while t < 300 && _box_of(s, id)[3] < 174 {
+				_step(s, 1)
+				t += 1
+			}
+			_step(s, 150)
+			name := s.mats.key[id]
+			b := _box_of(s, id)
+			whole := b[2] - b[0] == 7 && b[3] - b[1] == 4
+			loose := 0
+			n := 0
+			for i, m in s.m { if s.ph[i] != GAS && i / 48 > 0 && i / 48 < 175 && i % 48 > 0 && i % 48 < 47 {
+				n += 1
+				if s.ph[i] == POWDER { loose += 1 }
+			} }
+			if n != 40 { append(bad, "${name}: ${n} of 40 cells") }
+			if high == 5 && !whole { append(bad, "${name}: broke in a small fall") }
+			if high == 150 && s.mats.brit[id] && loose == 0 && s.mats.hard[id] < 45.0 { append(bad, "${name}: brittle and whole") }
+			if high == 150 && !s.mats.brit[id] && !whole { append(bad, "${name}: did not fall whole") }
+			if high == 150 && !s.mats.brit[id] && (t > 110 || t < 25) && s.mats.dens[id] > 0.4 { append(bad, "${name}: ${t} ticks for 150 cells") }
+			if !_asleep(s) { append(bad, "${name}: never rests") }
+		}
+	}
+	_end(bad)
+}
+
+test "in water things float or sink by their density" {
+	s := world_new(16, 16, 1)
+	bad := make([]str, 0)
+	for id in 1..s.mats.known {
+		p := phase_at(s.mats, id, 20.0)
+		if p == GAS || p == LIQUID || id == M_PAREDE || id == M_BURACO || (id >= M_RAIZ && id <= M_CORAL) { continue }
+		s = world_new(64, 64, id)
+		hold_all(s)
+		_fill(s, M_AGUA, 1, 30, 63, 63)
+		_fill(s, id, 28, 40, 36, 44)
+		water := _count(s, M_AGUA)
+		_step(s, 700)
+		name := s.mats.key[id]
+		b := _box_of(s, id)
+		d := s.mats.dens[id]
+		if d < 0.99 && b[1] > 33 { append(bad, "${name} (${d}): stays under water, ${b[1]}") }
+		if d > 1.03 && b[3] < 62 { append(bad, "${name} (${d}): does not reach the ground, ${b[3]}") }
+		if _count(s, id) != 32 || _count(s, M_AGUA) != water { append(bad, "${name}: ${_count(s, id)} of 32 cells, water ${water} > ${_count(s, M_AGUA)}") }
+		if !_asleep(s) { append(bad, "${name}: never rests") }
+	}
+	_end(bad)
+}
+
+// The phase a cell takes when it is kept at a temperature.
+fn _at(s World, id int, from int, t float) int {
+	i := 20 * s.w + 20
+	put(s, i, id, 20.0)
+	s.ph[i] = from
+	for k in 0..3000 {
+		s.t[i] = t
+		phase_change(s, i)
+		if s.m[i] != id { return -1 }
+	}
+	return s.ph[i]
+}
+
+test "each melts, boils and freezes at its numbers" {
+	s := world_new(48, 48, 1)
+	q := s.mats
+	bad := make([]str, 0)
+	for id in 1..q.known {
+		if id == M_PAREDE { continue }
+		name := q.key[id]
+		mp := q.mp[id]
+		bp := q.bp[id]
+		solid := q.form[id]
+		if solid == LIQUID || solid == GAS { solid = RIGID }
+		straight := bp <= mp + 2.0
+		if mp > -270.0 && mp < 9000.0 && q.dec[id] > mp + 10.0 && !straight {
+			if is_device(id) {
+				if _at(s, id, solid, mp + 4.0) != -1 { append(bad, "${name} still works when melted") }
+				continue
+			}
+			if _at(s, id, solid, mp + 4.0) != LIQUID { append(bad, "${name} does not melt at ${mp}") }
+			if mp > -268.0 && _at(s, id, solid, mp - 4.0) != solid { append(bad, "${name} melts under ${mp}") }
+			got := _at(s, id, LIQUID, mp - 4.0)
+			if got == LIQUID || got == GAS { append(bad, "${name} does not freeze at ${mp}") }
+		}
+		if bp > -270.0 && bp < 9000.0 && q.dec[id] > bp + 40.0 {
+			from := LIQUID
+			if straight { from = solid }
+			if _at(s, id, from, bp + 30.0) != GAS { append(bad, "${name} does not boil at ${bp}") }
+			if bp > -262.0 && _at(s, id, GAS, bp - 8.0) == GAS { append(bad, "${name} does not condense at ${bp}") }
+			if _at(s, id, GAS, bp + 6.0) != GAS { append(bad, "${name} condenses over ${bp}") }
+		}
+		if q.dec[id] < 9000.0 && _at(s, id, q.form[id], q.dec[id] + 20.0) != -1 { append(bad, "${name} does not decompose at ${q.dec[id]}") }
+	}
+	_end(bad)
+}

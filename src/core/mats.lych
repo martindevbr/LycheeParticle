@@ -64,6 +64,9 @@ struct Mats {
 	an []int
 	acid []float      // speed at which an acid eats it
 	pot []float       // electrode potential of a metal, 9 for none
+	rep []int         // angle of repose of its grains, degrees
+	brit []bool       // breaks when it falls
+	kin []int         // bits: 1 rock and ore, 2 metal and devices, 4 masonry; blocks with a bit in common hold on to each other
 	by_key map[str]int
 	by_formula map[str]int
 	chem Chem
@@ -126,6 +129,9 @@ fn mat_add(q Mats, key str, name str, formula str, group str) int {
 	append(q.an, 0)
 	append(q.acid, 0.0)
 	append(q.pot, 9.0)
+	append(q.rep, 36)
+	append(q.brit, false)
+	append(q.kin, 0)
 	q.by_key[key] = i
 	if formula != "" && !has(q.by_formula, formula) { q.by_formula[formula] = i }
 	return i
@@ -266,7 +272,15 @@ fn _table(q Mats) {
 			_option(q, i, o[..e], o[e + 1..])
 		}
 	}
+	for i in 1..q.n {
+		q.brit[i] = _breaks(q, i)
+		g := q.group[i]
+		if one_of(g, "rochas minerios elementos") || q.key[i] == "carvao" { q.kin[i] = 1 }
+		if g == "dispositivos" || q.fl[i] & (F_METAL | F_CONDUCT) != 0 { q.kin[i] = q.kin[i] | 2 }
+		else if g == "construcao" && q.fl[i] & F_BURNS == 0 { q.kin[i] = 4 }
+	}
 	w := q.by_key["agua"]
+	q.brit[w] = true
 	q.gdens[w] = 0.0007
 	q.gdens[q.by_key["agua_pesada"]] = 0.0008
 	q.cat[q.by_key["sal"]] = 11
@@ -287,6 +301,13 @@ fn _table(q Mats) {
 	q.by_formula["C"] = 6
 }
 
+// Stone, glass and pottery break in a fall; metal, wood and rubber do not.
+fn _breaks(q Mats, i int) bool {
+	if one_of(q.key[i], "lampada neon_l lampada_uv") { return true }
+	if q.form[i] != RIGID || q.hard[i] > 60.0 || q.dens[i] < 0.4 || q.fl[i] & (F_METAL | F_ORGANIC | F_BURNS) != 0 { return false }
+	return one_of(q.group[i], "rochas construcao minerios")
+}
+
 fn _option(q Mats, i int, k str, v str) {
 	x := parse_float(v) or 0.0
 	if k == "k" { q.cond[i] = x }
@@ -300,6 +321,7 @@ fn _option(q Mats, i int, k str, v str) {
 	else if k == "rate" { q.rate[i] = int(x) }
 	else if k == "boom" { q.boom[i] = x }
 	else if k == "hard" { q.hard[i] = x }
+	else if k == "rep" { q.rep[i] = int(x) }
 	else if k == "to" { q.to[i] = _ref(q, v) }
 	else if k == "ash" { q.ash[i] = _ref(q, v) }
 	else if k == "sol" { q.sol[i] = _ref(q, v) }

@@ -69,7 +69,14 @@ struct Animal {
 	germ int         // species + 1 of the microbe that made it ill
 	home_x float
 	think int        // ticks until it decides again
-	ground bool
+	ground bool      // something holds it: ground, leaf, wall of a tree
+	act int          // what the body does now: ACT_... of life/species.lych
+	wait int         // ticks left of that
+	aim int          // cell of what it wants to eat, drink or lay on; 0 none
+	turn float       // where it is heading, in radians
+	full bool        // has eaten enough for now
+	hunt int         // ticks of the chase so far; below 0 out of breath
+	trail float      // ants: where the food is, 0 unknown
 }
 
 struct Tip {
@@ -282,6 +289,9 @@ struct World {
 	mark []int       // of hold.lych and fall.lych
 	marks int
 	grown []int      // cells just added at the left and at the top, for the page
+	dug_day int      // the day + 1 for which dug_from holds: what was dug out before it
+	dug_from int
+	vel []int        // speed of a falling cell, 256 is one cell per tick; counts when it moved in the last tick
 }
 
 fn world_new(w int, h int, seed int) World {

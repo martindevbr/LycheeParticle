@@ -1,0 +1,145 @@
+// Any two materials in touch, cold and then hot. conflict0_test .. conflict5_test share the pairs.
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/phys/heat.lych"
+import "../src/phys/move.lych"
+import "../src/phys/fall.lych"
+import "../src/phys/chunks.lych"
+import "../src/phys/air.lych"
+import "../src/phys/electric.lych"
+import "../src/phys/nuclear.lych"
+import "../src/chem/react.lych"
+
+const PARTS = 6
+
+fn _step(s World) {
+	s.tick += 1
+	heat_step(s)
+	move_step(s)
+	fall_step(s)
+	react_step(s)
+	electric_step(s)
+	rays_step(s)
+	chunks_step(s)
+	air_step(s)
+}
+
+fn _clean(s World) {
+	for y in 1..s.h - 1 { for x in 1..s.w - 1 {
+		i := y * s.w + x
+		clear(s, i)
+		s.t[i] = 20.0
+		s.v[i] = 7
+		s.mv[i] = -1
+	} }
+	for x in 0..s.w { for i in [x, s.n - s.w + x, x * s.w, x * s.w + s.w - 1] { s.t[i] = 20.0 } }
+	for c in 0..s.cn {
+		s.p[c] = 0.0
+		s.vx[c] = 0.0
+		s.vy[c] = 0.0
+		s.o2[c] = 1.0
+		s.co2[c] = 1.0
+		s.hum[c] = 0.2
+		s.rad[c] = 0.0
+		s.org[c] = 0.0
+		s.nut[c] = 0.0
+		s.abx[c] = 0.0
+	}
+	s.rays = make([]Ray, 0)
+	s.pulses = make([]int, 0)
+	s.news = make([]str, 0)
+	s.labels = make([]Label, 0)
+	s.held = make([]int, s.n)
+}
+
+// Cells that are not gas, without the wall.
+fn _bulk(s World) int {
+	n := 0
+	for i, p in s.ph { if p != GAS && s.m[i] != M_PAREDE { n += 1 } }
+	return n
+}
+
+fn _number(s World, id int) int {
+	n := 0
+	for m in s.m { if m == id { n += 1 } }
+	return n
+}
+
+// Works by itself: makes, eats, moves or splits cells.
+fn _lively(s World, id int) bool {
+	q := s.mats
+	if q.group[id] == "dispositivos" || q.group[id] == "energia" || q.fl[id] & F_RADIO != 0 { return true }
+	return id == M_ANTIMATERIA || id == M_BURACO || id == M_ORGANICO || id == M_CARNE || id == M_HUMUS || id == M_SEMENTE || id == M_ESPORO || id == M_AGCL || (id >= M_RAIZ && id <= M_CORAL) || q.ign[id] < 60.0 || q.dec[id] < 30.0
+}
+
+// Nothing may happen between them at 20 °C.
+fn _inert(s World, a int, b int) bool {
+	q := s.mats
+	if _lively(s, a) || _lively(s, b) || has(s.rules, a * MAX_MATS + b) || (a <= 118 && b <= 118) { return false }
+	for id in [a, b] { if q.fl[id] & F_WATERY != 0 || q.form[id] == GAS || phase_at(q, id, 20.0) == GAS { return false } }
+	return true
+}
+
+fn _sane(s World, bad []str, name str) {
+	for i, t in s.t {
+		if s.ph[i] == LIQUID && (s.ax[i] < 0 || s.ax[i] >= s.mats.n) {
+			append(bad, "${name}: ${s.mats.key[s.m[i]]} with ${s.ax[i]} dissolved")
+			return
+		}
+		if !(t > -273.5 && t < 12000.0) {
+			append(bad, "${name}: ${t} °C in ${s.mats.key[s.m[i]]}")
+			return
+		}
+		if s.m[i] < 0 || s.m[i] >= s.mats.n || s.ph[i] < 0 || s.ph[i] > 3 {
+			append(bad, "${name}: broken cell")
+			return
+		}
+	}
+	for c, p in s.p { if !(p > -500.0 && p < 500.0) || !(s.o2[c] >= -0.001 && s.o2[c] < 1000.0) || !(s.co2[c] >= -0.001) || !(s.hum[c] >= -0.001) {
+		append(bad, "${name}: air ${p} ${s.o2[c]} ${s.co2[c]} ${s.hum[c]}")
+		return
+	} }
+}
+
+fn run_pairs(part int) {
+	s := sim_new(32, 32, 3 + part)
+	s.sealed = true
+	s.weather = 1
+	s.wind = 0.0
+	s.base_temp = 21.0
+	bad := make([]str, 0)
+	k := 0
+	done := 0
+	for a in 1..s.mats.known { for b in a + 1..s.mats.known {
+		k += 1
+		if k % PARTS != part || a == M_PAREDE || b == M_PAREDE { continue }
+		done += 1
+		_clean(s)
+		name := "${s.mats.key[a]} + ${s.mats.key[b]}"
+		for y in 23..29 { for x in 12..20 {
+			id := a
+			if (x + y) & 1 == 0 { id = b }
+			put(s, y * 32 + x, id, 20.0)
+		} }
+		solid := _bulk(s)
+		for q in 0..24 { _step(s) }
+		_sane(s, bad, name)
+		if !_lively(s, a) && !_lively(s, b) && _bulk(s) > 48 { append(bad, "${name}: ${solid} cells became ${_bulk(s)}") }
+		if _inert(s, a, b) {
+			na := _number(s, a)
+			nb := _number(s, b)
+			if na != 24 || nb != 24 {
+				for i, m in s.m { if s.ph[i] != GAS && m != a && m != b && m != M_PAREDE { name += " " + s.mats.key[m] } }
+				append(bad, "${name}: ${na} and ${nb} of 24")
+			}
+		}
+		for i in 0..s.n { if s.m[i] != M_PAREDE { s.t[i] = max(s.t[i], 1000.0) } }
+		for q in 0..12 { _step(s) }
+		_sane(s, bad, name + " hot")
+		if !_lively(s, a) && !_lively(s, b) && _bulk(s) > 48 { append(bad, "${name}: ${solid} cells became ${_bulk(s)} in the heat") }
+		if len(bad) > 200 { break }
+	} }
+	for x in bad { println("  " + x) }
+	println("${done} pairs, ${len(bad)} wrong")
+	assert len(bad) == 0
+}

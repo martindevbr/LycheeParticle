@@ -1,5 +1,5 @@
 // What happens when two materials touch:  a+b>c+d | chance per contact | from °C | heat °C | message
-// "=" the material stays, "-" it is used up (air). Keys are those of materials.lych or symbols of elements.
+// "=" the material stays, "-" it is used up (air), f:Mg.Cl the compound of two elements. Keys are those of materials.lych or symbols of elements.
 fn data_reactions() str {
 	return "cal+agua>cal_hid+-|.2|-|140|CaO + H₂O → Ca(OH)₂: a cal viva reagiu com a água e esquentou muito.
 cal_hid+co2>calcario+-|.05|-|5|Ca(OH)₂ + CO₂ → CaCO₃: a cal absorveu gás carbônico e virou pedra.
@@ -84,10 +84,10 @@ o3+folha>O+organico|.02|-|0|O ozônio queima as folhas.
 O+co>co2+-|.2|600|400|2 CO + O₂ → 2 CO₂.
 so2+o3>sulfurico+-|.05|-|10|SO₂ e ozônio: ácido sulfúrico.
 Na+sulfurico>H+-|.3|-|300|O sódio explode no ácido.
-fosforo_v+agua_oxi>acido+-|.05|-|60|Fósforo e água oxigenada formam ácido.
+fosforo_v+agua_oxi>fosforico+-|.05|-|60|Fósforo e água oxigenada formam ácido.
 antibiotico+agua>-+=|.05|-|0|O antibiótico se espalhou na água.
 sangue+agua>=+agua|.002|-|0|O sangue se dilui.
-S+Hg>f:HgS+-|.05|-|10|Enxofre prende o mercúrio derramado.
+S+Hg>f:Hg.S+-|.05|-|10|Enxofre prende o mercúrio derramado.
 basalto+musgo>terra+=|.0001|-|0|O musgo transforma rocha em solo.
 granito+musgo>terra+=|.00006|-|0|O musgo transforma granito em solo.
 cascalho+musgo>terra+=|.0004|-|0|O musgo transforma pedra em solo.
@@ -120,7 +120,7 @@ permanganato+agua_oxi>Mn+O|.3|-|60|O permanganato arranca o oxigênio da água o
 permanganato+etanol>Mn+vinagre|.04|-|20|O permanganato oxidou o álcool em ácido acético.
 permanganato+acucar>Mn+co2|.03|-|30|O camaleão químico: o açúcar muda a cor do permanganato.
 iodeto+agua_oxi>=+O|.35|-|45|Pasta de dente de elefante: o iodeto solta o oxigênio de uma vez.
-iodeto+Cl>sal+I|.2|-|10|O cloro tirou o lugar do iodo.
+iodeto+Cl>f:K.Cl+I|.2|-|10|O cloro tirou o lugar do iodo.
 nitrato_pb+iodeto>iodeto_pb+iodeto_pb|.4|-|1|Pb(NO₃)₂ + 2 KI → PbI₂: a chuva de ouro.
 nitrato_ag+sal>agcl+-|.4|-|1|AgNO₃ + NaCl → AgCl: o pó branco da fotografia.
 nitrato_ag+Cu>Ag+cobre_sulf|.05|-|4|O cobre trocou de lugar com a prata, que cresce em cristais.
@@ -149,7 +149,7 @@ cloreto_ca+agua>-+=|.05|-|18|O cloreto de cálcio dissolveu e aqueceu a água.
 cloreto_ca+soda_po>calcario+sal|.1|-|1|Formou-se calcário e sal: assim nascem as conchas de laboratório.
 cal_hid+soda_po>calcario+naoh_s|.05|-|2|Cal e barrilha: a receita antiga da soda cáustica.
 sulfato_mg+soda>magnesia+agua|.05|-|2|O magnésio virou um pó branco: leite de magnésia.
-magnesia+acido>cloreto_ca+agua|.1|-|10|O antiácido neutralizou o ácido.
+magnesia+acido>f:Mg.Cl+agua|.1|-|10|O antiácido neutralizou o ácido.
 magnesia+citrico>agua+-|.05|-|3|A magnésia neutralizou o limão.
 Mg+co2>magnesia+C|.2|500|900|O magnésio queima até dentro do gás carbônico.
 Mg+areia>magnesia+Si|.1|700|600|O magnésio tirou o oxigênio da areia: silício.
@@ -213,11 +213,11 @@ acido+pirita>h2s+=|.01|-|2|O ácido soltou gás sulfídrico da pirita.
 acido+calcita>agua+co2|.08|-|3|A calcita efervesce no ácido: o teste dos geólogos.
 acido+perola>agua+co2|.05|-|2|A pérola dissolveu, como na lenda de Cleópatra.
 vinagre+perola>agua+co2|.01|-|1|O vinagre dissolveu a pérola.
-acido+malaquita>co2+cobre_sulf|.05|-|3|O ácido tirou o cobre da malaquita.
+acido+malaquita>co2+f:Cu.Cl|.05|-|3|O ácido tirou o cobre da malaquita.
 acido+magnesita>agua+co2|.03|-|2|A magnesita efervesce no ácido.
-h2s+Ag>-+galena|.01|-|0|A prata escureceu com o enxofre do ar.
-h2s+Cu>-+cuo|.01|-|0|O cobre escureceu.
-h2s+cobre_sulf>-+cuo|.1|-|2|O gás sulfídrico escureceu o sal de cobre.
+h2s+Ag>-+f:Ag.S|.01|-|0|A prata escureceu com o enxofre do ar.
+h2s+Cu>-+f:Cu.S|.01|-|0|O cobre escureceu.
+h2s+cobre_sulf>-+f:Cu.S|.1|-|2|O gás sulfídrico escureceu o sal de cobre.
 co2+agua_sanit>-+=|.01|-|0|O CO₂ enfraqueceu a água sanitária.
 Cl+H>hcl+hcl|.3|250|300|Cloro e hidrogênio: cloreto de hidrogênio.
 Cl+organico>hcl+=|.05|-|3|O cloro atacou a matéria orgânica.

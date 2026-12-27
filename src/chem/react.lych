@@ -7,6 +7,7 @@ import "../phys/electric.lych"
 import "../phys/gadgets.lych"
 import "../phys/nuclear.lych"
 import "../phys/light.lych"
+import "../phys/move.lych"
 import "../life/plants.lych"
 import "../life/bio.lych"
 import "burn.lych"
@@ -19,7 +20,10 @@ const SOIL_FULL = 60
 fn _target(s World, k str) int {
 	if k == "=" { return -1 }
 	if k == "-" { return M_AR }
-	if k[..min(2, len(k))] == "f:" { return mat_compound(s.mats, pair_of(s.mats.chem, 80, 16)) }
+	if k[..min(2, len(k))] == "f:" {
+		e := split(k[2..], ".")
+		return mat_compound(s.mats, pair_of(s.mats.chem, material_of(s, e[0]), material_of(s, e[1])))
+	}
 	return material_of(s, k)
 }
 
@@ -130,6 +134,10 @@ fn _alone(s World, i int, id int, t float) bool {
 	if id == M_BRILHO_AZUL { if rnd(s) % 500 == 0 { turn(s, i, M_AGUA) } }
 	else if id == M_RACAO { if rnd(s) % 90 == 0 { s.org[chunk_of(s, i)] += 0.03 } }
 	else if id == M_CLORETO_CO { if rnd(s) % 60 == 0 { if s.hum[chunk_of(s, i)] > 0.6 { paint(s, i, 0xe87a9c) } else { paint(s, i, 0x3868d8) } } }
+	if is_sandy(id) {
+		if s.ax[i] > 0 { _damp(s, i, id) }
+		return false
+	}
 	if id == M_CO2 && s.ph[i] == GAS {
 		if rnd(s) % 260 == 0 {
 			s.co2[chunk_of(s, i)] += 1.0
@@ -250,6 +258,11 @@ fn _touch(s World, i int, j int, id int, o int, r int) {
 				_dissolve_gas(s, i, j, id)
 				return
 			}
+			// The film of water between the grains is too thin to count as a cell.
+			if is_sandy(id) {
+				s.ax[i] = CELL_WET
+				return
+			}
 			if q.wat[id] != "" {
 				compound_in_water(s, i, j)
 				return
@@ -310,6 +323,14 @@ fn _soak(s World, i int, j int) {
 	wake(s, i)
 }
 
+// Wet sand wets the sand around it, a little less each time, and dries.
+fn _damp(s World, i int, id int) {
+	r := rnd(s)
+	j := near4(s, i, r)
+	if s.m[j] == id && s.ax[j] < s.ax[i] - 12 { s.ax[j] = s.ax[i] - 12 }
+	if (r >> 4) % 24 == 0 { s.ax[i] -= 1 }
+}
+
 // Moisture evens out between soil cells and sinks a little.
 fn _level(s World, i int, j int) {
 	d := s.ax[i] - s.ax[j]
@@ -359,6 +380,18 @@ test "table reactions" {
 	put(s, i + 1, M_AGUA, 20.0)
 	_run(s, 200)
 	assert s.m[i] == M_CAL_HID && s.t[i] > 100.0
+}
+
+test "sand by the water is damp, and dries" {
+	s := _lab(6)
+	i := 20 * 64 + 20
+	for k in 0..8 { put(s, i + k, M_AREIA, 20.0) }
+	put(s, i - 1, M_AGUA, 20.0)
+	_run(s, 300)
+	assert s.ax[i] > 30 && s.ax[i + 2] > 0 && s.ax[i + 7] == 0 && s.m[i - 1] == M_AGUA
+	clear(s, i - 1)
+	_run(s, 20000)
+	for k in 0..8 { assert s.ax[i + k] == 0 }
 }
 
 test "soil drinks and salt dissolves" {

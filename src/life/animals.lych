@@ -5,6 +5,7 @@ import "body.lych"
 import "mind.lych"
 import "feed.lych"
 import "walk.lych"
+import "gallery.lych"
 import "breed.lych"
 import "organs.lych"
 import "plants.lych"
@@ -35,6 +36,7 @@ fn animals_step(s World) {
 	}
 	while len(s.animals) > n { pop(s.animals) }
 	if s.tick % 30 == 0 { count_animals(s) }
+	mend_halls(s)
 }
 
 fn count_animals(s World) {

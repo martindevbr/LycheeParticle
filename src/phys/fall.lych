@@ -1,22 +1,43 @@
-// Weight of things that hold together: a piece of stone, wood or metal with nothing under it comes down
-// as a whole, and the roof of a hollow in the earth caves in when it is too wide.
+// Weight of things that hold together. A piece of stone, wood, metal or ice is all the cells that touch
+// each other. With nothing under it it comes down as a whole, faster and faster; what is brittle breaks
+// when it lands. In a liquid it goes as deep as its weight wants: wood floats, a hollow hull of steel too.
+// A piece whose middle is not over what carries it slips off the edge, or falls on its side.
+// The roof of a hollow in the earth caves in when it is too wide.
 // What hangs when a landscape begins (shelves, lamps, tanks) is held; `held` says where.
 import "../core/world.lych"
+import "blast.lych"
+import "move.lych"
 
-const FALL_EVERY = 3
 const ROOF = 6           // a roof of pressed earth holds over so many cells
+const BIG = 6000         // a piece of so many cells is part of the landscape
 
 fn _earth(id int) bool { return id == M_TERRA || id == M_HUMUS || id == M_AREIA || id == M_ARGILA || id == M_ORGANICO }
 
 fn is_plant_cell(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
 
-fn _block(s World, i int) bool {
-	return s.ph[i] == RIGID && s.m[i] != M_AGUA && !_earth(s.m[i]) && !is_plant_cell(s, i)
+fn is_block(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] != M_PAREDE && !_earth(s.m[i]) && !is_plant_cell(s, i) }
+
+// Do two blocks that touch hold on to each other? Not when one of them is on its way down.
+fn _bound(s World, a int, b int) bool {
+	k := s.m[a]
+	o := s.m[b]
+	if k != o && s.mats.kin[k] & s.mats.kin[o] == 0 { return false }
+	return _moving(s, a) == _moving(s, b)
+}
+
+fn _moving(s World, i int) bool { return s.vel[i] > 0 && s.mv[i] >= s.tick - 1 && s.ph[i] == RIGID }
+
+fn _fluid(s World, i int) bool { return s.ph[i] == GAS || s.ph[i] == LIQUID }
+
+// Ice is lighter than the water it comes from.
+fn _weight(s World, i int) float {
+	if s.m[i] == M_AGUA && s.ph[i] == RIGID { return 0.917 }
+	return s.mats.dens[s.m[i]]
 }
 
 fn fall_step(s World) {
 	_roofs(s)
-	if s.gravity < 0.05 || s.tick % FALL_EVERY != 0 { return }
+	if s.gravity < 0.05 { return }
 	_pieces(s, true)
 }
 
@@ -30,61 +51,435 @@ fn _pieces(s World, move bool) {
 	if len(s.held) != s.n { hold_all(s)
 		return }
 	if len(s.mark) != s.n { s.mark = make([]int, s.n) }
-	s.marks += 1
-	now := s.marks * 2
-	for i in s.w..s.n - s.w {
-		// Only a block with something light under it can start to fall.
-		if s.ph[i] != RIGID || s.mark[i] == now || s.ph[i + s.w] == RIGID || s.ph[i + s.w] == POWDER { continue }
-		if !_block(s, i) { continue }
-		if move && s.awake[i / s.w / 16 * s.bw + i % s.w / 16] == 0 { continue }
-		piece := [i]
-		s.mark[i] = now
-		held := false
-		at := 0
-		while at < len(piece) {
-			c := piece[at]
-			at += 1
-			x := c % s.w
-			if x < 2 || x >= s.w - 2 || c >= s.n - 2 * s.w || c < 2 * s.w || s.held[c] == 1 || at > 6000 { held = true }
-			for d in [1, -1, s.w, -s.w] {
-				j := c + d
-				if j < 0 || j >= s.n || s.mark[j] == now { continue }
-				if _block(s, j) {
-					s.mark[j] = now
-					append(piece, j)
-				}
-				else if d == s.w && _bears(s, c, j) { held = true }
+	if len(s.vel) != s.n { s.vel = make([]int, s.n) }
+	first := s.marks * 2 + 2       // from here on: marks of this tick; even: a piece, odd: known to stay
+	w := s.w
+	ph := s.ph
+	for b0 in 0..s.bn {
+		b := s.bn - 1 - b0
+		if move && s.awake[b] == 0 { continue }
+		by := b / s.bw * 16
+		bx := b % s.bw * 16
+		often := !move || (s.tick + b) & 3 == 0
+		for y0 in 0..16 {
+			y := by + 15 - y0
+			if y < 1 || y >= s.h - 1 { continue }
+			for i in y * w + bx..y * w + bx + 16 {
+				if ph[i] != RIGID || s.mark[i] >= first { continue }
+				// Only a block with something light under it can fall, with a liquid over it rise.
+				if ph[i + w] == RIGID || ph[i + w] == POWDER { if ph[i - w] != LIQUID { continue } }
+				if !often && s.mv[i] < s.tick - 1 { continue }
+				if is_block(s, i) { _piece(s, i, first, move) }
 			}
-			if held && at > 6000 { break }
-		}
-		if held { continue }
-		if !move { for c in piece { s.held[c] = 1 }
-			continue }
-		sort(piece, fn(a int, b int) bool { return a > b })
-		for c in piece {
-			swap_cells(s, c, c + s.w)
-			s.mark[c + s.w] = now
-			wake(s, c)
-			wake(s, c + s.w)
 		}
 	}
 }
 
-// Does the cell below carry this one?
-fn _bears(s World, c int, j int) bool {
-	if s.ph[j] == GAS { return false }
-	if s.ph[j] == LIQUID { return s.mats.dens[s.m[c]] <= s.mats.dens[s.m[j]] }
+struct Piece {
+	cells []int
+	x0 int
+	x1 int
+	y0 int
+	y1 int
+	mass float
+	mx float         // mass times x
+	carry []int      // solid cells right under it
+	v int
+	wet bool         // a liquid touches it
+	grip bool        // something solid lies on it
+}
+
+fn _piece(s World, start int, first int, move bool) {
+	w := s.w
+	s.marks += 1
+	now := s.marks * 2
+	p := Piece{cells: [start], x0: start % w, x1: start % w, y0: start / w, y1: start / w}
+	s.mark[start] = now
+	at := 0
+	fast := 0
+	while at < len(p.cells) {
+		c := p.cells[at]
+		at += 1
+		x := c % w
+		y := c / w
+		if s.held[c] == 1 || at > BIG {
+			_stays(s, p, now)
+			return
+		}
+		if x < p.x0 { p.x0 = x }
+		if x > p.x1 { p.x1 = x }
+		if y < p.y0 { p.y0 = y }
+		if y > p.y1 { p.y1 = y }
+		k := _weight(s, c)
+		p.mass += k
+		p.mx += k * float(x)
+		if s.mv[c] == s.tick - 1 { fast = max(fast, s.vel[c]) }
+		for q in 0..4 {
+			j := near4(s, c, q)
+			if s.mark[j] == now { continue }
+			if is_block(s, j) && _bound(s, c, j) {
+				if s.mark[j] >= first {
+					if s.mark[j] & 1 == 1 {
+						_stays(s, p, now)
+						return
+					}
+					// Another piece that had its turn.
+					if q == 2 && !_moving(s, j) { append(p.carry, j) }
+					continue
+				}
+				s.mark[j] = now
+				append(p.cells, j)
+			}
+			else if s.ph[j] == LIQUID { p.wet = true }
+			else if s.ph[j] != GAS && !_moving(s, j) {
+				if q == 2 { append(p.carry, j) }
+				if q == 0 { p.grip = true }
+			}
+		}
+	}
+	p.v = fast
+	if !move {
+		if len(p.carry) == 0 { for c in p.cells { s.held[c] = 1 } }
+		return
+	}
+	if p.wet && _swim(s, p, now) { return }
+	// Leaves and stalks give way to what is heavy.
+	firm := make([]int, 0)
+	for j in p.carry {
+		if is_plant_cell(s, j) && s.mats.hard[s.m[j]] < 10.0 && p.mass > float(len(p.carry)) * 3.0 { shatter(s, j) }
+		else { append(firm, j) }
+	}
+	if len(p.carry) == 0 { _drop(s, p, now) }
+	else if len(firm) == len(p.carry) && !p.grip { _tip(s, p, now, firm) }
+}
+
+fn _stays(s World, p Piece, now int) { for c in p.cells { s.mark[c] = now + 1 } }
+
+fn _own(s World, j int, now int) bool { return s.mark[j] == now && s.ph[j] == RIGID }
+
+// Free cells under the whole piece, at most `most`.
+fn _room(s World, p Piece, now int, most int, step int) int {
+	room := most
+	for c in p.cells {
+		if _own(s, c + step, now) { continue }
+		j := c
+		for k in 0..room {
+			j += step
+			if j < s.w || j >= s.n - s.w || !(s.ph[j] == GAS || _own(s, j, now)) {
+				room = k
+				break
+			}
+		}
+		if room == 0 { return 0 }
+	}
+	return room
+}
+
+fn _steps(s World, v int) int {
+	n := v >> 8
+	if rnd(s) & 255 < v & 255 { n += 1 }
+	return n
+}
+
+fn _drop(s World, p Piece, now int) {
+	most := 1536
+	if p.mass < float(len(p.cells)) * 0.4 { most = 500 }        // wool and foam feel the air
+	v := min(most, p.v + max(1, int(s.gravity * 2.6)))
+	n := _steps(s, v)
+	room := _room(s, p, now, n, s.w)
+	if room > 0 { _shift(s, p, now, room * s.w) }
+	_speed(s, p, v)
+	if room < n || _room(s, p, now, 1, s.w) == 0 { _hit(s, p, now, v) }
+}
+
+fn _speed(s World, p Piece, v int) {
+	for c in p.cells {
+		s.mv[c] = s.tick
+		s.vel[c] = v
+	}
+	_wake_piece(s, p)
+}
+
+fn _wake_piece(s World, p Piece) {
+	y := p.y0
+	while y < p.y1 + 8 {
+		x := p.x0
+		while x < p.x1 + 8 {
+			wake_xy(s, min(x, p.x1), min(y, p.y1))
+			x += 8
+		}
+		y += 8
+	}
+}
+
+// Moves the whole piece; what was in its way comes out behind it, so nothing is lost.
+fn _shift(s World, p Piece, now int, by int) {
+	if by > 0 { sort(p.cells, fn(a int, b int) bool { return a > b }) }
+	else { sort(p.cells, fn(a int, b int) bool { return a < b }) }
+	_wake_piece(s, p)
+	for c in p.cells { s.mark[c] = 0 }
+	for q, c in p.cells {
+		swap_cells(s, c, c + by)
+		s.vel[c] = 0
+		p.cells[q] = c + by
+	}
+	for c in p.cells { s.mark[c] = now }
+	dy := 0
+	dx := by
+	if abs(by) >= s.w - 1 {
+		dy = by / s.w
+		dx = by - dy * s.w
+	}
+	p.x0 += dx
+	p.x1 += dx
+	p.y0 += dy
+	p.y1 += dy
+	p.mx += p.mass * float(dx)
+	_wake_piece(s, p)
+}
+
+// The landing: the blow grows with the square of the speed.
+fn _hit(s World, p Piece, now int, v int) {
+	if v < 300 { return }
+	speed := float(v) / 256.0
+	blow := speed * speed
+	soft := true
+	touch := 0
+	for c in p.cells {
+		j := c + s.w
+		if s.ph[j] == GAS || _own(s, j, now) || _moving(s, j) { continue }
+		touch += 1
+		if s.ph[j] == LIQUID || s.ph[j] == POWDER || is_plant_cell(s, j) { continue }
+		soft = false
+	}
+	if touch == 0 { return }
+	if soft { blow = blow * 0.4 }
+	// What it lands on.
+	force := blow * p.mass / float(touch)
+	for c in p.cells {
+		j := c + s.w
+		if s.ph[j] == RIGID && !_own(s, j, now) && s.mats.brit[s.m[j]] && s.mats.hard[s.m[j]] * 3.0 < force { shatter(s, j) }
+	}
+	for c in p.cells {
+		id := s.m[c]
+		if s.mats.boom[id] > 20.0 && s.mats.ign[id] < 60.0 && v > 640 { s.t[c] = max(s.t[c], s.mats.ign[id] + 60.0) }
+		if !s.mats.brit[id] { continue }
+		over := blow * _weight(s, c) / s.mats.hard[id]
+		if over > 1.0 && chance(s, 0.35 + over * 0.2) { shatter(s, c) }
+	}
+}
+
+// The surface of the liquid beside the piece: the row of its highest cell, -1 for none.
+fn _surface(s World, x int, y int) int {
+	if x < 1 || x >= s.w - 1 { return -1 }
+	i := y * s.w + x
+	if s.ph[i] != LIQUID { return -1 }
+	while i > s.w && s.ph[i - s.w] == LIQUID { i -= s.w }
+	return i / s.w
+}
+
+// Weight against the liquid pushed aside. True when the liquid decides, false when it falls or stands.
+fn _swim(s World, p Piece, now int) bool {
+	w := s.w
+	wide := p.x1 - p.x0 + 1
+	low := make([]int, wide, -1)
+	for c in p.cells {
+		k := c % w - p.x0
+		if c / w > low[k] { low[k] = c / w }
+	}
+	// The liquid under it, and its level beside it.
+	dens := 0.0
+	deep := 0
+	for k, y in low { if y >= 0 && s.ph[(y + 1) * w + p.x0 + k] == LIQUID {
+		dens = max(dens, s.mats.dens[s.m[(y + 1) * w + p.x0 + k]])
+		deep = max(deep, y + 1)
+	} }
+	resting := len(p.carry) > 0
+	if deep == 0 {
+		// On the ground: what lies over it tells the liquid.
+		for c in p.cells { if s.ph[c - w] == LIQUID { dens = max(dens, s.mats.dens[s.m[c - w]]) } }
+		deep = p.y1
+	}
+	if dens == 0.0 { return false }
+	left := _surface(s, p.x0 - 1, deep)
+	if left < 0 { left = _surface(s, p.x0 - 1, p.y0) }
+	right := _surface(s, p.x1 + 1, deep)
+	if right < 0 { right = _surface(s, p.x1 + 1, p.y0) }
+	level := max(left, right)
+	if level < 0 {
+		// As wide as its tank.
+		if resting { return false }
+		return p.mass <= dens * float(len(p.cells))
+	}
+	// Below the level all counts that the liquid cannot enter: the air in a hull as well.
+	push := 0.0
+	after := 0.0         // the same when it stands one row higher
+	load := 0.0
+	for k, y in low {
+		if y < 0 { continue }
+		top := min(level, p.y0)
+		while top > 1 && !_fluid(s, (top - 1) * w + p.x0 + k) && !_moving(s, (top - 1) * w + p.x0 + k) && s.m[(top - 1) * w + p.x0 + k] != M_PAREDE { top -= 1 }
+		for r in top..y + 1 {
+			j := r * w + p.x0 + k
+			if s.ph[j] == LIQUID { continue }
+			if s.ph[j] != GAS && !_own(s, j, now) { load += _weight(s, j) }
+			if r >= level { push += dens }
+			if r > level { after += dens }
+		}
+	}
+	weight := p.mass + load
+	// It has just come in from the air, or a wave lifts it: slowly to its place.
+	if weight < after {
+		if s.tick & 1 == 0 && weight > after * 0.6 { return true }
+		if _rise(s, p, now) { _speed(s, p, 0) }
+		return true
+	}
+	if resting { return false }
+	if weight <= push { return true }
+	most := int(256.0 * clampf((weight - push) / weight * 1.6, 0.08, 1.3))
+	v := p.v
+	if v > most { v = v * 3 / 4 } else { v = min(most, v + int(s.gravity * 2.6)) }
+	for k in 0..min(2, _steps(s, v)) { if !_sink(s, p, now, level) { break } }
+	_speed(s, p, v)
 	return true
+}
+
+fn _sink(s World, p Piece, now int, level int) bool {
+	w := s.w
+	for c in p.cells { if !_own(s, c + w, now) && !_fluid(s, c + w) { return false } }
+	side := rnd(s) & 255
+	for c in p.cells {
+		j := c + w
+		if s.ph[j] != LIQUID { continue }
+		// Up this column: when air is over the piece, the liquid goes around it and not through it.
+		k := c
+		while k > w && _own(s, k, now) { k -= w }
+		if s.ph[k] != GAS { continue }
+		found := false
+		for try in 0..24 {
+			side += 1
+			x := p.x0 - 1 - side * 7 % 41
+			if side & 1 == 1 { x = p.x1 + 1 + side * 7 % 41 }
+			y := _surface(s, x, p.y1)
+			if y < 0 { y = _surface(s, x, level) }
+			if y < 2 || s.ph[(y - 1) * w + x] != GAS { continue }
+			swap_cells(s, j, (y - 1) * w + x)
+			wake_xy(s, x, y - 1)
+			found = true
+			break
+		}
+		if !found { return false }
+	}
+	_shift(s, p, now, w)
+	return true
+}
+
+fn _rise(s World, p Piece, now int) bool {
+	for c in p.cells { if !_own(s, c - s.w, now) && !_fluid(s, c - s.w) { return false } }
+	_shift(s, p, now, -s.w)
+	return true
+}
+
+// Stands on `firm`: does its middle lie over it?
+fn _tip(s World, p Piece, now int, firm []int) {
+	w := s.w
+	if len(p.cells) < 3 { return }
+	lo := w
+	hi := 0
+	for j in firm {
+		lo = min(lo, j % w)
+		hi = max(hi, j % w)
+	}
+	mid := p.mx / p.mass
+	side := 0
+	if mid > float(hi) + 0.5 { side = 1 }
+	if mid < float(lo) - 0.5 { side = -1 }
+	if side == 0 { return }
+	foot := firm[0] / w - 1
+	edge := hi
+	if side < 0 { edge = lo }
+	// Over an edge it slips down; on flat ground it falls on its side.
+	drop := true
+	for k in 1..3 { if edge + side * k < 1 || edge + side * k >= w - 1 || !_fluid(s, (foot + 1) * w + edge + side * k) || !_fluid(s, (foot + 2) * w + edge + side * k) && foot + 2 < s.h - 1 { drop = false } }
+	if drop {
+		for c in p.cells { if !_own(s, c + side, now) && s.ph[c + side] != GAS { return } }
+		_shift(s, p, now, side)
+		_speed(s, p, 1)
+		return
+	}
+	if len(p.cells) <= 900 { _quarter(s, p, now, edge, p.y1, side) }
+}
+
+// A quarter turn over the foot, when there is room and the middle comes to lie lower.
+fn _quarter(s World, p Piece, now int, edge int, floor int, side int) {
+	w := s.w
+	over := 0            // cells beyond the foot come to lie under it: lift by so many
+	for c in p.cells { over = max(over, (c % w - edge) * side) }
+	to := make([]int, 0)
+	before := 0
+	after := 0
+	for c in p.cells {
+		dx := (c % w - edge) * side
+		up := floor - c / w
+		x := edge + side * up
+		y := floor - (over - dx)
+		if x < 1 || x >= w - 1 || y < 1 { return }
+		j := y * w + x
+		if s.ph[j] != GAS && !_own(s, j, now) { return }
+		before += up
+		after += over - dx
+		append(to, j)
+	}
+	if after >= before { return }
+	// The air of the new place goes to the old one.
+	m := make([]int, 0)
+	t := make([]float, 0)
+	ph := make([]int, 0)
+	ax := make([]int, 0)
+	v := make([]int, 0)
+	for c in p.cells {
+		append(m, s.m[c])
+		append(t, s.t[c])
+		append(ph, s.ph[c])
+		append(ax, s.ax[c])
+		append(v, s.v[c])
+	}
+	_wake_piece(s, p)
+	for j in to { s.mark[j] = now + 1 }
+	gas := make([]int, 0)
+	for j in to { if s.ph[j] == GAS { append(gas, j) } }
+	at := 0
+	for c in p.cells {
+		if s.mark[c] == now + 1 { continue }
+		g := gas[at]
+		at += 1
+		s.m[c] = s.m[g]
+		s.t[c] = s.t[g]
+		s.ph[c] = GAS
+		s.ax[c] = s.ax[g]
+		s.v[c] = s.v[g]
+		wake(s, c)
+	}
+	for q, j in to {
+		s.m[j] = m[q]
+		s.t[j] = t[q]
+		s.ph[j] = ph[q]
+		s.ax[j] = ax[q]
+		s.v[j] = v[q]
+		wake(s, j)
+	}
 }
 
 // Looks at one row in 16 per tick, so each cell is seen about four times a second.
 fn _roofs(s World) {
 	if s.gravity < 0.05 { return }
+	kept := len(s.held) == s.n
 	y := s.h - 2 - s.tick % 16
 	while y > 1 {
 		for x in 1..s.w - 1 {
 			i := y * s.w + x
 			if s.ph[i] != RIGID || !_earth(s.m[i]) || s.ph[i + s.w] == RIGID || s.ph[i + s.w] == POWDER { continue }
+			if kept && s.held[i] == 1 { continue }
 			if _arch(s, i, 1) && _arch(s, i, -1) { continue }
 			s.ph[i] = POWDER
 			wake(s, i)
@@ -103,21 +498,107 @@ fn _arch(s World, i int, side int) bool {
 	return false
 }
 
+fn _bar(s World, id int, x0 int, y0 int, x1 int, y1 int) {
+	for y in y0..y1 { for x in x0..x1 {
+		put(s, y * s.w + x, id, 20.0)
+		s.ph[y * s.w + x] = RIGID
+	} }
+}
+
+fn _ticks(s World, n int) { for k in 0..n {
+	s.tick += 1
+	move_step(s)
+	fall_step(s)
+} }
+
+fn _count(s World, id int) int {
+	n := 0
+	for m in s.m { if m == id { n += 1 } }
+	return n
+}
+
+fn _rows(s World, id int) []int {
+	lo := s.h
+	hi := 0
+	for i, m in s.m { if m == id {
+		lo = min(lo, i / s.w)
+		hi = max(hi, i / s.w)
+	} }
+	return [lo, hi]
+}
+
 test "a stone in the air falls as one piece, a held shelf stays" {
 	s := world_new(64, 64, 2)
-	for y in 20..24 { for x in 10..16 { put(s, y * 64 + x, 26, 20.0)
-		s.ph[y * 64 + x] = RIGID } }
+	_bar(s, 26, 10, 20, 16, 24)
 	hold_all(s)
-	for y in 20..24 { for x in 40..46 { put(s, y * 64 + x, 26, 20.0)
-		s.ph[y * 64 + x] = RIGID
-		s.held[y * 64 + x] = 0 } }
-	for k in 0..200 { s.tick += 1
-		fall_step(s) }
+	_bar(s, 26, 40, 20, 46, 24)
+	_ticks(s, 12)
+	assert _rows(s, 26)[1] > 24 && _rows(s, 26)[1] < 40
+	_ticks(s, 60)
 	for y in 20..24 { for x in 10..16 { assert s.m[y * 64 + x] == 26 } }
-	for y in 20..24 { for x in 40..46 { assert s.m[y * 64 + x] == M_AR } }
-	n := 0
-	for y in 56..63 { for x in 40..46 { if s.m[y * 64 + x] == 26 { n += 1 } } }
-	assert n == 24
+	for y in 59..63 { for x in 40..46 { assert s.m[y * 64 + x] == 26 } }
+}
+
+test "glass breaks when it falls far, steel does not" {
+	for id in [M_VIDRO, M_ACO] { for high in [4, 60] {
+		s := world_new(64, 96, 2)
+		hold_all(s)
+		_bar(s, id, 20, 95 - high - 4, 28, 95 - high)
+		_ticks(s, 120)
+		loose := 0
+		for i, m in s.m { if m == id && s.ph[i] == POWDER { loose += 1 } }
+		assert _count(s, id) == 32
+		if id == M_VIDRO && high == 60 { assert loose > 8 } else { assert loose == 0 }
+	} }
+}
+
+test "wood floats, a boat of steel floats, a bar of steel sinks" {
+	for k in 0..4 {
+		s := world_new(96, 64, 2)
+		hold_all(s)
+		for y in 34..63 { for x in 1..95 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+		id := M_ACO
+		if k == 0 { _bar(s, M_MADEIRA, 30, 20, 42, 28)
+			id = M_MADEIRA }
+		if k == 1 { _bar(s, M_ACO, 30, 20, 42, 24) }
+		if k == 2 {
+			_bar(s, M_ACO, 25, 20, 65, 21)
+			_bar(s, M_ACO, 25, 1, 26, 20)
+			_bar(s, M_ACO, 64, 1, 65, 20)
+		}
+		if k == 3 { _bar(s, M_MADEIRA, 30, 55, 42, 61)
+			id = M_MADEIRA }
+		water := _count(s, M_AGUA)
+		solid := _count(s, id)
+		_ticks(s, 500)
+		assert _count(s, M_AGUA) == water && _count(s, id) == solid
+		r := _rows(s, id)
+		if k == 1 { assert r[1] == 62 } else { assert r[1] < 50 && r[1] > 34 }
+		// It rests: the blocks may sleep.
+		for b in 0..s.bn { s.awake[b] = 1 }
+		moved := s.tick
+		_ticks(s, 40)
+		if k != 1 { for i, m in s.m { if m == id { assert s.mv[i] <= moved } } }
+	}
+}
+
+test "over an edge it slips, a crooked tower falls on its side" {
+	s := world_new(96, 64, 2)
+	_bar(s, M_GRANITO, 1, 50, 30, 62)
+	hold_all(s)
+	for y in 50..63 { for x in 1..30 { s.ph[y * 96 + x] = RIGID
+		if y == 62 { put(s, y * 96 + x, M_TERRA, 20.0) } } }
+	for x in 1..30 { for y in 40..50 { if y > 46 { put(s, y * 96 + x, M_TERRA, 20.0) } } }
+	_bar(s, M_MADEIRA, 26, 45, 40, 47)
+	_ticks(s, 200)
+	assert _rows(s, M_MADEIRA)[1] > 54 && _count(s, M_MADEIRA) == 28
+	s = world_new(96, 64, 2)
+	hold_all(s)
+	for x in 1..95 { put(s, 62 * 96 + x, M_TERRA, 20.0) }
+	_bar(s, M_MADEIRA, 40, 42, 42, 62)
+	_bar(s, M_MADEIRA, 42, 42, 50, 46)
+	_ticks(s, 100)
+	assert _rows(s, M_MADEIRA)[0] > 50 && _count(s, M_MADEIRA) == 72
 }
 
 test "a wide hollow caves in, a narrow one stays" {
@@ -126,8 +607,7 @@ test "a wide hollow caves in, a narrow one stays" {
 		s.ph[y * 96 + x] = RIGID } }
 	for y in 40..44 { for x in 10..13 { clear(s, y * 96 + x) } }
 	for y in 40..44 { for x in 40..70 { clear(s, y * 96 + x) } }
-	for k in 0..200 { s.tick += 1
-		fall_step(s) }
+	_ticks(s, 200)
 	assert s.ph[39 * 96 + 11] == RIGID
 	assert s.ph[39 * 96 + 55] == POWDER
 }

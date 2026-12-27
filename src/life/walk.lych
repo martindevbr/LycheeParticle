@@ -193,7 +193,7 @@ fn _burrow(s World, a Animal, k float, i int) {
 	f := s.fauna[a.sp]
 	j := cell_at(s, a.x + a.vx * 3.0, a.y + a.vy * 3.0)
 	if is_soil(s, j) || in_gallery(s, j) || s.m[j] == M_RAIZ {
-		if digs(f) && is_soil(s, j) && s.dug < s.n / MOST_DUG && (s.tick + a.id) % 6 == 0 {
+		if digs(f) && is_soil(s, j) && may_dig(s) && (s.tick + a.id) % 6 == 0 {
 			n := dig(s, j % s.w, j / s.w, max(0, int(length(s, a) * 0.25)))
 			if n > 0 { heap(s, int(a.x), n) }
 		}

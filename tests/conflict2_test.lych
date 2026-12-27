@@ -1,0 +1,4 @@
+// A sixth of all pairs of materials: see pairs.lych.
+import "pairs.lych"
+
+test "pairs, part 2" { run_pairs(2) }

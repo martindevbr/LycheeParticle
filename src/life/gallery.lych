@@ -5,6 +5,10 @@ import "species.lych"
 import "body.lych"
 
 const MOST_DUG = 160     // one cell of so many of the world may be dug out
+const DUG_A_DAY = 1200   // and one of so many in a day by the animals
+const SHALLOW = 14       // so far under the turf there are only narrow ways, no chambers
+const HALL = 4            // a hollow under the turf wider and higher than this fills up again
+const CHAMBER = 7        // the widest chamber
 
 fn is_soil(s World, i int) bool {
 	id := s.m[i]
@@ -25,21 +29,71 @@ fn in_gallery(s World, i int) bool {
 	return false
 }
 
-// Takes the earth out of a small round and presses the wall around it.
-fn dig(s World, x int, y int, r int) int {
+// May the animals take out more earth today?
+fn may_dig(s World) bool {
+	day := s.tick / int(DAY_TICKS) + 1
+	if s.dug_day != day {
+		s.dug_day = day
+		s.dug_from = s.dug
+	}
+	return s.dug < s.n / MOST_DUG && s.dug - s.dug_from < s.n / DUG_A_DAY
+}
+
+// How many cells of earth, galleries included, lie over a cell. Looks no further than 40.
+fn depth_at(s World, i int) int {
 	n := 0
-	far := r + 1
+	air := 0
+	j := i - s.w
+	for k in 1..41 {
+		if j < s.w { break }
+		if s.ph[j] == GAS || s.ph[j] == RIGID && s.m[j] >= M_CAULE && s.m[j] <= M_CORAL {
+			air += 1
+			if air > 9 { break }
+		} else {
+			air = 0
+			n = k
+		}
+		j -= s.w
+	}
+	return n
+}
+
+// How far the hollow around a cell goes along a line, the cell itself counted.
+fn hollow(s World, i int, step int) int {
+	n := 1
+	for side in [step, -step] {
+		j := i + side
+		while n < 30 && j > s.w && j < s.n - s.w && s.ph[j] == GAS {
+			n += 1
+			j += side
+		}
+	}
+	return n
+}
+
+// Takes the earth out of a small round and presses the wall around it. A way may be long, but where
+// it crosses others it never becomes a hall: one of its two measures stays as small as the digger needs.
+fn dig(s World, x int, y int, r int) int {
+	if !inside(s, x, y) { return 0 }
+	n := 0
+	deep := depth_at(s, y * s.w + x) >= SHALLOW
+	if !deep { r = min(r, 1) }
+	most := 2 * r + 2
+	if deep { most = min(CHAMBER, most + 1) }
+	far := r + 2
 	for dy in -far..far + 1 {
 		for dx in -far..far + 1 {
 			if !inside(s, x + dx, y + dy) { continue }
 			i := (y + dy) * s.w + x + dx
 			if !is_soil(s, i) { continue }
 			if dx * dx + dy * dy > r * r + r / 2 {
-				if s.ph[i] == POWDER && s.m[i] != M_ORGANICO { s.ph[i] = RIGID }
+				if s.m[i] == M_ORGANICO { s.m[i] = M_HUMUS }
+				s.ph[i] = RIGID
 				continue
 			}
 			// Never open a way for water from above.
 			if s.ph[i - s.w] == LIQUID || s.ph[i - 1] == LIQUID || s.ph[i + 1] == LIQUID || s.ph[i - 2 * s.w % s.n] == LIQUID { continue }
+			if min(hollow(s, i, 1), hollow(s, i, s.w)) > most { continue }
 			clear(s, i)
 			n += 1
 		}
@@ -67,27 +121,65 @@ fn heap(s World, x int, n int) {
 	}
 }
 
-// A nest as the landscape begins with: a winding way down, side ways and chambers.
+// A nest as the landscape begins with: a narrow winding shaft, and far down side ways with chambers.
 fn nest_dig(s World, x int, top int, deep int, r int, rooms int) {
 	px := float(x)
 	py := float(top)
 	lean := between(s, -0.7, 0.7)
-	for k in 0..deep {
-		dig(s, int(px), int(py), r)
+	way := min(r, 1)
+	left := rooms
+	next := float(top + SHALLOW + 3)
+	end := float(top + max(deep, SHALLOW + 5))
+	n := 0
+	while py < end {
+		dig(s, int(px), int(py), way)
 		py += 0.8
-		px += lean + between(s, -0.5, 0.5)
-		if k % 9 == 8 { lean = -lean * between(s, 0.6, 1.2) }
-		if rooms > 0 && k > 6 && k % max(4, deep / rooms) == 0 { _room(s, px, py, r) }
+		n += 1
+		// The mouth goes straight down.
+		if n > 5 { px += lean + between(s, -0.4, 0.4) }
+		if n % 9 == 8 { lean = -lean * between(s, 0.6, 1.2) }
+		if left > 0 && py >= next {
+			_room(s, px, py, way)
+			left -= 1
+			next = py + 6.0
+		}
 	}
-	_room(s, px, py, r + 1)
 }
 
 fn _room(s World, x float, y float, r int) {
 	side := 1.0
 	if rnd(s) & 1 == 0 { side = -1.0 }
-	long := 6 + rnd(s) % 9
+	long := 4 + rnd(s) % 7
 	for q in 0..long { dig(s, int(x + side * float(q)), int(y + fast_sin(float(q) * 0.5)), r) }
-	for q in -2..3 { dig(s, int(x + side * float(long)) + q, int(y), r + 1) }
+	at := int(x + side * float(long + 2))
+	if depth_at(s, int(y) * s.w + at) < SHALLOW + 2 { return }
+	for q in -2..3 { dig(s, at + q, int(y), 1) }
+}
+
+// Where roots died or a wall gave way under the turf, loose earth fills the hall again from its floor up.
+// Looks at one row each tick.
+fn mend_halls(s World) {
+	y := s.h - 3 - s.tick % (s.h - 5)
+	for x in 2..s.w - 2 {
+		i := y * s.w + x
+		if s.ph[i] != GAS || !is_soil(s, i + s.w) || !in_gallery(s, i) { continue }
+		if min(hollow(s, i, 1), hollow(s, i, s.w)) <= HALL || depth_at(s, i) >= SHALLOW { continue }
+		put(s, i, M_TERRA, s.t[i])
+		s.ax[i] = 30
+		s.dug = max(0, s.dug - 1)
+	}
+}
+
+// The side of the largest square of air that lies in the earth less than `deep` below the turf.
+fn widest_hollow(s World, deep int) int {
+	best := 0
+	side := make([]int, s.n)
+	for i in s.w + 1..s.n - s.w {
+		if !in_gallery(s, i) || depth_at(s, i) >= deep { continue }
+		side[i] = 1 + min(side[i - 1], min(side[i - s.w], side[i - s.w - 1]))
+		best = max(best, side[i])
+	}
+	return best
 }
 
 test "a gallery stays open and the earth comes up" {
@@ -100,4 +192,15 @@ test "a gallery stays open and the earth comes up" {
 	assert open > 30
 	heap(s, 48, 10)
 	assert s.m[39 * 96 + 48] == M_TERRA || s.m[39 * 96 + 47] == M_TERRA || s.m[39 * 96 + 49] == M_TERRA || s.m[39 * 96 + 50] == M_TERRA
+}
+
+test "no halls under the turf" {
+	for seed in 1..9 {
+		s := world_new(192, 96, seed)
+		for y in 30..95 { for x in 1..191 { put(s, y * 192 + x, M_TERRA, 20.0) } }
+		for k in 0..5 { nest_dig(s, 40 + k * 7, 30, 14 + k * 5, k % 3, 1 + k % 4) }
+		for k in 0..400 { dig(s, 100 + rnd(s) % 30, 31 + rnd(s) % 12, rnd(s) % 3) }
+		assert widest_hollow(s, SHALLOW) <= 4
+		assert widest_hollow(s, 99) <= CHAMBER
+	}
 }
