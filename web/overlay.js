@@ -8,6 +8,7 @@ import { stance, youngShape, drops, perch, HUNTER } from "./stance.js";
 import { act, crumbs, wave } from "./act.js";
 import { buildOf, glideOf } from "./birdbuild.js";
 import { drawMicrobe, drawField, shapeOf, lengthOf } from "./micro.js";
+import { drawDetail, wetness } from "./detail.js";
 
 const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -74,6 +75,7 @@ export function makeOverlay(canvas, plants, under_) {
 
 
     plants.draw(g, cam, W, H, ratio, calm.matches ? 0 : seconds, light, now.info.wind || 0, still);
+    drawDetail(g, now, catalog, cam, W, H, ratio, light, calm.matches ? 0 : seconds);
     const ties = (now.info.ties || []).filter(t => t[4] !== 1 && (seen(t[0], t[1], 20) || seen(t[2], t[3], 20)));
     if (ties.length) { place(0, 0, z, z); drawTies(g, ties); }
     for (const [kind, x, y, r, angle, hx, hy] of now.info.bodies || []) if (kind !== 9 && kind !== 10 && seen(x, y, r * 3)) {
@@ -191,7 +193,7 @@ export function makeOverlay(canvas, plants, under_) {
     }
     return n;
   }
-  const SUBJECT = new Set(["petri", "sopa"]);
+  const SUBJECT = new Set(["petri", "sopa", "gota"]);
   function microbes(z, ms, seen, X, Y, ratio, W, H, tool) {
     const lens = S.tool === "lens" && tool && tool.lens, open = SUBJECT.has(S.scene) ? clamp((z - 4) / 3, 0, 1) : clamp((z - 24) / 6, 0, 1);
     if (!lens) spread = 0; if (!open && !lens) return;
@@ -205,7 +207,7 @@ export function makeOverlay(canvas, plants, under_) {
       }
       g.globalAlpha = 1;
     };
-    if (open) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open, S.cam, calm.matches ? 0 : clock); }
+    if (open) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open * wetness(), S.cam, calm.matches ? 0 : clock); }
     if (open) paint(z, X, Y, (x, y) => seen(x, y, 3), open);
     if (lens) {
       // A microscope: the nearest microbes, however far apart they are, share the field of view.

@@ -63,7 +63,8 @@ fn _microbe(s World, x int, y int) str {
 		j = s.next[j]
 	}
 	if n == 0 { return "" }
-	return "Micróbios aqui: ${n} (${join(names, ", ")})"
+	first := s.germs[s.microbes[s.head[chunk_at(s, x, y)]].sp]
+	return "Micróbios aqui: ${n} (${join(names, ", ")}). ${first.name}: ${first.desc}"
 }
 
 fn _cell(s World, i int, near str) str {

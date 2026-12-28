@@ -48,7 +48,7 @@ export function zoom(f, x = S.box.w / 2, y = S.box.h / 2) {
 export function fitWorld() { S.cam.z = limits().fit; S.cam.x = S.world.w / 2; S.cam.y = S.world.h / 2; keepInside(); aim(); }
 // The first look at a world is close, so that a small fish is as long as a finger: where most animals are.
 export function firstLook(bedAt) {
-  const { w, h } = S.world, z = S.cam.z = Math.max(limits().fill, phone() ? 6 : 9.3), W = S.box.w / z, H = S.box.h / z, m = S.frame.microbes;
+  const { w, h } = S.world, z = S.cam.z = Math.max(limits().fill, S.scene === "gota" ? 27 : phone() ? 6 : 9.3), W = S.box.w / z, H = S.box.h / z, m = S.frame.microbes;
   // where nothing walks, look where the microbes are
   const list = S.info.animals.length ? S.info.animals : Array.from({ length: Math.min(600, m.length / 6 | 0) }, (_, k) => [0, m[k * 6], (m[k * 6 + 2] | m[k * 6 + 3] << 8) / 32, (m[k * 6 + 4] | m[k * 6 + 5] << 8) / 64]);
   if (list.length < 3) {      // a built scene without life: all of it, around what was built

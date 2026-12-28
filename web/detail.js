@@ -170,7 +170,7 @@ function look(now, x0, y0, w, h, light) {
     data[k].data[i * 4 + 3] = [255, 120, 50, 10, 0][n]; amount[k]++; }
   // Plants that are pictures get cells, but no petal does. Crowns have them from the shader.
   const far = new Uint8Array(w * h); for (let i = 0; i < kinds.length; i++) if (kinds[i] === 9) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) if (a * a + b * b < 18) far[i + a + b * w] = 1;
-  for (let i = 0; i < kinds.length; i++) { if (kinds[i] === 8) { amount[GREEN]++; const x = i % w, y = i / w | 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (x + a >= 0 && x + a < w && y + b >= 0 && y + b < h && !far[i + a + b * w]) data[GREEN].data[(i + a + b * w) * 4 + 3] = 255; }
+  for (let i = 0; i < kinds.length; i++) { if (kinds[i] === 8) { amount[GREEN]++; const x = i % w, y = i / w | 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (x + a >= 0 && x + a < w && y + b >= 0 && y + b < h && !far[i + a + b * w]) data[GREEN].data[(i + a + b * w) * 4 + 3] = 255; } }
   data.forEach((d, k) => { if (d && amount[k]) masks[k].g.putImageData(d, 0, 0); });
   const cw = Math.ceil(w / 4) + 1, ch = Math.ceil(h / 4) + 1; if (shade.c.width !== cw || shade.c.height !== ch) { shade.c.width = cw; shade.c.height = ch; } const s = shade.g.createImageData(cw, ch);
   for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const l = light(clamp(x0 + x * 4, 0, now.w - 1), clamp(y0 + y * 4, 0, now.h - 1), false), o = (y * cw + x) * 4; s.data[o] = 10; s.data[o + 1] = 16; s.data[o + 2] = 30; s.data[o + 3] = clamp(0.96 - (l[0] + l[1] + l[2]) / 3, 0, 0.8) ** 1.35 * 255; }
