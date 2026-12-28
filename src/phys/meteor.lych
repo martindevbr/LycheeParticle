@@ -31,12 +31,20 @@ fn _near(s World, x float, y float) int { return clampi(int(y), 1, s.h - 2) * s.
 
 // One tick of its way; true when it has struck.
 fn _flies(s World, m Meteor) bool {
+	if m.sea > 0 { return _sinks_in(s, m) }
 	for k in 0..int(METEOR_SPEED) {
 		m.x += m.vx
 		m.y += m.vy
 		x := clampi(int(m.x), 5, s.w - 6)
 		y := clampi(int(m.y), 4, s.h - 5)
 		if s.ph[y * s.w + x] != GAS || y >= s.h - 5 {
+			if s.ph[y * s.w + x] == LIQUID && _deep(s, x, y) >= SHALLOW {
+				m.x = float(x)
+				m.y = float(y)
+				m.sea = 1
+				_shock(s, x, y)
+				return false
+			}
 			_strikes(s, x, y, m)
 			return true
 		}
@@ -55,6 +63,138 @@ fn _flies(s World, m Meteor) bool {
 	}
 	warm_xy(s, x, y)
 	return false
+}
+
+const SHALLOW = 14
+const OPENS = 9          // ticks in which the hole in the water grows
+const CLOSES = 22        // and in which it is gone again
+const RISES = 21         // the water that met in the middle shoots up
+const JET = 12           // for so long
+const ENDS = 36
+const HOLE = 21.0        // half its width, in cells
+
+// Rows of liquid under a place.
+fn _deep(s World, x int, y int) int {
+	n := 0
+	while y + n < s.h - 1 && n < 40 && s.ph[(y + n) * s.w + x] == LIQUID { n += 1 }
+	return n
+}
+
+// The blow runs through the water: who is near is hurt and pushed.
+fn _shock(s World, x int, y int) {
+	fly_ready(s)
+	for a in s.animals {
+		dx := a.x - float(x)
+		dy := a.y - float(y)
+		d := sqrt(dx * dx + dy * dy)
+		if d > 44.0 { continue }
+		a.hp -= 15.0 / (d * 0.3 + 1.0)
+		a.vx += dx / (d + 1.0) * 1.5
+		a.vy += dy / (d + 1.0) * 1.5
+	}
+	for b in s.bodies {
+		dx := b.x - float(x)
+		dy := b.y - float(y)
+		d := sqrt(dx * dx + dy * dy) + 1.0
+		if d > 54.0 { continue }
+		b.vx += dx / d * 32.0 / b.dens / d
+		b.vy += dy / d * 32.0 / b.dens / d
+	}
+	say(s, "meteoro${s.tick}", "Um meteoro caiu na água.")
+}
+
+// Into deep water: a round hole opens, what was in it stands up around it as a crown, the fire goes out in steam;
+// the hole closes from below and a jet rises where its walls meet. No water is lost: each cell of the hole changes
+// places with a cell of air over the rim.
+fn _sinks_in(s World, m Meteor) bool {
+	k := m.sea
+	m.sea += 1
+	x := int(m.x)
+	y := int(m.y)
+	deep := min(HOLE * 1.05, float(_deep(s, clampi(x + int(HOLE) + 8, 2, s.w - 3), y)) * 0.8)
+	grown := min(1.0, sqrt(float(k) / float(OPENS)))
+	left := 1.0
+	if k > OPENS { left = max(0.0, 1.0 - float(k - OPENS) / float(CLOSES - OPENS)) }
+	wide := HOLE * grown * sqrt(left)
+	low := deep * grown * left
+	if k < CLOSES { for dy in -2..int(low) + 1 {
+		reach := int(wide * sqrt(max(0.0, 1.0 - float(max(dy, 0)) / (low + 0.5))))
+		for dx in 0..reach + 1 { for side in [-1, 1] { _lift(s, x + side * dx, y + dy, x, y, side, wide, k <= OPENS) } }
+	} }
+	// Steam and spray put the fire out.
+	if k < 20 { for yy in max(1, y - 30)..min(s.h - 1, y + int(deep) + 2) { for xx in max(1, x - 34)..min(s.w - 1, x + 35) {
+		i := yy * s.w + xx
+		if s.ph[i] != GAS || s.t[i] < 130.0 { continue }
+		if s.m[i] == M_FOGO {
+			if k < 3 && yy < y - 8 { continue }
+			if rnd(s) & 7 == 0 { put(s, i, M_AGUA, 125.0) } else { put(s, i, M_AR, 90.0) }
+			wake(s, i)
+		} else { s.t[i] = 110.0 + (s.t[i] - 110.0) * 0.5 }
+	} } }
+	if k == 2 || k == 6 || k == OPENS { for side in [-1, 1] {
+		push_wave(s, x + side * int(wide + 4.0), y, 0.9)
+		push_wave(s, x + side * int(wide + 9.0), y, 0.5)
+	} }
+	// A few pieces of stone go down, black before they reach the ground.
+	if k == 4 { for q in 0..9 {
+		i := _near(s, m.x + between(s, -5.0, 5.0), m.y + between(s, 0.0, deep * 0.5))
+		if s.ph[i] == GAS { put(s, i, M_CASCALHO, 700.0)
+			wake(s, i) }
+	} }
+	if k >= RISES && k < RISES + JET { _jet(s, x, y, 25.0 * fast_sin(1.5708 * min(1.0, float(k - RISES + 1) / float(JET - 3)))) }
+	if k == RISES + 14 { for side in [-1, 1] { push_wave(s, x + side * 5, y, 0.8) } }
+	return k >= ENDS
+}
+
+// One cell of the hole goes into the crown, a thin sheet that leans out and is fastest at its top; what finds no
+// room there swells the water around the rim.
+fn _lift(s World, x int, y int, x0 int, y0 int, side int, wide float, crown bool) {
+	if x < 2 || x >= s.w - 2 || y < 2 || y >= s.h - 2 { return }
+	i := y * s.w + x
+	if s.ph[i] != LIQUID { return }
+	if crown && rnd(s) % 3 != 0 {
+		up := rnd(s) % 20
+		a := clampi(x0 + side * int(wide + 1.0 + float(up) * 0.42 + rndf(s) * 2.0), 2, s.w - 3)
+		j := max(2, y0 - 1 - up) * s.w + a
+		if s.ph[j] == GAS {
+			_change(s, i, j)
+			throw_cell(s, j, float(side) * (0.35 + float(up) * 0.045), -(0.8 + float(up) * 0.11 + rndf(s) * 0.5))
+			return
+		}
+	}
+	for try in 0..3 {
+		a := x0 + side * int(wide + 2.0 + rndf(s) * rndf(s) * 34.0)
+		j := top_of(s, a, y0) - s.w
+		if j < s.w * 2 || s.ph[j] != GAS || a < 2 || a >= s.w - 2 { continue }
+		_change(s, i, j)
+		return
+	}
+}
+
+fn _change(s World, i int, j int) {
+	swap_cells(s, i, j)
+	if s.m[i] == M_FOGO { put(s, i, M_AR, 90.0) }
+	wake(s, i)
+	wake(s, j)
+}
+
+// A column of water, thick at its foot, that is fed from both sides.
+fn _jet(s World, x int, y int, high float) {
+	for up in 0..int(high) {
+		k := 1.0 - float(up) / high
+		thick := int(4.6 * k * k + rndf(s) * 1.2)
+		for dx in -thick..thick + 1 {
+			b := y - up
+			a := x + dx
+			if b < 3 || a < 2 || a >= s.w - 2 { continue }
+			j := b * s.w + a
+			if s.ph[j] != GAS { continue }
+			i := top_of(s, x + (1 - (rnd(s) & 1) * 2) * (7 + rnd(s) % 26), y)
+			if i < 0 { continue }
+			_change(s, i, j)
+			throw_cell(s, j, float(dx) * 0.03, -sqrt(max(0.1, high - float(up)) * 0.22))
+		}
+	}
 }
 
 fn _strikes(s World, x int, y int, m Meteor) {
@@ -93,4 +233,26 @@ test "a meteor crosses the sky, strikes and leaves nothing hanging" {
 	} }
 	assert iron > 10
 	assert s.m[132 * 160 + 60] != M_AREIA || s.t[132 * 160 + 60] > 500.0
+}
+
+test "a meteor in the sea opens a hole with a crown, and no water is lost" {
+	s := world_new(192, 160, 4)
+	for y in 70..159 { for x in 1..191 { put(s, y * 192 + x, M_AGUA, 20.0) } }
+	fly_ready(s)
+	before := 0
+	for id in s.m { if id == M_AGUA { before += 1 } }
+	meteor_new(s, 96)
+	while s.meteors[0].sea <= OPENS { meteors_step(s) }
+	assert s.ph[80 * 192 + 96] == GAS
+	left := 0
+	right := 0
+	for y in 40..69 { for x in 1..191 { if s.ph[y * 192 + x] == LIQUID { if x < 96 { left += 1 } else { right += 1 } } } }
+	assert left > 100 && right > 100
+	assert left * 2 > right && right * 2 > left
+	for k in 0..60 { meteors_step(s) }
+	assert len(s.meteors) == 0
+	after := 0
+	for id in s.m { if id == M_AGUA { after += 1 } }
+	assert after >= before
+	for i, id in s.m { assert id != M_FOGO || i / 192 < 70 }
 }

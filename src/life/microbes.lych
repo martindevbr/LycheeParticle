@@ -4,6 +4,7 @@ import "std/math"
 import "../core/world.lych"
 import "../data/microbes.lych"
 import "../phys/light.lych"
+import "craft.lych"
 
 const ACT_SWIM = 0
 const ACT_JOIN = 1         // two exchange genes
@@ -44,6 +45,7 @@ fn microbe_state(s World, m Microbe) int {
 fn _ways(s World) {
 	names := ["drift", "run", "swim", "glide", "creep", "hop", "roll", "sink", "stick"]
 	s.germ_way = make([]int, len(s.germs))
+	s.germ_craft = map(s.germs, g => craft_of(g.key))
 	for line in split(data_ways(), "\n") {
 		p := split(line, "|")
 		for key in split(p[1], " ") { for i, g in s.germs { if g.key == key { for k, n in names { if n == p[0] { s.germ_way[i] = k } } } } }
@@ -214,9 +216,10 @@ fn _live(s World, m Microbe, g Germ, day float) {
 	if off > 0.0 { m.e -= off * 0.002 }
 	sour := abs(s.ph_c[c] - g.acid) - 2.2
 	if sour > 0.0 && r != R_VIRUS { m.e -= sour * 0.01 }
-	if s.tox[c] > 0.1 { m.e -= s.tox[c] * 0.01 }
+	deed := s.germ_craft[m.sp]
+	if s.tox[c] > 0.1 && deed & CRAFT_POISON == 0 { m.e -= s.tox[c] * 0.01 }
 	if s.rad[c] > 0.5 && r != R_TOUGH { m.e -= s.rad[c] * 0.004 }
-	if s.abx[c] > 0.02 && g.size < 5.0 && r != R_VIRUS && r != R_LIGHT {
+	if s.abx[c] > 0.02 && g.size < 5.0 && deed & CRAFT_CURE == 0 && r != R_VIRUS && r != R_LIGHT {
 		if s.abx[c] > m.res * 1.6 { m.e -= 0.05 }
 		else { say(s, "resist", "Bactérias resistentes sobreviveram ao antibiótico e estão se multiplicando.") }
 	}
@@ -226,6 +229,8 @@ fn _live(s World, m Microbe, g Germ, day float) {
 		if m.phage <= 0 { _burst(s, m)
 			return }
 	}
+	craft(s, m, deed, i, c, wet)
+	if r == R_GRAZE { graze(s, m, i) }
 	speed := clampf(1.0 - abs(t - m.heat) / (g.tol * 1.6), 0.0, 1.0)
 	if r == R_LIGHT {
 		l := light_at(s, c, day)
@@ -456,6 +461,8 @@ fn _rot(s World, m Microbe, i int, c int, speed float) {
 	e := min(0.007, s.org[c] * 0.07) * speed
 	s.org[c] = max(0.0, s.org[c] - e)
 	s.nut[c] = min(3.0, s.nut[c] + e * 0.8)
+	s.o2[c] = max(0.0, s.o2[c] - e * 0.1)      // a feast of bacteria leaves the water without air
+	s.co2[c] = min(20.0, s.co2[c] + e * 0.1)
 	j := near4(s, i, rnd(s))
 	o := s.m[j]
 	if (o == M_ORGANICO || o == M_CARNE) && rnd(s) % 60 == 0 {
@@ -579,6 +586,50 @@ fn _burst(s World, m Microbe) {
 	for k in 0..7 { if len(s.microbes) < MAX_MICROBES { microbe_new(s, m.virus, m.x + between(s, -1.5, 1.5), m.y + between(s, -1.5, 1.5)) } }
 	s.org[chunk_at(s, int(m.x), int(m.y))] += 0.02
 	say(s, "lise", "Um bacteriófago estourou a bactéria e soltou novos vírus.")
+}
+
+test "bacteria build a film on stone, and mould keeps them away" {
+	s := _pond(9)
+	for x in 1..63 { put(s, 46 * 64 + x, M_GRANITO, 25.0) }
+	for k in 0..120 { microbe_new(s, germ_find(s.germs, "pseudomonas"), between(s, 20.0, 40.0), between(s, 42.0, 45.9)) }
+	for k in 0..2500 {
+		s.tick += 1
+		for c in 0..s.cn { s.org[c] = 2.0 }
+		microbes_step(s)
+	}
+	n := 0
+	for id in s.m { if id == M_BIOFILME { n += 1 } }
+	assert n > 3
+	assert n < 200
+	for k in 0..30 { microbe_new(s, germ_find(s.germs, "penicillium"), 30.0, 30.0) }
+	for k in 0..400 {
+		s.tick += 1
+		microbes_step(s)
+	}
+	assert sum(s.abx) > 0.05
+}
+
+test "a bloom poisons, and pyrite turns to rust and acid" {
+	s := _pond(11)
+	for k in 0..12 { microbe_new(s, germ_find(s.germs, "microcystis"), 30.0, 25.0) }
+	for x in 5..20 { put(s, 46 * 64 + x, M_PIRITA, 30.0) }
+	for c in 0..s.cn { if c % s.cw < 6 { s.ph_c[c] = 3.0 } }
+	for k in 0..60 { microbe_new(s, germ_find(s.germs, "ferro_bac"), between(s, 5.0, 20.0), 45.5) }
+	most := 0.0
+	for k in 0..1200 {
+		s.tick += 1
+		microbes_step(s)
+		for a in s.tox { most = max(most, a) }
+	}
+	assert most > 0.1
+	rust := 0
+	acid := 0
+	for i in 0..s.n {
+		if s.m[i] == M_FERRUGEM { rust += 1 }
+		if s.ax[i] == M_SULFURICO { acid += 1 }
+	}
+	assert rust > 0
+	assert acid > 0
 }
 
 fn _pond(seed int) World {

@@ -302,6 +302,7 @@ struct Meteor {
 	y float
 	vx float         // its way, of length 1
 	vy float
+	sea int          // ticks since it went into deep water, 0 before
 }
 
 struct World {
@@ -446,6 +447,7 @@ struct World {
 	vent Vent        // the crater of a volcano (phys/volcano.lych)
 	rock []int       // columns: the tick up to which the piece that stands on the floor there is known to be landscape (phys/fall.lych)
 	meteors []Meteor // on their way down (phys/meteor.lych)
+	germ_craft []int // what each species of microbe does to its place (life/craft.lych)
 }
 
 fn world_new(w int, h int, seed int) World {

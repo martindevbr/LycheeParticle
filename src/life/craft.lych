@@ -1,0 +1,107 @@
+// What microbes make of the place they live in: films on stones, poison of a bloom, antibiotic of moulds, rust and
+// acid from pyrite, vinegar, sour milk, water cleaned of oil. Nothing here draws a random number: the moment of each
+// deed comes from the age of the microbe, so a world without such deeds runs as it did before.
+import "../core/world.lych"
+
+const CRAFT_FILM = 1        // glues itself to a stone together with others
+const CRAFT_POISON = 2      // a crowd of it poisons the water
+const CRAFT_CURE = 4        // gives off an antibiotic
+const CRAFT_RUST = 8        // dissolves pyrite: rust and sulphuric acid
+const CRAFT_SOUR = 16       // makes its water acid
+const CRAFT_VINEGAR = 32    // alcohol and oxygen become vinegar
+const CRAFT_OIL = 64        // eats oil
+const CROWD = 5
+const FILMS = 3             // cells of film in a chunk
+
+fn craft_of(key str) int {
+	if key == "pseudomonas" { return CRAFT_FILM | CRAFT_OIL }
+	if key == "bacilo" || key == "subtilis" || key == "azotobacter" || key == "colera" || key == "ecoli" { return CRAFT_FILM }
+	if key == "microcystis" || key == "mare_vermelha" || key == "clostridio" { return CRAFT_POISON }
+	if key == "penicillium" || key == "estreptomices" { return CRAFT_CURE }
+	if key == "ferro_bac" { return CRAFT_RUST }
+	if key == "lacto" || key == "estreptococo_leite" { return CRAFT_SOUR }
+	if key == "acetobacter" { return CRAFT_VINEGAR }
+	return 0
+}
+
+// Others of its kind in the chunk.
+fn _kin(s World, m Microbe, c int) int {
+	j := s.head[c]
+	n := 0
+	seen := 0
+	while j >= 0 && j < len(s.microbes) && seen < 24 {
+		if s.microbes[j].sp == m.sp { n += 1 }
+		j = s.next[j]
+		seen += 1
+	}
+	return n
+}
+
+fn craft(s World, m Microbe, craft int, i int, c int, wet bool) {
+	if craft == 0 || m.e < 0.25 || m.phage > 0 { return }
+	beat := (m.age >> 1) + m.sp * 7 + int(m.x * 13.0)
+	if beat & 7 != 0 { return }
+	beat = beat >> 3
+	if wet && craft & CRAFT_POISON != 0 && s.tox[c] < 0.6 && _kin(s, m, c) >= CROWD {
+		s.tox[c] += 0.02
+		say(s, "floracao", "${s.germs[m.sp].name} em excesso está soltando toxinas na água.")
+	}
+	if craft & CRAFT_CURE != 0 && s.abx[c] < 0.4 {
+		s.abx[c] += 0.004
+		if s.abx[c] > 0.1 { say(s, "mofo", "${s.germs[m.sp].name} solta um antibiótico que mata as bactérias em volta.") }
+	}
+	if wet && craft & CRAFT_SOUR != 0 && s.ph_c[c] > 4.2 && (s.org[c] > 0.05 || s.m[i] == M_LEITE) { s.ph_c[c] -= 0.05 }
+	j := [i + s.w, i - 1, i + 1, i - s.w][beat & 3]
+	if j < 0 || j >= s.n { return }
+	o := s.m[j]
+	beat = beat >> 2
+	if craft & CRAFT_RUST != 0 && o == M_PIRITA && wet && beat & 7 == 0 {
+		put(s, j, M_FERRUGEM, s.t[j])
+		if s.m[i] == M_AGUA && s.ax[i] == 0 { s.ax[i] = M_SULFURICO }
+		m.e = min(1.0, m.e + 0.2)
+		wake(s, j)
+		say(s, "drenagem", "Bactérias dissolvem a pirita: a água fica ácida e cor de ferrugem.")
+	}
+	else if craft & CRAFT_VINEGAR != 0 && o == M_ETANOL && s.o2[c] > 0.2 && beat & 3 == 0 {
+		put(s, j, M_VINAGRE, s.t[j])
+		s.o2[c] -= 0.05
+		m.e = min(1.0, m.e + 0.1)
+		wake(s, j)
+		say(s, "vinagre", "Acetobacter transformou o álcool em vinagre com o oxigênio do ar.")
+	}
+	else if craft & CRAFT_OIL != 0 && (o == M_PETROLEO || o == M_OLEO) && s.o2[c] > 0.2 && beat & 3 == 0 {
+		put(s, j, M_AGUA, clampf(s.t[j], 1.0, 90.0))
+		s.o2[c] -= 0.05
+		s.co2[c] += 0.05
+		m.e = min(1.0, m.e + 0.15)
+		wake(s, j)
+		say(s, "oleofaga", "Pseudomonas estão comendo o óleo derramado.")
+	}
+	// A film: it begins on something solid, where many of a kind stay together and eat well.
+	else if craft & CRAFT_FILM != 0 && wet && s.m[i] == M_AGUA && s.ax[i] == 0 && beat & 7 == 0 && s.ph[j] == RIGID && s.org[c] > 0.15 && s.t[i] < 60.0 {
+		if o == M_BIOFILME && beat & 31 != 0 || _kin(s, m, c) < CROWD || _films(s, i) >= FILMS { return }
+		put(s, i, M_BIOFILME, s.t[i])
+		s.org[c] -= 0.1
+		wake(s, i)
+		say(s, "biofilme", "Bactérias se grudaram à pedra e construíram um biofilme.")
+	}
+}
+
+fn _films(s World, i int) int {
+	x := i % s.w & -4
+	y := i / s.w & -4
+	n := 0
+	for b in y..min(s.h, y + 4) { for a in x..min(s.w, x + 4) { if s.m[b * s.w + a] == M_BIOFILME { n += 1 } } }
+	return n
+}
+
+// Who grazes scrapes a film off, and it is water again.
+fn graze(s World, m Microbe, i int) {
+	if m.age & 62 != 0 { return }
+	for j in [i + s.w, i - 1, i + 1, i - s.w] { if j >= 0 && j < s.n && s.m[j] == M_BIOFILME {
+		put(s, j, M_AGUA, s.t[j])
+		m.e = min(1.0, m.e + 0.15)
+		wake(s, j)
+		return
+	} }
+}
