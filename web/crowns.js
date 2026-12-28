@@ -1,9 +1,9 @@
 // The form of the leaves of trees and bushes, by the name of the species, for the shader: one small number
 // per cell of a crown. 0 oval, 1 needles, 2 narrow, 3 lobed, 4 feathers of small leaflets, 5 round, 6 strips,
-// 7 none: the ribbed green body of a cactus, 8 small bell flowers: a crown in blossom.
+// 7 none: the ribbed green body of a cactus, 8 small bell flowers: a crown in blossom, 9 the flat smooth joints of a prickly pear.
 import { each, owned, speciesOf } from "./species.js";
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const FORMS = [[/pinheiro|abeto|sequoia|araucaria|alecrim|urze|cipreste|larico/, 1], [/salgueiro|eucalipto|mangueira|oliveira|pessegueiro|bambu|lavanda|soja|cha$|jasmim/, 2], [/carvalho|bordo|videira|figueira$|algodo|mandioca|abobora|melancia|hibisco|mamoeiro|maracuja|tomateiro|manjerona/, 3], [/jacaranda|pau-brasil|flamboyant|acacia|jatoba|barbatimao|juca|cedro-rosa|aroeira|samambaia|alfafa|grao-de-bico|lentilha|amendoim|creosoto/, 4], [/ginkgo|alamo|betula|pata-de|ipe|juazeiro|hortensia|petunia|begonia|couve|alface|espinafre|mangue/, 5]];
+const FORMS = [[/palma-forrageira/, 9], [/pinheiro|abeto|sequoia|araucaria|alecrim|urze|cipreste|larico/, 1], [/salgueiro|eucalipto|mangueira|oliveira|pessegueiro|bambu|lavanda|soja|cha$|jasmim/, 2], [/carvalho|bordo|videira|figueira$|algodo|mandioca|abobora|melancia|hibisco|mamoeiro|maracuja|tomateiro|manjerona/, 3], [/jacaranda|pau-brasil|flamboyant|acacia|jatoba|barbatimao|juca|cedro-rosa|aroeira|samambaia|alfafa|grao-de-bico|lentilha|amendoim|creosoto/, 4], [/ginkgo|alamo|betula|pata-de|ipe|juazeiro|hortensia|petunia|begonia|couve|alface|espinafre|mangue/, 5]];
 const BLOSSOM = /^(jacaranda|ipe|flamboyant)/;
 const kept = new Map();
 function formOf(p) { let f = kept.get(p.key); if (f === undefined) kept.set(p.key, f = FORMS.find(([re]) => re.test(plain(p.name)))?.[1] ?? SHAPES[p.shape] ?? 0); return f; }

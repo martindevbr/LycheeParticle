@@ -107,13 +107,14 @@ vec3 backdrop(vec2 p, vec2 px) {
 // The body of a cactus from the distance to its edge: round at tips and elbows, ribs that run along it and
 // close at the top, tufts of spines on their crests, and spines that stand out from its outline.
 vec4 cactus_(vec2 p, vec3 own, vec2 sunAt, vec3 light, float aa) {
-  ivec2 last = ivec2(uSize) - 1; vec2 k0 = floor(p), out2 = vec2(0.0); float sum = 0.0, near = 9.0; bool in_ = false; vec2 way = vec2(0.0);
+  ivec2 last = ivec2(uSize) - 1; vec2 k0 = floor(p), out2 = vec2(0.0); float sum = 0.0, near = 9.0, pads = 0.0; bool in_ = false; vec2 way = vec2(0.0);
   for (int j = -3; j < 4; j++) for (int i = -3; i < 4; i++) {
-    vec2 k = k0 + vec2(i, j); bool mine = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5) == 7, full = mine || int(texelFetch(uPix, clamp(ivec2(k), ivec2(0), last), 0).a * 255.0 + 0.5) >> 5 == 1;
+    vec2 k = k0 + vec2(i, j); int sort = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5); bool mine = sort == 7 || sort == 9, full = mine || int(texelFetch(uPix, clamp(ivec2(k), ivec2(0), last), 0).a * 255.0 + 0.5) >> 5 == 1;
     vec2 d = p - clamp(p, k, k + 1.0); float l = length(d);
     if (i == 0 && j == 0) { if (full && !mine) {      // it goes a little way into the ground, which stays ground
-        if (int(texelFetch(uForm, clamp(ivec2(k) - ivec2(0, 1), ivec2(0), last), 0).r * 255.0 + 0.5) != 7 || fract(p.y) > 0.10 + 0.75 * noise(p * vec2(2.6, 0.7))) return vec4(0.0);
+        int over = int(texelFetch(uForm, clamp(ivec2(k) - ivec2(0, 1), ivec2(0), last), 0).r * 255.0 + 0.5); if (over != 7 && over != 9 || fract(p.y) > 0.10 + 0.75 * noise(p * vec2(2.6, 0.7))) return vec4(0.0);
       } in_ = full; }
+    if (sort == 9) pads += 1.0;
     if (full) { if (mine && l < near) { near = l; way = d; } } else { float w = exp(-2.3 * l); sum += w; out2 -= w * d / max(l, 0.001); }
   }
   if (!in_) {      // spines against the light
@@ -123,6 +124,11 @@ vec4 cactus_(vec2 p, vec3 own, vec2 sunAt, vec3 light, float aa) {
   float e = sum > 0.0 ? -log(sum) / 2.3 + 0.44 : 3.2, slope = exp(-max(e, 0.0) * 0.95); vec2 to = out2 / max(sum, 1e-4); to /= max(length(to), 0.2);
   float ph = pow(max(e, 0.0), 0.78) * 1.30, crest = 0.5 + 0.5 * cos((ph - 0.42) * 6.28318), id = floor(ph + 0.08), along = abs(to.x) > abs(to.y) ? p.y : p.x;
   float li = dot(to, sunAt) * slope;
+  if (pads > 0.5) {      // flat joints: smooth skin with a pale rim, tufts of spines in slanting rows
+    vec3 s = own * (0.98 + 0.50 * li - 0.20 * slope) * (0.92 + 0.16 * noise(p * 1.3)); s += own * vec3(0.8, 1.0, 0.6) * (0.10 * smoothstep(0.30, 0.10, e) + 0.35 * pow(clamp(li, 0.0, 1.0), 2.0));
+    vec2 g = vec2(p.x + p.y, p.x - p.y) * 0.42, u = fract(g) - 0.5; float r = length(u), rays = pow(abs(cos(atan(u.y, u.x) * 2.5 + hash(floor(g)) * 6.0)), 22.0) * (1.0 - smoothstep(0.14, 0.30, r)), seen = smoothstep(4.0, 8.0, uZoom) * step(0.35, e);
+    s = mix(s, vec3(0.90, 0.85, 0.68), max(rays * 0.7, (1.0 - smoothstep(0.03, 0.08 + aa * 0.3, r)) * 0.85) * seen); return vec4(s * light, smoothstep(-aa, aa, e - 0.05));
+  }
   vec3 c = own * (0.80 + 0.62 * li + 0.30 * crest - 0.22 * slope) * (0.94 + 0.12 * noise(p * vec2(1.7, 0.6)) + 0.06 * noise(p * 6.0));
   c = mix(c, c * vec3(0.62, 0.74, 0.72), (1.0 - crest) * 0.55);                 // the folds lie in shade
   c += own * vec3(0.9, 1.0, 0.7) * pow(clamp(li, 0.0, 1.0), 2.0) * 0.45;       // wax that shines
@@ -303,7 +309,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
       int v = int(t.a * 255.0 + 0.5); if (v >> 5 != 5) continue;
       sum += t.rgb; n += 1.0; float high = float(v & 31) / 31.0;
       vec2 sway = vec2((sin(uTime * 1.2 + k.x * 0.09 + k.y * 0.05) * 0.5 + wind * 0.2) * (0.2 + high * 1.1) * 0.6, 0.0);
-      if (int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5) == 7) { stout += 1.0; continue; }
+      int kind9 = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5); if (kind9 == 7 || kind9 == 9) { stout += 1.0; continue; }
       for (int m = 0; m < many; m++) {
         vec2 h = hash2(k + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.2 + sway; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; if (dot(p - at, p - at) > 1.6) continue; int form = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5);
         float a = fir ? (way > 0.0 ? 0.55 : 2.6) + (h.x - 0.5) * 0.9 : (h.x - 0.5) * 2.4 + (h.y > 0.5 ? 0.6 : 2.5), r = 0.86 + 0.40 * h.y; vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / r;

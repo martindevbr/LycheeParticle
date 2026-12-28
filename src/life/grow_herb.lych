@@ -190,20 +190,30 @@ fn cactus_tip(s World, k int, p Plant, f Flora, t Tip) bool {
 		if in_bloom(s, f) { flower(s, k, p, x, int(t.y), 0, "botao") }
 		return true
 	}
-	// One flat joint for each tip, an oval: narrow at both ends, three or five cells wide.
-	long := max(3, h / 3)
-	for q in 0..long {
-		for d in [0, -1, 1, -2, 2] {
-			if (q == 0 || q == long - 1 && long > 3) && d != 0 { continue }
-			if abs(d) == 2 && (long < 5 || q < 2 || q == long - 1) { continue }
-			grow_cell(s, k, p, int(t.x) + d, int(t.y), M_CAULE)
+	// One flat joint for each tip: an oval that leans the way of the tip, and on its rim the next ones, in a fan.
+	long := max(5, h * 3 / 8)
+	cells := make([]int, 0)
+	dx := fast_sin(t.a)
+	dy := 0.0 - fast_cos(t.a)
+	for q in 0..2 * long {
+		u := (float(q) + 0.5) / float(long) - 1.0
+		half := int(float(long) * 0.62 * sqrt(1.0 - u * u) + 0.5)
+		for r in 0..2 * half + 1 {
+			side := float((r + 1) / 2 * (1 - (r & 1) * 2)) * 0.5
+			cx := int(t.x + dx * float(q) * 0.5 - dy * side)
+			cy := int(t.y + dy * float(q) * 0.5 + dx * side)
+			// A gap stays between it and the joints beside it.
+			if q > 2 && (is_own(s, k, cx - 1, cy) || is_own(s, k, cx + 1, cy) || is_own(s, k, cx, cy - 1) || is_own(s, k, cx, cy + 1)) { continue }
+			append(cells, cy * s.w + cx)
 		}
-		t.x += fast_sin(t.a)
-		t.y -= fast_cos(t.a)
 	}
+	for i in cells { grow_cell(s, k, p, i % s.w, i / s.w, M_CAULE) }
+	t.x += dx * float(long)
+	t.y += dy * float(long)
 	if t.y > float(p.y - h + long) {
-		grow_tip(p, t.x, t.y, clampf(t.a - 0.55, -0.9, 0.9), 2, 1.0, 0)
-		if rnd(s) & 3 != 0 || t.a == 0.0 { grow_tip(p, t.x, t.y, clampf(t.a + 0.55, -0.9, 0.9), 2, 1.0, 0) }
+		lean := between(s, 0.5, 0.8)
+		grow_tip(p, t.x - 1.0, t.y, clampf(t.a - lean, -1.1, 1.1), 2, 1.0, 0)
+		if rnd(s) & 3 != 0 || t.a == 0.0 { grow_tip(p, t.x + 1.0, t.y, clampf(t.a + lean, -1.1, 1.1), 2, 1.0, 0) }
 	}
 	else if in_bloom(s, f) { flower(s, k, p, int(t.x), int(t.y), 0, "botao") }
 	return true
