@@ -258,6 +258,21 @@ fn _things(s World, o _Shift) {
 		f.y += dy
 		for k, i in f.at { if i >= 0 { f.at[k] = (i / o.w + o.dy) * s.w + i % o.w + o.dx } }
 	}
+	for w in s.webs {
+		w.x0 += dx
+		w.y0 += dy
+		w.x1 += dx
+		w.y1 += dy
+	}
+	for n in s.nests {
+		n.x += dx
+		n.y += dy
+		n.way = make([]int, 0)       // the way home is worked out again
+	}
+	for f in s.flakes {
+		f.x += dx
+		f.y += dy
+	}
 	for r in s.rays {
 		r.x += dx
 		r.y += dy

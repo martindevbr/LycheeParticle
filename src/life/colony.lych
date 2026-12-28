@@ -1,0 +1,335 @@
+// Nests of those that live together: bees, wasps and ants. World.nests has one for each species of them.
+// Bees leave it at sunrise, bring nectar home and are all inside at night; ants store there what they carry.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+import "limbs.lych"
+import "nest.lych"
+
+const NEST_COMB = 1       // combs that hang from a branch
+const NEST_PAPER = 2      // the paper ball of wasps, also under a branch
+const NEST_TUBE = 3       // a hollow trunk with a small tube of wax
+const NEST_HOLE = 4       // a hole in the ground
+const NEST_HILL = 5       // the hill of ants
+
+fn nest_at(s World, sp int) int {
+	for k, n in s.nests { if n.sp == sp { return k } }
+	return -1
+}
+
+fn at_home(a Animal) bool { return a.act == ACT_HOME }
+
+fn _trunk(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] == M_TRONCO }
+
+// Does a nest of this kind hang or lie well at this cell of air?
+fn _site(s World, kind int, i int) bool {
+	if i < 3 * s.w || i >= s.n - 9 * s.w || s.ph[i] != GAS { return false }
+	if kind == NEST_COMB || kind == NEST_PAPER {
+		if !_trunk(s, i - s.w) { return false }
+		for d in 1..9 { if s.ph[i + d * s.w] == LIQUID || d < 4 && !airy(s, i + d * s.w) || s.ph[i + d * s.w] == POWDER { return false } }
+		return true
+	}
+	if kind == NEST_TUBE {
+		for d in 1..5 { if s.ph[i + d * s.w] == LIQUID || s.ph[i + d * s.w] == POWDER { return false } }
+		return _trunk(s, i - 1) && airy(s, i + 1) && airy(s, i + 2) || _trunk(s, i + 1) && airy(s, i - 1) && airy(s, i - 2)
+	}
+	return s.ph[i + s.w] == POWDER && s.ph[i + 4 * s.w] == POWDER && s.ph[i - s.w] == GAS && s.ph[i + 1] != LIQUID && s.ph[i - 1] != LIQUID
+}
+
+// The way home through the air from everywhere, in steps of a chunk, spread out from the nest.
+fn _map(s World, n Nest) int {
+	way := make([]int, s.cn, -1)
+	c := chunk_of(s, cell_at(s, n.x, n.y))
+	way[c] = 0
+	todo := [c]
+	k := 0
+	while k < len(todo) {
+		c = todo[k]
+		k += 1
+		x := c % s.cw
+		for q in 0..4 {
+			d := [-1, 1, -s.cw, s.cw][q]
+			if q == 0 && x < 2 || q == 1 && x > s.cw - 3 { continue }
+			e := c + d
+			if e < s.cw || e >= s.cn - s.cw || way[e] >= 0 { continue }
+			if s.n_gas[e] < 14 && !_open_chunk(s, e) { continue }
+			way[e] = way[c] + 1
+			append(todo, e)
+		}
+	}
+	n.way = way
+	return len(todo)
+}
+
+fn _open_chunk(s World, c int) bool {
+	i := (c / s.cw * s.w + c % s.cw) * 4
+	n := 0
+	for q in 0..16 { if airy(s, i + q % 4 + q / 4 * s.w) { n += 1 } }
+	return n >= 12
+}
+
+// Down the map: as far ahead as it can see.
+fn _follow_way(s World, a Animal, n Nest) {
+	if len(n.way) != s.cn { _map(s, n) }
+	c := chunk_of(s, cell_at(s, a.x, a.y))
+	found := false
+	for step in 0..12 {
+		best := c
+		d := n.way[c]
+		if d < 0 { d = 1000000 }
+		for y in -1..2 { for x in -1..2 {
+			e := c + x + y * s.cw
+			if e < 0 || e >= s.cn || n.way[e] < 0 || n.way[e] >= d { continue }
+			d = n.way[e]
+			best = e
+		} }
+		if best == c { break }
+		c = best
+		x := float(c % s.cw * 4 + 2)
+		y := float(c / s.cw * 4 + 2)
+		if !clear_way(s, a.x, a.y, x, y, false) {
+			if found { break }
+			a.aim = SLIP       // leaves all around: creeps out between them
+		}
+		a.tx = x
+		a.ty = y
+		found = true
+	}
+	if !found { round_to(s, a, n.x, n.y) }
+}
+
+// The hill of this ant, when it can walk there.
+fn nest_near(s World, a Animal) int {
+	k := nest_at(s, a.sp)
+	if k < 0 || abs(s.nests[k].x - a.x) > 160.0 { return -1 }
+	return k
+}
+
+// No water on the ground between here and there.
+fn dry_way(s World, x0 float, x1 float, y float) bool {
+	n := int(abs(x1 - x0)) / 3 + 1
+	for q in 0..n + 1 {
+		i := cell_at(s, x0 + (x1 - x0) * float(q) / float(n), y - 24.0)
+		for d in 0..70 { if i < s.n - 2 * s.w && s.ph[i] != LIQUID && free_cell(s, i) { i += s.w } }
+		if s.ph[i] == LIQUID { return false }
+	}
+	return true
+}
+
+// Is what holds it still there?
+fn _stands_yet(s World, n Nest) bool {
+	i := cell_at(s, n.x, n.y)
+	if s.ph[i] == LIQUID { return false }
+	for d in 0..9 {
+		j := i + (d % 3 - 1) + (d / 3 - 1) * s.w
+		if n.kind <= NEST_TUBE { if _trunk(s, j) { return true } } else if s.ph[j] == POWDER || s.ph[j] == RIGID { return true }
+	}
+	return false
+}
+
+// Colonies keep apart.
+fn _taken(s World, i int) bool {
+	for n in s.nests { if abs(n.x - float(i % s.w)) < 24.0 && abs(n.y - float(i / s.w)) < 24.0 { return true } }
+	return false
+}
+
+// The colony builds near where it is: first the place of its kind, else a hole in the ground.
+fn _found(s World, a Animal, f Fauna) int {
+	for round in 0..2 {
+		kind := f.house
+		if round == 1 { if kind > NEST_TUBE { return -1 }
+			kind = NEST_HOLE }
+		for q in 0..160 {
+			far := 90.0
+			if kind == NEST_HILL { far = 40.0 }
+			x := int(a.x + between(s, -far, far))
+			y := int(between(s, 6.0, float(s.h) - 10.0))
+			if x < 14 || x > s.w - 15 { continue }
+			i := y * s.w + x
+			if kind != NEST_TUBE {
+				// The eye goes down to the ground, or up to the branch.
+				if s.ph[i] != GAS { continue }
+				if kind >= NEST_HOLE { for d in 0..90 { if i < s.n - 9 * s.w && airy(s, i + s.w) { i += s.w } } }
+				else { for d in 0..40 { if i > 4 * s.w && s.ph[i - s.w] == GAS { i -= s.w } } }
+			}
+			if !_site(s, kind, i) || _taken(s, i) { continue }
+			made := Nest{sp: a.sp, kind: kind, x: float(i % s.w) + 0.5, y: float(i / s.w) + 0.5}
+			// It must be easy to reach through the air.
+			if kind == NEST_HILL && !dry_way(s, a.x, made.x, a.y) { continue }
+			if f.mode == FLY && _map(s, made) < s.cn / 6 { continue }
+			append(s.nests, made)
+			say(s, "colonia" + f.key, "${f.name}: a colônia fundou um ninho.")
+			return len(s.nests) - 1
+		}
+	}
+	return -1
+}
+
+fn nests_step(s World) {
+	if s.tick % 60 != 0 { return }
+	k := 0
+	while k < len(s.nests) {
+		n := s.nests[k]
+		n.age += 1
+		// Plants have closed the entrance: the swarm moves.
+		shut := n.kind != NEST_HILL && n.age % 10 == 0 && _map(s, n) < s.cn / 7 && s.time > 0.27 && s.time < 0.66
+		if shut || !_stands_yet(s, n) || n.sp < len(s.pop) && s.pop[n.sp] == 0 && n.age > 20 {
+			for a in s.animals { if a.sp == n.sp && a.act == ACT_HOME { leave(a) } }
+			s.nests[k] = s.nests[len(s.nests) - 1]
+			pop(s.nests)
+			continue
+		}
+		k += 1
+	}
+}
+
+fn leave(a Animal) {
+	a.act = ACT_GO
+	a.state = 0
+	a.wait = 0
+	a.think = 0
+	a.ground = false
+}
+
+// The nest of this animal; it founds one when there is none. -1: no place for one.
+fn home_nest(s World, a Animal, f Fauna) int {
+	k := nest_at(s, a.sp)
+	if k >= 0 { return k }
+	if is_larva(s, a) || rnd(s) % 6 != 0 { return -1 }
+	return _found(s, a, f)
+}
+
+fn bad_weather(s World) bool { return s.weather >= 2 }
+
+// The day of a bee. True when the nest decides what it does now.
+fn colony_life(s World, a Animal, f Fauna) bool {
+	k := home_nest(s, a, f)
+	if k < 0 { return false }
+	n := s.nests[k]
+	near := abs(a.x - n.x) + abs(a.y - n.y)
+	if is_larva(s, a) {
+		// The brood stays in its cells and is fed there.
+		if near > 12.0 { return false }
+		_enter(a, n)
+		if n.stock > 0.02 && a.e < 0.8 {
+			a.e += 0.03
+			n.stock -= 0.02
+		}
+		return true
+	}
+	stay := s.time < 0.25 || s.time > 0.69 || bad_weather(s)
+	if at_home(a) {
+		a.state = 4
+		if a.e < 0.95 && n.stock > 0.02 {
+			a.e = min(1.0, a.e + 0.02)
+			n.stock -= 0.01
+		}
+		if a.e < 0.3 && !stay { a.wait = 0 }
+		a.thirst = max(0.0, a.thirst - 0.02)       // the water in the honey
+		if stay || a.wait > 0 { return true }
+		// One after the other, in the first light.
+		if rnd(s) % 5 != 0 { return true }
+		leave(a)
+		a.home_x = n.x
+		return false
+	}
+	if !stay && a.load < 5 && a.preg != 1 { return false }
+	// Too late: it clings to a stem until the morning.
+	if (s.time > 0.795 || s.time < 0.25) && (near > 16.0 || a.state == 4 || abs(a.vx) + abs(a.vy) < 0.03 && rnd(s) % 3 == 0) { return false }
+	_fly_home(s, a, f, n, near)
+	return true
+}
+
+fn _enter(a Animal, n Nest) {
+	a.act = ACT_HOME
+	a.state = 4
+	a.tx = n.x
+	a.ty = n.y
+	a.prey = 0
+	a.aim = 0
+	a.ground = true
+}
+
+fn _fly_home(s World, a Animal, f Fauna, n Nest, near float) {
+	a.prey = 0
+	a.aim = 0
+	a.state = 3
+	if near < 5.0 {
+		n.stock = min(20.0, n.stock + float(a.load) * 0.1)
+		if a.load > 0 { say(s, "nectar" + f.key, "${f.name} levou néctar para o ninho.") }
+		a.load = 0
+		if a.preg == 1 {
+			a.aim = cell_at(s, n.x, n.y)
+			lay(s, a, f)
+		}
+		_enter(a, n)
+		a.wait = 180 + rnd(s) % 240
+		return
+	}
+	a.act = ACT_GO
+	a.think = 8
+	if clear_way(s, a.x, a.y, n.x, n.y + 0.5, false) {
+		a.tx = n.x
+		a.ty = n.y
+		if near < 16.0 { a.act = ACT_LAND
+			a.wait = 200 }
+		return
+	}
+	// Over a stone or a tuft before the hole.
+	if near < 24.0 { for h in [3.0, 6.0, 10.0] {
+		if abs(a.x - n.x) < 1.5 || !clear_way(s, a.x, a.y, n.x, n.y - h, false) || !clear_way(s, n.x, n.y - h, n.x, n.y, false) { continue }
+		a.tx = n.x
+		a.ty = n.y - h
+		return
+	} }
+	_follow_way(s, a, n)
+	if near < 12.0 && a.aim == SLIP && rnd(s) & 1 == 0 {
+		a.tx = a.x + between(s, -6.0, 6.0)
+		a.ty = a.y - 6.0
+	}
+	if near < 30.0 && a.aim != SLIP { a.act = ACT_LAND
+		a.wait = 200 }
+}
+
+// Leaves are in the way: over a place from which the goal is seen, or over two such places.
+fn round_to(s World, a Animal, gx float, gy float) {
+	if abs(a.tx - a.x) + abs(a.ty - a.y) > 4.0 && clear_way(s, a.x, a.y, a.tx, a.ty, false) && rnd(s) % 12 != 0 { return }
+	// A place in the open near the goal.
+	px := gx
+	py := gy
+	for q in 0..8 {
+		x := clampf(gx + between(s, -45.0, 45.0), 8.0, float(s.w) - 8.0)
+		y := clampf(gy + between(s, -45.0, 10.0), 6.0, float(s.h) - 6.0)
+		if clear_way(s, gx, gy, x, y, false) {
+			px = x
+			py = y
+			break
+		}
+	}
+	if clear_way(s, a.x, a.y, px, py, false) {
+		a.tx = px
+		a.ty = py
+		a.think = 30
+		return
+	}
+	for q in 0..26 {
+		r := 30.0 + float(q) * 2.0
+		x := clampf(a.x + between(s, -r, r), 8.0, float(s.w) - 8.0)
+		y := clampf(a.y + between(s, -r, r * 0.8), 6.0, float(s.h) - 6.0)
+		if !clear_way(s, a.x, a.y, x, y, false) { continue }
+		if q < 22 && !clear_way(s, x, y, px, py, false) { continue }
+		a.tx = x
+		a.ty = y
+		a.think = 40
+		return
+	}
+}
+
+// Inside: creeps in, then sits.
+fn home_move(s World, a Animal) {
+	a.vx = clampf(a.tx - a.x, -0.3, 0.3)
+	a.vy = clampf(a.ty - a.y, -0.3, 0.3)
+	a.x += a.vx
+	a.y += a.vy
+	if nest_at(s, a.sp) < 0 { leave(a) }
+}

@@ -55,3 +55,23 @@ test "damaged texts stop nothing" {
 		if b := load_world(str(t)) { if q % 6 == 0 { for k in 0..5 { sim_step(b) } } }
 	}
 }
+
+test "webs and nests are kept, and move with a world that grows" {
+	s := scene_make("jardim", 1)
+	for q in 0..200 { sim_step(s) }
+	if len(s.webs) == 0 { append(s.webs, Web{x0: 100.0, y0: 90.0, x1: 112.0, y1: 92.0, kind: 0, age: 50, hurt: 0.25, owner: s.animals[0].id, on: false, off: 7}) }
+	assert len(s.nests) > 0
+	b := load_world(save_world(s)) or return
+	assert len(b.webs) == len(s.webs) && len(b.nests) == len(s.nests)
+	for k, w in s.webs {
+		v := b.webs[k]
+		assert v.x0 == w.x0 && v.y1 == w.y1 && v.kind == w.kind && v.age == w.age && v.hurt == w.hurt && v.owner == w.owner && v.on == w.on
+	}
+	for k, n in s.nests { assert b.nests[k].sp == n.sp && b.nests[k].x == n.x && b.nests[k].y == n.y && b.nests[k].stock == n.stock }
+	assert extend(b, "left", 48) && extend(b, "up", 48)
+	assert b.nests[0].x == s.nests[0].x + 48.0 && b.nests[0].y == s.nests[0].y + 48.0 && b.webs[0].x1 == s.webs[0].x1 + 48.0
+	old := s.nests
+	for q in 0..130 { sim_step(b) }
+	// Others may found a new one, but these stand where they stood.
+	for n in old { assert len(filter(b.nests, q => q.sp == n.sp && q.x == n.x + 48.0 && q.y == n.y + 48.0)) == 1 }
+}

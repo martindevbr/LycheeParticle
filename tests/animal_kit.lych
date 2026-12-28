@@ -7,6 +7,7 @@ import "../src/life/body.lych"
 import "../src/life/breed.lych"
 import "../src/life/mind.lych"
 import "../src/life/gallery.lych"
+import "../src/life/webs.lych"
 import "../src/life/walk.lych"
 import "../src/life/bio.lych"
 import "../src/life/grow.lych"
@@ -238,7 +239,7 @@ fn look(s World, w Watch) {
 	w.far += step
 	w.most = max(w.most, step)
 	if step > 0.01 { w.moving += 1
-		w.quiet = 0 } else if a.state != 4 { w.quiet += 1
+		w.quiet = 0 } else if a.state != 4 && a.act != ACT_CALL { w.quiet += 1
 		w.still = max(w.still, w.quiet) }
 	if a.dir != w.dir {
 		w.turns += 1
@@ -267,7 +268,7 @@ fn look(s World, w Watch) {
 	i := cell_at(s, a.x, a.y)
 	foot := length(s, a) * 0.3
 	under := cell_at(s, a.x, a.y + foot + 1.0)
-	held := s.ph[under] == RIGID || s.ph[under] == POWDER || f.skates && s.ph[under] == LIQUID
+	held := on_web(s, a) || a.act == ACT_HOME || a.act == ACT_STUCK || s.ph[under] == RIGID || s.ph[under] == POWDER || f.skates && s.ph[under] == LIQUID
 	wet := s.ph[i] == LIQUID
 	mode := mode_of(s, a)
 	if a.state == 4 {

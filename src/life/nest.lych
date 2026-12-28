@@ -119,6 +119,7 @@ fn lay(s World, a Animal, f Fauna) {
 	a.wait = 60
 	place := ["na água", "em uma folha", "no fundo", "no ninho, entre as folhas", "no chão", "debaixo da terra"][nest_of(f)]
 	if f.way == PULSE { place = "na água" }
+	if f.house > 0 && f.mode == FLY { place = "nos favos do ninho" }
 	say(s, "postura" + f.key, "${f.name} pôs ovos ${place}.")
 }
 

@@ -18,6 +18,7 @@ fn visit_step(s World) {
 		k := (from + q) % len(s.pop)
 		f := s.fauna[k]
 		if s.native[k] < 2 || f.mode != FLY || s.pop[k] * 3 > s.native[k] { continue }
+		if f.awake == 'D' && (s.time < 0.26 || s.time > 0.65) { continue }      // nobody comes in the dark
 		if s.base_temp < f.cold || s.base_temp > f.hot { continue }
 		x := 5.0
 		if rnd(s) & 1 == 0 { x = float(s.w) - 6.0 }

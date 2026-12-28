@@ -82,6 +82,30 @@ struct Animal {
 	full bool        // has eaten enough for now
 	hunt int         // ticks of the chase so far; below 0 out of breath
 	trail float      // ants: where the food is, 0 unknown
+	load int         // ants: material it carries home; bees: flowers since the last visit to the nest
+}
+
+struct Web {
+	x0 float         // the two holds
+	y0 float
+	x1 float
+	y1 float
+	kind int         // 0 orb, 1 tangle of threads near the ground
+	age int          // ticks since it was begun
+	hurt float       // 0 whole, 1 gone
+	owner int        // id of the spider, 0 for none
+	on bool          // she is on it
+	off int
+}
+
+struct Nest {
+	sp int
+	kind int         // NEST_... of life/colony.lych
+	x float
+	y float
+	stock float      // honey, or crumbs
+	age int          // seconds
+	way []int        // for each chunk: how far to the nest through the air, -1 no way
 }
 
 struct Tip {
@@ -384,6 +408,8 @@ struct World {
 	heirs []int      // animals of each species with most of their life before them
 	flakes []Flake   // leaves, petals and seeds in the air (life/drift.lych)
 	flown int        // how many so far; the page knows each by its number
+	webs []Web       // of spiders (life/webs.lych)
+	nests []Nest     // of bees, wasps and ants (life/colony.lych)
 	// what rests (each made by the module that uses it)
 	quiet []int      // four chunks side by side, chunk row * bw + block column: 0 looked at always, 1 only its water and poisons settle, 2 nothing happens
 	sour []float     // sum of acids and bases of a chunk, and its poisons, at the last look

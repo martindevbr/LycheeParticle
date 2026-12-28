@@ -66,6 +66,8 @@ struct Save {
 	more ?[]float      // pace quake eclipse next_id births deaths fissions
 	home ?[]int        // of a drop: how many microbes of each species belong there
 	poses ?[]float     // turn aim act left for each microbe
+	webs ?[][]float    // x0 y0 x1 y1 kind age hurt owner on off
+	nests ?[][]float   // species kind x y stock age
 }
 
 fn save_world(s World) str {
@@ -129,6 +131,12 @@ fn save_world(s World) str {
 	for m in living { for x in [float(_cents(m.turn)) / 100.0, float(_cents(m.aim)) / 100.0, float(m.act), float(m.left)] { append(poses, x) } }
 	b.poses = poses
 	b.home = s.germ_home
+	webs := make([][]float, 0)
+	for w in s.webs { append(webs, [w.x0, w.y0, w.x1, w.y1, float(w.kind), float(w.age), w.hurt, float(w.owner), float_of(w.on), float(w.off)]) }
+	b.webs = webs
+	nests := make([][]float, 0)
+	for n in s.nests { append(nests, [float(n.sp), float(n.kind), n.x, n.y, n.stock, float(n.age)]) }
+	b.nests = nests
 	cover_again(s)
 	return json_encode(b)
 }
@@ -191,6 +199,7 @@ fn load_world(text str) ?World {
 	if late := b.late { for q, f in late { if q < 2 && len(f) == s.cn { for c, x in f { [s.tox, s.rad][q][c] = clampf(float(x) / 100.0, 0.0, 3.0) } } } }
 	_held(s, b)
 	_life(s, b)
+	_homes(s, b)
 	_bodies(s, b)
 	s.tick = int(clampf(b.set[9], 0.0, 1.0e10))
 	if m := b.more { if len(m) >= 7 {
@@ -222,6 +231,20 @@ fn load_world(text str) ?World {
 	count_all(s)
 	count_animals(s)
 	return s
+}
+
+// Webs and nests. The way to a nest is worked out again when somebody asks for it.
+fn _homes(s World, b Save) {
+	for v in (b.webs or []) {
+		if len(v) < 10 || len(s.webs) >= 60 { continue }
+		if !inside(s, int(clampf(v[0], -9.0, 9999.0)), int(clampf(v[1], -9.0, 9999.0))) || !inside(s, int(clampf(v[2], -9.0, 9999.0)), int(clampf(v[3], -9.0, 9999.0))) { continue }
+		append(s.webs, Web{x0: v[0], y0: v[1], x1: v[2], y1: v[3], kind: int(clampf(v[4], 0.0, 1.0)), age: int(clampf(v[5], 0.0, 1.0e10)), hurt: clampf(v[6], 0.0, 1.0), owner: int(clampf(v[7], 0.0, 1.0e12)), on: v[8] > 0.0, off: int(clampf(v[9], -1.0e10, 1.0e10))})
+	}
+	for v in (b.nests or []) {
+		if len(v) < 6 || v[0] < 0.0 || v[0] >= float(len(s.fauna)) || v[1] < 1.0 || v[1] > 5.0 || len(s.nests) >= 60 { continue }
+		if v[2] < 1.0 || v[2] > float(s.w - 2) || v[3] < 1.0 || v[3] > float(s.h - 2) { continue }
+		append(s.nests, Nest{sp: int(v[0]), kind: int(v[1]), x: v[2], y: v[3], stock: clampf(v[4], 0.0, 1.0e6), age: int(clampf(v[5], 0.0, 1.0e10))})
+	}
 }
 
 fn _held(s World, b Save) {

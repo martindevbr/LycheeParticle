@@ -7,6 +7,37 @@ import "gallery.lych"
 
 fn in_earth(s World, i int) bool { return is_soil(s, i) || in_gallery(s, i) || s.m[i] == M_RAIZ && s.ph[i] == RIGID }
 
+// Worms breathe through a wet skin: rain and a damp night bring them up to the turf, sun and drought
+// drive them down.
+fn worm_up(s World, a Animal, f Fauna) bool {
+	if f.shape != "worm" || f.home != 'S' || len(f.prey) > 0 || s.t[cell_at(s, a.x, a.y)] < 4.0 { return false }
+	if s.weather == 2 || s.weather == 4 { return true }
+	if s.time > 0.25 && s.time < 0.78 { return false }
+	return damp(s, a.x, a.y) > 35
+}
+
+// The row of the first firm cell under the open air above this place.
+fn turf_at(s World, x float, y float) int {
+	i := cell_at(s, x, y)
+	for d in 0..60 {
+		if i < 3 * s.w { break }
+		if !in_earth(s, i - s.w) && !in_earth(s, i - 2 * s.w) { break }
+		i -= s.w
+	}
+	return i / s.w
+}
+
+// Water in the first cells of the soil, 0 to 100 and more.
+fn damp(s World, x float, y float) int {
+	row := turf_at(s, x, y)
+	n := 0
+	for d in 0..4 {
+		j := (row + d) * s.w + clampi(int(x), 1, s.w - 2)
+		if j < s.n && is_soil(s, j) { n = max(n, s.ax[j]) }
+	}
+	return n
+}
+
 fn burrow(s World, a Animal, f Fauna, k float) {
 	i := cell_at(s, a.x, a.y)
 	if !in_earth(s, i) {
@@ -30,7 +61,7 @@ fn burrow(s World, a Animal, f Fauna, k float) {
 		dx := a.tx - a.x
 		dy := a.ty - a.y
 		// Its back stays under the turf, unless it is after something there.
-		if a.prey == 0 && !in_earth(s, cell_at(s, a.x, a.y - 1.0 - length(s, a) * 0.35)) { dy = max(dy, abs(dx) * 0.6 + 3.0) }
+		if a.prey == 0 && !in_earth(s, cell_at(s, a.x, a.y - 1.0 - length(s, a) * 0.35)) && !(a.state == 0 && worm_up(s, a, f)) { dy = max(dy, abs(dx) * 0.6 + 3.0) }
 		if abs(dx) + abs(dy) < 1.0 { v = 0.0 }
 		cx := fast_cos(a.turn)
 		cy := fast_sin(a.turn)

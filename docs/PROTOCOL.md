@@ -30,11 +30,18 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
 ```
 w, h (cells), tick, time (0 midnight .. 0.5 noon), day (daylight 0..1), season 0..3 (spring summer autumn winter),
 weather 0 natural 1 clear 2 rain 3 snow 4 storm, wind, gravity, temp (base °C), sealed, clock, swing (how much the seasons matter here, 0..1)
-animals  [[id, species, x, y, dir, size, state, sick, age01, act, vy, ground], ...]   x, y: middle; size: length in cells now;
+animals  [[id, species, x, y, dir, size, state, sick, age01, act, vy, ground, load], ...]   x, y: middle; size: length in cells now;
          state 0 wander 1 eat 2 flee 3 mate 4 sleep 5 egg 6 drink; age01 < 0.15 is young, larva where the species has birth "m"
          act: 0 goes, 1 stands or sits still, 2 crouches before a jump, 3 in the air by its weight alone (jump, fall, leap of a fish),
-         4 eats, 5 strikes at prey, 6 flies to its seat, 7 hovers, 8 courts, 9 broods or feeds its young;
+         4 eats, 5 strikes at prey, 6 flies to its seat, 7 hovers, 8 courts, 9 broods or feeds its young,
+         10 sings (throat of a frog, wings of a cricket), 11 hangs stuck in a web and struggles, 12 is inside its nest (do not draw it);
          vy: cells per tick, down is positive; ground: 1 when something holds its feet (wings folded, legs on the ground)
+         load: 0, or for ants the number of the material they carry home in their jaws; for bees the flowers visited since the last time in the nest
+webs     [[x0, y0, x1, y1, kind, age, hurt], ...]   from hold to hold; kind 0 orb, 1 tangle near the ground. The sheet is a disc round the middle
+         with radius min(11, 0.42 * distance of the holds). age in ticks: until 600 it is being spun (up to 150 the first thread goes from x0, y0
+         to x1, y1, then the spiral from the rim to the middle); hurt 0 whole .. 1 gone (holes)
+nests    [[x, y, kind, species, stock], ...]   one for each species; 1 combs under a branch, 2 paper ball under a branch, 3 hollow trunk with a
+         wax tube, 4 hole in the ground, 5 hill of ants; x, y: the entrance; stock: honey up to 20, crumbs up to 40
 bodies   [[kind, x, y, r, angle, half length, half height (0 for a ball), id, id of the one it is tied to or 0], ...]
 ties     [[x0, y0, x1, y1, joint, kind of body], ...]   0 rope or chain, 1 hinge (nothing to draw), 2 spring, 3 rope of a pulley
 falling  [[x, y, kind, colour, number], ...]   what has just let go, sent for its first 30 ticks; the page lets it sail, the engine lays

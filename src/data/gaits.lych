@@ -13,14 +13,14 @@
 // go, rest: ticks of a trip and of the stop after it (60 are a second); jump: height in lengths of the body
 // sit: how many of 100 trips through the air end on a seat, or of 100 pauses in the water on the floor
 fn data_gaits() str {
-	return "ant|trail|c|500|10|0|0
+	return "ant|trail|c5|500|10|0|0
 bug|walk|c|130|80|0|0
 ladybug|walk|c|110|70|0|0
 spider|wait|c|50|260|0|0
 scorpion|wait|c|70|240|0|0
 mantis|wait|c|60|300|0|0
-grasshopper|jump|c|50|190|2.6|0
-frog|jump|-|40|230|1.1|0
+grasshopper|jump|ck|50|190|2.6|0
+frog|jump|k|40|230|1.1|0
 lizard|dash|c|26|130|0|0
 salamander|walk|-|150|90|0|0
 mouse|dash|-|40|60|0|0
@@ -113,5 +113,12 @@ polvo_dumbo|jet|-|30|60|0|0
 sepia|jet|-|40|60|0|0
 sepia_flamejante|walk|f|140|140|0|0
 crinoide|fixed|f|0|0|0|0
+aranha|wait|cw|50|260|0|0
+viuva_negra|wait|cW|50|260|0|0
+abelha|bee|n1|160|50|0|80
+vespa|bee|n2|160|50|0|80
+jatai|bee|n3|160|50|0|80
+mamangava|bee|n4|160|50|0|80
+correicao|trail|c|500|10|0|0
 dragao_azul|hover|-|200|120|0|0"
 }

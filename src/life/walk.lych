@@ -7,6 +7,8 @@ import "limbs.lych"
 import "fly.lych"
 import "swim.lych"
 import "burrow.lych"
+import "webs.lych"
+import "colony.lych"
 
 // The longest step an animal of this kind takes on its own, without wind, fall or current.
 fn top_speed(f Fauna) float { return min(2.2, f.speed * 2.4) }
@@ -34,7 +36,16 @@ fn pace_now(s World, a Animal, f Fauna) float {
 fn move_animal(s World, a Animal, f Fauna) {
 	if a.state == 5 { return }
 	if a.wait > 0 { a.wait -= 1 }
+	if a.act == ACT_STUCK { struggle(s, a)
+		return }
+	if a.act == ACT_HOME { home_move(s, a)
+		return }
 	k := pace_now(s, a, f)
+	if f.weaves > 0 && web_move(s, a, f, k) {
+		if a.vx > 0.03 { a.dir = 1 }
+		if a.vx < -0.03 { a.dir = -1 }
+		return
+	}
 	if a.drunk > 0.2 && rnd(s) % 29 == 0 { a.tx = a.x + between(s, -12.0, 12.0) }
 	mode := mode_of(s, a)
 	if mode != FLY { _rhythm(s, a, f) }

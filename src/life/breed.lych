@@ -14,8 +14,11 @@ fn full(s World) bool {
 // Who lives only for days has young in all seasons, or its kind would be gone before the next spring.
 fn can_breed(s World, a Animal, f Fauna) bool {
 	if a.sp < len(s.heirs) && !room_for(s, f, s.heirs[a.sp]) { return false }
-	return a.e > 0.6 && a.thirst < 0.7 && a.cool == 0 && a.preg == 0 && a.sick == 0 && a.hp > 0.7 && age01(s, a) > YOUNG && (f.season == 9 || f.season == s.season || f.life < 6.0)
+	return a.e > 0.6 && a.thirst < 0.7 && a.cool == 0 && a.preg == 0 && a.sick == 0 && a.hp > 0.7 && age01(s, a) > YOUNG && (f.season == 9 || f.season == s.season || f.life < 6.0 || _long_season(s, f))
 }
+
+// Birds nest on into the season after theirs, and where the year has no seasons at any time.
+fn _long_season(s World, f Fauna) bool { return f.brood && f.mode == FLY && (s.swing < 0.2 || (f.season + 1) % 4 == s.season) }
 
 // Each kind has its own share of food and nests. In a crowded world the common ones have no young,
 // the rare ones still do. The old do not count: their place is soon free (heirs: those with

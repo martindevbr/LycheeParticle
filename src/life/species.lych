@@ -58,6 +58,9 @@ const ACT_LAND = 6       // flies to its seat
 const ACT_HOVER = 7      // stands in the air
 const ACT_COURT = 8      // before its mate
 const ACT_BROOD = 9      // sits on its eggs or feeds its young
+const ACT_CALL = 10      // sings: the throat of a frog, the wings of a cricket
+const ACT_STUCK = 11     // hangs in a web
+const ACT_HOME = 12      // in its nest, out of sight
 
 const SLIP = -2          // Animal.aim of a flier that slips out between leaves
 
@@ -113,6 +116,9 @@ struct Fauna {
 	trunks bool
 	dives bool
 	lures bool
+	weaves int       // 1 orb webs, 2 tangles
+	house int        // the nest of the colony, NEST_... of colony.lych
+	calls bool       // the males sing at night
 	both bool        // each one is male and female: snails, slugs, worms
 	fasts bool      // cold-blooded hunters live for weeks on one meal
 }
@@ -189,6 +195,10 @@ fn _gait(f Fauna, gaits map[str]str) {
 	f.nectar = contains(p[2], "n")
 	f.trunks = contains(p[2], "t")
 	f.dives = contains(p[2], "i")
+	if contains(p[2], "w") { f.weaves = 1 }
+	if contains(p[2], "W") { f.weaves = 2 }
+	for d in 1..6 { if contains(p[2], str(d)) { f.house = d } }
+	f.calls = contains(p[2], "k") && f.awake != 'D'
 	f.lures = contains(p[2], "l")
 	f.both = one_of(f.shape, "snail slug worm") || contains(p[2], "v")
 	f.fasts = contains(" frog lizard snake salamander turtle croc spider scorpion mantis centipede ", " " + f.shape + " ")

@@ -1,0 +1,58 @@
+// Earthworms: up at the turf in rain and in damp nights, deep down by day and in dry earth.
+import "animal_kit.lych"
+import "../src/life/burrow.lych"
+
+struct Seen {
+	n int
+	deep float
+	top int
+}
+
+fn _worms(key str, wet int, hour float, rain bool, seed int) Seen {
+	s := meadow(seed)
+	settle(s)
+	s.sealed = true
+	s.run_time = false
+	s.time = hour
+	if rain { s.weather = 2 }
+	for i in 0..s.n { if s.m[i] == M_TERRA { s.ax[i] = wet } }
+	for q in 0..5 {
+		a := place(s, fauna_find(s.fauna, key), 30.0 + float(q * 14))
+		a.y = float(GROUND + 8)
+		a.e = 0.95
+		a.full = true
+	}
+	r := Seen{}
+	for t in 0..4200 {
+		pass_tick(s)
+		if t < 2400 || t % 20 != 0 { continue }
+		for a in s.animals {
+			if s.fauna[a.sp].key != key || a.state == 5 { continue }
+			d := a.y - float(turf_at(s, a.x, a.y))
+			r.n += 1
+			r.deep += d
+			if d < 4.0 { r.top += 1 }
+		}
+	}
+	return r
+}
+
+test "rain and wet nights bring them up, sun and drought send them down" {
+	n := 0
+	for f in fauna_new() {
+		if f.shape != "worm" || f.home != 'S' || len(f.prey) > 0 { continue }
+		n += 1
+		for seed in 1..3 {
+			rain := _worms(f.key, 60, 0.45, true, seed)
+			night := _worms(f.key, 60, 0.9, false, seed)
+			dry := _worms(f.key, 5, 0.9, false, seed)
+			day := _worms(f.key, 60, 0.45, false, seed)
+			println("${f.key} ${seed}: near the turf in rain ${rain.top * 100 / rain.n} %, damp night ${night.top * 100 / night.n} %, dry night ${dry.top * 100 / dry.n} %, day ${day.top * 100 / day.n} %, depth by day ${day.deep / float(day.n)}")
+			assert rain.top * 10 > rain.n * 7
+			assert night.top * 10 > night.n * 7
+			assert dry.top * 10 < dry.n
+			assert day.top * 10 < day.n
+		}
+	}
+	assert n == 2
+}

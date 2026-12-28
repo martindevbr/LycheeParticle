@@ -1,0 +1,65 @@
+// Frogs and crickets: the males sing at night, sitting; they are silent by day and when a hunter is near.
+import "animal_kit.lych"
+import "../src/life/species.lych" as kinds
+
+fn _sung(sp int, sex int, hour float, hunter int, seed int) int {
+	s := meadow(seed)
+	f := s.fauna[sp]
+	s.base_temp = clampf(22.0, f.cold + 6.0, f.hot - 4.0)
+	for i in 0..s.n { s.t[i] = s.base_temp }
+	s.time = hour
+	s.run_time = false
+	settle(s)
+	s.sealed = true
+	a := place(s, sp, 60.0)
+	a.sex = sex
+	a.e = 0.85
+	a.full = true
+	a.thirst = 0.0
+	n := 0
+	for t in 0..2400 {
+		if hunter >= 0 && t % 200 == 0 {
+			// It comes by again and again.
+			b := place(s, hunter, clampf(a.x + 9.0, 8.0, float(W) - 8.0))
+			b.y = a.y - 3.0
+			b.e = 0.7
+			b.full = true
+		}
+		pass_tick(s)
+		if hunter >= 0 { for o in s.animals { if o.sp == hunter && o.act != kinds.ACT_AIR { o.act = kinds.ACT_GO } } }
+		if a.hp <= 0.0 { break }
+		if a.act == kinds.ACT_CALL {
+			n += 1
+			assert a.ground
+		}
+	}
+	return n
+}
+
+test "the males of the night sing, the females and the day do not" {
+	all := fauna_new()
+	n := 0
+	scared := 0
+	for sp, f in all {
+		if !f.calls { continue }
+		n += 1
+		night := _sung(sp, 1, 0.9, -1, 2)
+		day := _sung(sp, 1, 0.5, -1, 2)
+		she := _sung(sp, 0, 0.9, -1, 2)
+		hunter := -1
+		for q, g in all { if g.mode == WALK && g.way != WAIT && g.size > f.size && index_of(g.prey, sp) { hunter = q
+			break } }
+		near := -1
+		if hunter >= 0 { near = _sung(sp, 1, 0.9, hunter, 2)
+			scared += 1 }
+		println("${f.key}: night ${night}, day ${day}, female ${she}, near a hunter ${near}")
+		assert night > 300 && day == 0 && she == 0
+		assert near * 2 < night
+	}
+	assert n >= 6 && scared >= 1
+}
+
+fn index_of(xs []int, x int) bool {
+	for v in xs { if v == x { return true } }
+	return false
+}

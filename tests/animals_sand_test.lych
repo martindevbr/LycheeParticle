@@ -1,0 +1,50 @@
+// Sand holds no halls: ways there stay one or two cells wide, with damp walls, in the start of each
+// scene and after hours of digging.
+import "../src/commands.lych"
+import "../src/sim.lych"
+import "../src/life/gallery.lych"
+import "../src/data/scenes.lych"
+
+// The side of the largest square of air under a roof of sand.
+fn _sand_hall(s World) int {
+	best := 0
+	side := make([]int, s.n)
+	for i in s.w + 1..s.n - s.w {
+		if !in_gallery(s, i) { continue }
+		side[i] = 1 + min(side[i - 1], min(side[i - s.w], side[i - s.w - 1]))
+		j := i
+		while s.ph[j] == GAS { j -= s.w }
+		if s.m[j] == M_AREIA && side[i] > best { best = side[i] }
+	}
+	return best
+}
+
+test "a nest in sand has narrow damp ways and no chamber" {
+	for seed in 1..9 {
+		s := world_new(192, 96, seed)
+		for y in 30..95 { for x in 1..191 { put(s, y * 192 + x, M_AREIA, 20.0) } }
+		for k in 0..5 { nest_dig(s, 30 + k * 30, 30, 14 + k * 8, k % 3, 1 + k % 4) }
+		for k in 0..300 { dig(s, 100 + rnd(s) % 30, 40 + rnd(s) % 30, rnd(s) % 3) }
+		assert s.dug > 60 && _sand_hall(s) <= SAND_WAY
+		for i in s.w..s.n - s.w {
+			if s.ph[i] == GAS && in_gallery(s, i) { for j in [i - 1, i + 1, i - s.w, i + s.w] { if s.m[j] == M_AREIA { assert s.ax[j] >= 30 } } }
+		}
+	}
+}
+
+test "no halls in the sand of the scenes" {
+	n := 0
+	for line in split(data_scenes(), "\n") {
+		if !contains(split(line, "|")[4], "areia") || contains(line, " sea=") { continue }
+		key := split(line, "|")[0]
+		n += 1
+		s := scene_make(key, 2)
+		at := _sand_hall(s)
+		most := at
+		for t in 0..1800 { sim_step(s)
+			if t % 300 == 299 { most = max(most, _sand_hall(s)) } }
+		println("${key}: sand hall ${at} at the start, ${most} at most")
+		assert most <= SAND_WAY
+	}
+	assert n >= 1
+}

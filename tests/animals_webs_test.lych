@@ -1,0 +1,142 @@
+// Webs: spun in a gap between two holds, insects stick, the spider eats them; rain, storm and birds tear
+// it, and at dusk it is new.
+import "animal_kit.lych"
+import "../src/life/species.lych" as kinds
+import "../src/life/webs.lych"
+import "../src/phys/air.lych"
+
+fn _frame(seed int, key str) World {
+	s := meadow(seed)
+	s.time = 0.85
+	s.run_time = false
+	settle(s)
+	s.sealed = true
+	a := place(s, fauna_find(s.fauna, key), 44.0)
+	a.sex = 0
+	a.e = 0.6
+	a.thirst = 0.0
+	// On the trunk.
+	a.y = float(GROUND) - 6.0
+	return s
+}
+
+fn _until_spun(s World) int {
+	for t in 0..7200 {
+		pass_tick(s)
+		if len(s.webs) > 0 && s.webs[0].age > WEB_MADE + 300 { return t }
+	}
+	return -1
+}
+
+test "each weaver spins a web between two holds and waits in it" {
+	n := 0
+	for f in fauna_new() {
+		if f.weaves == 0 { continue }
+		n += 1
+		for seed in 1..4 {
+			s := _frame(seed, f.key)
+			t := _until_spun(s)
+			if t < 0 { println("${f.key} ${seed}: no web, ${len(s.webs)}") }
+			assert t >= 0
+			w := s.webs[0]
+			assert w.kind == f.weaves - 1 && web_r(w) > 2.0
+			assert _solid_near(s, w.x0, w.y0) && _solid_near(s, w.x1, w.y1)
+			a := s.by_id[w.owner]
+			assert w.on && abs(a.x - web_x(w)) < 1.0 && abs(a.y - web_y(w)) < 1.0
+		}
+	}
+	assert n >= 2
+}
+
+fn _solid_near(s World, x float, y float) bool {
+	for d in 0..9 { p := s.ph[cell_at(s, x + float(d % 3 - 1), y + float(d / 3 - 1))]
+		if p == RIGID || p == POWDER { return true } }
+	return false
+}
+
+test "flying insects stick and are eaten" {
+	stuck := 0
+	eaten := 0
+	for seed in 1..5 {
+		s := _frame(seed, "aranha")
+		assert _until_spun(s) >= 0
+		w := s.webs[0]
+		spider := s.by_id[w.owner]
+		spider.e = 0.4
+		meals := spider.meals
+		for key in ["mosquito", "mosquito", "mosquito", "mosca", "mosca", "mosquito"] {
+			b := place(s, fauna_find(s.fauna, key), web_x(w) - 20.0)
+			b.y = web_y(w)
+			b.e = 0.9
+		}
+		hung := make(map[int]bool)
+		for t in 0..3000 {
+			pass_tick(s)
+			for a in s.animals {
+				if a.act == kinds.ACT_STUCK {
+					hung[a.id] = true
+					assert a.vx == 0.0 && a.vy == 0.0
+				}
+				// They fly about in front of it again and again.
+				if a.sp != spider.sp && t % 200 == 0 && a.act != kinds.ACT_STUCK && len(s.webs) > 0 {
+					a.act = kinds.ACT_GO
+					a.state = 0
+					a.tx = web_x(w)
+					a.ty = web_y(w)
+					a.think = 60
+				}
+			}
+		}
+		stuck += len(hung)
+		if spider.meals > meals { eaten += 1 }
+	}
+	println("stuck ${stuck}, spiders fed ${eaten} of 4")
+	assert stuck >= 6 && eaten >= 3
+}
+
+test "rain, storm and a bird tear it, a calm night does not" {
+	for how in ["calm", "rain", "storm", "bird"] {
+		s := _frame(2, "aranha")
+		assert _until_spun(s) >= 0
+		w := s.webs[0]
+		before := w.hurt
+		s.sealed = false
+		bird := s.animals[0]
+		for t in 0..1500 {
+			if how == "rain" { s.weather = 2
+				if t % 5 == 0 { put(s, cell_at(s, web_x(w) + between(s, -8.0, 8.0), web_y(w) - 12.0), M_AGUA, 15.0) } }
+			if how == "storm" { s.weather = 4
+				s.wind = 4.0
+				if s.tick % 4 != 0 { air_step(s) } }
+			if how == "bird" && t % 300 == 100 {
+				bird = place(s, fauna_find(s.fauna, "sabia"), web_x(w) - web_r(w) - 1.0)
+				bird.y = web_y(w)
+			}
+			if how == "bird" && t % 300 > 99 && t % 300 < 140 && t > 99 {
+				bird.act = kinds.ACT_GO
+				bird.ground = false
+				bird.state = 0
+				bird.tx = web_x(w) + 20.0
+				bird.ty = web_y(w)
+				bird.think = 80
+			}
+			pass_tick(s)
+			if w.hurt >= 1.0 { break }
+		}
+		println("${how}: hurt ${w.hurt} wind ${s.vx[chunk_of(s, cell_at(s, web_x(w), web_y(w)))]}")
+		if how == "calm" { assert w.hurt < before + 0.3 } else { assert w.hurt > 0.5 }
+	}
+}
+
+test "at dusk it is made again" {
+	s := _frame(1, "aranha")
+	assert _until_spun(s) >= 0
+	w := s.webs[0]
+	w.age = 5000
+	w.hurt = 0.6
+	s.run_time = true
+	s.time = 0.72
+	for t in 0..700 { s.time = 0.72 + float(t) / 7200.0
+		pass_tick(s) }
+	assert w.age < 700 && w.hurt < 0.3 && len(s.webs) == 1
+}

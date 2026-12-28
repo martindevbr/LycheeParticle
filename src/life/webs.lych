@@ -1,0 +1,368 @@
+// Webs of spiders. A web hangs between two holds on plants, stone or earth; its owner sits in the middle,
+// runs to what sticks in it and eats it there. Rain, wind and large animals tear it, and at dusk she
+// eats the old one and spins it again at the same place.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+import "limbs.lych"
+
+const WEB_ORB = 0
+const WEB_TANGLE = 1      // low threads in a corner, for what walks and jumps
+const WEB_MADE = 600      // ticks of spinning; nothing sticks before
+const MOST_WEBS = 24
+
+fn web_x(w Web) float { return (w.x0 + w.x1) * 0.5 }
+fn web_y(w Web) float { return (w.y0 + w.y1) * 0.5 }
+
+// The sheet of threads: a disc round the middle.
+fn web_r(w Web) float {
+	dx := w.x1 - w.x0
+	dy := w.y1 - w.y0
+	return min(11.0, sqrt(dx * dx + dy * dy) * 0.42)
+}
+
+fn in_web(w Web, x float, y float) bool {
+	dx := x - web_x(w)
+	dy := y - web_y(w)
+	r := web_r(w)
+	return dx * dx + dy * dy < r * r
+}
+
+// The place in World.webs, -1 for none.
+fn web_of(s World, a Animal) int {
+	for k, w in s.webs { if w.owner == a.id { return k } }
+	return -1
+}
+
+fn on_web(s World, a Animal) bool {
+	for w in s.webs { if w.owner == a.id { return w.on } }
+	return false
+}
+
+fn _hold(s World, i int) bool {
+	p := s.ph[i]
+	return p == POWDER || p == RIGID && s.m[i] != M_FLOR && s.m[i] != M_COGUMELO
+}
+
+fn _holds(s World, x float, y float) bool {
+	for d in 0..9 { if _hold(s, cell_at(s, x + float(d % 3 - 1), y + float(d / 3 - 1))) { return true } }
+	return false
+}
+
+fn web_weather(s World) bool { return s.weather != 2 && s.weather != 4 && abs(s.wind) < 1.5 }
+
+// From this cell of a plant a thread sails across the gap: a web where it catches hold. -1: none fits.
+fn _span(s World, f Fauna, i int) int {
+	x0 := i % s.w
+	y0 := i / s.w
+	side := (rnd(s) & 1) * 2 - 1
+	low := f.weaves == WEB_TANGLE + 1
+	slope := between(s, -0.5, 0.7)
+	most := 32
+	least := 11
+	if low { most = 16
+		least = 6
+		slope = between(s, 0.1, 1.2) }
+	x := float(x0 + side)
+	y := float(y0)
+	for d in 1..most {
+		j := cell_at(s, x, y)
+		if !inside(s, int(x), int(y)) || s.ph[j] == LIQUID { return -1 }
+		if _hold(s, j) {
+			if d < least { return -1 }
+			w := Web{x0: float(x0) + 0.5, y0: float(y0) + 0.5, x1: x, y1: y, kind: f.weaves - 1}
+			return _room(s, w, j)
+		}
+		x += float(side)
+		y += slope
+	}
+	return -1
+}
+
+// Is the air between them free, and no other web there?
+fn _room(s World, w Web, j int) int {
+	for o in s.webs { if abs(web_x(o) - web_x(w)) < web_r(o) + web_r(w) && abs(web_y(o) - web_y(w)) < web_r(o) + web_r(w) { return -1 } }
+	r := web_r(w) * 0.75
+	open := 0
+	for q in 0..12 {
+		k := 1.0
+		if q & 1 == 1 { k = 0.5 }
+		if s.ph[cell_at(s, web_x(w) + fast_cos(float(q) * 0.52) * r * k, web_y(w) + fast_sin(float(q) * 0.52) * r * k)] == GAS { open += 1 }
+	}
+	need := 11
+	if w.kind == WEB_TANGLE { need = 7 }
+	if open < need { return -1 }
+	return j
+}
+
+// Looks for a gap within its reach, goes there and spins. False when it found none now.
+fn spin(s World, a Animal, f Fauna) bool {
+	if len(s.webs) >= MOST_WEBS || !web_weather(s) || age01(s, a) < YOUNG * 0.6 || web_of(s, a) >= 0 { return false }
+	far := f.sight
+	for q in 0..24 {
+		r := 4.0
+		if q > 8 { r = far }
+		x := a.x + between(s, -r, r)
+		y := a.y + between(s, -r, r * 0.4)
+		if !inside(s, int(x), int(y)) { continue }
+		i := cell_at(s, x, y)
+		if s.ph[i] != RIGID || !_hold(s, i) || s.m[i] < M_CAULE || s.m[i] > M_MUSGO { continue }
+		j := _span(s, f, i)
+		if j < 0 { continue }
+		if abs(x - a.x) < 5.0 && abs(y - a.y) < 5.0 && (a.ground || on_wood(s, a)) {
+			append(s.webs, Web{x0: float(i % s.w) + 0.5, y0: float(i / s.w) + 0.5, x1: float(j % s.w) + 0.5, y1: float(j / s.w) + 0.5, kind: f.weaves - 1, owner: a.id, on: true})
+			a.state = 0
+			a.aim = 0
+			a.prey = 0
+			say(s, "teia" + f.key, "${f.name} começou a tecer uma teia.")
+			return true
+		}
+		// Goes there first; it looks again when it has come.
+		a.state = 0
+		a.aim = 0
+		a.tx = x
+		a.ty = y
+		a.think = 60
+		if a.act == ACT_STILL { a.wait = min(a.wait, 20) }
+		return true
+	}
+	return false
+}
+
+// What the owner of a web does. False: lives on like any spider, for it has none or leaves it for a mate.
+fn web_life(s World, a Animal, f Fauna, awake bool) bool {
+	k := web_of(s, a)
+	if k < 0 { return false }
+	w := s.webs[k]
+	if a.act == ACT_EAT && a.wait > 0 { return true }
+	if !w.on {
+		// Back to the nearest end of it.
+		x := w.x0
+		y := w.y0
+		if abs(w.x1 - a.x) < abs(w.x0 - a.x) { x = w.x1
+			y = w.y1 }
+		a.state = 0
+		a.prey = 0
+		a.aim = 0
+		a.tx = x
+		a.ty = y
+		if abs(x - a.x) < 3.5 && abs(y - a.y) < 4.5 {
+			w.on = true
+			w.off = 0
+		}
+		return true
+	}
+	a.aim = 0
+	a.thirst = max(0.0, a.thirst - 0.004)      // the dew on the threads
+	caught := 0
+	near := 1.0e9
+	for o in s.animals {
+		if o.act != ACT_STUCK || !in_web(w, o.x, o.y) { continue }
+		d := abs(o.x - a.x) + abs(o.y - a.y)
+		if d < near {
+			near = d
+			caught = o.id
+		}
+	}
+	if caught > 0 && a.e < 0.97 && w.age >= WEB_MADE {
+		a.state = 1
+		a.prey = caught
+		return true
+	}
+	a.prey = 0
+	if a.act == ACT_STRIKE { a.act = ACT_GO }
+	a.state = 0
+	if !awake && w.age >= WEB_MADE { a.state = 4 }
+	return true
+}
+
+fn _to(a Animal, x float, y float, v float) float {
+	dx := x - a.x
+	dy := y - a.y
+	d := sqrt(dx * dx + dy * dy)
+	k := min(v, d)
+	if d > 0.01 {
+		a.vx = dx / d * k
+		a.vy = dy / d * k
+	} else { a.vx = 0.0
+		a.vy = 0.0 }
+	a.x += a.vx
+	a.y += a.vy
+	return d
+}
+
+// One tick on the threads. False when it is not on its web.
+fn web_move(s World, a Animal, f Fauna, k float) bool {
+	n := web_of(s, a)
+	if n < 0 || !s.webs[n].on { return false }
+	w := s.webs[n]
+	a.ground = true
+	mx := web_x(w)
+	my := web_y(w)
+	v := max(0.12, k)
+	if a.state == 3 || a.act == ACT_COURT {
+		if a.act == ACT_COURT { a.vx = 0.0
+			a.vy = 0.0
+			return true }
+		// Leaves by the end that is nearer to where it wants to go.
+		x := w.x0
+		y := w.y0
+		if abs(w.x1 - a.tx) < abs(w.x0 - a.tx) { x = w.x1
+			y = w.y1 }
+		a.act = ACT_GO
+		if _to(a, x, y, v) < 1.0 { w.on = false }
+		return true
+	}
+	if a.act == ACT_EAT && a.wait > 0 {
+		a.vx = 0.0
+		a.vy = 0.0
+		return true
+	}
+	if a.prey > 0 && has(s.by_id, a.prey) {
+		o := s.by_id[a.prey]
+		if a.act != ACT_STRIKE { a.act = ACT_GO }
+		if abs(o.x - a.x) + abs(o.y - a.y) > 1.5 { _to(a, o.x, o.y, v * 1.5) }
+		return true
+	}
+	x := mx
+	y := my
+	if w.age < WEB_MADE {
+		// First across to the other hold, then round and round, narrower each time.
+		t := float(w.age) / float(WEB_MADE)
+		if t < 0.25 {
+			x = w.x0 + (w.x1 - w.x0) * t * 4.0
+			y = w.y0 + (w.y1 - w.y0) * t * 4.0
+		} else {
+			r := web_r(w) * (1.0 - (t - 0.25) / 0.75) * 0.95
+			x = mx + fast_cos(t * 26.0 - 6.2831853 * float(int(t * 4.138))) * r
+			y = my + fast_sin(t * 26.0 - 6.2831853 * float(int(t * 4.138))) * r
+		}
+		v = max(v, 0.3)
+	}
+	if _to(a, x, y, v) < 0.3 && w.age >= WEB_MADE {
+		a.act = ACT_STILL
+		a.wait = max(a.wait, 2)
+		a.vx = 0.0
+		a.vy = 0.0
+	} else { a.act = ACT_GO }
+	return true
+}
+
+// ---- what sticks in it ----
+
+fn _sticks(s World, w Web, a Animal, f Fauna) bool {
+	if f.weaves > 0 || f.size > 5.0 || is_larva(s, a) { return false }
+	if f.mode == FLY { return !a.ground }
+	return w.kind == WEB_TANGLE && f.mode == WALK && f.way != CREEP && one_of(f.shape, "grasshopper beetle ant springtail bug")
+}
+
+fn stick(s World, a Animal, f Fauna) {
+	a.act = ACT_STUCK
+	a.wait = 700 + rnd(s) % 500
+	a.vx = 0.0
+	a.vy = 0.0
+	a.state = 0
+	a.prey = 0
+	a.aim = 0
+	a.ground = false
+	say(s, "presa_teia" + f.key, "${f.name} ficou preso em uma teia.")
+}
+
+// Hangs in the threads and struggles; it is lucky at times.
+fn struggle(s World, a Animal) {
+	held := false
+	for w in s.webs { if in_web(w, a.x, a.y) { held = true
+		if a.wait > 0 { return }
+		if rnd(s) & 1 == 0 { a.wait = 400
+			return }
+		w.hurt += 0.12
+		held = false
+		break } }
+	if held { return }
+	a.act = ACT_GO
+	a.wait = 0
+	a.think = 0
+	if s.fauna[a.sp].mode == WALK { a.act = ACT_AIR }
+}
+
+fn _drop(s World, k int) {
+	w := s.webs[k]
+	if w.on && has(s.by_id, w.owner) {
+		a := s.by_id[w.owner]
+		if a.state != 5 && !_holds(s, a.x, a.y) {
+			a.act = ACT_AIR           // down on its last thread
+			a.vx = 0.0
+			a.vy = 0.0
+			a.ground = false
+		}
+		if a.state == 4 { a.state = 0 }
+	}
+	s.webs[k] = s.webs[len(s.webs) - 1]
+	pop(s.webs)
+}
+
+fn webs_step(s World) {
+	k := 0
+	while k < len(s.webs) {
+		w := s.webs[k]
+		w.age += 1
+		_crossing(s, w)
+		if (s.tick + k) % 6 == 0 { _weather(s, w) }
+		if s.tick % 60 == 0 { _check(s, w) }
+		if w.hurt >= 1.0 { _drop(s, k) } else { k += 1 }
+	}
+}
+
+fn _crossing(s World, w Web) {
+	mx := web_x(w)
+	r := web_r(w)
+	for a in s.animals {
+		dx := a.x - mx
+		if dx > r || dx < -r || a.id == w.owner || a.state == 5 || a.act == ACT_STUCK || !in_web(w, a.x, a.y) { continue }
+		if in_web(w, a.x - a.vx, a.y - a.vy) { continue }       // it counts when it comes in
+		f := s.fauna[a.sp]
+		if f.size >= 6.0 && (f.mode == FLY || length(s, a) > 12.0) {
+			w.hurt += 0.6
+			say(s, "teia_rasgada", "${f.name} atravessou uma teia e a rasgou.")
+			continue
+		}
+		if w.age < WEB_MADE || !_sticks(s, w, a, f) { continue }
+		// Others pass before it or behind; the scales of butterflies come off, and they get away.
+		often := 60
+		if f.way == FLUTTER { often = 25 }
+		if rnd(s) % 100 < often { stick(s, a, f) }
+	}
+}
+
+fn _weather(s World, w Web) {
+	r := web_r(w)
+	for q in 0..3 {
+		i := cell_at(s, web_x(w) + between(s, -r, r), web_y(w) + between(s, -r, r))
+		if s.ph[i] == LIQUID { w.hurt += 0.08 }
+	}
+	c := chunk_of(s, cell_at(s, web_x(w), web_y(w)))
+	// Gusts reach in between the leaves too.
+	v := abs(s.vx[c]) + abs(s.vy[c]) + abs(s.wind) * 0.5
+	if s.weather == 4 { v += 1.0 }
+	if v > 1.5 { w.hurt += (v - 1.5) * 0.02 }
+	if s.t[cell_at(s, web_x(w), web_y(w))] > 90.0 { w.hurt = 1.0 }
+}
+
+fn _check(s World, w Web) {
+	if !_holds(s, w.x0, w.y0) || !_holds(s, w.x1, w.y1) { w.hurt = 1.0
+		return }
+	if !has(s.by_id, w.owner) { w.hurt += 0.01       // nobody mends it
+		return }
+	if !w.on { w.off += 1
+		if w.off > 90 { w.owner = 0 }
+		return }
+	a := s.by_id[w.owner]
+	// At dusk it eats the old threads and spins new ones.
+	if s.time > 0.74 && s.time < 0.8 && w.age > 2400 && a.prey == 0 && a.state != 3 && web_weather(s) {
+		w.age = 0
+		w.hurt = 0.0
+		a.state = 0
+		a.e = min(1.0, a.e + 0.02)
+		say(s, "teia_nova", "Ao anoitecer, a aranha refez a teia.")
+	}
+}

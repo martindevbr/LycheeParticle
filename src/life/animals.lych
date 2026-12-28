@@ -9,6 +9,8 @@ import "limbs.lych"
 import "species.lych"
 import "gallery.lych"
 import "breed.lych"
+import "webs.lych"
+import "colony.lych"
 import "organs.lych"
 import "plants.lych"
 import "../phys/chunks.lych"
@@ -39,6 +41,8 @@ fn animals_step(s World) {
 	while len(s.animals) > n { pop(s.animals) }
 	if s.tick % 30 == 0 { count_animals(s) }
 	mend_halls(s)
+	if len(s.webs) > 0 { webs_step(s) }
+	if len(s.nests) > 0 { nests_step(s) }
 }
 
 fn count_animals(s World) {
@@ -56,7 +60,7 @@ fn count_animals(s World) {
 
 // What it came for: a strike, a mouthful, a sip. Each takes its time.
 fn _arrive(s World, a Animal, f Fauna) {
-	if a.state == 5 || a.state == 4 { return }
+	if a.state == 5 || a.state == 4 || a.act == ACT_STUCK || a.act == ACT_HOME { return }
 	t := s.tick + a.id
 	size := length(s, a)
 	if a.act == ACT_STRIKE && (a.state != 1 || a.prey == 0) { a.act = ACT_GO }      // lost sight of it
@@ -84,6 +88,19 @@ fn _arrive(s World, a Animal, f Fauna) {
 	else if f.mode == WALK && t % 96 == 0 { touch(s, a, f.size > 5.0) }
 }
 
+fn _loads(s World, a Animal, f Fauna, what int) bool {
+	if f.house == 0 || is_larva(s, a) { return false }
+	k := home_nest(s, a, f)
+	if k < 0 || !dry_way(s, a.x, s.nests[k].x, a.y) { return false }
+	a.trail = a.x
+	a.home_x = s.nests[k].x
+	a.aim = 0
+	a.state = 0
+	a.think = 0
+	if abs(a.x - a.home_x) > 4.0 { a.load = what }
+	return true
+}
+
 fn _mouthful(s World, a Animal, f Fauna, size float) {
 	a.act = ACT_GO
 	if a.state == 6 {
@@ -97,7 +114,12 @@ fn _mouthful(s World, a Animal, f Fauna, size float) {
 	if a.state != 1 { return }
 	if a.aim < 0 { a.aim = 0 }
 	flower := a.aim > 0 && s.m[a.aim] == M_FLOR
+	what := 0
+	if a.aim > 0 { what = s.m[a.aim] }
 	ate := eat_here(s, a, f)
+	// Ants eat a little and carry the rest home.
+	if ate && f.way == TRAIL && a.e > 0.5 && what > 0 && _loads(s, a, f, what) { return }
+	if flower && f.house > 0 && f.mode == FLY { a.load += 1 }
 	if ate && !(flower && f.nectar) && a.e < 0.97 {
 		// Chews, then takes the next bite if there is one left.
 		a.act = ACT_EAT

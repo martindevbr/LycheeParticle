@@ -124,7 +124,8 @@ fn _egg(s World, a Animal, f Fauna) {
 	if t > 48.0 || t < -8.0 { a.hp = 0.0 }
 	if s.ph[i] == LIQUID && f.mode != SWIM && f.home != 'B' && !f.nymph { a.hp -= 0.002 }     // eggs of the land drown
 	// Eggs sink or fall until something holds them.
-	if s.ph[i + s.w] == GAS || (s.ph[i + s.w] == LIQUID && s.ph[i] == LIQUID) { a.y += 0.5 }
+	if f.house > 0 && f.mode == FLY && len(s.nests) > 0 {}      // in the cells of the nest
+	else if s.ph[i + s.w] == GAS || (s.ph[i + s.w] == LIQUID && s.ph[i] == LIQUID) { a.y += 0.5 }
 	if age01(s, a) > EGG {
 		a.state = 0
 		a.e = 0.55

@@ -1,0 +1,48 @@
+// The life of the groups in the real scenes: no bee awake at night, birds nest in the farm, somebody sings.
+import "../src/commands.lych"
+import "../src/core/world.lych"
+import "../src/life/body.lych"
+import "../src/life/species.lych" as kinds
+import "../src/sim.lych"
+
+test "bees sleep in their nest and frogs and crickets sing, in the garden and the meadow" {
+	for key in ["jardim", "campo"] {
+		s := scene_make(key, 2)
+		night := 0
+		awake := 0
+		home := 0
+		calls := 0
+		s.time = 0.55
+		for t in 0..4200 {
+			sim_step(s)
+			if t % 20 != 0 || s.time < 0.8 && s.time > 0.24 { continue }
+			for a in s.animals {
+				f := s.fauna[a.sp]
+				if a.act == kinds.ACT_CALL { calls += 1 }
+				if f.house == 0 || f.mode != FLY || a.state == 5 || is_larva(s, a) { continue }
+				night += 1
+				if a.act == kinds.ACT_HOME { home += 1 } else if a.state != 4 { awake += 1 }
+			}
+		}
+		println("${key}: bees at night ${night}, in the nest ${home}, awake ${awake}; calls ${calls}")
+		assert night > 200 && awake * 100 <= night && home * 10 > night * 8 && calls > 20
+	}
+}
+
+test "the birds of the farm lay and brood" {
+	s := scene_make("fazenda", 2)
+	eggs := 0
+	sat := 0
+	for t in 0..9000 {
+		sim_step(s)
+		if t % 20 != 0 { continue }
+		for a in s.animals {
+			f := s.fauna[a.sp]
+			if !f.brood || f.mode != FLY { continue }
+			if a.state == 5 { eggs += 1 }
+			if a.act == kinds.ACT_BROOD { sat += 1 }
+		}
+	}
+	println("eggs seen ${eggs}, sitting or feeding ${sat}")
+	assert eggs > 0 && sat > 30
+}

@@ -24,6 +24,7 @@ fn stands(s World, a Animal, f Fauna) bool { return stops(s, f, cell_at(s, a.x, 
 
 // Is there something under its feet, a leaf too?
 fn is_held(s World, a Animal) bool {
+	if a.act == ACT_HOME || a.act == ACT_STUCK { return true }       // in its nest, or in a web
 	p := s.ph[cell_at(s, a.x, a.y + length(s, a) * 0.3 + 1.0)]
 	return p == RIGID || p == POWDER
 }

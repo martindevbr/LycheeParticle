@@ -1,0 +1,67 @@
+// Birds nest, sit on their eggs and feed their young, each species; also in the farm and by the Amazon.
+import "animal_kit.lych"
+import "../src/life/species.lych" as kinds
+
+struct Nesting {
+	eggs int
+	sat int
+	fed int
+}
+
+fn _nesting(s World, sp int, ticks int, hurry bool) Nesting {
+	f := s.fauna[sp]
+	r := Nesting{}
+	had := make(map[int]float)
+	seen := make(map[int]bool)
+	for t in 0..ticks {
+		if hurry { pass_tick(s) } else { sim_step(s) }
+		for a in s.animals {
+			if a.sp != sp { continue }
+			if a.state == 5 {
+				if !has(seen, a.id) { r.eggs += 1
+					seen[a.id] = true }
+				if hurry { a.age += 4 }       // the days of brooding pass faster
+				continue
+			}
+			if a.act == kinds.ACT_BROOD { r.sat += 1 }
+			if has(seen, a.id) {
+				if a.e - (had[a.id] or 1.0) > 0.12 { r.fed += 1 }
+				had[a.id] = a.e
+			}
+			if hurry && a.preg > 60 { a.preg = 60 }
+		}
+	}
+	return r
+}
+
+test "each bird that broods lays, sits on its eggs and feeds its young" {
+	n := 0
+	bad := 0
+	for sp, f in fauna_new() {
+		if !f.brood || f.mode != FLY || f.birth != 'o' { continue }
+		n += 1
+		s := meadow(3)
+		s.season = f.season % 9 % 4
+		s.base_temp = clampf(22.0, f.cold + 4.0, f.hot - 4.0)
+		for i in 0..s.n { s.t[i] = s.base_temp }
+		s.time = noon_of(f)
+		s.run_time = false
+		settle(s)
+		s.sealed = true
+		for q in 0..2 {
+			a := place(s, sp, 54.0 + float(q) * 14.0)
+			a.sex = q
+			a.e = 0.95
+			a.full = true
+			a.thirst = 0.0
+			a.age = int(f.life * DAY_TICKS * 0.35)
+		}
+		r := _nesting(s, sp, 6000, true)
+		if r.eggs == 0 || r.sat < 100 || r.fed == 0 {
+			bad += 1
+			println("${f.key}: eggs ${r.eggs}, sat ${r.sat}, fed ${r.fed}")
+		}
+	}
+	println("${n} species, ${bad} fail")
+	assert n >= 12 && bad == 0
+}

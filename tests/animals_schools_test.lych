@@ -1,0 +1,84 @@
+// A school keeps together, opens before a hunter so that nobody is near its mouth, and closes again.
+import "animal_kit.lych"
+import "../src/life/species.lych" as kinds
+
+// How far from the middle of the school most of its fishes are: three of four, for one may stay behind.
+fn sort_of(xs []float) []float {
+	out := xs[..]
+	sort(out, (a float, b float) => a < b)
+	return out
+}
+
+fn _spread(s World, sp int) float {
+	xs := make([]float, 0)
+	ys := make([]float, 0)
+	for a in s.animals { if a.sp == sp { append(xs, a.x)
+		append(ys, a.y) } }
+	if len(xs) < 4 { return 999.0 }
+	x := sort_of(xs)[len(xs) / 2]
+	y := sort_of(ys)[len(ys) / 2]
+	d := make([]float, 0)
+	for k in 0..len(xs) { append(d, abs(xs[k] - x) + abs(ys[k] - y)) }
+	return sort_of(d)[len(d) * 3 / 4]
+}
+
+test "every school splits before its hunter and joins again" {
+	all := fauna_new()
+	n := 0
+	for sp, f in all {
+		if !f.social || f.mode != SWIM || f.floor || f.way != kinds.STROKE || f.size > 11.0 { continue }
+		hunter := -1
+		for q, g in all { if g.mode == SWIM && !g.floor && g.way != WAIT && !g.lures && g.size > f.size && g.size < 40.0 && contains(map(g.prey, x => str(x)), str(sp)) { hunter = q
+			break } }
+		if hunter < 0 { continue }
+		n += 1
+		s := tank(5)
+		s.base_temp = clampf(22.0, f.cold + 4.0, f.hot - 4.0)
+		for i in 0..s.n { s.t[i] = s.base_temp }
+		s.time = noon_of(f)
+		s.run_time = false
+		settle(s)
+		s.sealed = true
+		for q in 0..8 {
+			a := place(s, sp, 84.0 + float(q % 4) * f.size)
+			a.y = 52.0 + float(q / 4) * f.size
+			a.e = 0.95
+			a.full = true
+			a.cool = 100000
+		}
+		for t in 0..400 { pass_tick(s) }
+		before := _spread(s, sp)
+		mx := 0.0
+		my := 0.0
+		for a in s.animals { mx += a.x / 8.0
+			my += a.y / 8.0 }
+		b := place(s, hunter, 40.0)
+		side := -1.0
+		if mx < 88.0 { side = 1.0 }
+		b.x = clampf(mx + side * 30.0, 12.0, float(W) - 12.0)
+		b.y = clampf(my, 34.0, 82.0)
+		b.e = 0.5
+		wide := 0.0
+		over := 0
+		under := 0
+		for t in 0..500 {
+			pass_tick(s)
+			wide = max(wide, _spread(s, sp))
+			if t < 240 {
+				up := 0
+				down := 0
+				for a in s.animals { if a.sp == sp && abs(a.x - b.x) < 45.0 { if a.y > b.y + 2.0 { down += 1 } else if a.y < b.y - 2.0 { up += 1 } } }
+				if min(up, down) > min(over, under) { over = up
+					under = down }
+			}
+		}
+		b.hp = 0.0
+		after := 999.0
+		for t in 0..2400 { pass_tick(s)
+			if t > 900 { after = min(after, _spread(s, sp)) }
+			for a in s.animals { a.e = max(a.e, 0.9) } }
+		println("${f.key} before ${all[hunter].key}: spread ${int(before)} to ${int(wide)} and ${int(after)}; over ${over} under ${under}")
+		assert wide > before * 1.25 && min(over, under) > 0 && after < before * 1.2 + 6.0
+	}
+	assert n >= 10
+}

@@ -30,6 +30,8 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change falling leaves, mist, light shafts | `web/ambient.js`; trunks and bark: `web/trunks.js`, `bark.js` |
 | change falling leaves, petals, seeds and fruit | `src/life/drift.lych`; who sheds and when is in `src/life/plants.lych` |
 | tell the page which plant a cell belongs to | `src/view/owners.lych` |
+| change spider webs | `src/life/webs.lych` |
+| change nests of bees, wasps and ants | `src/life/colony.lych` |
 | change digging and galleries | `src/life/gallery.lych` |
 | keep plants from hanging in the air, floating leaves | `src/life/hold.lych` |
 | change which animals come in from outside | `src/life/visit.lych` |

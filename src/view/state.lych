@@ -22,9 +22,15 @@ fn info(s World, stats bool, probe_text str) str {
 		if a.sick > 0 { sick = 1 }
 		ground := 0
 		if a.ground { ground = 1 }
-		append(xs, "[${a.id},${a.sp},${_r(a.x)},${_r(a.y)},${a.dir},${_r(length(s, a))},${a.state},${sick},${_r(age01(s, a))},${a.act},${_r(a.vy)},${ground}]")
+		append(xs, "[${a.id},${a.sp},${_r(a.x)},${_r(a.y)},${a.dir},${_r(length(s, a))},${a.state},${sick},${_r(age01(s, a))},${a.act},${_r(a.vy)},${ground},${a.load}]")
 	}
 	append(out, ",\"animals\":[${join(xs, ",")}]")
+	xs = make([]str, 0)
+	for w in s.webs { append(xs, "[${_r(w.x0)},${_r(w.y0)},${_r(w.x1)},${_r(w.y1)},${w.kind},${w.age},${_r(w.hurt)}]") }
+	append(out, ",\"webs\":[${join(xs, ",")}]")
+	xs = make([]str, 0)
+	for n in s.nests { append(xs, "[${_r(n.x)},${_r(n.y)},${n.kind},${n.sp},${_r(n.stock)}]") }
+	append(out, ",\"nests\":[${join(xs, ",")}]")
 	xs = make([]str, 0)
 	for b in s.bodies { append(xs, "[${b.kind},${_r(b.x)},${_r(b.y)},${_r(b.r)},${_r(b.a)},${_r(b.hx)},${_r(b.hy)},${b.id},${b.to}]") }
 	append(out, ",\"bodies\":[${join(xs, ",")}]")

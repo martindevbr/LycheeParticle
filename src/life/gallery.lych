@@ -4,6 +4,7 @@ import "../core/world.lych"
 import "species.lych"
 import "body.lych"
 
+const SAND_WAY = 2        // cells: how wide a hollow in sand may be, at any depth
 const MOST_DUG = 160     // one cell of so many of the world may be dug out
 const DUG_A_DAY = 4000   // and one of so many in a day by the animals
 const SHALLOW = 14       // so far under the turf there are only narrow ways, no chambers
@@ -78,6 +79,7 @@ fn dig(s World, x int, y int, r int) int {
 	n := 0
 	deep := depth_at(s, y * s.w + x) >= SHALLOW
 	if !deep { r = min(r, 1) }
+	if s.m[y * s.w + x] == M_AREIA { r = 0 }       // sand holds only a narrow way
 	most := 2 * r + 2
 	if deep { most = min(CHAMBER, most + 1) }
 	far := r + 2
@@ -86,14 +88,17 @@ fn dig(s World, x int, y int, r int) int {
 			if !inside(s, x + dx, y + dy) { continue }
 			i := (y + dy) * s.w + x + dx
 			if !is_soil(s, i) { continue }
-			if dx * dx + dy * dy > r * r + r / 2 {
+			sand := s.m[i] == M_AREIA
+			if dx * dx + dy * dy > r * r + r / 2 || sand && (dx != 0 || dy != 0) {
 				if s.m[i] == M_ORGANICO { s.m[i] = M_HUMUS }
+				if sand { s.ax[i] = max(s.ax[i], 30) }       // damp, or it would trickle in
 				s.ph[i] = RIGID
 				continue
 			}
 			// Never open a way for water from above.
 			if s.ph[i - s.w] == LIQUID || s.ph[i - 1] == LIQUID || s.ph[i + 1] == LIQUID || s.ph[i - 2 * s.w % s.n] == LIQUID { continue }
-			if min(hollow(s, i, 1), hollow(s, i, s.w)) > most { continue }
+			wide := min(hollow(s, i, 1), hollow(s, i, s.w))
+			if wide > most || sand && wide > SAND_WAY { continue }
 			clear(s, i)
 			n += 1
 		}
@@ -125,7 +130,9 @@ fn heap(s World, x int, n int) {
 				else if s.ph[i] != RIGID || s.m[i] <= M_RAIZ || s.m[i] > M_CORAL { break }
 			}
 			if at < 0 || !is_soil(s, at + s.w) { continue }
-			put(s, at, M_TERRA, s.t[at])
+			id := M_TERRA
+			if s.m[at + s.w] == M_AREIA { id = M_AREIA }
+			put(s, at, id, s.t[at])
 			s.ax[at] = 30
 			break
 		}
@@ -165,6 +172,7 @@ fn _room(s World, x float, y float, r int) {
 	for q in 0..long { dig(s, int(x + side * float(q)), int(y + fast_sin(float(q) * 0.5)), r) }
 	at := int(x + side * float(long + 2))
 	if !inside(s, at, int(y)) { return }
+	for q in -4..5 { if s.m[cell_at(s, float(at + q), y)] == M_AREIA { return } }       // no chamber in sand
 	if depth_at(s, int(y) * s.w + at) < SHALLOW + 2 { return }
 	for q in -2..3 { dig(s, at + q, int(y), 1) }
 }
@@ -178,8 +186,12 @@ fn mend_halls(s World) {
 		// A crumb with nothing over it is no roof any more.
 		if s.ph[i] == RIGID && s.ph[i - s.w] == GAS && len(s.held) == s.n && s.held[i] == 1 && is_soil(s, i) { s.held[i] = 0 }
 		if s.ph[i] != GAS || !is_soil(s, i + s.w) || !in_gallery(s, i) { continue }
-		if min(hollow(s, i, 1), hollow(s, i, s.w)) <= HALL || depth_at(s, i) >= SHALLOW { continue }
-		put(s, i, M_TERRA, s.t[i])
+		sand := s.m[i + s.w] == M_AREIA
+		wide := min(hollow(s, i, 1), hollow(s, i, s.w))
+		if sand { if wide <= SAND_WAY { continue } } else if wide <= HALL || depth_at(s, i) >= SHALLOW { continue }
+		id := M_TERRA
+		if sand { id = M_AREIA }
+		put(s, i, id, s.t[i])
 		s.ax[i] = 30
 		s.dug = max(0, s.dug - 1)
 		s.dug_from = max(0, s.dug_from - 1)      // what falls in does not allow more digging

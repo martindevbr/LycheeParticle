@@ -1,0 +1,52 @@
+// Ants: one finds food and carries a crumb home; the others learn the way and go in a line between the two.
+import "animal_kit.lych"
+import "../src/life/colony.lych"
+
+test "ants carry food to their hill, each one its crumb" {
+	n := 0
+	for f in fauna_new() {
+		if f.house != NEST_HILL || f.way != TRAIL { continue }
+		n += 1
+		for seed in 1..4 {
+			s := meadow(seed)
+			settle(s)
+			s.sealed = true
+			s.run_time = false
+			s.time = noon_of(f)
+			for i in 0..s.n { if s.m[i] == M_FLOR || s.m[i] == M_SEMENTE || s.m[i] == M_ORGANICO { clear(s, i) } }
+			for q in 0..8 {
+				a := place(s, fauna_find(s.fauna, f.key), 28.0 + float(q))
+				a.e = 0.55
+				a.thirst = 0.0
+			}
+			append(s.nests, Nest{sp: s.animals[len(s.animals) - 1].sp, kind: NEST_HILL, x: 24.5, y: float(GROUND) - 0.5})
+			brought := 0
+			carried := make(map[int]int)
+			wrong := 0
+			loaded := 0
+			for t in 0..7000 {
+				// A heap that does not end.
+				if t % 200 == 0 { for x in 60..67 { i := (GROUND - 1) * W + x
+					if s.ph[i] == GAS { if f.eats & EAT_WOOD != 0 { put(s, i, M_MADEIRA, 22.0)
+							s.ph[i] = RIGID } else { put(s, i, M_FOLHA, 22.0)
+							s.ph[i] = RIGID } } } }
+				was := make(map[int]int)
+				for a in s.animals { was[a.id] = a.load
+					a.e = min(a.e, 0.85) }
+				pass_tick(s)
+				for a in s.animals {
+					if a.load > 0 {
+						loaded += 1
+						carried[a.id] = a.load
+						if a.vx * (a.x - 24.5) > 0.05 * abs(a.x - 24.5) { wrong += 1 }
+					}
+					if (was[a.id] or 0) > 0 && a.load == 0 && abs(a.x - 24.5) < 4.0 { brought += 1 }
+				}
+			}
+			println("${f.key} ${seed}: brought ${brought}, by ${len(carried)} ants, away from home ${wrong} of ${loaded}, stock ${s.nests[0].stock}")
+			assert brought >= 3 && len(carried) >= 2 && wrong * 20 < loaded
+			assert s.nests[0].stock >= 3.0
+		}
+	}
+	assert n >= 3
+}
