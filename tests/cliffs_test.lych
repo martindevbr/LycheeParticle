@@ -1,0 +1,57 @@
+// The coral wall: its blocks, ledges and plates are one piece with the wall and stay where they are.
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/scene/land.lych"
+import "../src/phys/blast.lych"
+
+fn _stones(s World) []bool {
+	out := make([]bool, s.w * s.h)
+	for i in 0..s.w * s.h { out[i] = s.ph[i] == RIGID && s.ax[i] < 4096 && s.m[i] != M_PAREDE }
+	return out
+}
+
+fn _gone(s World, was []bool) []int {
+	n := 0
+	lost := 0
+	for i in 0..s.w * s.h { if was[i] {
+		n += 1
+		if s.ph[i] != RIGID { lost += 1 }
+	} }
+	return [n, lost]
+}
+
+test "the blocks and plates of the coral wall stay in place" {
+	for seed in 1..5 {
+		s := scene_make("paredao", seed)
+		was := _stones(s)
+		for k in 0..240 { sim_step(s) }
+		r := _gone(s, was)
+		n := r[0]
+		lost := r[1]
+		println("seed ${seed}: ${lost} of ${n}")
+		assert n > s.w * s.h / 8
+		assert lost * 50 < n
+	}
+}
+
+test "between the walls there is open water" {
+	for seed in 1..5 {
+		s := scene_make("paredao", seed)
+		wet := 0
+		for y in s.h / 5..s.h / 2 { if s.ph[y * s.w + s.w / 2] == LIQUID { wet += 1 } }
+		assert wet * 10 > (s.h / 2 - s.h / 5) * 7
+	}
+}
+
+test "an explosion is told to the page and blackens what stands around it" {
+	s := scene_make("paredao", 2)
+	x := 0
+	y := s.h / 2
+	was := make([]int, s.w * s.h)
+	for i in 0..s.w * s.h { was[i] = color_of(s, i, 0) }
+	explode(s, s.w / 12, y, 40.0)
+	assert len(s.booms) == 3
+	for i in 0..s.w * s.h { if s.ph[i] == RIGID && color_of(s, i, 0) != was[i] { x += 1 } }
+	println("blackened ${x}")
+	assert x > 40
+}

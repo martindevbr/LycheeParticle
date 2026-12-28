@@ -11,7 +11,7 @@ const LANDS = {
   taiga: [[.80, .50, .28], 1.8, "fir", "fir", "#3c5c5c", 1], montanha: [[.95, .62, .30], 2.4, "", "fir", "#4a6474", .9], tundra: [[.60, .34, .16], 1.3, "", "tuft", "#6c7868", .5], polo: [[.62, .36, .18], 2.6, "", "", "#86a4b4", 0],
   savana: [[.34, .22, .12], .6, "acacia", "acacia", "#8a7c50", .5], cerrado: [[.42, .26, .15], .8, "round", "acacia", "#7a7648", .7], caatinga: [[.46, .28, .16], 1.1, "tuft", "cactus", "#8c7452", .6], deserto: [[.50, .32, .18], .5, "dune", "dune", "#b08c5c", 0],
   pantano: [[.34, .24, .10], .6, "crown", "reed", "#4a6a50", .8], mangue: [[.34, .26, .16], .6, "crown", "crown", "#41684e", .9], fazenda: [[.50, .32, .16], .8, "round", "field", "#5c7a48", .5], jardim: [[.46, .30, .20], .7, "round", "round", "#4a7450", .8], campo: [[.52, .34, .19], .9, "round", "round", "#527a50", .3],
-  restinga: [[.30, .20, .13], .7, "", "palm", "#6a8470", .5], recife: [[.42, .32, .24], 1.4, "", "reef", "#2c6a80", 1], abismo: [[.4, .3, .2], 1.6, "", "", "#0c2836", 0], vulcao: [[.85, .45, .2], 2, "", "crown", "#5a5a58", .5],
+  restinga: [[.30, .20, .13], .7, "", "palm", "#6a8470", .5], recife: [[.42, .32, .24], 1.4, "", "reef", "#2c6a80", 1], paredao: [[.42, .32, .24], 1.4, "", "reef", "#2c6a80", 1], abismo: [[.4, .3, .2], 1.6, "", "", "#0c2836", 0], vulcao: [[.85, .45, .2], 2, "", "crown", "#5a5a58", .5],
 };
 const ANY = LANDS.campo;
 export const land = key => LANDS[key] || ANY;

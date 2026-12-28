@@ -1,0 +1,176 @@
+// Walls of rock under water, as divers love them: large blocks set on each other, with ledges for corals, roofs
+// for shy fish, and thin plates that grow out of the wall. The colours of the blocks are painted cell by cell.
+import "../core/world.lych"
+import "../core/ids.lych"
+
+const STONES = [0x5f7c82, 0x73929a, 0x4e6a72, 0x87a5a8, 0x5a757e]
+const PLATES = [0x9a62d8, 0x2f8fe0, 0x7f9a86, 0xc070d8, 0x38a8d0]
+const LEDGE = 0xe6e0d0
+
+fn _spot(x int, y int, seed int) float {
+	mut := (x * 374761393 + y * 668265263 + seed * 974711) & 0x7fffffff
+	mut = ((mut ^ (mut >> 13)) * 1274126177) & 0x7fffffff
+	return float((mut ^ (mut >> 16)) & 1023) / 1023.0
+}
+
+fn _cloud(x float, y float, seed int) float {
+	a := int(x)
+	b := int(y)
+	u := x - float(a)
+	v := y - float(b)
+	p := u * u * (3.0 - 2.0 * u)
+	q := v * v * (3.0 - 2.0 * v)
+	up := _spot(a, b, seed) * (1.0 - p) + _spot(a + 1, b, seed) * p
+	low := _spot(a, b + 1, seed) * (1.0 - p) + _spot(a + 1, b + 1, seed) * p
+	return up * (1.0 - q) + low * q
+}
+
+fn _shade(c int, f float) int {
+	if f < 1.0 { return mix_color(c, 0x0c2036, 1.0 - f) }
+	return mix_color(c, 0xe8f6fa, f - 1.0)
+}
+
+// One block, from x0 to before x1. Its face has few flat tones with hard borders, and the end is a side in shade.
+fn _block(s World, x0 int, y0 int, x1 int, y1 int, seed int) {
+	base := STONES[rnd(s) % len(STONES)]
+	wide := x1 - x0
+	high := max(1, y1 - y0)
+	side := x1 - max(3, wide / 5)
+	stands := rnd(s) % 5 < 2      // it stands out of the wall: light falls on its top
+	for y in max(1, y0)..min(y1, s.h - 1) { for x in max(1, x0)..min(x1, s.w - 1) {
+		i := y * s.w + x
+		put(s, i, M_GRANITO, clampf(s.base_temp, 3.0, 28.0))
+		n := _cloud(float(x + y / 2) / 11.0, float(y) / 17.0, seed)      // slanting facets
+		f := 1.0
+		if n > 0.60 { f = 1.16 } else if n < 0.36 { f = 0.86 }
+		f -= 0.09 * float((y - y0) * 3 / high)
+		if x >= side { f -= 0.20 }
+		if x == x0 || x == x1 - 1 || y == y1 - 1 { f -= 0.16 }
+		c := _shade(base, max(0.45, f))
+		if y - y0 < high * 2 / 3 && _cloud(float(x) / 6.0, float(y) / 4.0, seed + 5) > 0.88 { c = mix_color(c, 0xcfae98, 0.7) }
+		if stands && y - y0 < 3 { c = mix_color(c, LEDGE, 0.75 - 0.2 * float(y - y0)) }
+		_smooth(s, i, c)
+	} }
+}
+
+// The same look for rock that is there already: the block to which a place belongs is worked out from the place.
+fn stone_face(s World, x int, y int, seed int) {
+	row := (y + int(_cloud(float(x) / 60.0, 2.0, seed) * 9.0)) / 17
+	shift := int(_spot(row, 5, seed) * 30.0)
+	col := (x + shift) / 27
+	cut := 9 + int(_spot(col, row, seed + 1) * 12.0)      // each 27 columns are two blocks
+	at := (x + shift) % 27
+	left := at < cut
+	wide := 27 - cut
+	if left { wide = cut } else { at -= cut }
+	low := (y + int(_cloud(float(x) / 60.0, 2.0, seed) * 9.0)) % 17
+	n := _cloud(float(x) / 8.0, float(y) / 12.0, seed)
+	f := 1.0 + 0.10 * (_spot(col * 2 + wide, row, seed + 4) - 0.5) - 0.09 * float(low * 3 / 17)
+	if n > 0.60 { f += 0.16 } else if n < 0.36 { f -= 0.14 }
+	if at >= wide - max(3, wide / 5) { f -= 0.16 }
+	if low == 16 || at == 0 { f -= 0.16 }
+	c := _shade(STONES[int(_spot(col * 2 + wide, row, seed + 2) * 4.99)], max(0.45, f))
+	if low < 3 && _spot(col * 2 + wide, row, seed + 6) > 0.6 { c = mix_color(c, LEDGE, 0.70 - 0.2 * float(low)) }
+	_smooth(s, y * s.w + x, c)
+}
+
+// Paint without the grain that each cell has of its own.
+fn _smooth(s World, i int, c int) {
+	s.v[i] = 128
+	paint(s, i, c)
+}
+
+fn _open(s World, x int, y int) bool {
+	id := s.m[y * s.w + x]
+	return id == M_AGUA || id == M_AR
+}
+
+// Gives back the highest solid cell of each column.
+fn cliffs_build(s World, sea int, seed int) []int {
+	x := 1
+	while x < s.w - 1 {
+		wide := 16 + rnd(s) % 28
+		_block(s, x, s.h - 14 - rnd(s) % 20, min(x + wide, s.w - 1), s.h - 1, seed)
+		x += wide
+	}
+	// a tower in the open, lower than the walls
+	mid := s.w * 45 / 100 + rnd(s) % (s.w / 10)
+	for k in 0..4 { _block(s, mid - 6 - rnd(s) % 14, s.h - 30 - k * 14, mid + 12 + rnd(s) % 16, s.h - 12 - k * 14, seed) }
+	ends := make([]int, 0)      // x, y, way: where a wall ends in open water
+	for wall in 0..2 {
+		y := sea + 4
+		if wall == 0 { y = sea + 30 }
+		while y < s.h - 12 {
+			high := 15 + rnd(s) % 17
+			reach := s.w * 15 / 100 + int(_cloud(float(y) / 34.0, float(wall) * 9.0, seed + 3) * float(s.w) * 0.20) + rnd(s) % 18 + (y - sea) * s.w / s.h / 14
+			at := 0
+			drop := 0
+			while at < reach {
+				wide := min(17 + rnd(s) % 24, reach + 6 - at)
+				a := 1 + at
+				if wall == 1 { a = s.w - 1 - at - wide }
+				_block(s, a, y + drop, a + wide, y + high + 3 + rnd(s) % 5, seed + wall)
+				at += wide
+				if at > reach / 2 { drop += rnd(s) % 5 }
+			}
+			way := 1
+			edge := 1 + at
+			if wall == 1 {
+				way = -1
+				edge = s.w - 2 - at
+			}
+			append(ends, edge)
+			append(ends, y + drop + 5)
+			append(ends, way)
+			y += high
+		}
+	}
+	// plates, two to four over each other
+	for k in 0..len(ends) / 3 {
+		if rnd(s) % 4 == 0 { continue }
+		tip := clampi(ends[k * 3] + ends[k * 3 + 2] * 9, 2, s.w - 3)
+		over := ends[k * 3 + 1] - 6
+		if over < 2 || !_open(s, tip, over) || !_open(s, clampi(ends[k * 3] + ends[k * 3 + 2] * 2, 2, s.w - 3), over) || !_open(s, tip, over + 12) { continue }      // it needs open water around it
+		color := PLATES[rnd(s) % len(PLATES)]
+		for q in 0..2 + rnd(s) % 3 {
+			y := ends[k * 3 + 1] + q * 6
+			long := 8 + rnd(s) % 9
+			for row in 0..3 { for n in -2..long - row * 3 {
+				px := ends[k * 3] + n * ends[k * 3 + 2]
+				if px < 2 || px > s.w - 3 || y + row > s.h - 4 { continue }
+				i := (y + row) * s.w + px
+				if !_open(s, px, y + row) { continue }
+				put(s, i, M_GRANITO, clampf(s.base_temp, 3.0, 28.0))
+				_smooth(s, i, _shade(color, 1.22 - 0.30 * float(row)))
+			} }
+		}
+	}
+	// what looks up is pale, with a ragged lower border
+	ground := make([]int, s.w)
+	for x in 0..s.w {
+		ground[x] = s.h - 2
+		free := 0
+		first := true
+		for y in 1..s.h - 1 {
+			if _open(s, x, y) {
+				free += 1
+				continue
+			}
+			if first {
+				ground[x] = y
+				first = false
+			}
+			if free > 5 && s.m[(y + 3) * s.w + x] == M_GRANITO && y < s.h - 4 && !_open(s, x, y + 5) {
+				deep := 2 + int(_cloud(float(x) / 4.0, float(y), seed + 8) * 2.4)
+				for d in 0..deep + 1 {
+					if _open(s, x, y + d) { continue }
+					c := LEDGE
+					if d == deep { c = 0xaeb8b6 }
+					_smooth(s, (y + d) * s.w + x, c)
+				}
+			}
+			free = 0
+		}
+	}
+	return ground
+}

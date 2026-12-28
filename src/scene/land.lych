@@ -9,6 +9,7 @@ import "../life/organs.lych"
 import "../life/body.lych"
 import "../life/gallery.lych"
 import "../life/microbes.lych"
+import "cliffs.lych"
 
 struct Land {
 	key str
@@ -84,9 +85,10 @@ fn land_make(line str, seed int) World {
 	s.time = o["time"] or 0.36
 	_relief(s, l)
 	_fill(s, l)
+	if has(o, "cliffs") { l.ground = cliffs_build(s, l.sea, seed) }
 	_settle_soil(s, l)
 	chunks_all(s)
-	_sow(s, l)
+	if has(o, "cliffs") { _sow_ledges(s, l) } else { _sow(s, l) }
 	_crops(s, l)
 	chunks_all(s)
 	organs_bloom(s)
@@ -222,6 +224,7 @@ fn _fill(s World, l Land) {
 			if d >= soil { s.ph[i] = RIGID
 				if s.t[i] > 1000.0 { s.ph[i] = LIQUID } }
 			if id == l.rock && d >= soil + 5 && id != M_AREIA { paint(s, i, mix_color(mix_color(s.mats.c_solid[id], 0x1c1820, 0.18), s.mats.c_solid[id], shade * 1.4)) }
+			if has(o, "blocks") && (id == l.rock || id == M_CASCALHO) && s.ph[i] == RIGID { stone_face(s, x, y, n) }
 			if id == M_TERRA || id == M_HUMUS { s.ax[i] = int(o["wet"] or 34.0) }
 			if id == M_AGUA {
 				s.t[i] = -8.0
@@ -341,6 +344,44 @@ fn _sow(s World, l Land) {
 			k := grow_now(s, sp, x, g - 1, _age_part(s, f))
 			if k < 0 { continue }
 			taken[x] = 1 + f.high / 12
+			want -= 1
+		}
+	}
+}
+
+// On every ledge of a cliff, also under the next one: a floor with open water over it.
+fn _sow_ledges(s World, l Land) {
+	spots := make([]int, 0)
+	for x in 5..s.w - 5 {
+		free := 0
+		for y in 2..s.h - 1 {
+			i := y * s.w + x
+			if s.m[i] == M_AGUA && s.ph[i] == LIQUID { free += 1 } else {
+				if free > 9 && s.m[i + 3 * s.w] != M_AGUA { append(spots, i) }
+				free = 0
+			}
+		}
+	}
+	if len(spots) == 0 { return }
+	taken := make([]int, 0)
+	for kv in key_counts(l.plants) {
+		sp := plant_of(s, kv[0])
+		if sp < 0 { continue }
+		f := s.flora[sp]
+		want := (parse_int(kv[1]) or 1) * len(spots) / 420
+		tries := want * 9
+		while want > 0 && tries > 0 && len(s.plants) < MAX_PLANTS - 60 {
+			tries -= 1
+			i := spots[rnd(s) % len(spots)]
+			x := i % s.w
+			y := i / s.w
+			room := 1
+			if f.high > 9 { room = 2 }
+			free := true
+			for t in taken { if abs(t % s.w - x) <= room && abs(t / s.w - y) < 9 { free = false } }
+			if !free { continue }
+			if grow_now(s, sp, x, y - 1, _age_part(s, f)) < 0 { continue }
+			append(taken, i)
 			want -= 1
 		}
 	}

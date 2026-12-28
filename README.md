@@ -10,7 +10,7 @@ O motor é escrito em [Lychee](https://github.com/martindevbr/lychee) e compilad
 
 - **250 materiais** e os **118 elementos** da tabela periódica. O composto de dois elementos quaisquer é calculado pelas valências e eletronegatividades, e mais de duzentas reações têm regra própria.
 - **305 plantas, musgos, cogumelos e corais**, **242 animais de pequeno porte** e **81 micróbios**, cada um com temperatura, alimento e ciclo de vida próprios.
-- **33 cenários**: floresta, Amazônia, cerrado, savana, fazenda, recife, mangue, polo, vulcão, reator nuclear, placa de Petri, fontes hidrotermais, um parque de física e outros.
+- **34 cenários**: paredão de coral, floresta, Amazônia, cerrado, savana, fazenda, recife, mangue, polo, vulcão, reator nuclear, placa de Petri, fontes hidrotermais, um parque de física e outros.
 - **Mundo que cresce**: acrescente espaço à esquerda, à direita, para cima ou para baixo, até 2048 × 768 células. O terreno e a água continuam sozinhos.
 - **Componentes** para montar: bombas, filtros, aeradores, esteiras, ímãs, sensores, LEDs, diodos, portas lógicas, turbinas.
 - **Objetos com peso e rotação**: caixas, bolas, cordas, correntes, roda d'água, alavanca, mola, roldana e carrinho.
