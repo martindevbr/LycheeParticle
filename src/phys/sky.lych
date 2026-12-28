@@ -22,7 +22,7 @@ fn _hang(s World, x float, share float, wide float) float {
 
 fn _born(s World, x float, wet float) {
 	wide := between(s, 78.0, 168.0)
-	append(s.clouds, cloud_new(x, _hang(s, x, between(s, 0.05, 0.15), wide), wide, wide * wet, rndf(s) * 100.0))
+	append(s.clouds, cloud_new(x, _hang(s, x, between(s, 0.05, 0.15), wide), wide, holds(wide) / HEAVY * wet, rndf(s) * 100.0))
 }
 
 fn sky_first(s World) {
@@ -39,7 +39,7 @@ fn _shades(s World) {
 	for cx in 0..s.cw { s.cover[cx] = 0.0 }
 	for c in s.clouds {
 		half := c.wide * 0.5
-		thick := min(0.48, 0.20 + 0.22 * c.water / (c.wide * HEAVY) + 0.2 * share(c, c.soot))
+		thick := min(0.48, 0.20 + 0.22 * c.water / holds(c.wide) + 0.2 * share(c, c.soot))
 		for cx in clampi(int(c.x - half) / 4, 0, s.cw)..clampi(int(c.x + half) / 4 + 1, 0, s.cw) {
 			d := (float(cx) * 4.0 + 2.0 - c.x) / half
 			s.cover[cx] = max(s.cover[cx], thick * min(1.0, (1.0 - d * d) * 1.8))
@@ -61,16 +61,16 @@ fn sky_step(s World) {
 			c.water -= 0.05
 			c.wide -= 0.03
 		}
-		if s.weather >= 2 && c.water < c.wide * HEAVY * 1.2 { c.water += 0.25 }
+		if s.weather >= 2 && c.water < holds(c.wide) * 1.2 { c.water += 0.25 }
 		if s.weather >= 2 && c.wide < 180.0 { c.wide += 0.04 }      // called for by hand: wet air comes from beyond
-		for q in 0..4 { _drink(s, c) }
+		for q in 0..2 { _drink(s, c) }      // a wide cloud passes over much air: more would dry it and flood the land
 		if c.wide < 80.0 && s.weather != 1 && c.water > c.wide { c.wide += 0.05 }
 		_taste(s, c)
 		updraft(s, c)
 		brew(s, c)
-		full := c.water / (c.wide * HEAVY)
+		full := c.water / holds(c.wide)
 		if full > 1.0 { c.rains = true }
-		if full < 0.35 && s.weather < 2 && (s.tick > c.seeded || c.water < 2.0) { c.rains = false }
+		if full < 0.45 && s.weather < 2 && (s.tick > c.seeded || c.water < 2.0) { c.rains = false }
 		c.grey += (clampf(full, 0.0, 1.0) + float_of(s.weather == 4) * 0.5 + share(c, c.soot) * 0.6 - c.grey) * 0.012
 		if c.wide < 14.0 || c.x > float(s.w) + c.wide || c.x < 0.0 - c.wide { out = k }
 	}
@@ -84,7 +84,10 @@ fn sky_step(s World) {
 	if s.weather >= 2 { want = min(MOST_CLOUDS, 2 + s.w / 100) }
 	often := 500
 	if s.weather >= 2 { often = 40 }
-	if s.weather != 1 && len(s.clouds) < want && rnd(s) % often == 0 {
+	// Two that have melted together still count as two, or each new one would bring more water from outside.
+	sky := 0.0
+	for c in s.clouds { sky += c.wide }
+	if s.weather != 1 && len(s.clouds) < want && (s.weather >= 2 || sky < float(want) * 100.0) && rnd(s) % often == 0 {
 		x := -30.0
 		if speed < 0.0 { x = float(s.w) + 30.0 }
 		if s.weather >= 2 { x = rndf(s) * float(s.w) }      // they gather over the land
@@ -94,6 +97,9 @@ fn sky_step(s World) {
 	if s.tick & 7 == 0 || len(s.cover) != s.cw { _shades(s) }
 	_warmth(s)
 }
+
+// The water with which a cloud begins to rain. A very wide one is mostly thin, so its shower is no flood.
+fn holds(wide float) float { return HEAVY * (min(wide, 90.0) + max(0.0, wide - 90.0) * 0.25) }
 
 // How much of the water in it is something else, 0 to 1.
 fn share(c Cloud, much float) float { return clampf(much * 3.0 / (c.water + c.wide * 0.4), 0.0, 1.0) }
@@ -168,7 +174,7 @@ fn tainted(s World, x int, i int) {
 
 // Vapour high up under it becomes part of it.
 fn _drink(s World, c Cloud) {
-	if c.water > c.wide * HEAVY * 1.6 { return }
+	if c.water > holds(c.wide) * 1.6 { return }
 	cx := int(c.x + (rndf(s) - 0.5) * c.wide) / 4
 	if cx < 0 || cx >= s.cw { return }
 	at := (rnd(s) % max(3, s.ch / 4) + 1) * s.cw + cx
