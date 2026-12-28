@@ -108,7 +108,12 @@ fn _relief(s World, l Land) {
 		v := noise1(u / 170.0, n) * 0.62 + noise1(u / 58.0, n + 1) * 0.26 * rough + noise1(u / 19.0, n + 2) * 0.12 * rough
 		y := base + (v - 0.5) * 2.0 * amp
 		// Left and right shores, a mountain, a deep.
-		if has(o, "shore") { y -= max(0.0, 1.0 - u / (o["shore"] * float(s.w))) * (o["shoreh"] or 0.3) * float(s.h) }
+		if has(o, "shore") && _sandy(s, l) && o["shoreh"] * float(s.h) > o["shore"] * float(s.w) * 0.5 {
+			// Too steep for sand: a flat beach that ends in a wall of rock, as reefs have it.
+			wide := o["shore"] * float(s.w)
+			beach := float(l.sea) - 15.0 + min(u, wide) * 0.27 + max(0.0, u - wide) * 1.7 + (v - 0.5) * 8.0
+			y = min(y, beach)
+		} else if has(o, "shore") { y -= max(0.0, 1.0 - u / (o["shore"] * float(s.w))) * (o["shoreh"] or 0.3) * float(s.h) }
 		if has(o, "peak") {
 			d := abs(u / float(s.w) - o["peak"]) / (o["peakw"] or 0.2)
 			if d < 1.0 { y -= (1.0 - d) * (1.0 - d * 0.35) * (o["peakh"] or 0.4) * float(s.h) }
@@ -124,21 +129,49 @@ fn _relief(s World, l Land) {
 	}
 }
 
+fn _sandy(s World, l Land) bool { return l.top == M_AREIA && l.sea < s.h && has(l.opts, "shore") }
+
+// Columns where the ground falls away more steeply than loose sand can lie: 0; for the others how far
+// the next such place is. A step of a column or two may slide.
+fn _firm(s World, l Land) []int {
+	far := make([]int, s.w, 99)
+	if !_sandy(s, l) { return far }
+	run := 0
+	for x in 1..s.w {
+		steep := false
+		if x < s.w - 1 { for k in 1..6 {
+			low := l.ground[x] + 1 + k / 2
+			if x - k > 0 && l.ground[x - k] > low || x + k < s.w - 1 && l.ground[x + k] > low { steep = true }
+		} }
+		if steep { run += 1
+			continue }
+		if run > 6 { for k in x - run..x { far[k] = 0 } }
+		run = 0
+	}
+	for x in 1..s.w { far[x] = min(far[x], far[x - 1] + 1) }
+	for k in 1..s.w { x := s.w - 1 - k
+		far[x] = min(far[x], far[x + 1] + 1) }
+	return far
+}
+
 fn _fill(s World, l Land) {
 	o := l.opts
 	n := l.seed * 31 + 5
 	deep := int(o["soil"] or 14.0)
 	cave := o["caves"] or 0.0
+	firm := _firm(s, l)
 	for x in 1..s.w - 1 {
 		g := l.ground[x]
 		soil := deep + int(noise1(float(x) / 31.0, n + 3) * float(deep) * 0.6)
+		// On a steep slope the rock comes to the light, the sand lies above and below it.
+		if firm[x] == 0 { soil = -5 } else { soil = min(soil, 1 + firm[x]) }
 		beach := l.top == M_AREIA && l.sea < s.h && g > l.sea - 5
 		for y in g..s.h - 1 {
 			d := y - g
 			i := y * s.w + x
 			id := l.rock
 			shade := 0.5
-			if d < 2 { id = l.top } else if d < soil { id = l.under } else if d < soil + 5 { id = M_CASCALHO }
+			if d < 2 && soil > 0 { id = l.top } else if d < soil { id = l.under } else if d < soil + 5 { id = M_CASCALHO }
 			if beach && d < soil && l.under != M_ARGILA { id = M_AREIA }
 			if d >= soil + 5 {
 				// Seams follow the layers of the rock.

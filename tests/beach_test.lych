@@ -1,0 +1,38 @@
+// The ground beside and under every sea rests from the first tick: no sand that begins steeper than it can lie.
+import "../src/commands.lych"
+import "../src/sim.lych"
+import "../src/scene/land.lych"
+
+// The first earth or stone from above in each column; plants and litter do not count.
+fn _tops(s World) []int {
+	out := make([]int, s.w)
+	for x in 0..s.w {
+		y := 1
+		while y < s.h - 1 {
+			i := y * s.w + x
+			if (s.ph[i] == POWDER || s.ph[i] == RIGID) && (s.m[i] < M_RAIZ || s.m[i] > M_CORAL) && s.m[i] != M_ORGANICO { break }
+			y += 1
+		}
+		out[x] = y
+	}
+	return out
+}
+
+test "beaches and the bottom of the sea do not slide" {
+	bad := make([]str, 0)
+	for line in scene_lines() {
+		if !contains(line, " sea=") { continue }
+		key := split(line, "|")[0]
+		for seed in 1..4 {
+			s := scene_make(key, seed)
+			was := _tops(s)
+			for t in 0..300 { sim_step(s) }
+			now := _tops(s)
+			n := 0
+			for x in 2..s.w - 2 { if abs(was[x] - now[x]) > 2 { n += 1 } }
+			if n > s.w / 25 { append(bad, "${key} ${seed}: ${n} columns moved") }
+		}
+	}
+	for b in bad { println(b) }
+	assert len(bad) == 0
+}
