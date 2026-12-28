@@ -284,7 +284,14 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
   }
 
   // fire, lava and lamps
-  if (hot.a > 0.004) c = mix(c, hot.rgb / hot.a * (1.10 + 0.10 * sin(uTime * 3.0 + p.x * 0.3 + p.y * 0.25)), smoothstep(0.30 - aa, 0.42 + aa, hot.a / (hot.a + open + solid + what.a)));
+  vec4 near4 = textureLod(uGlow, uv + vec2(0.0, 1.6) / uSize, 1.6); float flame = 0.0;
+  if (near4.a > 0.01) { float all4 = 0.0; for (int j = -1; j < 5; j++) for (int i = -1; i < 2; i++) { int v = int(texelFetch(uPix, clamp(ivec2(p) + ivec2(i, j), ivec2(0), ivec2(uSize) - 1), 0).a * 255.0 + 0.5); if (v >> 5 == 4) { all4 += 1.0; if ((v & 31) == 24) flame += 1.0; } } flame = all4 > 0.0 ? step(0.5, flame / all4) : 0.0; }
+  if (flame > 0.5) {      // fire: tongues that lick upwards from the cells, with a bright core
+    vec2 q = p + vec2((noise(vec2(p.x * 0.45, p.y * 0.35 + uTime * 4.0)) - 0.5) * 2.0, 0.3); vec4 a = cubic(uGlow, q), b = cubic(uGlow, q + vec2(0.0, 1.5)), d = cubic(uGlow, q + vec2(0.0, 3.2)), s = a + b * 0.75 + d * 0.5;
+    float lick = noise(vec2(p.x * 1.15, p.y * 0.5 + uTime * 6.0)) * 0.65 + noise(vec2(p.x * 2.6, p.y * 1.1 + uTime * 9.0)) * 0.35, heat = s.a * (0.35 + 1.2 * lick), body = smoothstep(0.20, 0.20 + 0.16 + aa, heat), core = smoothstep(0.45, 1.15, heat);
+    vec3 tone = s.rgb / max(s.a, 0.01) * vec3(1.15, 0.80, 0.70); tone = mix(tone, vec3(1.10, 0.78, 0.26), core); tone = mix(tone, vec3(1.15, 1.08, 0.84), smoothstep(0.55, 1.0, core)); c = mix(c, tone, body * (0.55 + 0.45 * core));
+  }
+  else if (hot.a > 0.004) c = mix(c, hot.rgb / hot.a * (1.10 + 0.10 * sin(uTime * 3.0 + p.x * 0.3 + p.y * 0.25)), smoothstep(0.30 - aa, 0.42 + aa, hot.a / (hot.a + open + solid + what.a)));
   vec4 far_ = textureLod(uGlow, uv, 5.6); vec3 bloom = far_.r + far_.g + far_.b < 0.002 ? vec3(0.0) : soft(uGlow, uv, 1.5).rgb * 0.22 + soft(uGlow, uv, 3.0).rgb * 0.34 + soft(uGlow, uv, 4.4).rgb * 0.45;
   c += bloom * (1.0 - 0.35 * uDay * sun) + vec3(0.25, 0.85, 0.75) * smoothstep(0.05, 1.0, air.g) * 0.14;
 

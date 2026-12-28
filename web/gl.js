@@ -69,10 +69,10 @@ export function makeRenderer(canvas) {
   const names = Object.keys(tex), fbo = [gl.createFramebuffer(), gl.createFramebuffer()], PARTS = [["uMask", "uSolid", "uLiquid"], ["uGlow", "uSmoke", null]];
   gl.bindVertexArray(gl.createVertexArray());
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  let forms, sizes = {}, w = 0, h = 0, depth, hollow, both, bytes, lines, line = null, settle = 3, moved = false, lastTick = 0, raw = false, fresh = false, news = true, count = 0, horizon = 100, level = 100, info = null, water = [0.2, 0.5, 0.7];
+  let forms, sizes = {}, w = 0, h = 0, depth, hollow, open, stack, both, bytes, lines, line = null, settle = 3, moved = false, lastTick = 0, raw = false, fresh = false, news = true, count = 0, horizon = 100, level = 100, info = null, water = [0.2, 0.5, 0.7];
 
   function resize(f) {
-    w = f.w; h = f.h; depth = new Uint8Array(w * h); forms = new Uint8Array(w * h * 4); hollow = new Uint8Array(w * h); both = new Uint16Array(w * h); bytes = new Uint8Array(both.buffer); lines = new Float32Array(w * 4).fill(h); count = 0;
+    w = f.w; h = f.h; depth = new Uint8Array(w * h); forms = new Uint8Array(w * h * 4); hollow = new Uint8Array(w * h); open = new Uint8Array(w * h); stack = new Int32Array(w * h); both = new Uint16Array(w * h); bytes = new Uint8Array(both.buffer); lines = new Float32Array(w * 4).fill(h); count = 0;
     PARTS.forEach((part, n) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[n]);
       part.forEach((name, k) => {
@@ -148,6 +148,13 @@ export function makeRenderer(canvas) {
       let b = x; while (b < w && !wall(y * w + b)) b++;
       const wide = b - x, shut = x > 0 && b < w; let covered = 0; for (let k = x; k < b; k++) { roof[k] = Math.min(255, roof[k] + 1); if (roof[k] <= NEAR) covered++; }
       for (let k = x; k < b; k++) { const under = y - face[k]; if (shut && wide <= NEAR * 2 && under >= 2 && Math.min(k - x, b - 1 - k) < NEAR && (covered * 2 > wide || wide <= 14 && under > 3) && pix[(y * w + k) * 4 + 3] >> 5 !== 2) hollow[y * w + k] = 255; } x = b;
+    }
+    // a pocket of any size that no open way joins to the sky is a hollow too, when earth closes it in
+    open.fill(0); let n = 0; const go = i => { if (!open[i] && !wall(i)) { open[i] = 1; stack[n++] = i; } }; for (let x = 0; x < w; x++) for (let y = Math.min(h, face[x] - 12) | 0; y >= 0; y--) go(y * w + x);      // what lies well above the natural line is sky
+    const spread = () => { while (n) { const i = stack[--n], x = i % w; if (x) go(i - 1); if (x < w - 1) go(i + 1); if (i >= w) go(i - w); if (i + w < w * h) go(i + w); } }; spread();
+    for (let s = Math.max(0, y0 - 10) * w; s < w * h; s++) {
+      if (open[s] || wall(s)) continue; const from = []; let earth = 0, edge = 0; go(s); while (n) { const i = stack[--n], x = i % w; from.push(i); for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, i - w, i + w]) { if (j < 0 || j >= w * h) continue; if (wall(j)) { edge++; if (pix[j * 4 + 3] === 33 || j / w > face[j % w] - 1) earth++; } else go(j); } }
+      if (earth * 2 >= edge) for (const i of from) if (pix[i * 4 + 3] >> 5 !== 2) hollow[i] = 255;
     }
     for (let y = y0; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (!hollow[i] && wall(i) && (hollow[i - 1] === 255 || hollow[i + 1] === 255 || hollow[i - w] === 255 || hollow[i + w] === 255)) hollow[i] = 254; }      // up to under the edge of the walls
   }

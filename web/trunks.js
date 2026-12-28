@@ -78,13 +78,16 @@ export function makeTrunks() {
       if (root) P[0][1] = Math.max(P[0][1] + STEP / 2 + 0.5, Math.min(low + 1.8, P[0][1] + r[0] * 1.2));      // the foot reaches the lowest wood, also on a slope
       if (root && r[0] > 2.5) P[0][0] = P[1][0] = (P[0][0] + P[1][0]) / 2;      // and a wide one stands level
       if (root || trunk) { if (p.shape === "conifer") axes.push({ x: P.map(q => q[0]), y: P.map(q => q[1]), top: P[P.length - 1][1], foot: P[0][1] }); }
-      if (root && r[0] > 0.8) for (const side of [-1, 1]) for (const o of [0.55, 1]) {      // roots run out from the foot
+      if (root && r[0] > 0.8 && stands(P[0], r[0], pix, w, h)) for (const side of [-1, 1]) for (const o of [0.55, 1]) {      // roots run out from the foot
         const R = Math.min(r[0], 2.6), y = P[0][1], x = P[0][0] + side * (r[0] - R); strip([[x + side * R * 0.35 * o, y - R * 2.1 * o], [x + side * R * 0.9 * o, y - R * 0.7 * o], [x + side * R * (1.0 + o * 0.6), y + 0.1], [x + side * R * (1.3 + o * 1.3), y + 0.9]], [R * 0.45, R * 0.38, R * 0.26, 0.12], slot, 0);
       }
       const n = P.length - 1, R = r[n]; if (ends && R > 0.7 && n > 0) { const l = Math.hypot(P[n][0] - P[n - 1][0], P[n][1] - P[n - 1][1]) || 1, u = (P[n][0] - P[n - 1][0]) / l, v = (P[n][1] - P[n - 1][1]) / l; for (const [far, wide] of [[0.5, 0.85], [0.85, 0.55], [1, 0.15]]) { P.push([P[n][0] + u * R * far, P[n][1] + v * R * far]); r.push(R * wide); } }      // a thick end is round
       strip(P, r, slot, root ? 0.5 * Math.min(1, 2.2 / r[0]) : 0);
     }
   }
+
+  // Broad ground under a foot: a loose piece of a branch that hangs in a crown has none, and gets no roots.
+  function stands([x, y], r, pix, w, h) { const far = Math.ceil(r + 4), Y = Math.min(h - 1, y + 3 | 0); let n = 0; for (let d = -far; d <= far; d++) { const X = (x | 0) + d; if (X < 0 || X >= w || pix[(Y * w + X) * 4 + 3] >> 5 === 1) n++; } return n > far * 1.4; }
 
   // One line as a ribbon of triangles, through a smooth curve of its points.
   function strip(P, r, slot, flare) {

@@ -179,16 +179,21 @@ export function makePlants() {
       if (!to) { let a = 0, b = 0; for (let d = 1; d < 6; d++) { if (!a && raw[i - d] >>> 29 === 1) a = raw[i - d]; if (!b && raw[i + d] >>> 29 === 1) b = raw[i + d]; } if (a && b) to = a; } all[i] = to; }      // a stem in front of a wall leaves the wall
     for (const i of dust) if (raw[i] >>> 29 === 1) all[i] = raw[i - 1] >>> 29 === 2 ? raw[i - 1] : raw[i + 1] >>> 29 === 2 ? raw[i + 1] : 0;
     for (let k = 0; k < leafy.length; k += 2) { const i = leafy[k], v = raw[leafy[k + 1]]; if (raw[i] >>> 29 === 5) all[i] = leafy[k + 1] && v >>> 29 === 5 ? v : 0; }
-    corals.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); splashes.push(f, surface); ambient.push(f, out, surface);
+    corals.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); splashes.push(f, surface); ambient.push(f, out, surface, drops);
     return out;
   }
 
   // Small pockets of gas inside a liquid become round bubbles for draw(); the liquid closes over their cells.
+  const drops = [];
   let air = [], trace = [], near = null;
   function bubbles(all, raw) {
-    const found = [], n = raw.length - 3 * w, liquid = i => all[i] >>> 29 === 2;
+    drops.length = 0; const found = [], n = raw.length - 3 * w, liquid = i => all[i] >>> 29 === 2;
     for (let i = 3 * w, wet = -9; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
-      const c = all[i] >>> 29; if (c === 2) { wet = i; continue; } if (i - wet > 2) continue; const own = raw[i] >>> 29; if (own !== 0 && own !== 3) continue;
+      const c = all[i] >>> 29; if (c === 2) {      // a drop alone in the air is drawn as a streak by ambient.js
+        if (wet !== i - 1 && all[i + 1] >>> 29 !== 2 && drops.length < 900) { const over = all[i - w] >>> 29, under = all[i + w] >>> 29; if ((over === 0 || over === 3) && (under === 0 || under === 3)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, all[i]); all[i] = 0; continue; } }
+        wet = i; continue;
+      }
+      if (i - wet > 2) continue; const own = raw[i] >>> 29; if (own !== 0 && own !== 3) continue;
       const a = i - wet;
       const up = liquid(i - w) || liquid(i - 2 * w) || liquid(i - 3 * w); if (!up || !(liquid(i + 1) || liquid(i + 2))) continue;
       found.push([i % w + 0.5, (i / w | 0) + 0.5]); all[i] = all[i - a]; wet = i;
