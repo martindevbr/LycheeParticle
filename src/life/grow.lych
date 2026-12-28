@@ -274,8 +274,8 @@ fn _trunk(s World, k int, p Plant, f Flora, t Tip) bool {
 		if at == h * 2 / 5 { cactus_arm(s, k, p, f, x, y, 1, f.spread / 2 + 1, h / 4) }
 		if at == h * 3 / 5 { cactus_arm(s, k, p, f, x, y, -1, f.spread / 2 + 1, h / 4) }
 		if is_form(f, P_CANDLE) {
-			if at == h / 8 { cactus_arm(s, k, p, f, x, y, -1, f.spread / 2 + 3, h / 2) }
-			if at == h / 4 { cactus_arm(s, k, p, f, x, y, 1, f.spread / 2 + 4, h / 3) }
+			if at == h / 8 { cactus_arm(s, k, p, f, x, y, -1, f.spread / 2 + 2 + f.thick * 2, h / 2) }
+			if at == h / 4 { cactus_arm(s, k, p, f, x, y, 1, f.spread / 2 + 3 + f.thick * 2, h / 3) }
 		}
 		if t.left <= 0 { flower(s, k, p, x, y - 2, 1, "botao") }
 	}

@@ -144,8 +144,14 @@ fn food_bit(k str) int {
 }
 
 // Real length in cm to cells. In true measure an ant beside a squirrel would be a dot, so the span is pressed
-// together by one rule for all: the order of the kinds is the real one, and ten times longer is 3.5 times here.
-fn cells_of(cm float) float { return min(17.0, max(0.9, 1.58 * pow(max(0.01, cm), 0.55))) }
+// together by one rule for all: the order of the kinds is the real one, and ten times longer is 5 times here.
+fn cells_of(cm float) float { return min(17.0, max(0.9, 0.95 * pow(max(0.01, cm), 0.70))) }
+
+// Of butterflies the books give the span of the open wings; from the side they are half as long.
+fn _side_length(shape str, cm float) float {
+	if shape == "butterfly" { return cm * 0.5 }
+	return cm
+}
 
 fn fauna_new() []Fauna {
 	out := make([]Fauna, 0)
@@ -161,7 +167,7 @@ fn fauna_new() []Fauna {
 		h := p[13]
 		f := Fauna{
 			key: p[0], name: p[1], home: int(p[2][0]), shape: p[3], menu: split(p[4], ","),
-			cm: parse_float(p[5]) or 10.0, size: cells_of(parse_float(p[5]) or 10.0), speed: parse_float(p[6]) or 0.5, sight: parse_float(p[7]) or 40.0,
+			cm: parse_float(p[5]) or 10.0, size: cells_of(_side_length(p[3], parse_float(p[5]) or 10.0)), speed: parse_float(p[6]) or 0.5, sight: parse_float(p[7]) or 40.0,
 			litter: parse_int(p[8]) or 2, life: parse_float(p[9]) or 10.0, cold: parse_float(t[0]) or 0.0, hot: parse_float(t[1]) or 40.0,
 			c1: hex_color(c[0]), c2: hex_color(c[1]), group: p[12], awake: int(h[0]), social: h[1] == 'g', birth: int(h[2]), season: int(h[3]) - 48, desc: p[14]
 		}

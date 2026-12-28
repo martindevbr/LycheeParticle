@@ -34,7 +34,7 @@ mangueira|Mangueira|T|tree|46-60|4|26|5|256a34,3a8038,5e4634,e8d8a0,f0b028|12,42
 salgueiro|Salgueiro|T|willow|40-52|3|22|2|7fae46,9cc05a,6a5a40,-,-|-15,34|.75|90|selva|Ramos que pendem sobre a água.
 bambu|Bambu|T|stalk|44-60|1|5|0|6cab3c,94c254,9cb048,-,-|2,40|.5|30|selva|A planta que cresce mais depressa.
 samambaia|Samambaia|D|fern|8-12|1|8|0|3c8a3c,5ca44a,3c8a3c,-,-|6,34|.6|20|selva|Mais antiga que os dinossauros. Gosta de sombra.
-cacto|Mandacaru|S|cactus|22-34|3|10|0|3f7f4a,5a9a58,3f7f4a,f0f0e4,d83a5a|2,52|.02|120|campo|Guarda água no caule e aguenta meses de seca.
+cacto|Mandacaru|S|cactus|24-38|5|10|0|3f7f4a,5a9a58,3f7f4a,f0f0e4,d83a5a|2,52|.02|120|campo|Guarda água no caule e aguenta meses de seca.
 kelp|Alga kelp|A|kelp|30-58|1|3|0|5a7a2c,7c943a,5a6a28,-,-|2,28|0|20|agua|Florestas submarinas que crescem meio metro por dia.
 elodea|Elódea|A|kelp|10-20|1|2|0|3f9a44,62b454,3f8a3c,-,-|4,34|0|12|agua|Oxigena lagos e aquários.
 capim_mar|Capim-marinho|A|grass|7-13|1|2|0|3f8f4c,5ca85a,3f8f4c,-,-|8,32|0|12|agua|Berçário de peixes, pasto de tartarugas.
@@ -141,9 +141,9 @@ bromelia|Bromélia|D|fern|5-8|1|6|0|4a9448,d84a40,6a9a50,e83050,-|8,36|.4|20|sel
 agave|Agave|S|fern|7-11|1|7|0|6a9a90,88b4a8,6a9a90,-,-|-6,46|.03|60|deserto|Floresce uma única vez na vida e morre em seguida.
 babosa|Babosa|S|fern|5-8|1|5|0|6aa46c,88bc88,6aa46c,-,-|4,42|.05|25|jardim|O gel das folhas alivia queimaduras.
 welwitschia|Welwitschia|S|fern|4-6|1|11|0|5a8448,8a8a58,6a4a34,-,-|5,48|.02|300|deserto|Tem só duas folhas, que crescem por mais de mil anos no deserto da Namíbia.
-saguaro|Saguaro|S|cactus|44-62|4|14|0|4a7c48,649458,4a7c48,fcfcf0,d02c3c|-6,50|.02|200|deserto|Leva uns 70 anos para ganhar o primeiro braço.
-xique_xique|Xique-xique|S|cactus|14-22|2|10|0|5a8a58,74a068,5a8a58,f4e8f0,a83048|14,48|.02|60|campo|Assado sem espinhos, salva o gado nas secas da Caatinga.
-palma|Palma-forrageira|S|cactus|14-20|3|8|0|5a9a60,78b478,5a9a60,f4c020,c82858|4,46|.03|40|lavoura|Só abre os poros à noite para economizar água.
+saguaro|Saguaro|S|cactus|44-62|7|14|0|4a7c48,649458,4a7c48,fcfcf0,d02c3c|-6,50|.02|200|deserto|Leva uns 70 anos para ganhar o primeiro braço.
+xique_xique|Xique-xique|S|cactus|14-22|3|10|0|5a8a58,74a068,5a8a58,f4e8f0,a83048|14,48|.02|60|campo|Assado sem espinhos, salva o gado nas secas da Caatinga.
+palma|Palma-forrageira|S|cactus|20-28|3|8|0|5a9a60,78b478,5a9a60,f4c020,c82858|4,46|.03|40|lavoura|Só abre os poros à noite para economizar água.
 coroa_frade|Coroa-de-frade|S|cactus|4-5|4|2|0|4c8450,68a068,4c8450,e84870,f080a0|14,48|.02|60|campo|O gorro vermelho aparece quando ela fica adulta e para de crescer.
 mangue_vermelho|Mangue-vermelho|P|tree|32-46|3|20|4|3a7c38,54944a,7a4a38,f4f0c0,8a5a38|16,38|.9|100|mangue|Fica de pé na lama sobre raízes-escora. A semente germina ainda na árvore.
 mangue_preto|Mangue-preto|P|tree|28-40|2|17|4|5a8a54,8aa488,5a4c40,f8f8f0,-|14,38|.9|90|mangue|Respira por raízes que saem da lama como lápis.

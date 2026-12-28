@@ -168,11 +168,36 @@ fn cap_foot(f Flora, h int) int {
 
 // Out from the trunk, then straight up.
 fn cactus_arm(s World, k int, p Plant, f Flora, x int, y int, d int, out int, up int) {
-	n := max(1, f.thick / 2)
-	from := y
-	for q in 1..out + 1 { for r in 0..n { grow_cell(s, k, p, x + d * q, from + r, M_CAULE) } }
-	for q in 1..up + 1 { for r in 0..n { grow_cell(s, k, p, x + d * (out - r), from - q, M_CAULE) } }
-	if is_own(s, k, x + d * out, from - up) && in_bloom(s, f) { flower(s, k, p, x + d * out, from - up - 1, 0, "botao") }
+	// Out of the stem in a bow and then up, almost as stout as the stem, with a round tip.
+	r := max(1.0, float(f.thick) * 0.40)
+	far := float(out) + float(f.thick) * 0.5 + r
+	bow := min(far, r + 3.0)
+	long := far - bow + bow * 1.57 + float(up)
+	q := 0.0
+	cx := 0.0
+	cy := 0.0
+	for q < long {
+		if q < far - bow { cx = q
+			cy = 0.0 }
+		else if q < far - bow + bow * 1.57 {
+			a := (q - far + bow) / bow
+			cx = far - bow + fast_sin(a) * bow
+			cy = bow - fast_cos(a) * bow
+		}
+		else { cx = far
+			cy = bow + q - (far - bow + bow * 1.57) }
+		w := r
+		if long - q < r { w = sqrt(max(0.3, r * r - (r - long + q) * (r - long + q))) }
+		n := int(w + 1.0)
+		for yy in 0 - n..n + 1 { for xx in 0 - n..n + 1 {
+			if float(xx * xx + yy * yy) > w * w + 0.3 { continue }
+			grow_cell(s, k, p, x + int(float(d) * cx + 0.5) + xx, y - int(cy) - yy, M_CAULE)
+		} }
+		q += 0.7
+	}
+	tx := x + int(float(d) * far + 0.5)
+	ty := y - int(cy) - int(r)
+	if is_own(s, k, tx, ty) && in_bloom(s, f) { flower(s, k, p, tx, ty - 1, 0, "botao") }
 }
 
 // A ball grows as a whole row by row; a prickly pear puts one flat joint upon the other.
@@ -191,7 +216,7 @@ fn cactus_tip(s World, k int, p Plant, f Flora, t Tip) bool {
 		return true
 	}
 	// One flat joint for each tip: an oval that leans the way of the tip, and on its rim the next ones, in a fan.
-	long := max(5, h * 3 / 8)
+	long := max(6, h * 36 / 100)
 	cells := make([]int, 0)
 	dx := fast_sin(t.a)
 	dy := 0.0 - fast_cos(t.a)
@@ -211,7 +236,7 @@ fn cactus_tip(s World, k int, p Plant, f Flora, t Tip) bool {
 	t.x += dx * float(long)
 	t.y += dy * float(long)
 	if t.y > float(p.y - h + long) {
-		lean := between(s, 0.5, 0.8)
+		lean := between(s, 0.62, 0.95)
 		grow_tip(p, t.x - 1.0, t.y, clampf(t.a - lean, -1.1, 1.1), 2, 1.0, 0)
 		if rnd(s) & 3 != 0 || t.a == 0.0 { grow_tip(p, t.x + 1.0, t.y, clampf(t.a + lean, -1.1, 1.1), 2, 1.0, 0) }
 	}
