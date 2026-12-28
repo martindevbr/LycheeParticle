@@ -466,29 +466,8 @@ fn _drips(s World, i int) bool {
 	return j < s.n - s.w && s.ph[j] == GAS
 }
 
-// Inside a body of one liquid nothing is lighter, lower or free: there only what is dissolved moves.
-fn _within(s World, i int) bool {
-	id := s.m[i]
-	d := i + s.w
-	u := i - s.w
-	return s.m[d] == id && s.m[u] == id && s.m[i + 1] == id && s.m[i - 1] == id && s.ph[d] == LIQUID && s.ph[u] == LIQUID && s.ph[i + 1] == LIQUID && s.ph[i - 1] == LIQUID
-}
-
-fn _wander(s World, i int) {
-	if s.ax[i] == 0 || rnd(s) & 3 != 0 { return }
-	j := near4(s, i, rnd(s))
-	if s.m[j] == s.m[i] && s.ph[j] == LIQUID && s.ax[j] == 0 {
-		s.ax[j] = s.ax[i]
-		s.ax[i] = 0
-	}
-}
-
 fn _liquid(s World, i int, x int, y int, g float) {
 	w := s.w
-	if _within(s, i) {
-		if s.vel[i + w] == 0 || !_behind(s, i, i + w, x, y) { _wander(s, i) }
-		return
-	}
 	if _blown(s, i, x, y, 0.35) { return }
 	if g < 0.05 { return }
 	d := i + w
@@ -564,7 +543,14 @@ fn _liquid(s World, i int, x int, y int, g float) {
 		}
 		return
 	}
-	_wander(s, i)
+	// Solutions mix.
+	if s.ax[i] != 0 && rnd(s) & 3 == 0 {
+		j := near4(s, i, rnd(s))
+		if s.m[j] == s.m[i] && s.ph[j] == LIQUID && s.ax[j] == 0 {
+			s.ax[j] = s.ax[i]
+			s.ax[i] = 0
+		}
+	}
 }
 
 fn _gas(s World, i int, x int, y int, g float) {
