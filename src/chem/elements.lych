@@ -99,7 +99,7 @@ fn compound_in_water(s World, i int, j int) {
 	w := q.wat[id]
 	if w == "" || s.ph[j] != LIQUID { return }
 	if w == "sol" {
-		if s.m[j] != M_AGUA || s.ax[j] != 0 || !chance(s, max(0.08, q.loose[id])) { return }
+		if s.m[j] != M_AGUA || s.ax[j] != 0 || !chance(s, max(0.14, q.loose[id])) { return }
 		s.ax[j] = id
 		melt_away(s, i)
 		if id == M_NITRATO { s.nut[chunk_of(s, j)] += 2.0 }

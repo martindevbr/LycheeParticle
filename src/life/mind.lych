@@ -395,7 +395,7 @@ fn _danger(s World, a Animal, f Fauna) bool {
 	if a.state == 4 { see = see * 0.4 }
 	i := cell_at(s, a.x, a.y)
 	// Heat, smoke and poison.
-	if s.t[i] > f.hot + 12.0 || s.m[i] == M_FUMACA || s.tox[chunk_of(s, i)] > 0.4 {
+	if s.t[i] > f.hot + 12.0 || s.m[i] == M_FUMACA || s.tox[chunk_of(s, i)] > 0.4 || f.mode == SWIM && len(s.silt) == s.cn && s.silt[chunk_of(s, i)] > 0.45 {
 		a.state = 2
 		a.fear = 120
 		best := a.dir

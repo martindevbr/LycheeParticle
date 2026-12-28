@@ -320,7 +320,9 @@ fn _powder(s World, i int, x int, y int, g float) {
 	d := i + w
 	if s.ph[d] == GAS {
 		// Snow, ash, seeds and spores come down slowly.
-		if (s.m[i] == M_AGUA || s.mats.dens[s.m[i]] < 0.8) && rnd(s) & 3 != 0 {
+		slow := 3
+		if s.m[i] == M_ORGANICO || s.mats.dens[s.m[i]] >= 0.35 { slow = 1 }
+		if (s.m[i] == M_AGUA || s.mats.dens[s.m[i]] < 0.8) && rnd(s) & slow != 0 {
 			if rnd(s) & 3 == 0 {
 				j := i + 1 - (rnd(s) & 1) * 2
 				if s.ph[j] == GAS { _go(s, i, j, x, y) }
@@ -557,6 +559,80 @@ fn _head(s World, i int) float {
 	return weight
 }
 
+const TALL = 3           // steps of the surface up to here level out by themselves
+const DEEP = 90          // rows that are looked down along a wall of water
+
+// A wall of water does not stand: its weight presses the foot out and the top sinks. Cells go from the top
+// of a column to the bed beside it, more of them the higher the step, so a slope runs back into the lake.
+fn _slump(s World, i int, x int, y int, thick int) bool {
+	w := s.w
+	side := 1 - (rnd(s) & 1) * 2
+	for q in 0..2 {
+		if q == 1 { side = -side }
+		if s.ph[i + side] != GAS || x + side < 2 || x + side > w - 3 { continue }
+		drop := _step_down(s, i, side)
+		if drop < TALL { continue }
+		n := 1 + int(sqrt(float(drop)) * float(10 - thick) * 0.24)
+		if n > drop / 2 { n = drop / 2 }
+		// The foot runs ahead over the bed, the faster the higher the water stands.
+		ahead := 2 + drop / 3
+		done := 0
+		for k in 0..n {
+			a := i + k * w
+			if s.ph[a] != LIQUID || s.mv[a] == s.tick { break }
+			to := 0
+			o := i + side
+			for far in 0..1 + k % ahead {
+				if s.ph[o] != GAS || o % w < 2 || o % w > w - 3 { break }
+				d := _step_down(s, o - side, side)
+				if d <= k + 1 { break }
+				to = o + (min(d, drop) - 1) * w
+				if s.ph[to] != GAS { to = 0
+					break }
+				o += side
+			}
+			if to == 0 { break }
+			_go(s, a, to, x, y + k)
+			// It keeps what it fell through as speed along the bed.
+			if s.ph[to + w] == GAS { s.veh[to] = side * min(500, 90 + drop * 8) }
+			done += 1
+		}
+		if done > 0 {
+			if done > 2 { add_foam(s, chunk_of(s, i + side + (drop - 1) * w), 0.08) }
+			return true
+		}
+	}
+	return false
+}
+
+// How many cells of air lie beside the water from cell i down, as far as it is a wall of water. Drops that
+// fall there do not count as ground.
+fn _step_down(s World, i int, side int) int {
+	w := s.w
+	o := i + side
+	a := i
+	n := 0
+	for k in 0..DEEP {
+		if o >= s.n - w { break }
+		if s.ph[o] != GAS && !(s.ph[o] == LIQUID && s.ph[o + w] == GAS) { break }
+		n += 1
+		o += w
+		a += w
+	}
+	return n
+}
+
+// Is it part of a wall whose top is free to come down on this side?
+fn _in_wall(s World, i int, side int) bool {
+	a := i
+	for k in 0..DEEP {
+		if a < 3 * s.w || s.ph[a + side] != GAS { return false }
+		if s.ph[a] != LIQUID { return s.ph[a] == GAS && k > TALL }
+		a -= s.w
+	}
+	return true
+}
+
 fn _liquid(s World, i int, x int, y int, g float) {
 	w := s.w
 	if _blown(s, i, x, y, 0.35) { return }
@@ -572,6 +648,7 @@ fn _liquid(s World, i int, x int, y int, g float) {
 	}
 	if through_plants(s, i, x, y) { return }
 	if _behind(s, i, d, x, y) { return }
+	if s.ph[i - w] == GAS && thick < 6 && s.ph[d] == LIQUID && _slump(s, i, x, y, thick) { return }
 	if s.ph[d] == LIQUID && s.m[d] != s.m[i] && _sinks(s, i, d) && rnd(s) % 3 != 0 {
 		_go(s, i, d, x, y)
 		return
@@ -613,6 +690,7 @@ fn _liquid(s World, i int, x int, y int, g float) {
 				break
 			}
 		}
+		if j != i && thick < 6 && s.ph[i - w] == LIQUID && rnd(s) % 5 != 0 && _in_wall(s, i, side) { continue }      // see _slump
 		if lower || (j != i && s.ph[i - w] != GAS) {
 			_go(s, i, step, x, y)
 			return
@@ -825,4 +903,33 @@ test "oil and water lie level, under a floating thing too" {
 		}
 		assert most - least <= 1
 	}
+}
+
+test "a wall of water comes down as a slope" {
+	s := world_new(160, 80, 3)
+	for y in 30..79 { for x in 1..60 { put(s, y * 160 + x, M_AGUA, 20.0) } }
+	for k in 0..25 {
+		s.tick += 1
+		move_step(s)
+	}
+	tops := make([]int, 0)
+	n := 0
+	for x in 0..160 {
+		high := 0
+		for y in 1..79 { if s.ph[y * 160 + x] == LIQUID && s.ph[y * 160 + 160 + x] != GAS {
+			n += 1
+			if high == 0 { high = 79 - y }
+		} }
+		append(tops, high)
+	}
+	// Lower and lower towards the open side, no step as high as the lake was.
+	assert tops[20] > tops[52] && tops[52] > tops[80]
+	for x in 24..90 { assert tops[x - 4] - tops[x] < 26 }
+	for k in 0..700 {
+		s.tick += 1
+		move_step(s)
+	}
+	n = 0
+	for i in 0..s.n { if s.m[i] == M_AGUA { n += 1 } }
+	assert n == 49 * 59
 }

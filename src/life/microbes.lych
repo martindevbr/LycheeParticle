@@ -216,6 +216,7 @@ fn _live(s World, m Microbe, g Germ, day float) {
 	if off > 0.0 { m.e -= off * 0.002 }
 	sour := abs(s.ph_c[c] - g.acid) - 2.2
 	if sour > 0.0 && r != R_VIRUS { m.e -= sour * 0.01 }
+	if len(s.brine) == s.cn && s.brine[c] > 0.5 && r != R_TOUGH && r != R_VIRUS && g.key != "halobacterium" && g.key != "artemia" { m.e -= (s.brine[c] - 0.45) * 0.03 }
 	deed := s.germ_craft[m.sp]
 	if s.tox[c] > 0.1 && deed & CRAFT_POISON == 0 { m.e -= s.tox[c] * 0.01 }
 	if s.rad[c] > 0.5 && r != R_TOUGH { m.e -= s.rad[c] * 0.004 }

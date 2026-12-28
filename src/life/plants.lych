@@ -61,6 +61,7 @@ fn _live(s World, k int, p Plant, day float) {
 		if f.home == 'D' || f.home == 'R' { l = min(1.0, l * 2.5) }
 		light += l * min(1.5, s.co2[c]) * clampf(s.o2[c] * 4.0, 0.0, 1.0)
 		warm += s.t[i]
+		if len(s.brine) == s.cn { bad += max(0.0, s.brine[c] - 0.45) * 2.0 }
 		bad += s.tox[c] + s.rad[c] * 0.5 + max(0.0, abs(s.ph_c[c] - 7.0) - 2.5)
 		seen += 1
 		gain := l * float(len(from)) * 0.00025

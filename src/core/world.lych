@@ -478,6 +478,13 @@ struct World {
 	rifts []Rift     // open cracks (phys/volcano.lych)
 	baits []Bait     // food that was given (life/bait.lych)
 	hook Hook
+	// colour of the water (chem/stain.lych), all of chunks
+	stain []float    // how strong, 0 to 1, and which
+	stain_c []int
+	stain_seen []float
+	silt []float     // part of its cells with something afloat, and with salt
+	brine []float
+	staining int     // steps for which it still runs
 }
 
 fn world_new(w int, h int, seed int) World {

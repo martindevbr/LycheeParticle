@@ -1,0 +1,200 @@
+// What a cell of dye, soot, milk or salt does to the water around it. The cells that carry it (ax) are few;
+// here each chunk of water has a colour that they feed. It runs from chunk to chunk, sinks in plumes, and what
+// was only afloat comes down and leaves the water clear again. Mud takes the light and clogs the gills, brine
+// draws the water out of who is not made for it.
+import "../core/world.lych"
+
+const EVERY = 2              // ticks between two steps
+const HAZE = 0xe4eef0        // of strong brine
+const SEA = 0.12             // part of the cells with salt in sea water
+
+fn stain_ready(s World) {
+	if len(s.stain) == s.cn { return }
+	s.stain = make([]float, s.cn)
+	s.stain_c = make([]int, s.cn)
+	s.stain_seen = make([]float, s.cn)
+	s.silt = make([]float, s.cn)
+	s.brine = make([]float, s.cn)
+	s.staining = 40
+}
+
+fn stain_step(s World) {
+	stain_ready(s)
+	// Every chunk is counted once in 16 ticks.
+	for c in 0..s.cn { if (c + c / s.cw * 5 + s.tick) & 15 == 0 { _count(s, c) } }
+	if s.staining <= 0 || s.tick % EVERY != 0 { return }
+	s.staining -= 1
+	cw := s.cw
+	a := s.stain
+	for cy0 in 0..s.ch {
+		cy := s.ch - 1 - cy0
+		for cx in 0..cw {
+			c := cy * cw + cx
+			if s.n_water[c] == 0 {
+				a[c] = 0.0
+				continue
+			}
+			if cx < cw - 1 && (a[c] > 0.0 || a[c + 1] > 0.0) { _run(s, c, c + 1, (a[c] - a[c + 1]) * 0.08) }
+			if cy == s.ch - 1 || a[c] == 0.0 && a[c + cw] == 0.0 { continue }
+			// Down it goes faster, here more and there less: these are the plumes.
+			down := (a[c] - a[c + cw]) * 0.06
+			if a[c] > 0.0 && a[c + cw] < 0.8 { down += a[c] * 0.09 * _uneven(cx / 2, s.tick / 90) }
+			_run(s, c, c + cw, down)
+		}
+	}
+	for c in 0..s.cn {
+		if a[c] == 0.0 && s.stain_seen[c] == 0.0 { continue }
+		// On the ground it settles, in open water it only thins out.
+		keep := 0.9992
+		if c + cw < s.cn && s.n_water[c + cw] < 6 { keep = 0.992 }
+		a[c] = a[c] * keep - 0.00001
+		if a[c] < 0.0008 { a[c] = 0.0 } else { s.staining = max(s.staining, 40) }
+		if abs(a[c] - s.stain_seen[c]) > 0.012 || a[c] == 0.0 {
+			s.stain_seen[c] = a[c]
+			b := c / cw / 4 * s.bw + c % cw / 4
+			if len(s.drawn) == s.bn { s.drawn[b] = 1 }
+			q := c / cw * s.bw + c % cw / 4
+			if q < len(s.quiet) { s.quiet[q] = min(s.quiet[q], 1) }
+		}
+	}
+}
+
+fn _uneven(a int, b int) float { return float((a * 73856093 ^ b * 19349663) >> 7 & 255) / 255.0 }
+
+// From one chunk to the next, colour and all.
+fn _run(s World, from int, to int, q0 float) {
+	q := q0
+	a := from
+	b := to
+	if q < 0.0 {
+		a = to
+		b = from
+		q = -q
+	}
+	if q < 0.0002 || s.n_water[a] == 0 || s.n_water[b] < 4 { return }
+	q = min(q, s.stain[a])
+	if s.stain[b] <= 0.0 { s.stain_c[b] = s.stain_c[a] } else { s.stain_c[b] = mix_color(s.stain_c[b], s.stain_c[a], q / (s.stain[b] + q)) }
+	s.stain[a] = s.stain[a] - q
+	s.stain[b] = s.stain[b] + q
+}
+
+fn _count(s World, c int) {
+	if s.n_water[c] == 0 {
+		s.silt[c] = 0.0
+		s.brine[c] = 0.0
+		return
+	}
+	q := s.mats
+	n := 0.0
+	mud := 0
+	salt := 0
+	color := 0
+	cx := c % s.cw * 4
+	for y in c / s.cw * 4..c / s.cw * 4 + 4 { for i in y * s.w + cx..y * s.w + cx + 4 {
+		a := s.ax[i]
+		id := s.m[i]
+		much := 0.0
+		// A grain on its way through the water leaves a trail, and what floats on it bleeds into it.
+		if s.ph[i] == POWDER && q.tint[id] >= 0 && q.loose[id] > 0.0 && i < s.n - s.w && (s.mv[i] > s.tick - 16 || q.dens[id] < 1.0 && s.ph[i + s.w] == LIQUID) {
+			a = id
+			much = 0.05
+			if q.dens[id] < 1.0 { much = 0.2 }
+		}
+		else if s.ph[i] == POWDER && q.wat[id] == "sol" && s.mv[i] > s.tick - 16 {
+			salt += 1
+			a = id
+		}
+		else if id != M_AGUA || s.ph[i] != LIQUID || a <= 0 || a >= q.n { continue }
+		else if q.tint[a] >= 0 {
+			much = 0.16
+			if q.loose[a] > 0.0 && q.form[a] == POWDER && a != M_SABAO { mud += 1 }
+		}
+		else if q.fl[a] & (F_ACID | F_BASE) != 0 { much = 0.03 }
+		else if q.wat[a] == "sol" { salt += 1 }
+		if much == 0.0 { continue }
+		of := q.tint[a]
+		if of < 0 { of = q.c_liquid[a] }
+		if n == 0.0 { color = of } else { color = mix_color(color, of, much / (n + much)) }
+		n += much
+	} }
+	s.silt[c] = s.silt[c] + (float(mud) / 16.0 - s.silt[c]) * 0.2
+	s.brine[c] = s.brine[c] + (float(salt) / 16.0 - s.brine[c]) * 0.2
+	// Sea water is clear; more salt than that makes it pale and milky.
+	if salt > 4 {
+		k := float(salt - 4) * 0.05
+		if n == 0.0 { color = HAZE } else { color = mix_color(color, HAZE, k / (n + k)) }
+		n += k
+	}
+	if n == 0.0 { return }
+	s.staining = max(s.staining, 60)
+	aim := min(0.8, n)
+	if s.stain[c] >= aim { return }
+	more := (aim - s.stain[c]) * 0.4
+	if s.stain[c] <= 0.0 { s.stain_c[c] = color } else { s.stain_c[c] = mix_color(s.stain_c[c], color, more / (s.stain[c] + more)) }
+	s.stain[c] = s.stain[c] + more
+}
+
+// How much the light loses in a chunk: soot takes more than milk.
+fn stain_dark(s World, c int) float {
+	if len(s.stain) != s.cn || s.stain[c] < 0.02 { return 0.0 }
+	k := s.stain_c[c]
+	bright := float((k >> 16 & 255) + (k >> 8 & 255) + (k & 255)) / 765.0
+	return s.stain[c] * (0.7 - 0.45 * bright)
+}
+
+const RIVER = " lambari tilapia piranha cascudo piau neon acara_disco acara_bandeira barrigudinho beta kinguio candiru peixe_nuvens perca rodostomo coridora borboleta_bicuda mato_grosso ramirezi bagre_vidro itui_cavalo peixe_machado camarao_cereja axolote barata_agua aranha_agua sanguessuga planaria poliqueta_rio caramujo_agua triops "
+
+// What the water in a chunk does to an animal that breathes in it, for each look at its body.
+fn water_harm(s World, c int, key str) float {
+	if len(s.silt) != s.cn { return 0.0 }
+	bad := max(0.0, s.silt[c] - 0.25) * 0.006
+	bears := 0.75
+	if s.brine[c] > 0.3 && contains(RIVER, " " + key + " ") { bears = 0.3 }
+	if s.brine[c] > bears {
+		bad += (s.brine[c] - bears) * 0.012
+		say(s, "salmoura" + key, "A água ficou salgada demais: os peixes de rio perdem água pelo corpo.")
+	}
+	if s.silt[c] > 0.35 { say(s, "turvo", "A água turva entope as guelras e tira a luz das plantas.") }
+	return bad
+}
+
+fn _tank() World {
+	s := world_new(96, 64, 4)
+	for y in 10..63 { for x in 1..95 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+	for c in 0..s.cn { if c / s.cw >= 3 { s.n_water[c] = 16 } }
+	return s
+}
+
+fn _run_ticks(s World, n int) { for k in 0..n {
+	s.tick += 1
+	stain_step(s)
+} }
+
+test "soot colours the water around it, sinks and fades" {
+	s := _tank()
+	for y in 13..18 { for x in 40..56 { s.ax[y * 96 + x] = M_FULIGEM } }
+	_run_ticks(s, 60)
+	near := 4 * s.cw + 12
+	assert s.stain[near] > 0.02
+	for i in 0..s.n { s.ax[i] = 0 }
+	_run_ticks(s, 300)
+	deep := 0.0
+	wide := 0
+	for c in 0..s.cn {
+		if s.stain[c] > 0.004 { wide += 1 }
+		if c / s.cw > 9 { deep += s.stain[c] }
+	}
+	assert wide > 20 && deep > 0.0
+	_run_ticks(s, 9000)
+	for x in s.stain { assert x < 0.03 }
+}
+
+test "brine is pale and hurts fish of the river before those of the sea" {
+	s := _tank()
+	for y in 20..60 { for x in 1..95 { if (x + y) % 2 == 0 { s.ax[y * 96 + x] = M_SAL } } }
+	_run_ticks(s, 400)
+	c := 9 * s.cw + 10
+	assert s.stain[c] > 0.05 && s.brine[c] > 0.4
+	assert water_harm(s, c, "neon") > 0.0
+	assert water_harm(s, c, "palhaco") == 0.0
+}

@@ -1,5 +1,6 @@
 // The body of an animal: birth, growth, hunger and thirst, cold, poison, illness, death and what is left.
 // Decisions are in mind.lych, movement in walk.lych.
+import "../chem/stain.lych"
 import "../core/world.lych"
 import "../phys/light.lych"
 import "bio.lych"
@@ -185,7 +186,7 @@ fn _feel(s World, a Animal, f Fauna) bool {
 		if a.e > 0.9 { a.full = true }
 	}
 	hurt += s.tox[c] * 0.006 + max(0.0, s.rad[c] - 0.4) * 0.006
-	if mode == SWIM { hurt += max(0.0, abs(s.ph_c[c] - 7.2) - 2.2) * 0.006 }
+	if mode == SWIM { hurt += max(0.0, abs(s.ph_c[c] - 7.2) - 2.2) * 0.006 + water_harm(s, c, f.key) }
 	// What it stands in.
 	id := s.m[i]
 	if id != M_AR && id != M_AGUA {

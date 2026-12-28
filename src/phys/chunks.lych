@@ -1,6 +1,7 @@
 // The coarse grid: what each chunk of 4 × 4 cells holds, how open its borders are, how much light
 // passes and starts in it. Everything that works on chunks reads these sums. A quarter of the rows per
 // tick; where nothing moves the sums stay what they are, and the cells are looked at now and then.
+import "../chem/stain.lych"
 import "../core/world.lych"
 import "gadgets.lych"
 
@@ -174,6 +175,7 @@ fn _look(s World, cy int, bx int) {
 		s.n_solid[c] = solid
 		s.n_gas[c] = gas
 		s.temp[c] = temp / 16.0
+		if water > 0 { dark += stain_dark(s, c) }
 		s.trans[c] = clampf(1.0 - dark / 4.0, 0.05, 1.0)
 		s.er[c] = min(er, 1.6)
 		s.eg[c] = min(eg, 1.4)

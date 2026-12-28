@@ -1,4 +1,5 @@
 // The order of a tick. Each part is a module of its own; this file only calls them.
+import "chem/stain.lych"
 import "core/world.lych"
 import "phys/weather.lych"
 import "phys/volcano.lych"
@@ -40,6 +41,7 @@ fn sim_step(s World) {
 	move_step(s)
 	fall_step(s)
 	react_step(s)
+	stain_step(s)
 	electric_step(s)
 	rays_step(s)
 	bodies_step(s)
