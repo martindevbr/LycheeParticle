@@ -131,6 +131,7 @@ struct CatLife {
 	role str
 	size float
 	desc str
+	facts []str
 }
 
 struct CatScene {
@@ -231,7 +232,7 @@ fn catalog(s World) str {
 		b := "o"
 		if f.birth == 'm' { b = "m" }
 		if f.birth == 'v' { b = "v" }
-		append(c.animals, CatLife{key: f.key, name: f.name, group: f.group, shape: f.shape, c1: hex(f.c1), c2: hex(f.c2), color: hex(f.c1), birth: b, size: f.size, desc: f.desc})
+		append(c.animals, CatLife{key: f.key, name: f.name, group: f.group, shape: f.shape, c1: hex(f.c1), c2: hex(f.c2), color: hex(f.c1), birth: b, size: f.size, desc: f.desc, facts: ["Tamanho real: ${real_length(f.cm)}"]})
 	}
 	roles := ["light", "rot", "fix", "ferment", "methane", "chemo", "hunt", "graze", "tough", "virus", "germ"]
 	for g in s.germs { append(c.microbes, CatLife{key: g.key, name: g.name, role: roles[g.role], color: hex(g.color), size: g.size, desc: g.desc}) }

@@ -175,6 +175,7 @@ fn _animal(s World, a Animal) str {
 	if a.gen > 0 { append(lines, "Geração ${a.gen}") }
 	if a.preg > 0 { append(lines, "Grávida") }
 	if a.preg > 0 && f.birth != 'v' { append(lines, "Carregando ovos") }
+	append(lines, "Tamanho real: ${real_length(f.cm)}")
 	append(lines, "Comida favorita: ${food_name(s, f, a.taste)}")
 	if a.avoid > 0 { append(lines, "Aprendeu a evitar: ${food_name(s, f, a.avoid - 1)}") }
 	if a.sick > 0 { append(lines, "Doente: ${lower(s.germs[max(0, a.germ - 1)].name)}") }
@@ -207,6 +208,11 @@ fn food_name(s World, f Fauna, k int) str {
 	if k < 0 || k >= len(f.menu) { return "de tudo" }
 	if f.kinds[k] < 0 { return lower(s.fauna[-1 - f.kinds[k]].name) }
 	return _pick("folha:folhas,alga:algas,musgo:musgo,semente:sementes,fruto:frutos,flor:flores e néctar,plancton:plâncton,organico:restos orgânicos,carne:carne,madeira:madeira,raiz:raízes", f.menu[k], f.menu[k])
+}
+
+fn real_length(cm float) str {
+	if cm < 1.0 { return replace(num(cm * 10.0), ".", ",") + " mm" }
+	return replace(num(cm), ".", ",") + " cm"
 }
 
 fn _pick(table str, key str, other str) str {

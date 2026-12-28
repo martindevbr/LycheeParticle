@@ -1,4 +1,5 @@
 // The tables of animals and microbes as structs.
+import "std/math"
 import "../data/animals.lych"
 import "../data/microbes.lych"
 import "../data/gaits.lych"
@@ -89,6 +90,7 @@ struct Fauna {
 	climbs bool
 	nymph bool      // the larva lives in water
 	size float
+	cm float         // real length of a grown one
 	speed float
 	sight float
 	litter int
@@ -141,6 +143,10 @@ fn food_bit(k str) int {
 	return 0
 }
 
+// Real length in cm to cells. In true measure an ant beside a squirrel would be a dot, so the span is pressed
+// together by one rule for all: the order of the kinds is the real one, and ten times longer is 3.5 times here.
+fn cells_of(cm float) float { return min(17.0, max(0.9, 1.58 * pow(max(0.01, cm), 0.55))) }
+
 fn fauna_new() []Fauna {
 	out := make([]Fauna, 0)
 	lines := split(data_animals(), "\n")
@@ -155,7 +161,7 @@ fn fauna_new() []Fauna {
 		h := p[13]
 		f := Fauna{
 			key: p[0], name: p[1], home: int(p[2][0]), shape: p[3], menu: split(p[4], ","),
-			size: parse_float(p[5]) or 5.0, speed: parse_float(p[6]) or 0.5, sight: parse_float(p[7]) or 40.0,
+			cm: parse_float(p[5]) or 10.0, size: cells_of(parse_float(p[5]) or 10.0), speed: parse_float(p[6]) or 0.5, sight: parse_float(p[7]) or 40.0,
 			litter: parse_int(p[8]) or 2, life: parse_float(p[9]) or 10.0, cold: parse_float(t[0]) or 0.0, hot: parse_float(t[1]) or 40.0,
 			c1: hex_color(c[0]), c2: hex_color(c[1]), group: p[12], awake: int(h[0]), social: h[1] == 'g', birth: int(h[2]), season: int(h[3]) - 48, desc: p[14]
 		}
@@ -236,7 +242,7 @@ fn germ_find(g []Germ, key str) int {
 test "species tables" {
 	f := fauna_new()
 	assert len(f) >= 45
-	for x in f { assert x.size <= 12.0 && len(x.kinds) > 0 }     // small life, seen from near
+	for x in f { assert x.size >= 0.9 && x.size <= 17.0 && len(x.kinds) > 0 }     // small life, seen from near
 	j := f[fauna_find(f, "siri")]
 	assert j.mode == SWIM
 	assert germs_new()[0].role == R_LIGHT

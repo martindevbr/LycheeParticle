@@ -2,250 +2,251 @@
 //   key | name | home | shape | food | size | speed | sight | litter | life days | °C | colours | group | habits | description
 // home: W water, L land, A air, B both banks, S inside soil
 // food, by commas: folha alga musgo semente fruto flor plancton organico carne madeira, or keys of prey
-// size: length in cells; speed: cells per tick
+// size: real length of a grown one in cm, as it is drawn: birds with the tail, butterflies and bats from wing to
+//   wing, spiders and stars from leg to leg. species.lych makes cells of it. speed: cells per tick
 // habits, four letters: awake by D day, N night, C dawn and dusk, T always; g in groups or s alone;
 //   o egg, v live birth, m metamorphosis; season of mating 0 spring 1 summer 2 autumn 3 winter 9 any
 fn data_animals() str {
-	return "lambari|Lambari|W|fish|mosquito,mosca,efemera,formiga,plancton,alga,organico|5.8|.45|40|3|7|8,34|e8964a,fff0d8|agua|Dgo0|Peixe pequeno de cardume, base da cadeia alimentar.
-palhaco|Peixe-palhaço|W|fish|plancton,alga|5.5|.4|35|3|8|18,33|ff7a28,ffffff|agua|Dso9|Vive entre corais.
-cirurgiao|Peixe-cirurgião|W|fish|alga,plancton|9.1|.5|40|2|10|18,33|2858d8,f8d828|agua|Dgo9|Limpa as algas do recife.
-medusa|Água-viva|W|jelly|plancton|9.3|.15|25|2|8|6,32|d9a6e8,f4d8ff|agua|Tgo1|Sem cérebro nem coração há 500 milhões de anos.
-polvo|Polvo|W|octopus|siri,camarao,marisco|11.1|.4|60|2|12|6,30|b8543c,e89070|agua|Nso1|Oito braços, três corações e muita inteligência.
-cavalo|Cavalo-marinho|W|seahorse|plancton|6.6|.15|25|3|8|16,31|f0b83c,fae08c|agua|Dso1|Quem fica grávido é o pai.
-siri|Siri|W|crab|organico,carne,alga|6.9|.25|35|3|10|6,34|d8482c,f08060|agua|Nso1|O faxineiro do fundo.
-camarao|Camarão|W|shrimp|organico,plancton,alga|5.5|.3|30|4|6|8,33|f0a890,ffd8c8|agua|Ngo9|Limpa restos e alimenta todo mundo.
-estrela|Estrela-do-mar|W|star|organico,carne|7.9|.05|25|1|25|4,31|f07830,ffb070|agua|Tso0|Se perder um braço, cresce outro.
-sapo|Sapo|B|frog|mosquito,mosca,besouro,formiga,vagalume,grilo,minhoca|5.5|.6|45|4|12|6,36|5a8a3c,b8c868|terra|Nsm0|Vive entre a água e a terra.
-minhoca|Minhoca|S|worm|organico|6.1|.12|14|3|8|2,32|c87868,e0a090|solo|Nso9|Areja e aduba o solo.
-formiga|Formiga|L|ant|semente,organico,folha,carne|1.6|.3|40|5|5|6,44|5a2a1a,8a4a2a|terra|Dgo9|Carrega cinquenta vezes o próprio peso.
-besouro|Besouro|L|bug|madeira,organico,folha|2.5|.2|25|4|6|4,40|2a4a6a,5a8ab8|terra|Csm0|Recicla madeira morta.
-aranha|Aranha|L|spider|mosquito,formiga,borboleta,besouro|3.1|.35|35|3|7|4,42|3a3038,8a6a50|terra|Nso1|Controla os insetos.
-caracol|Caracol|L|snail|folha,musgo,organico|3.4|.05|20|3|10|2,34|b89060,e0c8a0|terra|Nso0|Devagar e sempre.
-lagarto|Lagarto|L|lizard|besouro,formiga,aranha,mosquito,borboleta|8.7|.6|50|3|12|12,46|7a8a4a,c0b070|terra|Dso1|Precisa do sol para se aquecer.
-rato|Rato|L|mouse|semente,fruto,organico|7.4|.6|45|5|7|-6,40|8a7a70,d8c8bc|terra|Ngv9|Espalha sementes e alimenta corujas.
-abelha|Abelha|A|bee|flor|2.1|.7|70|5|5|10,42|f0b820,2a2018|ar|Dgo0|Poliniza a maior parte do que comemos.
-borboleta|Borboleta|A|butterfly|flor|4.8|.4|50|4|5|10,40|3a8cf0,f0f4ff|ar|Dsm0|Leva pólen de flor em flor.
-mosquito|Mosquito|A|fly|organico,flor|1.6|.45|30|6|3|12,40|4a4a50,8a8a90|ar|Cgm1|Alimento de sapos, peixes e aranhas.
-vagalume|Vaga-lume|A|firefly|flor,organico|2|.3|35|4|5|12,38|d8f060,404030|ar|Ngm1|Pisca à noite à procura de par.
-beija_flor|Beija-flor|A|hummingbird|flor,mosquito|5.8|1.1|80|2|10|8,40|1f9a6a,c0f0d0|ar|Dso0|Bate as asas 80 vezes por segundo.
-sabia|Sabiá-laranjeira|A|bird|fruto,minhoca,besouro,semente|9.1|.8|80|3|12|-2,40|6a5a48,e07a30|ar|Dgo0|A ave símbolo do Brasil.
-tilapia|Tilápia|W|fish|alga,plancton,organico,mosquito|10.3|.4|45|3|9|14,38|8a9498,c8a0a0|agua|Dgo9|A mãe guarda os filhotes dentro da boca ao primeiro sinal de perigo.
-piranha|Piranha-vermelha|W|predfish|lambari,neon,mato_grosso,rodostomo,libelula,carne,semente|9.3|.7|50|3|10|20,34|7a8088,d83a2c|agua|Dgo0|Anda em cardume mais por medo dos predadores do que para caçar.
-cascudo|Cascudo|W|fish|alga,organico,madeira|9.5|.25|30|2|12|16,34|4a3c30,8a7454|agua|Nso0|Gruda nas pedras com a boca em ventosa e raspa o que cresce nelas.
-piau|Piau|W|fish|fruto,formiga,cupim,alga,organico|9.9|.5|45|3|10|15,34|a8a080,3a3830|agua|Dgo0|Três manchas no corpo ajudam a reconhecê-lo.
-neon|Neon|W|fish|plancton,mosquito,mosca_fruta|3.4|.45|30|4|5|20,32|20b0f0,e8282c|agua|Dgo9|A faixa brilhante mantém o cardume unido em rios escuros.
-acara_disco|Acará-disco|W|fish|plancton,poliqueta_rio,mosquito,organico,alga|7.2|.3|35|2|10|24,33|d87830,3a90b8|agua|Dgo9|Os filhotes comem o muco que cobre a pele dos pais.
-acara_bandeira|Acará-bandeira|W|fish|mosquito,mosca,barrigudinho,plancton,alga|6.6|.3|35|3|9|22,32|dcdcd4,2a2a30|agua|Dgo9|O corpo fino passa entre as plantas sem ser notado.
-barrigudinho|Barrigudinho|W|fish|mosquito,plancton,alga|3.6|.35|25|5|3|17,34|a0a088,f07838|agua|Dgv9|Devora larvas de mosquito e já nasce nadando.
-beta|Beta|W|fish|mosquito,mosca,mosca_fruta,plancton,organico|4.4|.3|30|3|4|21,34|3048c8,d82850|agua|Dso9|O macho faz um ninho de bolhas e luta para defendê-lo.
-kinguio|Kinguio|W|fish|mosquito,poliqueta_rio,alga,organico,plancton|7.2|.3|35|3|15|2,30|f07818,fcd8b0|agua|Dgo0|Selecionado na China há mais de mil anos a partir de uma carpa cinzenta.
-candiru|Candiru|W|eel|carne,organico|4.8|.6|25|3|5|21,34|c8c0b4,e0d8d0|agua|Nso0|Entra nas brânquias de bagres grandes para beber sangue.
-peixe_nuvens|Peixe-das-nuvens|W|fish|mosquito,plancton|3.6|.35|25|4|2|18,38|3a90c0,e05040|agua|Dso1|Vive em poças da Caatinga. Os ovos esperam no barro seco pela próxima chuva.
-perca|Perca|W|predfish|efemera,lambari,lagostim,mosquito,plancton|9.9|.6|50|4|10|1,27|7a8a40,e0602c|agua|Dgo0|Põe os ovos em longas fitas rendadas.
-sardinha|Sardinha|W|fish|plancton|7.2|.65|40|5|5|8,28|4a7898,dce4e8|agua|Dgo3|Milhares nadam como um só corpo para confundir o caçador.
-anchova|Anchoveta|W|fish|plancton|6.6|.6|40|5|4|9,26|5a8898,d8e0e0|agua|Dgo3|Sustenta a maior pesca de uma só espécie, na costa do Peru.
-arenque|Arenque|W|fish|plancton,krill|9.1|.65|45|5|8|-1,17|486a88,d8dce0|agua|Dgo0|Conversa com o cardume soltando bolhas à noite.
-capelim|Capelim|W|fish|plancton|7.2|.55|40|5|4|-2,13|6a8878,dce0dc|agua|Dgo1|Desova nas praias geladas e alimenta baleias, aves e focas.
-cavala|Cavala|W|predfish|anchova,plancton|10.8|1|60|4|9|7,29|2c7878,d8e4e4|agua|Dgo1|Sem bexiga natatória, precisa nadar o tempo todo.
-linguado|Linguado|W|flatfish|poliqueta,camarao,marisco|10.9|.4|35|3|12|4,28|a08860,e8e0d0|agua|Nso3|Um dos olhos migra para o outro lado da cabeça quando ele cresce.
-baiacu|Baiacu|W|fish|marisco,ourico,alga|8.3|.3|35|2|10|17,32|c8b468,f4f0e4|agua|Dso1|Engole água e vira uma bola. Seu veneno não tem antídoto.
-peixe_papagaio|Peixe-papagaio|W|fish|alga,organico|10.6|.5|45|2|12|20,32|20a8a0,f07898|agua|Dgo9|Rói o recife com o bico e produz areia branca de praia.
-peixe_borboleta|Peixe-borboleta|W|fish|plancton,alga|6.9|.45|40|2|8|21,32|f4d020,fcfcf4|agua|Dso9|Forma casais que ficam juntos por anos.
-peixe_anjo|Peixe-anjo-rainha|W|fish|alga,plancton|10.3|.45|45|2|12|20,31|f0c420,2070d0|agua|Dso9|Come esponjas que outros peixes não toleram.
-peixe_leao|Peixe-leão|W|predfish|camarao,donzela,palhaco|9.9|.4|45|4|12|18,32|b04030,f4e4d8|agua|Cso9|Invasor venenoso no Atlântico, já chegou à costa brasileira.
-peixe_cofre|Peixe-cofre|W|fish|alga,organico|7.2|.25|30|2|8|20,31|f8d020,2c2c2c|agua|Dso9|A carapaça quadrada dispensa músculos fortes e afasta mordidas.
-donzela|Donzela-azul|W|fish|plancton,alga|4.8|.5|30|4|5|20,32|2050e8,58a0f8|agua|Dgo9|Cultiva e defende seu próprio jardim de algas.
-cirurgiao_amarelo|Cirurgião-amarelo|W|fish|alga|7.4|.5|40|3|12|21,31|f8e020,fcf4a0|agua|Dgo9|Tem uma lâmina de cada lado da cauda. Vive no Havaí.
-limpador|Bodião-limpador|W|fish|organico,plancton|5.5|.5|35|2|5|20,32|3080e0,101820|agua|Dgo9|Abre um posto de limpeza onde até tubarões fazem fila.
-peixe_pedra|Peixe-pedra|W|predfish|camarao,donzela|9.9|.15|30|2|10|21,32|6a5444,a07858|agua|Nso1|O mais venenoso dos mares parece um pedaço do recife.
-peixe_voador|Peixe-voador|W|fish|plancton|9.3|1.1|50|4|4|19,31|3060a0,d0dcec|agua|Dgo1|Plana por mais de 200 metros acima das ondas.
-remora|Rêmora|W|fish|organico,carne,plancton|10.9|.6|40|2|8|18,31|5a6268,a8b0b4|agua|Dso1|Pega carona em tubarões com uma ventosa na cabeça.
-lanterna|Peixe-lanterna|W|fish|plancton|5.2|.45|30|5|4|2,22|384858,60d0f0|agua|Ngo9|Sobe à noite do fundo do mar na maior migração diária do planeta.
-diabo_negro|Diabo-negro|W|predfish|lanterna,camarao_fundo|7.9|.15|30|3|15|1,12|1c1818,70e8ff|agua|Tso9|A isca luminosa é acesa por bactérias. O macho se funde ao corpo da fêmea.
-peixe_vibora|Peixe-víbora|W|predfish|lanterna,camarao_fundo|9.3|.5|35|3|12|2,14|28303c,80c8e0|agua|Nso9|Os dentes são tão longos que não cabem na boca.
-peixe_bruxa|Peixe-bruxa|W|eel|carne,organico,poliqueta|10.9|.3|25|2|20|1,14|b08a90,d8b8b8|agua|Nso9|Limpa carcaças no fundo e se defende com baldes de muco.
-peixe_gelo|Peixe-gelo|W|predfish|krill,plancton|10.3|.35|40|2|14|-2,6|c8d8e0,8a98a4|agua|Tso2|O sangue é transparente, sem hemoglobina.
-bacalhau_polar|Bacalhau-polar|W|fish|plancton,krill|8.7|.45|40|4|7|-2,9|8a8878,d0ccc0|agua|Tgo3|Uma proteína anticongelante impede que seu sangue vire gelo.
-lula|Lula|W|squid|camarao,sardinha,lanterna|10.6|.85|60|4|3|4,30|e0a8a0,b85a60|agua|Ngo9|Foge a jato e deixa uma nuvem de tinta.
-lula_vampira|Lula-vampira|W|squid|organico,plancton|8.7|.2|30|2|10|2,10|6a1c28,3c80c0|agua|Tso9|Vive quase sem oxigênio e come a neve de restos que cai da superfície.
-sepia|Sépia|W|squid|camarao,siri|9.3|.5|50|3|4|9,28|b08a60,e4d0b0|agua|Dso0|Muda de cor em um instante, embora não enxergue cores.
-nautilo|Náutilo|W|squid|carne,camarao|8.3|.2|30|1|20|8,24|f4ece0,b85030|agua|Nso9|Regula a flutuação enchendo de gás as câmaras da concha.
-polvo_aneis|Polvo-de-anéis-azuis|W|octopus|camarao,poliqueta|6.9|.35|35|2|4|16,30|e8c050,2060f0|agua|Dso2|Do tamanho de uma bola de golfe, tem veneno para vinte pessoas.
-polvo_dumbo|Polvo-dumbo|W|octopus|poliqueta,plancton|8.7|.15|30|1|8|1,10|f0a890,f8d0c0|agua|Tso9|Bate nadadeiras que parecem orelhas a 4 mil metros de fundo.
-lagostim|Lagostim|W|lobster|organico,alga|5.5|.25|30|4|6|1,28|7a4a34,b87850|agua|Nso0|Nada para trás com um golpe da cauda.
-krill|Krill|W|shrimp|plancton,alga|4|.3|30|6|6|-2,12|f09080,f8c8b8|agua|Tgo1|Todos juntos, pesam mais que a humanidade.
-camarao_pistola|Camarão-de-estalo|W|shrimp|organico,alga|4|.3|25|3|4|16,32|7a9a58,e07840|agua|Tso9|Fecha a garra tão depressa que cria uma bolha quente como o Sol.
-camarao_fundo|Camarão-do-abismo|W|shrimp|organico,plancton|5.5|.25|25|4|6|1,14|d02828,f06850|agua|Tgo9|O vermelho some no escuro, onde essa cor não chega.
-tamarutaca|Tamarutaca|W|shrimp|siri,marisco,camarao|7.6|.4|50|2|15|18,31|28a070,f07030|agua|Dso9|Seu soco acelera como uma bala, e os olhos veem a luz polarizada.
-chama_mare|Chama-maré|B|crab|organico,alga|3.6|.35|40|4|4|15,38|4a5a70,f0a030|agua|Dgo1|O macho acena com uma garra gigante para chamar a fêmea.
-uca|Caranguejo-uçá|B|crab|folha,organico|5.5|.2|30|4|12|16,36|5a7a98,a83c48|agua|Dso1|Enterra folhas do mangue e aduba a lama.
-caranguejo_yeti|Caranguejo-yeti|W|crab|organico|7.2|.1|20|2|10|2,30|f4ecd8,d8ccb0|agua|Tgo9|Cultiva bactérias nos pelos das garras junto a fontes quentes.
-eremita|Caranguejo-eremita|W|crab|organico,alga|4.8|.2|30|3|10|10,32|c85030,e0c8a0|agua|Nso0|Muda de concha quando cresce, às vezes em fila com os vizinhos.
-ourico|Ouriço-do-mar|W|urchin|alga|5.5|.05|20|4|20|4,31|3c2048,7a4890|agua|Nso0|Sem predadores, devora florestas inteiras de kelp.
-estrela_sol|Estrela-girassol|W|star|ourico,marisco,carne|9.9|.15|30|3|20|2,18|e88040,9858a0|agua|Tso0|Com mais de vinte braços, é das estrelas mais velozes do mar.
-bolacha_praia|Bolacha-da-praia|W|urchin|organico,plancton|5.2|.05|15|3|8|10,31|a08a78,d8c8b8|agua|Nso1|Um ouriço achatado que vive meio enterrado na areia.
-pepino_mar|Pepino-do-mar|W|slug|organico,alga|9.1|.05|20|3|10|1,31|7a4c34,c08860|agua|Nso1|Em perigo, expulsa as tripas e depois cresce outras.
-lesma_mar|Lesma-do-mar|W|slug|alga|4.4|.06|20|3|3|12,31|3060e0,f8c820|agua|Dso9|Algumas guardam cloroplastos das algas e vivem de luz.
-marisco|Mexilhão|W|clam|plancton|4.4|.05|15|5|10|-1,31|28304c,6a78a0|agua|Tgo0|Prende-se à rocha com fios que colam até debaixo da água.
-ostra|Ostra|W|clam|plancton|5.5|.05|15|5|12|4,33|9a948a,e8e4dc|agua|Tgo1|Filtra 200 litros de água por dia e às vezes faz uma pérola.
-vieira|Vieira|W|clam|plancton|5.5|.35|30|4|10|2,27|e08a70,f4d4c4|agua|Dso1|Nada batendo as conchas e tem dezenas de olhos azuis.
-caramujo_cone|Caramujo-cone|W|snail|poliqueta,donzela|5.5|.06|25|2|10|20,31|b86830,f8f0e0|agua|Nso1|Atira um arpão venenoso que inspirou um analgésico.
-ctenoforo|Carambola-do-mar|W|jelly|plancton|5.5|.15|20|4|3|4,30|c8f0f0,f0a0e0|agua|Tso9|Nada com oito fileiras de cílios que refletem um arco-íris.
-poliqueta|Poliqueta|W|worm|organico,alga|6.4|.15|20|4|4|-2,31|c06858,60c0a0|agua|Nso0|Revira a areia do fundo e alimenta peixes e aves.
-isopode_gigante|Isópode-gigante|W|isopod|carne,organico|9.9|.15|30|2|25|1,14|b0a8b0,d8d0d8|agua|Tso9|Um exemplar em cativeiro passou cinco anos sem comer.
-mandarim|Peixe-mandarim|W|fish|plancton,poliqueta|4.4|.2|25|2|6|22,31|1468d8,f86c10|agua|Cso9|Não tem escamas: um muco amargo e colorido afasta quem tenta mordê-lo.
-idolo_mouro|Ídolo-mouro|W|fish|alga,organico,plancton|8.3|.45|40|2|8|21,31|f8f0d8,f8d020|agua|Dgo9|A longa fita das costas é um único raio da nadadeira.
-gatilho_picasso|Peixe-porco-picasso|W|fish|ourico,camarao,alga|8.7|.4|40|2|10|20,32|d8c8a0,1a3c78|agua|Dso9|Ergue um espinho em forma de gatilho para se travar dentro da toca.
-baiacu_espinho|Baiacu-de-espinho|W|fish|ourico,marisco,ostra|9.9|.25|35|2|12|19,32|c8a868,f8f4e8|agua|Nso1|Engole água, triplica de tamanho e levanta centenas de espinhos.
-gobio_fogo|Góbio-de-fogo|W|fish|plancton|4.8|.45|30|3|5|21,31|fdf6e6,e02c14|agua|Dso9|Paira diante da toca e some dentro dela ao menor susto.
-rodostomo|Rodóstomo|W|fish|mosquito,plancton,organico|3.8|.5|30|4|5|22,32|ccd4c0,e01c14|agua|Dgo0|O nariz vermelho empalidece quando a água não está boa.
-coridora|Coridora|W|fish|poliqueta_rio,organico,plancton|4.4|.3|25|3|7|18,32|bcb4a0,3a362c|agua|Dgo0|Revira a areia com os bigodes e sobe à superfície para engolir ar.
-borboleta_bicuda|Peixe-borboleta-bicudo|W|fish|poliqueta,plancton|7.9|.4|35|2|8|21,31|fcd820,15100e|agua|Dso9|O bico fino alcança o alimento no fundo das frestas do coral.
-grama_real|Grama-real|W|fish|plancton|4.8|.4|25|3|6|21,31|a030d8,fcc818|agua|Dgo0|Metade roxa, metade dourada, nada de barriga para o teto das grutas.
-antias|Antias|W|fish|plancton|6.1|.5|35|3|6|20,31|fc8c34,d868c8|agua|Dgo9|Quando o macho do cardume morre, a maior fêmea vira macho.
-cardinal_banggai|Cardinal-de-Banggai|W|fish|plancton|4.8|.3|25|2|5|22,31|dce0dc,121216|agua|Ngo9|O pai choca os ovos na boca por um mês, sem comer.
-saltador_lodo|Saltador-do-lodo|B|fish|mosca,mosquito,uca,organico,alga|6.4|.35|35|3|7|18,38|86805c,48a8e8|agua|Dso1|Anda na lama apoiado nas nadadeiras e respira pela pele molhada.
-mato_grosso|Mato-grosso|W|fish|mosquito,mosca,plancton,organico|3.6|.5|30|4|5|20,32|e84a24,17120f|agua|Dgo0|Tetra vermelho do Pantanal que belisca a cauda dos vizinhos.
-ramirezi|Ramirezi|W|fish|poliqueta_rio,mosquito,plancton,organico,alga|4.4|.3|30|3|4|24,34|f0d468,38b0f8|agua|Dso9|O casal cuida junto dos ovos e guia os filhotes pelo rio.
-bagre_vidro|Bagre-de-vidro|W|fish|mosquito,plancton|5.5|.35|25|3|7|20,31|d0e4e0,f0f8f4|agua|Dgo0|Transparente: dá para ver a espinha e o coração batendo.
-itui_cavalo|Ituí-cavalo|W|fish|poliqueta_rio,mosquito,plancton,organico|10.9|.4|40|2|11|21,33|100e12,f6f2ea|agua|Nso1|Sente o escuro com um campo elétrico fraco e nada igual para a frente e para trás.
-peixe_machado|Peixe-machado|W|fish|mosquito,mosca,formiga,efemera,vagalume,plancton|4|.3|30|3|5|3,20|b8d0d8,58c8f8|agua|Cgo9|As luzes da barriga apagam a própria sombra para quem olha de baixo.
-peixe_sapo|Peixe-sapo|W|predfish|camarao,donzela,cardinal_banggai|6.6|.12|35|3|8|19,31|f0b828,d85a28|agua|Tso9|Pesca com uma isca própria e engole a presa em seis milésimos de segundo.
-moreia_fita|Moreia-fita|W|eel|camarao,donzela|10.9|.35|35|2|14|21,31|1c50e0,f8d820|agua|Nso1|Nasce preta, vira macho azul e termina a vida como fêmea amarela.
-enguia_jardim|Enguia-de-jardim|W|gardeneel|plancton|9.9|.05|25|3|10|20,31|4a4640,f0ece0|agua|Dgo1|Centenas balançam na corrente como um jardim, sem soltar a toca.
-peixe_cachimbo|Peixe-cachimbo|W|seahorse|plancton|7.9|.2|25|3|5|18,31|d88c3c,fbe8c0|agua|Dso0|Parente esticado do cavalo-marinho: o pai também carrega os ovos.
-dragao_folhado|Dragão-marinho-folhado|W|seahorse|plancton,camarao|9.9|.12|30|2|9|12,24|c8a83c,e8d888|agua|Dso2|Parece uma alga à deriva e só existe no sul da Austrália.
-medusa_bussola|Água-viva-bússola|W|jelly|plancton,ctenoforo|9.5|.18|25|2|6|6,26|f0c890,8a4a20|agua|Tgo1|Dezesseis riscos no sino lembram a rosa dos ventos.
-cubomedusa|Cubomedusa|W|jelly|plancton,camarao|7.2|.4|40|2|4|20,33|c8e4f4,88b8e0|agua|Dso1|Tem 24 olhos, desvia de obstáculos e um veneno temido por banhistas.
-medusa_ovo|Água-viva-ovo-frito|W|jelly|plancton|9.1|.18|25|2|5|12,30|f8b030,f4f0dc|agua|Tgo1|Peixinhos se abrigam entre os braços curtos de pontas roxas.
-medusa_imortal|Água-viva-imortal|W|jelly|plancton|2.2|.15|20|3|30|10,31|d8f0f8,e84838|agua|Tgo9|Velha ou ferida, volta a ser pólipo e começa a vida de novo.
-camarao_limpador|Camarão-limpador|W|shrimp|organico,plancton|4.4|.25|30|3|6|20,31|e02818,fdf6ea|agua|Tso9|Dança com as antenas brancas para chamar peixes à limpeza.
-camarao_arlequim|Camarão-arlequim|W|shrimp|estrela,estrela_azul|3.8|.15|30|2|5|21,31|f8f4f0,5878d0|agua|Nso9|Caça em casal e vira estrelas-do-mar de costas para comer.
-camarao_cereja|Camarão-cereja|W|shrimp|alga,organico|3.1|.25|20|5|4|14,30|d81c20,f88878|agua|Dgo9|Passa o dia limpando algas, grão por grão.
-caranguejo_porcelana|Caranguejo-porcelana|W|crab|plancton,organico|3.1|.15|20|3|6|20,31|f8f0e4,c03828|agua|Tso9|Vive na anêmona e penteia a água com leques de cerdas.
-caranguejo_boxeador|Caranguejo-boxeador|W|crab|organico,plancton|2.8|.18|20|3|4|21,31|f0d8b8,6a2c1c|agua|Nso9|Segura uma anêmona em cada garra, como pompons que queimam.
-caranguejo_flecha|Caranguejo-flecha|W|crab|poliqueta,organico|5.5|.15|25|3|6|20,31|e0b878,7a3820|agua|Nso9|Corpo de ponta de seta sobre pernas três vezes mais longas.
-sabela|Verme-leque|W|fanworm|plancton,organico|7.2|.03|15|3|8|8,31|b85838,f4e4d0|agua|Tgo1|O leque de plumas filtra a água e some no tubo num piscar.
-verme_natal|Verme-árvore-de-natal|W|fanworm|plancton|3.6|.03|15|3|15|21,31|2868e0,f8b828|agua|Dgo1|Duas espirais coloridas saem de um túnel cavado no coral vivo.
-ofiuro|Ofiúro|W|star|organico,plancton|7.9|.2|20|4|8|2,31|b88050,5a3420|agua|Ngo1|Rema com os braços e solta um deles para escapar.
-estrela_azul|Estrela-azul|W|star|organico,alga|8.7|.04|20|1|15|22,31|2858e0,58a0f8|agua|Dso1|Um só braço perdido pode refazer a estrela inteira.
-crinoide|Lírio-do-mar|W|star|plancton,organico|8.3|.08|15|3|15|4,30|e8b020,a02828|agua|Ngo0|Parente das estrelas, abre os braços de pluma no alto do recife.
-ourico_lapis|Ouriço-lápis|W|urchin|alga,organico|6.9|.04|20|2|15|19,31|8a3020,e8b088|agua|Nso1|Os espinhos grossos prendem o corpo nas frestas durante o dia.
-dragao_azul|Dragão-azul|W|slug|medusa_imortal,plancton|3.1|.1|20|3|3|15,30|2060d8,e0f0fc|agua|Dso9|Flutua de barriga para cima e guarda o veneno das caravelas que come.
-dancarina_espanhola|Dançarina-espanhola|W|slug|organico,alga|9.9|.12|20|2|4|20,31|e02c30,f8d0c0|agua|Nso9|Ondula as abas vermelhas do manto e nada como uma saia rodada.
-cromodoris|Cromodóris|W|slug|organico|4|.05|15|3|3|19,31|3868e8,f8a018|agua|Dso9|As cores fortes avisam que o gosto é péssimo.
-ovelhinha_mar|Ovelhinha-do-mar|W|slug|alga|2.2|.04|15|3|3|20,31|48b858,f8f0f4|agua|Dso9|Come algas e guarda seus cloroplastos para viver da luz.
-sepia_flamejante|Sépia-flamejante|W|squid|camarao,poliqueta|5.2|.2|35|3|3|20,31|5a2434,f8d028|agua|Dso9|Caminha pelo fundo enquanto ondas de cor correm pela pele venenosa.
-lulinha_havaiana|Lulinha-havaiana|W|squid|camarao,plancton|3.4|.35|30|4|2|19,30|c89060,58c8b8|agua|Nso9|Bactérias brilhantes na barriga imitam o luar e escondem sua sombra.
-polvo_mimico|Polvo-mímico|W|octopus|siri,poliqueta,camarao|9.9|.35|45|2|3|20,31|7a4a30,f8ecd8|agua|Dso9|Finge ser linguado, peixe-leão ou cobra-marinha, conforme o inimigo.
-cauri|Cauri|W|snail|alga,organico|4.8|.04|15|3|8|20,31|c89050,fbf0dc|agua|Nso1|O manto cobre e lustra a concha, que já serviu de dinheiro.
-triops|Triops|W|isopod|organico,alga,plancton|4|.25|20|6|2|10,34|7a7c48,c8a868|agua|Dgo0|Quase igual há 200 milhões de anos: os ovos esperam décadas no pó seco.
-ra_touro|Rã-touro|B|frog|grilo,libelula,lagostim,besouro|7.4|.7|45|5|10|4,36|5a7a38,c8c878|terra|Nsm1|O coaxar lembra um boi. Trazida ao Brasil, virou praga.
-perereca|Perereca-de-olhos-vermelhos|B|frog|mosquito,grilo,mosca|4|.7|45|4|6|14,34|48b838,e83020|terra|Nsm1|Mostra cores vivas de repente e assusta quem ia mordê-la.
-ra_flecha|Rã-flecha-azul|L|frog|formiga,cupim,acaro|3.1|.5|35|2|8|14,33|2060e0,101828|terra|Dsm1|Carrega os girinos nas costas até a água das bromélias.
-sapo_cururu|Sapo-cururu|B|frog|besouro,formiga,grilo,barata|6.9|.4|45|6|15|10,40|8a6a48,c8b080|terra|Nsm0|Levado à Austrália para comer besouros, tomou conta do país.
-ra_floresta|Rã-da-floresta|B|frog|mosquito,efemera,aranha|4|.6|40|5|6|-20,28|8a5c3c,3c2820|terra|Dsm0|Congela no inverno, o coração para, e ela revive na primavera.
-salamandra|Salamandra-de-fogo|L|salamander|minhoca,lesma,besouro|7.9|.2|35|3|18|-5,26|181818,f8d010|terra|Nsm2|As manchas amarelas avisam que a pele tem veneno.
-axolote|Axolote|W|axolotl|lagostim,plancton,organico|9.1|.25|30|4|12|6,24|f4b8c0,e87890|agua|Nso3|Refaz pernas, coração e partes do cérebro sem nunca virar adulto.
-cecilia|Cobra-cega|S|worm|minhoca,cupim|10.6|.15|15|2|12|14,33|4a4a5c,8a8a9c|solo|Nso1|Um anfíbio sem pernas. Os filhotes se alimentam da pele da mãe.
-camaleao|Camaleão-pantera|L|lizard|grilo,gafanhoto,mosca|9.9|.08|60|4|8|13,36|28b878,e84830|terra|Dso1|Muda de cor mais por humor do que para se esconder.
-lagartixa|Lagartixa|L|lizard|mosquito,barata,mosca,aranha|6.4|.6|40|2|8|14,40|c8b8a0,8a7860|terra|Nso1|Sobe paredes com milhões de pelos minúsculos nos dedos.
-calango|Calango|L|lizard|formiga,cupim,gafanhoto|7.9|.8|50|3|7|13,47|6a6450,a89c80|terra|Dso1|Balança a cabeça para marcar território nas pedras quentes da Caatinga.
-diabo_espinhoso|Diabo-espinhoso|L|lizard|formiga|7.6|.15|35|2|12|14,48|c89850,8a4c2c|terra|Dso1|A pele canaliza o orvalho do deserto até a boca.
-periquito|Periquito-australiano|A|parrot|semente|7.9|.85|70|4|8|5,44|60c838,f0e030|ar|Dgo9|Forma nuvens de milhares no interior seco da Austrália.
-buraqueira|Coruja-buraqueira|A|owl|grilo,escaravelho,rato|8.9|.7|100|4|10|2,42|9a7c58,f0e4cc|ar|Cgo0|Mora em tocas e imita o som da cascavel.
-bem_te_vi|Bem-te-vi|A|bird|besouro,fruto,cigarra,mosca|8.7|.8|85|3|10|2,42|f0d020,6a5838|ar|Dso0|Enfrenta gaviões bem maiores para proteger o ninho.
-joao_barro|João-de-barro|A|bird|formiga,minhoca,besouro|8.1|.65|70|3|8|-4,40|b06c3c,e8c8a0|ar|Dso0|O casal constrói uma casa de lama com quarto e corredor.
-pardal|Pardal|A|bird|semente,organico,pulgao|7.2|.75|65|4|5|-25,42|8a6844,c8b8a0|ar|Dgo0|Acompanha a humanidade desde o começo da agricultura.
-canario|Canário-da-terra|A|bird|semente,folha|6.6|.75|65|3|9|4,40|f8d018,e87818|ar|Dgo0|O macho canta de madrugada para defender o território.
-tie_sangue|Tiê-sangue|A|bird|fruto,mosca,borboleta,mosquito,semente|7.9|.75|70|3|9|12,36|e01818,181414|ar|Dgo0|Só existe na Mata Atlântica. A fêmea é parda.
-uirapuru|Uirapuru|A|bird|formiga,aranha,cupim,mosquito,fruto|6.1|.6|60|2|7|20,35|7a5434,c87848|ar|Dso2|Segue formigas-de-correição para apanhar os insetos que fogem.
-pica_pau|Pica-pau-de-banda-branca|A|bird|larva_serra,formiga,cupim,fruto|8.7|.7|75|3|12|6,38|1c1818,e82418|ar|Dso0|Bate no tronco vinte vezes por segundo sem ferir o cérebro.
-chapim|Chapim-real|A|bird|semente,pulgao,mariposa_seda,aranha|6.4|.75|65|5|4|-40,32|f0dc40,20304c|ar|Dgo0|No inverno esconde e lembra centenas de sementes.
-cruza_bico|Cruza-bico|A|bird|semente|7.4|.8|70|3|6|-45,25|c83828,6a4840|ar|Dgo3|As pontas tortas se cruzam para abrir pinhas. Cria até no inverno.
-andorinha|Andorinha|A|bird|mosquito,mosca,mutuca|6.9|1.2|85|4|6|2,40|203868,e87850|ar|Dgo0|Come, bebe e apanha material para o ninho sem pousar.
-martim_pescador|Martim-pescador|A|bird|lambari,barrigudinho,neon|8.5|1.1|100|3|8|6,40|2878a0,f0e8dc|ar|Dso0|Seu bico inspirou a frente do trem-bala japonês.
-codorna|Codorna|L|hen|semente,formiga|8.1|.55|50|6|4|-5,38|a08860,e8d8b8|terra|Dgo0|Prefere correr pelo capim a voar.
-porco_india|Porquinho-da-índia|L|mouse|folha,semente,fruto|9.1|.5|40|3|7|2,32|c87838,fcf4e8|terra|Dgv9|Quando feliz, dá pulinhos no ar.
-esquilo|Esquilo|L|squirrel|semente,fruto,flor|8.5|.95|75|3|8|-35,34|b85c28,f8ece0|terra|Dsv0|Esquece parte das nozes enterradas, e elas viram árvores.
-caxinguele|Caxinguelê|L|squirrel|semente,fruto|8.3|.95|70|2|8|8,38|8a5c30,d89858|terra|Dsv0|Abre coquinhos duros das palmeiras da Mata Atlântica.
-lemingue|Lemingue|L|mouse|musgo,folha,semente|6.6|.55|35|7|2|-55,18|a87840,3c2c20|terra|Tgv9|A população explode a cada quatro anos e sustenta o Ártico.
-ourico_terra|Ouriço-cacheiro|L|hedgehog|besouro,minhoca,lesma,lagarta|8.7|.35|40|4|6|-10,34|7a6450,e8d8c0|terra|Nsv0|Enrola-se numa bola com cinco mil espinhos.
-morcego|Morcego-orelhudo|A|bat|mosquito,mosca,besouro|5.5|1|50|1|18|-8,38|5a4434,a08468|ar|Ngv0|Come centenas de mosquitos por hora guiado pelo eco.
-morcego_fruta|Morcego-das-frutas|A|bat|fruto,flor|6.4|.9|55|1|14|12,38|6a5040,d8c0a0|ar|Ngv0|Replanta a floresta ao soltar sementes em pleno voo.
-morcego_pescador|Morcego-pescador|A|bat|lambari,barrigudinho,besouro|6.4|.95|60|1|12|16,38|d07830,f0c088|ar|Ngv3|Percebe pelo eco a ondulação de um peixe na superfície.
-toupeira|Toupeira|S|mouse|minhoca,larva_serra|6.9|.35|15|4|5|-15,28|2c2828,e0a098|solo|Tsv0|Nada pela terra a quatro metros por hora.
-sauva|Saúva|L|ant|folha,flor|1.9|.3|40|7|6|10,42|8a3c1c,b85c30|terra|Ngm1|Corta folhas para cultivar o fungo que come.
-correicao|Formiga-de-correição|L|ant|grilo,barata,aranha,organico|1.8|.4|35|7|5|14,38|5a2010,8a3820|terra|Dgm9|Não faz ninho fixo: a colônia monta um abrigo com os próprios corpos.
-cupim|Cupim|L|ant|madeira,folha,organico|1.6|.2|20|7|8|10,44|e8d0a0,a86c38|terra|Tgo0|Constrói torres com ventilação. A rainha vive décadas.
-joaninha|Joaninha|L|ladybug|pulgao,flor|1.6|.3|35|5|4|0,38|e02020,181818|terra|Dsm0|Uma só devora milhares de pulgões e protege a horta.
-escaravelho|Rola-bosta|L|bug|organico|3.1|.25|45|3|6|8,44|1c1c24,40405c|terra|Nsm1|Anda em linha reta guiando-se pela Via Láctea.
-besouro_rinoceronte|Besouro-rinoceronte|L|bug|organico,fruto,madeira|4|.2|30|3|6|14,38|3c1c10,7a3c20|terra|Nsm1|Levanta cem vezes o próprio peso.
-larva_serra|Serra-pau|L|bug|madeira,folha|4|.2|25|3|7|5,38|6a5844,c0a880|terra|Nsm1|Passa anos como larva dentro do tronco e poucas semanas adulto.
-bombardeiro|Besouro-bombardeiro|L|bug|lesma,lagarta,organico|2.2|.35|35|4|5|4,40|2850a0,e07820|terra|Nsm0|Dispara do traseiro um jato químico a 100 graus.
-gorgulho|Gorgulho|L|bug|semente,folha|1.6|.15|20|6|3|6,40|5a3c24,8a6844|terra|Dgm9|Fura grãos com a tromba e põe um ovo em cada furo.
-barata|Barata|L|bug|organico,madeira,fruto|3.6|.65|35|6|5|10,42|7a3818,b06830|terra|Ngo9|Sobrevive uma semana sem cabeça.
-grilo|Grilo|L|grasshopper|folha,organico,semente|2.8|.5|40|6|3|6,42|3c2818,7a5834|terra|Nso1|Canta esfregando as asas, mais rápido quando faz calor.
-gafanhoto|Gafanhoto|L|grasshopper|folha,flor|4|.8|50|6|3|8,46|7a9a38,c8a850|terra|Dgo1|Em multidão muda de cor e vira nuvem que devora lavouras.
-esperanca|Esperança|L|grasshopper|folha,flor,semente|4|.5|40|4|4|12,38|48b838,80d868|terra|Nso1|Imita uma folha até nas nervuras e ouve com as pernas.
-louva_deus|Louva-a-deus|L|mantis|gafanhoto,mosca,borboleta,grilo|4.8|.45|60|5|4|8,40|60a840,a0c870|terra|Dso2|Ataca em cinco centésimos de segundo e gira a cabeça para olhar.
-bicho_pau|Bicho-pau|L|mantis|folha|6.9|.08|25|3|5|12,38|7a6034,a08850|terra|Nso9|Balança ao vento como um galho. Muitas fêmeas dispensam o macho.
-cigarra|Cigarra|A|fly|folha,madeira|3.6|.5|45|4|8|12,42|4a6a38,a0a860|ar|Dso1|Vive anos sob a terra e canta poucas semanas ao sol.
-barbeiro|Barbeiro|L|bug|carne,organico|2.8|.25|30|3|5|14,42|2c2420,e07038|terra|Nso9|Suga sangue à noite e pode transmitir a doença de Chagas.
-pulgao|Pulgão|L|bug|folha|1.2|.08|15|8|2|2,36|80c050,b0e080|terra|Dgv0|As fêmeas se clonam. Formigas os criam em troca de açúcar.
-maria_fedida|Maria-fedida|L|bug|folha,fruto,semente|2.2|.25|30|4|3|8,42|589838,88b858|terra|Dso1|Solta um cheiro forte quando é incomodada.
-patinador|Patinador-de-água|B|bug|mosquito,mosca,organico|2.2|.6|40|4|3|4,38|3c3830,807868|terra|Dgo0|Anda sobre a superfície dos lagos sem se molhar.
-barata_agua|Barata-d'água-gigante|W|waterbug|barrigudinho,camarao,neon|5.5|.4|40|4|5|12,36|6a4c2c,a08050|agua|Nso1|O macho carrega os ovos colados nas costas.
-libelula|Libélula|A|dragonfly|mosquito,mosca,mutuca|4.8|1.1|90|4|4|6,42|2888c8,a0e0f0|ar|Dsm1|Acerta mais de nove em cada dez ataques no ar.
-efemera|Efêmera|A|dragonfly|alga,organico|2.5|.4|25|7|1|0,32|c8b880,f0e8c8|ar|Cgm0|Depois de um ano na água, voa por um só dia e nem come.
-mosca|Mosca|A|fly|organico,carne,fruto|1.7|.7|45|7|2|4,42|303848,a02828|ar|Dgm9|Sente gosto com as patas.
-mosca_fruta|Mosca-das-frutas|A|fly|fruto,organico|1.2|.4|30|8|2|10,36|d09040,c02820|ar|Dgm9|Ajudou a descobrir como funcionam os genes.
-mutuca|Mutuca|A|fly|flor,carne|2.5|.9|60|4|3|10,42|5a5040,50c080|ar|Dsm1|Só a fêmea pica, para nutrir os ovos.
-mosquito_artico|Mosquito-do-ártico|A|fly|flor,organico|1.6|.4|30|8|2|-20,22|3c3c44,7a7a80|ar|Tgm1|Surge aos bilhões no degelo e alimenta aves migratórias.
-vespa|Vespa|A|bee|lagarta,mosca,flor,fruto|2.5|.8|65|5|3|4,40|f0c818,181410|ar|Dgm1|Fez papel mastigando madeira muito antes de nós.
-vespa_cacadora|Marimbondo-caçador|A|bee|caranguejeira,flor|4|.8|65|2|4|12,42|182858,e87020|ar|Dsm1|Paralisa uma caranguejeira e põe nela um único ovo.
+	return "lambari|Lambari|W|fish|mosquito,mosca,efemera,formiga,plancton,alga,organico|10|.45|40|3|7|8,34|e8964a,fff0d8|agua|Dgo0|Peixe pequeno de cardume, base da cadeia alimentar.
+palhaco|Peixe-palhaço|W|fish|plancton,alga|9|.4|35|3|8|18,33|ff7a28,ffffff|agua|Dso9|Vive entre corais.
+cirurgiao|Peixe-cirurgião|W|fish|alga,plancton|25|.5|40|2|10|18,33|2858d8,f8d828|agua|Dgo9|Limpa as algas do recife.
+medusa|Água-viva|W|jelly|plancton|30|.15|25|2|8|6,32|d9a6e8,f4d8ff|agua|Tgo1|Sem cérebro nem coração há 500 milhões de anos.
+polvo|Polvo|W|octopus|siri,camarao,marisco|60|.4|60|2|12|6,30|b8543c,e89070|agua|Nso1|Oito braços, três corações e muita inteligência.
+cavalo|Cavalo-marinho|W|seahorse|plancton|12|.15|25|3|8|16,31|f0b83c,fae08c|agua|Dso1|Quem fica grávido é o pai.
+siri|Siri|W|crab|organico,carne,alga|15|.25|35|3|10|6,34|d8482c,f08060|agua|Nso1|O faxineiro do fundo.
+camarao|Camarão|W|shrimp|organico,plancton,alga|12|.3|30|4|6|8,33|f0a890,ffd8c8|agua|Ngo9|Limpa restos e alimenta todo mundo.
+estrela|Estrela-do-mar|W|star|organico,carne|20|.05|25|1|25|4,31|f07830,ffb070|agua|Tso0|Se perder um braço, cresce outro.
+sapo|Sapo|B|frog|mosquito,mosca,besouro,formiga,vagalume,grilo,minhoca|9|.6|45|4|12|6,36|5a8a3c,b8c868|terra|Nsm0|Vive entre a água e a terra.
+minhoca|Minhoca|S|worm|organico|12|.12|14|3|8|2,32|c87868,e0a090|solo|Nso9|Areja e aduba o solo.
+formiga|Formiga|L|ant|semente,organico,folha,carne|.8|.3|40|5|5|6,44|5a2a1a,8a4a2a|terra|Dgo9|Carrega cinquenta vezes o próprio peso.
+besouro|Besouro|L|bug|madeira,organico,folha|2|.2|25|4|6|4,40|2a4a6a,5a8ab8|terra|Csm0|Recicla madeira morta.
+aranha|Aranha|L|spider|mosquito,formiga,borboleta,besouro|4|.35|35|3|7|4,42|3a3038,8a6a50|terra|Nso1|Controla os insetos.
+caracol|Caracol|L|snail|folha,musgo,organico|4|.05|20|3|10|2,34|b89060,e0c8a0|terra|Nso0|Devagar e sempre.
+lagarto|Lagarto|L|lizard|besouro,formiga,aranha,mosquito,borboleta|30|.6|50|3|12|12,46|7a8a4a,c0b070|terra|Dso1|Precisa do sol para se aquecer.
+rato|Rato|L|mouse|semente,fruto,organico|20|.6|45|5|7|-6,40|8a7a70,d8c8bc|terra|Ngv9|Espalha sementes e alimenta corujas.
+abelha|Abelha|A|bee|flor|1.3|.7|70|5|5|10,42|f0b820,2a2018|ar|Dgo0|Poliniza a maior parte do que comemos.
+borboleta|Borboleta|A|butterfly|flor|7|.4|50|4|5|10,40|3a8cf0,f0f4ff|ar|Dsm0|Leva pólen de flor em flor.
+mosquito|Mosquito|A|fly|organico,flor|.6|.45|30|6|3|12,40|4a4a50,8a8a90|ar|Cgm1|Alimento de sapos, peixes e aranhas.
+vagalume|Vaga-lume|A|firefly|flor,organico|1.2|.3|35|4|5|12,38|d8f060,404030|ar|Ngm1|Pisca à noite à procura de par.
+beija_flor|Beija-flor|A|hummingbird|flor,mosquito|10|1.1|80|2|10|8,40|1f9a6a,c0f0d0|ar|Dso0|Bate as asas 80 vezes por segundo.
+sabia|Sabiá-laranjeira|A|bird|fruto,minhoca,besouro,semente|25|.8|80|3|12|-2,40|6a5a48,e07a30|ar|Dgo0|A ave símbolo do Brasil.
+tilapia|Tilápia|W|fish|alga,plancton,organico,mosquito|35|.4|45|3|9|14,38|8a9498,c8a0a0|agua|Dgo9|A mãe guarda os filhotes dentro da boca ao primeiro sinal de perigo.
+piranha|Piranha-vermelha|W|predfish|lambari,neon,mato_grosso,rodostomo,libelula,carne,semente|28|.7|50|3|10|20,34|7a8088,d83a2c|agua|Dgo0|Anda em cardume mais por medo dos predadores do que para caçar.
+cascudo|Cascudo|W|fish|alga,organico,madeira|30|.25|30|2|12|16,34|4a3c30,8a7454|agua|Nso0|Gruda nas pedras com a boca em ventosa e raspa o que cresce nelas.
+piau|Piau|W|fish|fruto,formiga,cupim,alga,organico|35|.5|45|3|10|15,34|a8a080,3a3830|agua|Dgo0|Três manchas no corpo ajudam a reconhecê-lo.
+neon|Neon|W|fish|plancton,mosquito,mosca_fruta|3.5|.45|30|4|5|20,32|20b0f0,e8282c|agua|Dgo9|A faixa brilhante mantém o cardume unido em rios escuros.
+acara_disco|Acará-disco|W|fish|plancton,poliqueta_rio,mosquito,organico,alga|18|.3|35|2|10|24,33|d87830,3a90b8|agua|Dgo9|Os filhotes comem o muco que cobre a pele dos pais.
+acara_bandeira|Acará-bandeira|W|fish|mosquito,mosca,barrigudinho,plancton,alga|15|.3|35|3|9|22,32|dcdcd4,2a2a30|agua|Dgo9|O corpo fino passa entre as plantas sem ser notado.
+barrigudinho|Barrigudinho|W|fish|mosquito,plancton,alga|4|.35|25|5|3|17,34|a0a088,f07838|agua|Dgv9|Devora larvas de mosquito e já nasce nadando.
+beta|Beta|W|fish|mosquito,mosca,mosca_fruta,plancton,organico|6|.3|30|3|4|21,34|3048c8,d82850|agua|Dso9|O macho faz um ninho de bolhas e luta para defendê-lo.
+kinguio|Kinguio|W|fish|mosquito,poliqueta_rio,alga,organico,plancton|18|.3|35|3|15|2,30|f07818,fcd8b0|agua|Dgo0|Selecionado na China há mais de mil anos a partir de uma carpa cinzenta.
+candiru|Candiru|W|eel|carne,organico|6|.6|25|3|5|21,34|c8c0b4,e0d8d0|agua|Nso0|Entra nas brânquias de bagres grandes para beber sangue.
+peixe_nuvens|Peixe-das-nuvens|W|fish|mosquito,plancton|4|.35|25|4|2|18,38|3a90c0,e05040|agua|Dso1|Vive em poças da Caatinga. Os ovos esperam no barro seco pela próxima chuva.
+perca|Perca|W|predfish|efemera,lambari,lagostim,mosquito,plancton|30|.6|50|4|10|1,27|7a8a40,e0602c|agua|Dgo0|Põe os ovos em longas fitas rendadas.
+sardinha|Sardinha|W|fish|plancton|20|.65|40|5|5|8,28|4a7898,dce4e8|agua|Dgo3|Milhares nadam como um só corpo para confundir o caçador.
+anchova|Anchoveta|W|fish|plancton|15|.6|40|5|4|9,26|5a8898,d8e0e0|agua|Dgo3|Sustenta a maior pesca de uma só espécie, na costa do Peru.
+arenque|Arenque|W|fish|plancton,krill|30|.65|45|5|8|-1,17|486a88,d8dce0|agua|Dgo0|Conversa com o cardume soltando bolhas à noite.
+capelim|Capelim|W|fish|plancton|18|.55|40|5|4|-2,13|6a8878,dce0dc|agua|Dgo1|Desova nas praias geladas e alimenta baleias, aves e focas.
+cavala|Cavala|W|predfish|anchova,plancton|40|1|60|4|9|7,29|2c7878,d8e4e4|agua|Dgo1|Sem bexiga natatória, precisa nadar o tempo todo.
+linguado|Linguado|W|flatfish|poliqueta,camarao,marisco|45|.4|35|3|12|4,28|a08860,e8e0d0|agua|Nso3|Um dos olhos migra para o outro lado da cabeça quando ele cresce.
+baiacu|Baiacu|W|fish|marisco,ourico,alga|25|.3|35|2|10|17,32|c8b468,f4f0e4|agua|Dso1|Engole água e vira uma bola. Seu veneno não tem antídoto.
+peixe_papagaio|Peixe-papagaio|W|fish|alga,organico|45|.5|45|2|12|20,32|20a8a0,f07898|agua|Dgo9|Rói o recife com o bico e produz areia branca de praia.
+peixe_borboleta|Peixe-borboleta|W|fish|plancton,alga|15|.45|40|2|8|21,32|f4d020,fcfcf4|agua|Dso9|Forma casais que ficam juntos por anos.
+peixe_anjo|Peixe-anjo-rainha|W|fish|alga,plancton|35|.45|45|2|12|20,31|f0c420,2070d0|agua|Dso9|Come esponjas que outros peixes não toleram.
+peixe_leao|Peixe-leão|W|predfish|camarao,donzela,palhaco|32|.4|45|4|12|18,32|b04030,f4e4d8|agua|Cso9|Invasor venenoso no Atlântico, já chegou à costa brasileira.
+peixe_cofre|Peixe-cofre|W|fish|alga,organico|20|.25|30|2|8|20,31|f8d020,2c2c2c|agua|Dso9|A carapaça quadrada dispensa músculos fortes e afasta mordidas.
+donzela|Donzela-azul|W|fish|plancton,alga|7|.5|30|4|5|20,32|2050e8,58a0f8|agua|Dgo9|Cultiva e defende seu próprio jardim de algas.
+cirurgiao_amarelo|Cirurgião-amarelo|W|fish|alga|18|.5|40|3|12|21,31|f8e020,fcf4a0|agua|Dgo9|Tem uma lâmina de cada lado da cauda. Vive no Havaí.
+limpador|Bodião-limpador|W|fish|organico,plancton|10|.5|35|2|5|20,32|3080e0,101820|agua|Dgo9|Abre um posto de limpeza onde até tubarões fazem fila.
+peixe_pedra|Peixe-pedra|W|predfish|camarao,donzela|33|.15|30|2|10|21,32|6a5444,a07858|agua|Nso1|O mais venenoso dos mares parece um pedaço do recife.
+peixe_voador|Peixe-voador|W|fish|plancton|28|1.1|50|4|4|19,31|3060a0,d0dcec|agua|Dgo1|Plana por mais de 200 metros acima das ondas.
+remora|Rêmora|W|fish|organico,carne,plancton|50|.6|40|2|8|18,31|5a6268,a8b0b4|agua|Dso1|Pega carona em tubarões com uma ventosa na cabeça.
+lanterna|Peixe-lanterna|W|fish|plancton|8|.45|30|5|4|2,22|384858,60d0f0|agua|Ngo9|Sobe à noite do fundo do mar na maior migração diária do planeta.
+diabo_negro|Diabo-negro|W|predfish|lanterna,camarao_fundo|18|.15|30|3|15|1,12|1c1818,70e8ff|agua|Tso9|A isca luminosa é acesa por bactérias. O macho se funde ao corpo da fêmea.
+peixe_vibora|Peixe-víbora|W|predfish|lanterna,camarao_fundo|28|.5|35|3|12|2,14|28303c,80c8e0|agua|Nso9|Os dentes são tão longos que não cabem na boca.
+peixe_bruxa|Peixe-bruxa|W|eel|carne,organico,poliqueta|50|.3|25|2|20|1,14|b08a90,d8b8b8|agua|Nso9|Limpa carcaças no fundo e se defende com baldes de muco.
+peixe_gelo|Peixe-gelo|W|predfish|krill,plancton|45|.35|40|2|14|-2,6|c8d8e0,8a98a4|agua|Tso2|O sangue é transparente, sem hemoglobina.
+bacalhau_polar|Bacalhau-polar|W|fish|plancton,krill|25|.45|40|4|7|-2,9|8a8878,d0ccc0|agua|Tgo3|Uma proteína anticongelante impede que seu sangue vire gelo.
+lula|Lula|W|squid|camarao,sardinha,lanterna|45|.85|60|4|3|4,30|e0a8a0,b85a60|agua|Ngo9|Foge a jato e deixa uma nuvem de tinta.
+lula_vampira|Lula-vampira|W|squid|organico,plancton|28|.2|30|2|10|2,10|6a1c28,3c80c0|agua|Tso9|Vive quase sem oxigênio e come a neve de restos que cai da superfície.
+sepia|Sépia|W|squid|camarao,siri|32|.5|50|3|4|9,28|b08a60,e4d0b0|agua|Dso0|Muda de cor em um instante, embora não enxergue cores.
+nautilo|Náutilo|W|squid|carne,camarao|20|.2|30|1|20|8,24|f4ece0,b85030|agua|Nso9|Regula a flutuação enchendo de gás as câmaras da concha.
+polvo_aneis|Polvo-de-anéis-azuis|W|octopus|camarao,poliqueta|14|.35|35|2|4|16,30|e8c050,2060f0|agua|Dso2|Do tamanho de uma bola de golfe, tem veneno para vinte pessoas.
+polvo_dumbo|Polvo-dumbo|W|octopus|poliqueta,plancton|28|.15|30|1|8|1,10|f0a890,f8d0c0|agua|Tso9|Bate nadadeiras que parecem orelhas a 4 mil metros de fundo.
+lagostim|Lagostim|W|lobster|organico,alga|11|.25|30|4|6|1,28|7a4a34,b87850|agua|Nso0|Nada para trás com um golpe da cauda.
+krill|Krill|W|shrimp|plancton,alga|5|.3|30|6|6|-2,12|f09080,f8c8b8|agua|Tgo1|Todos juntos, pesam mais que a humanidade.
+camarao_pistola|Camarão-de-estalo|W|shrimp|organico,alga|5|.3|25|3|4|16,32|7a9a58,e07840|agua|Tso9|Fecha a garra tão depressa que cria uma bolha quente como o Sol.
+camarao_fundo|Camarão-do-abismo|W|shrimp|organico,plancton|11|.25|25|4|6|1,14|d02828,f06850|agua|Tgo9|O vermelho some no escuro, onde essa cor não chega.
+tamarutaca|Tamarutaca|W|shrimp|siri,marisco,camarao|17|.4|50|2|15|18,31|28a070,f07030|agua|Dso9|Seu soco acelera como uma bala, e os olhos veem a luz polarizada.
+chama_mare|Chama-maré|B|crab|organico,alga|5|.35|40|4|4|15,38|4a5a70,f0a030|agua|Dgo1|O macho acena com uma garra gigante para chamar a fêmea.
+uca|Caranguejo-uçá|B|crab|folha,organico|11|.2|30|4|12|16,36|5a7a98,a83c48|agua|Dso1|Enterra folhas do mangue e aduba a lama.
+caranguejo_yeti|Caranguejo-yeti|W|crab|organico|15|.1|20|2|10|2,30|f4ecd8,d8ccb0|agua|Tgo9|Cultiva bactérias nos pelos das garras junto a fontes quentes.
+eremita|Caranguejo-eremita|W|crab|organico,alga|8|.2|30|3|10|10,32|c85030,e0c8a0|agua|Nso0|Muda de concha quando cresce, às vezes em fila com os vizinhos.
+ourico|Ouriço-do-mar|W|urchin|alga|10|.05|20|4|20|4,31|3c2048,7a4890|agua|Nso0|Sem predadores, devora florestas inteiras de kelp.
+estrela_sol|Estrela-girassol|W|star|ourico,marisco,carne|80|.15|30|3|20|2,18|e88040,9858a0|agua|Tso0|Com mais de vinte braços, é das estrelas mais velozes do mar.
+bolacha_praia|Bolacha-da-praia|W|urchin|organico,plancton|9|.05|15|3|8|10,31|a08a78,d8c8b8|agua|Nso1|Um ouriço achatado que vive meio enterrado na areia.
+pepino_mar|Pepino-do-mar|W|slug|organico,alga|25|.05|20|3|10|1,31|7a4c34,c08860|agua|Nso1|Em perigo, expulsa as tripas e depois cresce outras.
+lesma_mar|Lesma-do-mar|W|slug|alga|6|.06|20|3|3|12,31|3060e0,f8c820|agua|Dso9|Algumas guardam cloroplastos das algas e vivem de luz.
+marisco|Mexilhão|W|clam|plancton|7|.05|15|5|10|-1,31|28304c,6a78a0|agua|Tgo0|Prende-se à rocha com fios que colam até debaixo da água.
+ostra|Ostra|W|clam|plancton|10|.05|15|5|12|4,33|9a948a,e8e4dc|agua|Tgo1|Filtra 200 litros de água por dia e às vezes faz uma pérola.
+vieira|Vieira|W|clam|plancton|11|.35|30|4|10|2,27|e08a70,f4d4c4|agua|Dso1|Nada batendo as conchas e tem dezenas de olhos azuis.
+caramujo_cone|Caramujo-cone|W|snail|poliqueta,donzela|10|.06|25|2|10|20,31|b86830,f8f0e0|agua|Nso1|Atira um arpão venenoso que inspirou um analgésico.
+ctenoforo|Carambola-do-mar|W|jelly|plancton|10|.15|20|4|3|4,30|c8f0f0,f0a0e0|agua|Tso9|Nada com oito fileiras de cílios que refletem um arco-íris.
+poliqueta|Poliqueta|W|worm|organico,alga|13|.15|20|4|4|-2,31|c06858,60c0a0|agua|Nso0|Revira a areia do fundo e alimenta peixes e aves.
+isopode_gigante|Isópode-gigante|W|isopod|carne,organico|32|.15|30|2|25|1,14|b0a8b0,d8d0d8|agua|Tso9|Um exemplar em cativeiro passou cinco anos sem comer.
+mandarim|Peixe-mandarim|W|fish|plancton,poliqueta|7|.2|25|2|6|22,31|1468d8,f86c10|agua|Cso9|Não tem escamas: um muco amargo e colorido afasta quem tenta mordê-lo.
+idolo_mouro|Ídolo-mouro|W|fish|alga,organico,plancton|22|.45|40|2|8|21,31|f8f0d8,f8d020|agua|Dgo9|A longa fita das costas é um único raio da nadadeira.
+gatilho_picasso|Peixe-porco-picasso|W|fish|ourico,camarao,alga|24|.4|40|2|10|20,32|d8c8a0,1a3c78|agua|Dso9|Ergue um espinho em forma de gatilho para se travar dentro da toca.
+baiacu_espinho|Baiacu-de-espinho|W|fish|ourico,marisco,ostra|32|.25|35|2|12|19,32|c8a868,f8f4e8|agua|Nso1|Engole água, triplica de tamanho e levanta centenas de espinhos.
+gobio_fogo|Góbio-de-fogo|W|fish|plancton|8|.45|30|3|5|21,31|fdf6e6,e02c14|agua|Dso9|Paira diante da toca e some dentro dela ao menor susto.
+rodostomo|Rodóstomo|W|fish|mosquito,plancton,organico|4.5|.5|30|4|5|22,32|ccd4c0,e01c14|agua|Dgo0|O nariz vermelho empalidece quando a água não está boa.
+coridora|Coridora|W|fish|poliqueta_rio,organico,plancton|6|.3|25|3|7|18,32|bcb4a0,3a362c|agua|Dgo0|Revira a areia com os bigodes e sobe à superfície para engolir ar.
+borboleta_bicuda|Peixe-borboleta-bicudo|W|fish|poliqueta,plancton|20|.4|35|2|8|21,31|fcd820,15100e|agua|Dso9|O bico fino alcança o alimento no fundo das frestas do coral.
+grama_real|Grama-real|W|fish|plancton|8|.4|25|3|6|21,31|a030d8,fcc818|agua|Dgo0|Metade roxa, metade dourada, nada de barriga para o teto das grutas.
+antias|Antias|W|fish|plancton|13|.5|35|3|6|20,31|fc8c34,d868c8|agua|Dgo9|Quando o macho do cardume morre, a maior fêmea vira macho.
+cardinal_banggai|Cardinal-de-Banggai|W|fish|plancton|8|.3|25|2|5|22,31|dce0dc,121216|agua|Ngo9|O pai choca os ovos na boca por um mês, sem comer.
+saltador_lodo|Saltador-do-lodo|B|fish|mosca,mosquito,uca,organico,alga|14|.35|35|3|7|18,38|86805c,48a8e8|agua|Dso1|Anda na lama apoiado nas nadadeiras e respira pela pele molhada.
+mato_grosso|Mato-grosso|W|fish|mosquito,mosca,plancton,organico|4|.5|30|4|5|20,32|e84a24,17120f|agua|Dgo0|Tetra vermelho do Pantanal que belisca a cauda dos vizinhos.
+ramirezi|Ramirezi|W|fish|poliqueta_rio,mosquito,plancton,organico,alga|6|.3|30|3|4|24,34|f0d468,38b0f8|agua|Dso9|O casal cuida junto dos ovos e guia os filhotes pelo rio.
+bagre_vidro|Bagre-de-vidro|W|fish|mosquito,plancton|10|.35|25|3|7|20,31|d0e4e0,f0f8f4|agua|Dgo0|Transparente: dá para ver a espinha e o coração batendo.
+itui_cavalo|Ituí-cavalo|W|fish|poliqueta_rio,mosquito,plancton,organico|45|.4|40|2|11|21,33|100e12,f6f2ea|agua|Nso1|Sente o escuro com um campo elétrico fraco e nada igual para a frente e para trás.
+peixe_machado|Peixe-machado|W|fish|mosquito,mosca,formiga,efemera,vagalume,plancton|5|.3|30|3|5|3,20|b8d0d8,58c8f8|agua|Cgo9|As luzes da barriga apagam a própria sombra para quem olha de baixo.
+peixe_sapo|Peixe-sapo|W|predfish|camarao,donzela,cardinal_banggai|15|.12|35|3|8|19,31|f0b828,d85a28|agua|Tso9|Pesca com uma isca própria e engole a presa em seis milésimos de segundo.
+moreia_fita|Moreia-fita|W|eel|camarao,donzela|90|.35|35|2|14|21,31|1c50e0,f8d820|agua|Nso1|Nasce preta, vira macho azul e termina a vida como fêmea amarela.
+enguia_jardim|Enguia-de-jardim|W|gardeneel|plancton|38|.05|25|3|10|20,31|4a4640,f0ece0|agua|Dgo1|Centenas balançam na corrente como um jardim, sem soltar a toca.
+peixe_cachimbo|Peixe-cachimbo|W|seahorse|plancton|18|.2|25|3|5|18,31|d88c3c,fbe8c0|agua|Dso0|Parente esticado do cavalo-marinho: o pai também carrega os ovos.
+dragao_folhado|Dragão-marinho-folhado|W|seahorse|plancton,camarao|30|.12|30|2|9|12,24|c8a83c,e8d888|agua|Dso2|Parece uma alga à deriva e só existe no sul da Austrália.
+medusa_bussola|Água-viva-bússola|W|jelly|plancton,ctenoforo|40|.18|25|2|6|6,26|f0c890,8a4a20|agua|Tgo1|Dezesseis riscos no sino lembram a rosa dos ventos.
+cubomedusa|Cubomedusa|W|jelly|plancton,camarao|25|.4|40|2|4|20,33|c8e4f4,88b8e0|agua|Dso1|Tem 24 olhos, desvia de obstáculos e um veneno temido por banhistas.
+medusa_ovo|Água-viva-ovo-frito|W|jelly|plancton|30|.18|25|2|5|12,30|f8b030,f4f0dc|agua|Tgo1|Peixinhos se abrigam entre os braços curtos de pontas roxas.
+medusa_imortal|Água-viva-imortal|W|jelly|plancton|.9|.15|20|3|30|10,31|d8f0f8,e84838|agua|Tgo9|Velha ou ferida, volta a ser pólipo e começa a vida de novo.
+camarao_limpador|Camarão-limpador|W|shrimp|organico,plancton|6|.25|30|3|6|20,31|e02818,fdf6ea|agua|Tso9|Dança com as antenas brancas para chamar peixes à limpeza.
+camarao_arlequim|Camarão-arlequim|W|shrimp|estrela,estrela_azul|4.5|.15|30|2|5|21,31|f8f4f0,5878d0|agua|Nso9|Caça em casal e vira estrelas-do-mar de costas para comer.
+camarao_cereja|Camarão-cereja|W|shrimp|alga,organico|3|.25|20|5|4|14,30|d81c20,f88878|agua|Dgo9|Passa o dia limpando algas, grão por grão.
+caranguejo_porcelana|Caranguejo-porcelana|W|crab|plancton,organico|3|.15|20|3|6|20,31|f8f0e4,c03828|agua|Tso9|Vive na anêmona e penteia a água com leques de cerdas.
+caranguejo_boxeador|Caranguejo-boxeador|W|crab|organico,plancton|2.5|.18|20|3|4|21,31|f0d8b8,6a2c1c|agua|Nso9|Segura uma anêmona em cada garra, como pompons que queimam.
+caranguejo_flecha|Caranguejo-flecha|W|crab|poliqueta,organico|12|.15|25|3|6|20,31|e0b878,7a3820|agua|Nso9|Corpo de ponta de seta sobre pernas três vezes mais longas.
+sabela|Verme-leque|W|fanworm|plancton,organico|18|.03|15|3|8|8,31|b85838,f4e4d0|agua|Tgo1|O leque de plumas filtra a água e some no tubo num piscar.
+verme_natal|Verme-árvore-de-natal|W|fanworm|plancton|3.8|.03|15|3|15|21,31|2868e0,f8b828|agua|Dgo1|Duas espirais coloridas saem de um túnel cavado no coral vivo.
+ofiuro|Ofiúro|W|star|organico,plancton|20|.2|20|4|8|2,31|b88050,5a3420|agua|Ngo1|Rema com os braços e solta um deles para escapar.
+estrela_azul|Estrela-azul|W|star|organico,alga|28|.04|20|1|15|22,31|2858e0,58a0f8|agua|Dso1|Um só braço perdido pode refazer a estrela inteira.
+crinoide|Lírio-do-mar|W|star|plancton,organico|24|.08|15|3|15|4,30|e8b020,a02828|agua|Ngo0|Parente das estrelas, abre os braços de pluma no alto do recife.
+ourico_lapis|Ouriço-lápis|W|urchin|alga,organico|18|.04|20|2|15|19,31|8a3020,e8b088|agua|Nso1|Os espinhos grossos prendem o corpo nas frestas durante o dia.
+dragao_azul|Dragão-azul|W|slug|medusa_imortal,plancton|3|.1|20|3|3|15,30|2060d8,e0f0fc|agua|Dso9|Flutua de barriga para cima e guarda o veneno das caravelas que come.
+dancarina_espanhola|Dançarina-espanhola|W|slug|organico,alga|32|.12|20|2|4|20,31|e02c30,f8d0c0|agua|Nso9|Ondula as abas vermelhas do manto e nada como uma saia rodada.
+cromodoris|Cromodóris|W|slug|organico|5|.05|15|3|3|19,31|3868e8,f8a018|agua|Dso9|As cores fortes avisam que o gosto é péssimo.
+ovelhinha_mar|Ovelhinha-do-mar|W|slug|alga|.8|.04|15|3|3|20,31|48b858,f8f0f4|agua|Dso9|Come algas e guarda seus cloroplastos para viver da luz.
+sepia_flamejante|Sépia-flamejante|W|squid|camarao,poliqueta|8|.2|35|3|3|20,31|5a2434,f8d028|agua|Dso9|Caminha pelo fundo enquanto ondas de cor correm pela pele venenosa.
+lulinha_havaiana|Lulinha-havaiana|W|squid|camarao,plancton|3|.35|30|4|2|19,30|c89060,58c8b8|agua|Nso9|Bactérias brilhantes na barriga imitam o luar e escondem sua sombra.
+polvo_mimico|Polvo-mímico|W|octopus|siri,poliqueta,camarao|50|.35|45|2|3|20,31|7a4a30,f8ecd8|agua|Dso9|Finge ser linguado, peixe-leão ou cobra-marinha, conforme o inimigo.
+cauri|Cauri|W|snail|alga,organico|7|.04|15|3|8|20,31|c89050,fbf0dc|agua|Nso1|O manto cobre e lustra a concha, que já serviu de dinheiro.
+triops|Triops|W|isopod|organico,alga,plancton|5|.25|20|6|2|10,34|7a7c48,c8a868|agua|Dgo0|Quase igual há 200 milhões de anos: os ovos esperam décadas no pó seco.
+ra_touro|Rã-touro|B|frog|grilo,libelula,lagostim,besouro|17|.7|45|5|10|4,36|5a7a38,c8c878|terra|Nsm1|O coaxar lembra um boi. Trazida ao Brasil, virou praga.
+perereca|Perereca-de-olhos-vermelhos|B|frog|mosquito,grilo,mosca|6|.7|45|4|6|14,34|48b838,e83020|terra|Nsm1|Mostra cores vivas de repente e assusta quem ia mordê-la.
+ra_flecha|Rã-flecha-azul|L|frog|formiga,cupim,acaro|4|.5|35|2|8|14,33|2060e0,101828|terra|Dsm1|Carrega os girinos nas costas até a água das bromélias.
+sapo_cururu|Sapo-cururu|B|frog|besouro,formiga,grilo,barata|15|.4|45|6|15|10,40|8a6a48,c8b080|terra|Nsm0|Levado à Austrália para comer besouros, tomou conta do país.
+ra_floresta|Rã-da-floresta|B|frog|mosquito,efemera,aranha|5.5|.6|40|5|6|-20,28|8a5c3c,3c2820|terra|Dsm0|Congela no inverno, o coração para, e ela revive na primavera.
+salamandra|Salamandra-de-fogo|L|salamander|minhoca,lesma,besouro|20|.2|35|3|18|-5,26|181818,f8d010|terra|Nsm2|As manchas amarelas avisam que a pele tem veneno.
+axolote|Axolote|W|axolotl|lagostim,plancton,organico|25|.25|30|4|12|6,24|f4b8c0,e87890|agua|Nso3|Refaz pernas, coração e partes do cérebro sem nunca virar adulto.
+cecilia|Cobra-cega|S|worm|minhoca,cupim|40|.15|15|2|12|14,33|4a4a5c,8a8a9c|solo|Nso1|Um anfíbio sem pernas. Os filhotes se alimentam da pele da mãe.
+camaleao|Camaleão-pantera|L|lizard|grilo,gafanhoto,mosca|42|.08|60|4|8|13,36|28b878,e84830|terra|Dso1|Muda de cor mais por humor do que para se esconder.
+lagartixa|Lagartixa|L|lizard|mosquito,barata,mosca,aranha|12|.6|40|2|8|14,40|c8b8a0,8a7860|terra|Nso1|Sobe paredes com milhões de pelos minúsculos nos dedos.
+calango|Calango|L|lizard|formiga,cupim,gafanhoto|22|.8|50|3|7|13,47|6a6450,a89c80|terra|Dso1|Balança a cabeça para marcar território nas pedras quentes da Caatinga.
+diabo_espinhoso|Diabo-espinhoso|L|lizard|formiga|18|.15|35|2|12|14,48|c89850,8a4c2c|terra|Dso1|A pele canaliza o orvalho do deserto até a boca.
+periquito|Periquito-australiano|A|parrot|semente|18|.85|70|4|8|5,44|60c838,f0e030|ar|Dgo9|Forma nuvens de milhares no interior seco da Austrália.
+buraqueira|Coruja-buraqueira|A|owl|grilo,escaravelho,rato|23|.7|100|4|10|2,42|9a7c58,f0e4cc|ar|Cgo0|Mora em tocas e imita o som da cascavel.
+bem_te_vi|Bem-te-vi|A|bird|besouro,fruto,cigarra,mosca|23|.8|85|3|10|2,42|f0d020,6a5838|ar|Dso0|Enfrenta gaviões bem maiores para proteger o ninho.
+joao_barro|João-de-barro|A|bird|formiga,minhoca,besouro|19|.65|70|3|8|-4,40|b06c3c,e8c8a0|ar|Dso0|O casal constrói uma casa de lama com quarto e corredor.
+pardal|Pardal|A|bird|semente,organico,pulgao|15|.75|65|4|5|-25,42|8a6844,c8b8a0|ar|Dgo0|Acompanha a humanidade desde o começo da agricultura.
+canario|Canário-da-terra|A|bird|semente,folha|13.5|.75|65|3|9|4,40|f8d018,e87818|ar|Dgo0|O macho canta de madrugada para defender o território.
+tie_sangue|Tiê-sangue|A|bird|fruto,mosca,borboleta,mosquito,semente|18|.75|70|3|9|12,36|e01818,181414|ar|Dgo0|Só existe na Mata Atlântica. A fêmea é parda.
+uirapuru|Uirapuru|A|bird|formiga,aranha,cupim,mosquito,fruto|12.5|.6|60|2|7|20,35|7a5434,c87848|ar|Dso2|Segue formigas-de-correição para apanhar os insetos que fogem.
+pica_pau|Pica-pau-de-banda-branca|A|bird|larva_serra,formiga,cupim,fruto|33|.7|75|3|12|6,38|1c1818,e82418|ar|Dso0|Bate no tronco vinte vezes por segundo sem ferir o cérebro.
+chapim|Chapim-real|A|bird|semente,pulgao,mariposa_seda,aranha|14|.75|65|5|4|-40,32|f0dc40,20304c|ar|Dgo0|No inverno esconde e lembra centenas de sementes.
+cruza_bico|Cruza-bico|A|bird|semente|17|.8|70|3|6|-45,25|c83828,6a4840|ar|Dgo3|As pontas tortas se cruzam para abrir pinhas. Cria até no inverno.
+andorinha|Andorinha|A|bird|mosquito,mosca,mutuca|17|1.2|85|4|6|2,40|203868,e87850|ar|Dgo0|Come, bebe e apanha material para o ninho sem pousar.
+martim_pescador|Martim-pescador|A|bird|lambari,barrigudinho,neon|19|1.1|100|3|8|6,40|2878a0,f0e8dc|ar|Dso0|Seu bico inspirou a frente do trem-bala japonês.
+codorna|Codorna|L|hen|semente,formiga|18|.55|50|6|4|-5,38|a08860,e8d8b8|terra|Dgo0|Prefere correr pelo capim a voar.
+porco_india|Porquinho-da-índia|L|mouse|folha,semente,fruto|25|.5|40|3|7|2,32|c87838,fcf4e8|terra|Dgv9|Quando feliz, dá pulinhos no ar.
+esquilo|Esquilo|L|squirrel|semente,fruto,flor|42|.95|75|3|8|-35,34|b85c28,f8ece0|terra|Dsv0|Esquece parte das nozes enterradas, e elas viram árvores.
+caxinguele|Caxinguelê|L|squirrel|semente,fruto|36|.95|70|2|8|8,38|8a5c30,d89858|terra|Dsv0|Abre coquinhos duros das palmeiras da Mata Atlântica.
+lemingue|Lemingue|L|mouse|musgo,folha,semente|14|.55|35|7|2|-55,18|a87840,3c2c20|terra|Tgv9|A população explode a cada quatro anos e sustenta o Ártico.
+ourico_terra|Ouriço-cacheiro|L|hedgehog|besouro,minhoca,lesma,lagarta|24|.35|40|4|6|-10,34|7a6450,e8d8c0|terra|Nsv0|Enrola-se numa bola com cinco mil espinhos.
+morcego|Morcego-orelhudo|A|bat|mosquito,mosca,besouro|27|1|50|1|18|-8,38|5a4434,a08468|ar|Ngv0|Come centenas de mosquitos por hora guiado pelo eco.
+morcego_fruta|Morcego-das-frutas|A|bat|fruto,flor|40|.9|55|1|14|12,38|6a5040,d8c0a0|ar|Ngv0|Replanta a floresta ao soltar sementes em pleno voo.
+morcego_pescador|Morcego-pescador|A|bat|lambari,barrigudinho,besouro|58|.95|60|1|12|16,38|d07830,f0c088|ar|Ngv3|Percebe pelo eco a ondulação de um peixe na superfície.
+toupeira|Toupeira|S|mouse|minhoca,larva_serra|15|.35|15|4|5|-15,28|2c2828,e0a098|solo|Tsv0|Nada pela terra a quatro metros por hora.
+sauva|Saúva|L|ant|folha,flor|1.2|.3|40|7|6|10,42|8a3c1c,b85c30|terra|Ngm1|Corta folhas para cultivar o fungo que come.
+correicao|Formiga-de-correição|L|ant|grilo,barata,aranha,organico|1|.4|35|7|5|14,38|5a2010,8a3820|terra|Dgm9|Não faz ninho fixo: a colônia monta um abrigo com os próprios corpos.
+cupim|Cupim|L|ant|madeira,folha,organico|.7|.2|20|7|8|10,44|e8d0a0,a86c38|terra|Tgo0|Constrói torres com ventilação. A rainha vive décadas.
+joaninha|Joaninha|L|ladybug|pulgao,flor|.7|.3|35|5|4|0,38|e02020,181818|terra|Dsm0|Uma só devora milhares de pulgões e protege a horta.
+escaravelho|Rola-bosta|L|bug|organico|2.5|.25|45|3|6|8,44|1c1c24,40405c|terra|Nsm1|Anda em linha reta guiando-se pela Via Láctea.
+besouro_rinoceronte|Besouro-rinoceronte|L|bug|organico,fruto,madeira|5|.2|30|3|6|14,38|3c1c10,7a3c20|terra|Nsm1|Levanta cem vezes o próprio peso.
+larva_serra|Serra-pau|L|bug|madeira,folha|5|.2|25|3|7|5,38|6a5844,c0a880|terra|Nsm1|Passa anos como larva dentro do tronco e poucas semanas adulto.
+bombardeiro|Besouro-bombardeiro|L|bug|lesma,lagarta,organico|1.2|.35|35|4|5|4,40|2850a0,e07820|terra|Nsm0|Dispara do traseiro um jato químico a 100 graus.
+gorgulho|Gorgulho|L|bug|semente,folha|.4|.15|20|6|3|6,40|5a3c24,8a6844|terra|Dgm9|Fura grãos com a tromba e põe um ovo em cada furo.
+barata|Barata|L|bug|organico,madeira,fruto|4|.65|35|6|5|10,42|7a3818,b06830|terra|Ngo9|Sobrevive uma semana sem cabeça.
+grilo|Grilo|L|grasshopper|folha,organico,semente|2.5|.5|40|6|3|6,42|3c2818,7a5834|terra|Nso1|Canta esfregando as asas, mais rápido quando faz calor.
+gafanhoto|Gafanhoto|L|grasshopper|folha,flor|6|.8|50|6|3|8,46|7a9a38,c8a850|terra|Dgo1|Em multidão muda de cor e vira nuvem que devora lavouras.
+esperanca|Esperança|L|grasshopper|folha,flor,semente|5.5|.5|40|4|4|12,38|48b838,80d868|terra|Nso1|Imita uma folha até nas nervuras e ouve com as pernas.
+louva_deus|Louva-a-deus|L|mantis|gafanhoto,mosca,borboleta,grilo|7.5|.45|60|5|4|8,40|60a840,a0c870|terra|Dso2|Ataca em cinco centésimos de segundo e gira a cabeça para olhar.
+bicho_pau|Bicho-pau|L|mantis|folha|18|.08|25|3|5|12,38|7a6034,a08850|terra|Nso9|Balança ao vento como um galho. Muitas fêmeas dispensam o macho.
+cigarra|Cigarra|A|fly|folha,madeira|4.5|.5|45|4|8|12,42|4a6a38,a0a860|ar|Dso1|Vive anos sob a terra e canta poucas semanas ao sol.
+barbeiro|Barbeiro|L|bug|carne,organico|2.5|.25|30|3|5|14,42|2c2420,e07038|terra|Nso9|Suga sangue à noite e pode transmitir a doença de Chagas.
+pulgao|Pulgão|L|bug|folha|.25|.08|15|8|2|2,36|80c050,b0e080|terra|Dgv0|As fêmeas se clonam. Formigas os criam em troca de açúcar.
+maria_fedida|Maria-fedida|L|bug|folha,fruto,semente|1.5|.25|30|4|3|8,42|589838,88b858|terra|Dso1|Solta um cheiro forte quando é incomodada.
+patinador|Patinador-de-água|B|bug|mosquito,mosca,organico|1.5|.6|40|4|3|4,38|3c3830,807868|terra|Dgo0|Anda sobre a superfície dos lagos sem se molhar.
+barata_agua|Barata-d'água-gigante|W|waterbug|barrigudinho,camarao,neon|10|.4|40|4|5|12,36|6a4c2c,a08050|agua|Nso1|O macho carrega os ovos colados nas costas.
+libelula|Libélula|A|dragonfly|mosquito,mosca,mutuca|7.5|1.1|90|4|4|6,42|2888c8,a0e0f0|ar|Dsm1|Acerta mais de nove em cada dez ataques no ar.
+efemera|Efêmera|A|dragonfly|alga,organico|2|.4|25|7|1|0,32|c8b880,f0e8c8|ar|Cgm0|Depois de um ano na água, voa por um só dia e nem come.
+mosca|Mosca|A|fly|organico,carne,fruto|.7|.7|45|7|2|4,42|303848,a02828|ar|Dgm9|Sente gosto com as patas.
+mosca_fruta|Mosca-das-frutas|A|fly|fruto,organico|.3|.4|30|8|2|10,36|d09040,c02820|ar|Dgm9|Ajudou a descobrir como funcionam os genes.
+mutuca|Mutuca|A|fly|flor,carne|2|.9|60|4|3|10,42|5a5040,50c080|ar|Dsm1|Só a fêmea pica, para nutrir os ovos.
+mosquito_artico|Mosquito-do-ártico|A|fly|flor,organico|.6|.4|30|8|2|-20,22|3c3c44,7a7a80|ar|Tgm1|Surge aos bilhões no degelo e alimenta aves migratórias.
+vespa|Vespa|A|bee|lagarta,mosca,flor,fruto|2|.8|65|5|3|4,40|f0c818,181410|ar|Dgm1|Fez papel mastigando madeira muito antes de nós.
+vespa_cacadora|Marimbondo-caçador|A|bee|caranguejeira,flor|5|.8|65|2|4|12,42|182858,e87020|ar|Dsm1|Paralisa uma caranguejeira e põe nela um único ovo.
 mamangava|Mamangava|A|bee|flor|3|.65|60|4|4|2,40|181818,f0c020|ar|Dgm0|Vibra a flor para soltar o pólen do tomate e do maracujá.
-jatai|Abelha-jataí|A|bee|flor|1.2|.55|50|6|5|12,38|d8a048,483020|ar|Dgm0|Não tem ferrão e faz um mel ralo e perfumado.
-abelha_orquidea|Abelha-das-orquídeas|A|bee|flor|2.5|.9|80|3|4|16,38|10a868,30d8a0|ar|Dsm0|O macho coleciona perfumes para conquistar a fêmea.
-monarca|Borboleta-monarca|A|butterfly|flor|5.5|.5|60|5|4|4,38|f07818,181414|ar|Dgm1|Voa 4 mil quilômetros até as montanhas do México.
-borboleta_coruja|Borboleta-coruja|A|butterfly|fruto,organico|6.6|.4|45|4|4|14,38|7a5c3c,e8c050|ar|Csm9|As manchas das asas parecem os olhos de uma ave noturna.
-lagarta|Borboleta-da-couve|A|butterfly|folha,flor|4|.4|45|7|3|0,36|f8f8ec,282828|ar|Dsm0|Suas lagartas verdes comem repolhos inteiros.
-mariposa|Mariposa-atlas|A|butterfly|flor|6.9|.35|45|5|2|14,38|b85828,f0c890|ar|Nsm9|Adulta não tem boca funcional e gasta o que guardou como lagarta.
-mariposa_seda|Bicho-da-seda|A|butterfly|folha|4|.2|25|8|2|8,36|f4ecdc,c8b898|ar|Nsm0|O casulo é um único fio de até 900 metros.
-esfinge|Mariposa-esfinge|A|hummingbird|flor|4.4|1|65|4|3|10,40|7a7060,e898a0|ar|Csm1|Paira diante das flores com uma língua mais longa que o corpo.
-lagarta_artica|Mariposa-do-ártico|A|butterfly|folha,musgo|3.6|.25|30|4|14|-60,20|7a4a28,d8b880|ar|Dsm1|Congela inteira a cada inverno e leva sete anos para ser adulta.
-traca|Traça-dos-livros|L|centipede|organico,madeira|1.9|.35|20|3|4|10,36|a8acb0,d8dce0|terra|Nso9|Mais antiga que os insetos com asas. Come papel e cola.
-formiga_leao|Formiga-leão|L|bug|formiga,cupim|2.2|.1|15|3|5|10,46|a89070,6a5440|terra|Tsm1|A larva cava um funil na areia e espera no fundo.
-tesourinha|Tesourinha|L|bug|organico,pulgao,flor|2.2|.3|25|5|4|0,36|5a3018,a06830|terra|Nso0|A mãe vigia os ovos e limpa um por um.
-caranguejeira|Aranha-caranguejeira|L|spider|grilo,barata,besouro,rato|7.4|.3|35|5|20|14,40|3c2820,8a5840|terra|Nso1|Atira pelos que irritam. A fêmea passa dos vinte anos.
-saltadora|Aranha-saltadora|L|spider|mosca,mosquito,pulgao|1.6|.7|60|3|4|4,42|303030,20c0a0|terra|Dso1|Enxerga em cores e dança para namorar.
-viuva_negra|Viúva-negra|L|spider|mosca,grilo,gafanhoto|2.2|.2|25|5|5|6,42|101010,e01818|terra|Nso1|A teia é tão resistente quanto o aço da mesma espessura.
-armadeira|Aranha-armadeira|L|spider|grilo,barata,lagartixa|5.8|.55|45|5|5|12,38|6a5034,a88050|terra|Nso2|Ergue as patas da frente quando se sente ameaçada.
-aranha_agua|Aranha-d'água|W|waterspider|plancton,organico|2.2|.3|30|4|4|1,28|6a5440,c8d0d8|agua|Nso0|Vive submersa em um sino de seda cheio de ar.
-escorpiao|Escorpião-amarelo|L|scorpion|barata,grilo,cupim|4.4|.35|35|5|8|14,44|d8a848,7a5020|terra|Nsv9|As fêmeas têm filhotes sozinhas. Brilha azul sob luz ultravioleta.
-escorpiao_imperador|Escorpião-imperador|L|scorpion|cupim,grilo,barata|7.9|.25|30|4|12|18,38|141820,384858|terra|Ngv9|Grande e assustador, mas pica pouco e tem veneno fraco.
-opiliao|Opilião|L|spider|organico,pulgao,fruto|4|.35|25|4|4|0,34|7a4c30,b08858|terra|Ngo2|Não é aranha, não faz teia e solta a perna para escapar.
-acaro|Ácaro-vermelho|L|spider|organico,musgo|1.2|.12|10|7|2|0,40|e02818,f06040|terra|Dgo0|Recicla folhas mortas no chão da floresta.
-lacraia|Lacraia|L|centipede|barata,grilo,minhoca,lagartixa|7.2|.5|30|3|8|10,40|7a2c18,e8a030|terra|Nso0|O primeiro par de pernas virou presas venenosas.
-piolho_cobra|Piolho-de-cobra|L|centipede|organico,folha,madeira|5.2|.1|15|4|8|6,38|3c2420,8a4c38|terra|Nso0|Uma espécie australiana tem 1.306 pernas.
-tatuzinho|Tatuzinho-de-jardim|L|armadillo|organico,madeira|2.1|.12|15|5|5|0,36|5a6068,8a9098|terra|Ngo0|Um crustáceo que se mudou para a terra e vira bolinha.
-sanguessuga|Sanguessuga|W|worm|carne,organico|4.4|.25|25|3|8|4,34|3c3420,a06030|agua|Nso1|Usada na medicina até hoje para salvar dedos reimplantados.
-planaria|Planária|W|slug|organico,plancton|2.2|.08|15|3|6|4,28|6a5a4c,a09080|agua|Nso9|Cortada em pedaços, cada um vira um animal inteiro.
-poliqueta_rio|Tubifex|W|worm|organico|3.1|.05|10|6|3|0,30|d84840,f08878|agua|Tgo9|Vive de cabeça para baixo na lama e indica água poluída.
-caramujo_agua|Caramujo-d'água|W|snail|alga,organico|3.1|.05|20|5|5|2,36|7a5c30,c0a060|agua|Dso0|Limpa o vidro dos aquários e sobe para respirar.
-caramujo_africano|Caramujo-africano|L|snail|folha,fruto,organico|6.9|.05|25|7|7|8,38|7a4c28,e8d0a0|terra|Nso9|Trazido como comida, virou praga em quase todo o Brasil.
-lesma|Lesma|L|slug|folha,organico,fruto|5.2|.05|20|5|4|0,30|9a7c50,c8a878|terra|Nso2|Um caracol que perdeu a casca. O muco é cola e lubrificante ao mesmo tempo.
-minhocucu|Minhocuçu|S|worm|organico|10.3|.1|16|2|10|8,32|b86a70,e8a8a0|solo|Nso0|Passa de meio metro quando se estica. Sai à superfície depois da chuva.
-tuco_tuco|Tuco-tuco|S|molerat|folha,semente,raiz|8.3|.32|22|3|7|-2,34|8a6a48,c8a478|solo|Dsv0|Roedor do sul do Brasil. O som que faz debaixo da terra deu o nome a ele.
-rato_toupeira|Rato-toupeira-pelado|S|molerat|raiz,organico|5.8|.3|18|5|20|14,34|e8b4a4,f4d0c4|solo|Tgv9|Vive em colônia com rainha, quase não sente dor e aguenta 18 minutos sem oxigênio.
-cobra_cega|Cobra-de-duas-cabeças|S|worm|minhoca,coro,cupim_subterraneo,formiga_lava_pe|9.5|.16|20|2|12|12,36|d8c0a8,8a6a58|solo|Nso1|Um réptil sem pernas: a cauda redonda imita a cabeça.
-paquinha|Paquinha|S|molecricket|raiz,organico,coro|3.6|.28|18|6|4|6,36|7a5030,b88850|solo|Nso0|Um grilo com mãos de toupeira. A galeria dela funciona como alto-falante.
-coro|Coró|S|grub|raiz,organico|3.6|.05|8|5|4|0,34|f0e4cc,b86a30|solo|Tso1|Larva de besouro: vive em forma de C e come raízes durante meses.
-ninfa_cigarra|Ninfa de cigarra|S|grub|raiz|3.1|.04|8|5|9|4,36|b07840,d8b078|solo|Tso1|Passa anos chupando a seiva das raízes antes de sair para cantar.
-geofilo|Centopeia-de-solo|S|centipede|colembolo,minhoca,coro,cupim_subterraneo|4|.25|18|5|5|0,34|e89040,f4c070|solo|Nso1|Cega e fina como um fio, caça pelas frestas da terra.
-colembolo|Colêmbolo|S|springtail|organico,musgo|1.2|.2|10|8|2|-10,34|a8a8c0,e0e0f0|solo|Tgo9|Há dezenas de milhares por metro quadrado. Recicla folhas mortas.
-cupim_subterraneo|Cupim-subterrâneo|S|ant|madeira,raiz,organico|1.5|.2|20|7|8|8,38|f0e0c0,c08850|solo|Tgo0|Abre galerias de metros até achar madeira.
-formiga_lava_pe|Formiga-lava-pé|S|ant|organico,semente,coro,cupim_subterraneo|1.2|.28|24|7|6|8,42|a03c1c,d8743c|solo|Dgo0|O formigueiro é uma cidade de câmaras e túneis debaixo do montinho de terra.
-tatuira|Tatuíra|S|molecrab|organico,plancton|3.4|.25|12|5|3|8,34|c8b8a0,e8dcc8|solo|Tgo1|Enterra-se na areia molhada entre uma onda e outra.
-aranha_alcapao|Aranha-de-alçapão|S|spider|besouro,formiga,grilo,colembolo,tatuzinho|3.6|.3|20|4|10|6,38|4a3028,7a5444|solo|Nso1|Espera atrás de uma tampa de seda e terra na boca da toca."
+jatai|Abelha-jataí|A|bee|flor|.45|.55|50|6|5|12,38|d8a048,483020|ar|Dgm0|Não tem ferrão e faz um mel ralo e perfumado.
+abelha_orquidea|Abelha-das-orquídeas|A|bee|flor|1.6|.9|80|3|4|16,38|10a868,30d8a0|ar|Dsm0|O macho coleciona perfumes para conquistar a fêmea.
+monarca|Borboleta-monarca|A|butterfly|flor|10|.5|60|5|4|4,38|f07818,181414|ar|Dgm1|Voa 4 mil quilômetros até as montanhas do México.
+borboleta_coruja|Borboleta-coruja|A|butterfly|fruto,organico|14|.4|45|4|4|14,38|7a5c3c,e8c050|ar|Csm9|As manchas das asas parecem os olhos de uma ave noturna.
+lagarta|Borboleta-da-couve|A|butterfly|folha,flor|5.5|.4|45|7|3|0,36|f8f8ec,282828|ar|Dsm0|Suas lagartas verdes comem repolhos inteiros.
+mariposa|Mariposa-atlas|A|butterfly|flor|24|.35|45|5|2|14,38|b85828,f0c890|ar|Nsm9|Adulta não tem boca funcional e gasta o que guardou como lagarta.
+mariposa_seda|Bicho-da-seda|A|butterfly|folha|4.5|.2|25|8|2|8,36|f4ecdc,c8b898|ar|Nsm0|O casulo é um único fio de até 900 metros.
+esfinge|Mariposa-esfinge|A|hummingbird|flor|9|1|65|4|3|10,40|7a7060,e898a0|ar|Csm1|Paira diante das flores com uma língua mais longa que o corpo.
+lagarta_artica|Mariposa-do-ártico|A|butterfly|folha,musgo|4|.25|30|4|14|-60,20|7a4a28,d8b880|ar|Dsm1|Congela inteira a cada inverno e leva sete anos para ser adulta.
+traca|Traça-dos-livros|L|centipede|organico,madeira|1.5|.35|20|3|4|10,36|a8acb0,d8dce0|terra|Nso9|Mais antiga que os insetos com asas. Come papel e cola.
+formiga_leao|Formiga-leão|L|bug|formiga,cupim|1.3|.1|15|3|5|10,46|a89070,6a5440|terra|Tsm1|A larva cava um funil na areia e espera no fundo.
+tesourinha|Tesourinha|L|bug|organico,pulgao,flor|1.5|.3|25|5|4|0,36|5a3018,a06830|terra|Nso0|A mãe vigia os ovos e limpa um por um.
+caranguejeira|Aranha-caranguejeira|L|spider|grilo,barata,besouro,rato|22|.3|35|5|20|14,40|3c2820,8a5840|terra|Nso1|Atira pelos que irritam. A fêmea passa dos vinte anos.
+saltadora|Aranha-saltadora|L|spider|mosca,mosquito,pulgao|.8|.7|60|3|4|4,42|303030,20c0a0|terra|Dso1|Enxerga em cores e dança para namorar.
+viuva_negra|Viúva-negra|L|spider|mosca,grilo,gafanhoto|3|.2|25|5|5|6,42|101010,e01818|terra|Nso1|A teia é tão resistente quanto o aço da mesma espessura.
+armadeira|Aranha-armadeira|L|spider|grilo,barata,lagartixa|15|.55|45|5|5|12,38|6a5034,a88050|terra|Nso2|Ergue as patas da frente quando se sente ameaçada.
+aranha_agua|Aranha-d'água|W|waterspider|plancton,organico|2.5|.3|30|4|4|1,28|6a5440,c8d0d8|agua|Nso0|Vive submersa em um sino de seda cheio de ar.
+escorpiao|Escorpião-amarelo|L|scorpion|barata,grilo,cupim|7|.35|35|5|8|14,44|d8a848,7a5020|terra|Nsv9|As fêmeas têm filhotes sozinhas. Brilha azul sob luz ultravioleta.
+escorpiao_imperador|Escorpião-imperador|L|scorpion|cupim,grilo,barata|20|.25|30|4|12|18,38|141820,384858|terra|Ngv9|Grande e assustador, mas pica pouco e tem veneno fraco.
+opiliao|Opilião|L|spider|organico,pulgao,fruto|7|.35|25|4|4|0,34|7a4c30,b08858|terra|Ngo2|Não é aranha, não faz teia e solta a perna para escapar.
+acaro|Ácaro-vermelho|L|spider|organico,musgo|.05|.12|10|7|2|0,40|e02818,f06040|terra|Dgo0|Recicla folhas mortas no chão da floresta.
+lacraia|Lacraia|L|centipede|barata,grilo,minhoca,lagartixa|18|.5|30|3|8|10,40|7a2c18,e8a030|terra|Nso0|O primeiro par de pernas virou presas venenosas.
+piolho_cobra|Piolho-de-cobra|L|centipede|organico,folha,madeira|8|.1|15|4|8|6,38|3c2420,8a4c38|terra|Nso0|Uma espécie australiana tem 1.306 pernas.
+tatuzinho|Tatuzinho-de-jardim|L|armadillo|organico,madeira|1.5|.12|15|5|5|0,36|5a6068,8a9098|terra|Ngo0|Um crustáceo que se mudou para a terra e vira bolinha.
+sanguessuga|Sanguessuga|W|worm|carne,organico|7|.25|25|3|8|4,34|3c3420,a06030|agua|Nso1|Usada na medicina até hoje para salvar dedos reimplantados.
+planaria|Planária|W|slug|organico,plancton|1.5|.08|15|3|6|4,28|6a5a4c,a09080|agua|Nso9|Cortada em pedaços, cada um vira um animal inteiro.
+poliqueta_rio|Tubifex|W|worm|organico|5|.05|10|6|3|0,30|d84840,f08878|agua|Tgo9|Vive de cabeça para baixo na lama e indica água poluída.
+caramujo_agua|Caramujo-d'água|W|snail|alga,organico|4|.05|20|5|5|2,36|7a5c30,c0a060|agua|Dso0|Limpa o vidro dos aquários e sobe para respirar.
+caramujo_africano|Caramujo-africano|L|snail|folha,fruto,organico|15|.05|25|7|7|8,38|7a4c28,e8d0a0|terra|Nso9|Trazido como comida, virou praga em quase todo o Brasil.
+lesma|Lesma|L|slug|folha,organico,fruto|10|.05|20|5|4|0,30|9a7c50,c8a878|terra|Nso2|Um caracol que perdeu a casca. O muco é cola e lubrificante ao mesmo tempo.
+minhocucu|Minhocuçu|S|worm|organico|60|.1|16|2|10|8,32|b86a70,e8a8a0|solo|Nso0|Passa de meio metro quando se estica. Sai à superfície depois da chuva.
+tuco_tuco|Tuco-tuco|S|molerat|folha,semente,raiz|23|.32|22|3|7|-2,34|8a6a48,c8a478|solo|Dsv0|Roedor do sul do Brasil. O som que faz debaixo da terra deu o nome a ele.
+rato_toupeira|Rato-toupeira-pelado|S|molerat|raiz,organico|10|.3|18|5|20|14,34|e8b4a4,f4d0c4|solo|Tgv9|Vive em colônia com rainha, quase não sente dor e aguenta 18 minutos sem oxigênio.
+cobra_cega|Cobra-de-duas-cabeças|S|worm|minhoca,coro,cupim_subterraneo,formiga_lava_pe|45|.16|20|2|12|12,36|d8c0a8,8a6a58|solo|Nso1|Um réptil sem pernas: a cauda redonda imita a cabeça.
+paquinha|Paquinha|S|molecricket|raiz,organico,coro|4|.28|18|6|4|6,36|7a5030,b88850|solo|Nso0|Um grilo com mãos de toupeira. A galeria dela funciona como alto-falante.
+coro|Coró|S|grub|raiz,organico|4|.05|8|5|4|0,34|f0e4cc,b86a30|solo|Tso1|Larva de besouro: vive em forma de C e come raízes durante meses.
+ninfa_cigarra|Ninfa de cigarra|S|grub|raiz|2.5|.04|8|5|9|4,36|b07840,d8b078|solo|Tso1|Passa anos chupando a seiva das raízes antes de sair para cantar.
+geofilo|Centopeia-de-solo|S|centipede|colembolo,minhoca,coro,cupim_subterraneo|5|.25|18|5|5|0,34|e89040,f4c070|solo|Nso1|Cega e fina como um fio, caça pelas frestas da terra.
+colembolo|Colêmbolo|S|springtail|organico,musgo|.2|.2|10|8|2|-10,34|a8a8c0,e0e0f0|solo|Tgo9|Há dezenas de milhares por metro quadrado. Recicla folhas mortas.
+cupim_subterraneo|Cupim-subterrâneo|S|ant|madeira,raiz,organico|.5|.2|20|7|8|8,38|f0e0c0,c08850|solo|Tgo0|Abre galerias de metros até achar madeira.
+formiga_lava_pe|Formiga-lava-pé|S|ant|organico,semente,coro,cupim_subterraneo|.4|.28|24|7|6|8,42|a03c1c,d8743c|solo|Dgo0|O formigueiro é uma cidade de câmaras e túneis debaixo do montinho de terra.
+tatuira|Tatuíra|S|molecrab|organico,plancton|3.5|.25|12|5|3|8,34|c8b8a0,e8dcc8|solo|Tgo1|Enterra-se na areia molhada entre uma onda e outra.
+aranha_alcapao|Aranha-de-alçapão|S|spider|besouro,formiga,grilo,colembolo,tatuzinho|4|.3|20|4|10|6,38|4a3028,7a5444|solo|Nso1|Espera atrás de uma tampa de seda e terra na boca da toca."
 }

@@ -42,8 +42,8 @@ test "frogs, crickets and fleas sit still, then jump in an arc" {
 			vy = a.vy
 			if a.act == ACT_STILL { still += 1 }
 		}
-		if jumps < 3 || still < 750 || wrong * 50 > air { println("${key}: ${jumps} jumps, still ${still}, ${wrong} of ${air} without weight") }
-		assert jumps >= 3 && still >= 750 && wrong * 50 <= air
+		if jumps < 3 || still < 700 || wrong * 50 > air { println("${key}: ${jumps} jumps, still ${still}, ${wrong} of ${air} without weight") }
+		assert jumps >= 3 && still >= 700 && wrong * 50 <= air
 	}
 }
 

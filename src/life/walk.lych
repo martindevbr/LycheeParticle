@@ -202,6 +202,7 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	if propped { a.y += clampf(float(int(min(a.y + 0.5, float(under) - foot - 0.05))) - foot - 0.05 - a.y, -0.4, 0.0) }
 	if !propped && !stands(s, a, f) && (a.vx == 0.0 || !stops(s, f, cell_at(s, a.x + ledge, a.y + foot + 1.0)) || stops(s, f, cell_at(s, a.x, a.y - foot))) {
 		row := under
+		if row > 0 && !below && _off_water(s, a, f, foot) { return }
 		// Down to the floor, or up when its feet are in a step or a thin twig.
 		if row > 0 { a.y += clampf(float(row) - foot - 0.05 - a.y, -0.4, 0.5) }
 		else if f.climbs && _wall(s, a, f, foot) != 0 { _wall_walk(s, a, f, k, foot) }
@@ -229,7 +230,8 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	if way == DASH || a.act == ACT_STRIKE { ease = 0.3 }
 	a.vx += (want - a.vx) * ease
 	if want == 0.0 && abs(a.vx) < 0.01 { a.vx = 0.0 }
-	if a.vx == 0.0 { 
+	if a.vx == 0.0 {
+		if !below && !propped && _off_water(s, a, f, foot) { return }
 		row := _floor_row(s, f, a.x, int(a.y + foot), 3, 1)
 		if row > 0 && !propped { a.y += clampf(float(row) - foot - 0.05 - a.y, -0.4, 0.4) }
 		return
@@ -286,6 +288,20 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	if rise < -0.6 { nx = a.x + a.vx * 0.4 }
 	if rise >= -0.6 || !stops(s, f, cell_at(s, nx, a.y + foot - 1.0)) { a.x = nx }
 	a.y += clampf(rise, -most, max(most, 0.45))
+}
+
+// Its middle is over the water beside a bank: draws back to where the ground is.
+fn _off_water(s World, a Animal, f Fauna, foot float) bool {
+	if f.skates || s.ph[cell_at(s, a.x, a.y + foot + 1.0)] != LIQUID { return false }
+	for reach in 1..int(foot * 1.7) + 3 { for q in 0..2 {
+		back := float(1 - q * 2)
+		if stops(s, f, cell_at(s, a.x + back * float(reach), a.y + foot + 1.0)) && free_cell(s, cell_at(s, a.x + back * 0.3, a.y)) {
+			a.x += back * 0.3
+			a.vx = 0.0
+			return true
+		}
+	} }
+	return false
 }
 
 fn _turn_back(s World, a Animal, side int) {
