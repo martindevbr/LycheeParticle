@@ -9,7 +9,7 @@ import { drawBox, drawWheel, drawPlate, drawTies } from "./things.js";
 import { stance, youngShape, drops, perch, HUNTER } from "./stance.js";
 import { act, crumbs, wave } from "./act.js";
 import { buildOf, glideOf } from "./birdbuild.js";
-import { drawMicrobe, drawField, shapeOf, lengthOf } from "./micro.js";
+import { drawMicrobe, drawField, shapeOf, lengthOf, trueLengthOf } from "./micro.js";
 import { drawDetail, wetness } from "./detail.js";
 
 const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -21,7 +21,7 @@ export function makeOverlay(canvas, plants, under_) {
   let animals = new Map(), labels = [], bolts = [], flash = 0, ambient = [1, 1, 1], sun = [1, 1, 1], clock = 0, painted = 0;
   const TAU = Math.PI * 2;
 
-  function setCatalog(c) { catalog = c; kinds = c.microbes.map(m => ({ shape: shapeOf(m), length: lengthOf(m), color: m.color })); }
+  function setCatalog(c) { catalog = c; kinds = c.microbes.map(m => ({ shape: shapeOf(m), length: lengthOf(m), real: trueLengthOf(m), color: m.color })); }
 
   function push(f, time) {
     if (before && (f.w !== now.w || f.h !== now.h)) { animals.clear(); labels = []; now = null; }
@@ -225,20 +225,22 @@ export function makeOverlay(canvas, plants, under_) {
   }
   const SUBJECT = new Set(["petri", "sopa", "gota"]);
   function microbes(z, ms, seen, X, Y, ratio, W, H, tool) {
-    const lens = S.tool === "lens" && tool && tool.lens, open = SUBJECT.has(S.scene) ? clamp((z - 4) / 3, 0, 1) : clamp((z - 24) / 6, 0, 1);
+    const lens = S.tool === "lens" && tool && tool.lens, slide = SUBJECT.has(S.scene), open = slide ? clamp((z - 4) / 3, 0, 1) : clamp((z - 12) / 6, 0, 1);      // slide: the whole scene is under the microscope
     if (!lens) spread = 0; if (!open && !lens) return;
-    const n = follow(ms), paint = (zoom, X, Y, inside, alpha) => {
-      let drawn = 0;
+    const n = follow(ms), paint = (zoom, X, Y, inside, alpha, large = true) => {
+      const least = large ? 15 : 2, full = large ? 11 : 2; let drawn = 0;
       for (let k = 0; k < n && drawn < 900; k++) {
         const kind = kinds[kindOf[k]], x = own[k * 4], y = own[k * 4 + 1]; if (!kind || !inside(x, y)) continue; drawn++;
-        const px = kind.length * zoom; if (px < 15) continue;      // a mere dash tells nothing
-        const born = own[k * 4 + 3], seed = born / 10 | 0, t = calm.matches ? seed : clock * 0.5 + seed, a = own[k * 4 + 2]; g.globalAlpha = alpha * 0.92 * clamp((px - 15) / 11, 0, 1);
-        g.setTransform(ratio * px * Math.cos(a), ratio * px * Math.sin(a), -ratio * px * Math.sin(a), ratio * px * Math.cos(a), ratio * X(x), ratio * Y(y)); drawMicrobe(g, kind.shape, now.microbes[k * 6 + 1] & 1 ? "#d060b0" : kind.color, t, seed, now.microbes[k * 6 + 1]);
+        const px = (large ? kind.length : kind.real) * zoom; if (px < least) continue;      // a mere dash tells nothing
+        const born = own[k * 4 + 3], seed = born / 10 | 0, t = calm.matches ? seed : clock * 0.5 + seed, a = own[k * 4 + 2]; g.globalAlpha = alpha * 0.92 * clamp((px - least) / full, 0, 1);
+        g.setTransform(ratio * px * Math.cos(a), ratio * px * Math.sin(a), -ratio * px * Math.sin(a), ratio * px * Math.cos(a), ratio * X(x), ratio * Y(y));
+        if (!large && px < 14) { const whole = g.globalAlpha; g.globalAlpha = whole * 0.7 * clamp((14 - px) / 7, 0, 1); g.fillStyle = kind.color; g.beginPath(); g.ellipse(0, 0, 0.34, 0.25, 0, 0, TAU); g.fill(); g.globalAlpha = whole; }      // a speck, until its form can be seen
+        drawMicrobe(g, kind.shape, now.microbes[k * 6 + 1] & 1 ? "#d060b0" : kind.color, t, seed, now.microbes[k * 6 + 1]);
       }
       g.globalAlpha = 1;
     };
-    if (open) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open * wetness(), S.cam, calm.matches ? 0 : clock); }
-    if (open) paint(z, X, Y, (x, y) => seen(x, y, 3), open);
+    if (open && slide) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open * wetness(), S.cam, calm.matches ? 0 : clock); }
+    if (open) paint(z, X, Y, (x, y) => seen(x, y, 3), open, slide);
     if (lens) {
       // A microscope: the nearest microbes, however far apart they are, share the field of view.
       const R = phone() ? 62 : 84, big = clamp(z * 2.4, 34, 60), [cx, cy] = tool.lens, x0 = X(cx), y0 = Y(cy), far = [];

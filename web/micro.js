@@ -29,6 +29,8 @@ const NAKED = new Set([B.phage, B.crown, B.bullet, B.crystal]), ANIMAL = new Set
 export function shapeOf(m) { const key = BOOK[m.key] ? m.key : LIKE[m.role] || "bacilo"; own.set(key, m.color); return key; }
 // Real sizes go from 0.1 to 120 µm. The order is kept; the smallest are helped to be seen.
 export const lengthOf = m => Math.max(0.34, 0.42 * (m.size || 1) ** 0.45);
+// Beside fish and plants a cell is some 14 mm: a water flea of 3 mm is a speck there, and only the lens enlarges it.
+export const trueLengthOf = m => 0.0023 * (m.size || 1);
 
 const FILMS = 12, SIZES = [64, 128, 256, 512, 1024], REST = { sick: 0, div: 0, act: 0 };
 // A budget for each picture on the screen: "spent" ms went into new kept pictures, "alive" into what is painted anew.
