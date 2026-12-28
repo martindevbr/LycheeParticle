@@ -99,7 +99,18 @@ fn dig(s World, x int, y int, r int) int {
 		}
 	}
 	s.dug += n
+	if n > 0 { _press(s, x, y, far) }
 	return n
+}
+
+// The pressed roof of a way carries itself, else each winding shaft would cave in up to the turf.
+fn _press(s World, x int, y int, far int) {
+	if len(s.held) != s.n { return }
+	for j in max(1, y - far)..min(s.h - 1, y + far + 1) {
+		for i in j * s.w + max(1, x - far)..j * s.w + min(s.w - 1, x + far + 1) {
+			if s.ph[i] == RIGID && is_soil(s, i) && s.ph[i + s.w] == GAS { s.held[i] = 1 }
+		}
+	}
 }
 
 // The earth comes out as a little hill, on the ground and not on the leaves over it.
@@ -132,7 +143,8 @@ fn nest_dig(s World, x int, top int, deep int, r int, rooms int) {
 	end := float(top + max(deep, SHALLOW + 5))
 	n := 0
 	while py < end {
-		dig(s, int(px), int(py), way)
+		// The mouth is a hole of one cell in the turf.
+		if py < float(top + 7) { dig(s, x, int(py), 0) } else { dig(s, int(px), int(py), way) }
 		py += 0.8
 		n += 1
 		// The mouth goes straight down.
@@ -163,6 +175,8 @@ fn mend_halls(s World) {
 	y := s.h - 3 - s.tick % (s.h - 5)
 	for x in 2..s.w - 2 {
 		i := y * s.w + x
+		// A crumb with nothing over it is no roof any more.
+		if s.ph[i] == RIGID && s.ph[i - s.w] == GAS && len(s.held) == s.n && s.held[i] == 1 && is_soil(s, i) { s.held[i] = 0 }
 		if s.ph[i] != GAS || !is_soil(s, i + s.w) || !in_gallery(s, i) { continue }
 		if min(hollow(s, i, 1), hollow(s, i, s.w)) <= HALL || depth_at(s, i) >= SHALLOW { continue }
 		put(s, i, M_TERRA, s.t[i])

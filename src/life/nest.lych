@@ -74,10 +74,31 @@ fn seek_nest(s World, a Animal, f Fauna) bool {
 			a.ty = float(j / s.w)
 		}
 	}
-	if best > 1.0e8 { return false }
+	if best > 1.0e8 { return kind == NEST_WATER && f.mode == FLY && _to_water(s, a) }
 	a.state = 3
 	a.prey = 0
 	if f.mode == FLY { _go_there(s, a, f, a.aim) } else if a.act == ACT_STILL { a.act = ACT_GO }
+	return true
+}
+
+// No water in sight: its light shows from far away, above the plants.
+fn _to_water(s World, a Animal) bool {
+	near := 1.0e9
+	for c in s.cw..s.cn {
+		if s.n_water[c] == 0 || s.n_gas[c - s.cw] < 9 { continue }
+		dx := float(c % s.cw * 4 + 2) - a.x
+		if abs(dx) < abs(near) { near = dx }
+	}
+	if near > 1.0e8 { return false }
+	a.state = 3
+	a.aim = 0
+	a.prey = 0
+	a.act = ACT_GO
+	a.wait = 0
+	a.tx = a.x + clampf(near, -40.0, 40.0)
+	a.ty = clampf(a.y - 6.0, 10.0, a.y)
+	i := cell_at(s, a.tx, a.y + 14.0)
+	if s.ph[i] == GAS { a.ty = a.y + 4.0 }
 	return true
 }
 

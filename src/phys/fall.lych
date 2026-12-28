@@ -10,6 +10,7 @@ import "fly.lych"
 import "move.lych"
 
 const ROOF = 6           // a roof of pressed earth holds over so many cells
+const CHAMBER_ROOF = 18  // the roof of a nest that a landscape begins with
 const BIG = 6000         // a piece of so many cells is part of the landscape
 
 fn _earth(id int) bool { return id == M_TERRA || id == M_HUMUS || id == M_AREIA || id == M_ARGILA || id == M_ORGANICO }
@@ -46,6 +47,15 @@ fn fall_step(s World) {
 fn hold_all(s World) {
 	s.held = make([]int, s.n)
 	_pieces(s, false)
+	// The pressed roofs of nests and burrows too, but not of a hall.
+	i := s.w
+	while i < s.n - s.w {
+		if s.ph[i] != RIGID || !_earth(s.m[i]) || s.ph[i + s.w] != GAS { i += 1
+			continue }
+		a := i
+		while i < s.n - s.w && s.ph[i] == RIGID && _earth(s.m[i]) && s.ph[i + s.w] == GAS { i += 1 }
+		if i - a <= CHAMBER_ROOF { for j in a..i { s.held[j] = 1 } }
+	}
 }
 
 fn _pieces(s World, move bool) {
@@ -71,7 +81,7 @@ fn _pieces(s World, move bool) {
 				// Only a block with something light under it can fall, with a liquid over it rise.
 				if ph[i + w] == RIGID || ph[i + w] == POWDER { if ph[i - w] != LIQUID { continue } }
 				if !often && s.mv[i] < s.tick - 1 { continue }
-				if is_block(s, i) { _piece(s, i, first, move) }
+				if is_block(s, i) && (!move || s.held[i] == 0) { _piece(s, i, first, move) }
 			}
 		}
 	}
@@ -159,6 +169,13 @@ fn _piece(s World, start int, first int, move bool) {
 		return
 	}
 	if p.wet && _swim(s, p, now) { return }
+	if len(p.carry) > 0 {
+		load := _load(s, p, first, now)
+		if len(load) > 0 {
+			_drop_loaded(s, p, now, load)
+			return
+		}
+	}
 	// Leaves and stalks give way to what is heavy.
 	firm := make([]int, 0)
 	for j in p.carry {
@@ -167,6 +184,75 @@ fn _piece(s World, start int, first int, move bool) {
 	}
 	if len(p.carry) == 0 { _drop(s, p, now) }
 	else if len(firm) == len(p.carry) && !p.grip { _tip(s, p, now, firm) }
+}
+
+// What the piece lies on, when all of that lies on the piece itself: snow in a ring, a stone in a box.
+// Then it holds nothing up and falls along. Empty when something else bears the weight.
+fn _load(s World, p Piece, first int, now int) []int {
+	w := s.w
+	load := make([]int, 0)
+	old := make([]int, 0)
+	borne := false
+	for j in p.carry { if s.mark[j] != now {
+		append(load, j)
+		append(old, s.mark[j])
+		s.mark[j] = now
+	} }
+	at := 0
+	while at < len(load) && !borne {
+		c := load[at]
+		k := old[at]
+		at += 1
+		firm := s.ph[c] == RIGID
+		if c / w > p.y1 || len(load) > BIG || firm && (!is_block(s, c) || s.held[c] == 1 || k >= first && k & 1 == 1) {
+			borne = true
+			break
+		}
+		for q in 0..4 {
+			j := near4(s, c, q)
+			if s.mark[j] == now || _fluid(s, j) { continue }
+			// Under it: that bears it. Beside and above: only what is one piece with it.
+			if q != 2 && !(firm && is_block(s, j) && _bound(s, c, j)) { continue }
+			append(load, j)
+			append(old, s.mark[j])
+			s.mark[j] = now
+		}
+	}
+	if !borne { return load }
+	for q, c in load { s.mark[c] = old[q] }
+	return []
+}
+
+fn _drop_loaded(s World, p Piece, now int, load []int) {
+	w := s.w
+	n := len(p.cells)
+	all := make([]int, 0)
+	for c in p.cells { append(all, c) }
+	for c in load { append(all, c) }
+	v := min(1536, p.v + max(1, int(s.gravity * 2.6)))
+	steps := _steps(s, v)
+	room := steps
+	for c in all {
+		for k in 1..room + 1 {
+			j := c + k * w
+			if j >= s.n - w || !(s.ph[j] == GAS || s.mark[j] == now) {
+				room = k - 1
+				break
+			}
+		}
+	}
+	if room > 0 {
+		both := Piece{cells: all, x0: p.x0, x1: p.x1, y0: p.y0, y1: p.y1}
+		_shift(s, both, now, room * w)
+		for q in 0..n { p.cells[q] += room * w }
+		for q, c in load { load[q] = c + room * w }
+		p.y0 += room
+		p.y1 += room
+	}
+	for c in load { s.mark[c] = now + 1 }
+	_speed(s, p, v)
+	if v > 200 { _strike(s, p, now, v) }
+	if room < steps { _hit(s, p, now, v) }
 }
 
 fn _stays(s World, p Piece, now int) { for c in p.cells { s.mark[c] = now + 1 } }
@@ -635,11 +721,14 @@ fn _strike(s World, p Piece, now int, v int) {
 fn _roofs(s World) {
 	if s.gravity < 0.05 { return }
 	kept := len(s.held) == s.n
+	ph := s.ph
+	w := s.w
 	y := s.h - 2 - s.tick % 16
 	while y > 1 {
-		for x in 1..s.w - 1 {
-			i := y * s.w + x
-			if s.ph[i] != RIGID || !_earth(s.m[i]) || s.ph[i + s.w] == RIGID || s.ph[i + s.w] == POWDER { continue }
+		for i in y * w + 1..y * w + w - 1 {
+			if ph[i] != RIGID { continue }
+			under := ph[i + w]
+			if under == RIGID || under == POWDER || !_earth(s.m[i]) { continue }
 			if kept && s.held[i] == 1 { continue }
 			if _arch(s, i, 1) && _arch(s, i, -1) { continue }
 			s.ph[i] = POWDER
@@ -698,6 +787,39 @@ test "a stone in the air falls as one piece, a held shelf stays" {
 	_ticks(s, 60)
 	for y in 20..24 { for x in 10..16 { assert s.m[y * 64 + x] == 26 } }
 	for y in 59..63 { for x in 40..46 { assert s.m[y * 64 + x] == 26 } }
+}
+
+test "a ring falls with the snow in it, a chain on a beam stays" {
+	for id in [M_AGUA, M_AREIA, M_GRANITO] {
+		s := world_new(96, 96, 2)
+		hold_all(s)
+		_bar(s, M_AGUA, 40, 20, 50, 30)
+		for y in 22..28 { for x in 42..48 {
+			put(s, y * 96 + x, id, -5.0)
+			s.ph[y * 96 + x] = POWDER
+			if id == M_GRANITO { s.ph[y * 96 + x] = RIGID }
+		} }
+		for i in 0..s.n { s.t[i] = -5.0 }
+		_ticks(s, 200)
+		low := 0
+		ice := 0
+		for i in 0..s.n { if s.m[i] == M_AGUA || s.m[i] == id {
+			ice += 1
+			low = max(low, i / 96)
+			assert i / 96 > 80
+		} }
+		assert ice == 100 && low == 94
+	}
+	s := world_new(96, 96, 2)
+	_bar(s, 26, 1, 22, 95, 24)
+	hold_all(s)
+	_bar(s, M_GRANITO, 40, 20, 50, 30)
+	for y in 22..28 { for x in 42..48 { clear(s, y * 96 + x) } }
+	for y in 22..24 { for x in 40..50 { put(s, y * 96 + x, 26, 20.0)
+		s.ph[y * 96 + x] = RIGID
+		s.held[y * 96 + x] = 1 } }
+	_ticks(s, 100)
+	assert s.m[20 * 96 + 45] == M_GRANITO
 }
 
 test "glass breaks when it falls far, steel does not" {
