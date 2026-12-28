@@ -6,6 +6,7 @@ import { icon } from "./icons.js";
 import { drawBody, shine, palette as tint } from "./sprites.js";
 import { order } from "./studio.js";
 import { body } from "./ghost.js";
+import { AGES } from "./lengths.js";
 import { drawMicrobe, shapeOf } from "./micro.js";
 import { openTable, FAMILIES } from "./table.js";
 
@@ -138,6 +139,9 @@ export function buildPalette(c) {
   const hand = $("#hand"), [own, value] = all(".temp input", hand), fixed = $(".fixed", hand);
   own.onchange = value.oninput = () => { value.disabled = !own.checked; S.temp = own.checked && value.value !== "" ? +value.value : null; };
   fixed.onchange = () => { S.block = fixed.checked; };
+  S.age = [0, 1, 2].includes(store.get("age")) ? store.get("age") : 1;
+  $("#age").innerHTML = AGES.map((name, k) => `<label><input type="radio" name="age" value="${k}"${k === S.age ? " checked" : ""}>${name}</label>`).join("");
+  $("#age").onchange = e => { S.age = +e.target.value; store.set("age", S.age); };
   on("hold", () => { mark(); about(S.item); });
   openTab("matter");
 }
@@ -174,6 +178,7 @@ function show() {
 function mark() { all(".item", $("#palette")).forEach(b => b.setAttribute("aria-pressed", S.item && b.dataset.key === S.item.key && b.dataset.of === S.item.kind)); }
 function about(i) {
   $("#hand .paint").hidden = !S.item || !paints(S.item); $("#size").hidden = !!S.item && !paints(S.item) && S.item.kind !== "microbe";
+  $("#age").hidden = S.item?.kind !== "animal";
   const box = $("#held"); if (box.dataset.shown === (i ? i.kind + i.key : "")) return; box.dataset.shown = i ? i.kind + i.key : "";
   box.innerHTML = i ? `${swatch(i)}<div><b>${esc(i.name)}</b>${i.formula ? ` <small>${formula(i.formula)}</small>` : i.size && i.kind === "microbe" ? ` <small>${i.size} µm</small>` : ""}<p title="${esc(i.desc)}">${esc(i.desc)}</p>${(i.facts || []).length ? `<ul>${i.facts.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>` : `<p class="none">Escolha algo para colocar no mundo.</p>`;
   const c = $("canvas", box); if (c) picture[i.kind](c.getContext("2d"), i);

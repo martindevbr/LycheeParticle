@@ -39,6 +39,10 @@ export function makeSpray() {
       o.sx += (o.x - o.sx) * pull; o.sy += (o.y - o.sy) * pull; if (!inside(o.sx, o.sy)) continue;
       const R = o.color & 255, G = o.color >> 8 & 255, B = o.color >> 16 & 255, water = liquid(o);
       if (!water && Math.min(R, B) > 165) { g.fillStyle = "rgba(246,250,255,.95)"; g.beginPath(); g.arc(o.sx, o.sy, Math.max(1.5 / z, 0.34), 0, 7); g.fill(); continue; }      // snow
+      if (!water && !plain) {      // a cell of sand or earth: a pinch of small grains that drift apart a little
+        for (let k = 0; k < 5; k++) { const e = (o.seed * 7.3 + k * 0.618) % 1, turn = k * 2.4 + o.seed * 6, r = 0.18 + 0.34 * e, m = (0.72 + 0.4 * e) * dark, s = Math.max(1.2 / z, 0.13 + 0.07 * e); g.fillStyle = `rgb(${R * m | 0},${G * m | 0},${B * m | 0})`; g.fillRect(o.sx + Math.cos(turn) * r - o.vx * e * 0.6 - s / 2, o.sy + Math.sin(turn) * r - o.vy * e * 0.6 - s / 2, s, s); }
+        continue;
+      }
       const speed = Math.hypot(o.vx, o.vy), size = Math.max(0.9 / z, 0.20 + o.seed * o.seed * 0.34), long = 1 + Math.min(4.5, speed * 1.5), thin = size / Math.sqrt(1 + speed * 0.6), turn = speed > 0.05 ? Math.atan2(o.vy, o.vx) : Math.PI / 2;
       const tone = water ? o.tone.map((v, k) => v * 0.55 + [178, 212, 230][k] * 0.45) : [R, G, B], body = tone.map(v => v * dark | 0);
       if (o.next && !plain) { const q = o.next, far = Math.hypot(q.sx - o.sx, q.sy - o.sy), a = 1 - far / 5; if (a > 0) { g.strokeStyle = `rgba(${body},${0.55 * a})`; g.lineWidth = Math.max(0.12, thin * 1.5 * a); g.beginPath(); g.moveTo(o.sx, o.sy); g.quadraticCurveTo(o.sx, (o.sy + q.sy) / 2, q.sx, q.sy); g.stroke(); } }

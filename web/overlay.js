@@ -13,6 +13,7 @@ import { buildOf, glideOf } from "./birdbuild.js";
 import { drawMicrobe, drawField, shapeOf, lengthOf, trueLengthOf } from "./micro.js";
 import { drawDetail, wetness } from "./detail.js";
 import { drawGhost } from "./ghost.js";
+import { fillOf } from "./lengths.js";
 
 const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -40,14 +41,15 @@ export function makeOverlay(canvas, plants, under_, low) {
       const px0 = a.x, py0 = a.y, speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, f.steps || gap / 16);      // for each step of the engine, so that slow motion has the same gait
       if (f.steps !== 0) { if (Math.abs(x - a.x) > 0.01) a.run = Math.sign(x - a.x); a.want = clamp(speed / (0.02 * size + 0.02), 0, 1); a.tilt = clamp((y - a.y) / (Math.abs(x - a.x) + 0.06) * 0.5, -0.5, 0.5) * Math.min(1, speed * 14); }
       if (state === 2 && a.state !== 2 && old) a.bolt = 1;      // the start of a flight: one hard bend
-      Object.assign(a, { hungry: mood & 1, keen: mood & 2, hooked: mood & 4, gasps: mood & 8, coat, angry: mood & 16, hides: mood & 32, x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age, stuck: does === 11, sings: does === 10, inside: does === 12, load: load || 0 });
+      const kind = catalog.animals[sp] || { shape: "bug" }, form = kind.birth === "m" && age < 0.15 && state !== 5 ? youngShape(kind.shape, under(x, y)) : kind.shape;      // lengths.js: the drawing is as long as the animal
+      Object.assign(a, { hungry: mood & 1, keen: mood & 2, hooked: mood & 4, gasps: mood & 8, coat, angry: mood & 16, hides: mood & 32, x, y, dir: dir < 0 ? -1 : 1, size: size * fillOf(kind, form), state, sick, age, stuck: does === 11, sings: does === 10, inside: does === 12, load: load || 0 });
       const s = catalog.animals[sp] || { shape: "bug" }; if (f.steps !== 0) { a.mx = mix(a.mx || 0, far ? 0 : x - px0, 0.2); a.my = mix(a.my || 0, far ? 0 : y - py0, 0.2); }
-      a.shape = s.birth === "m" && age < 0.15 && state !== 5 ? youngShape(s.shape, under(x, y)) : s.shape; stance(a, s, a.shape, cell);
+      a.shape = s.birth === "m" && age < 0.15 && state !== 5 ? youngShape(s.shape, under(x, y)) : s.shape; stance(a, s, a.shape, cell, holds);
       if (!a.hang && !a.flying && !a.water && (a.state === 4 && s.group === "ar" || size < 5 && s.group !== "solo" && !(a.want > 0.05) && cell(x, y + size * 0.3 + 1.5) === 5)) { if (!a.seat || a.seat.x !== a.x || a.seat.n !== plants.list) a.seat = { x: a.x, n: plants.list, at: plants.list ? perch(plants.list, a) : null }; if (a.seat.at) a.foot = a.seat.at[1]; } else a.seat = null;
       // On a stem or a wall it holds on with all its feet and the head leads: up or down, not flat in the air.
-      const legs = !a.flying && !a.water && !a.dug && !a.hang && s.group !== "solo" && s.group !== "agua" && a.state !== 5, stem = legs && (a.cling || [5, 1].includes(cell(x, y)) || [5, 1].includes(cell(x - size * 0.3, y)) || [5, 1].includes(cell(x + size * 0.3, y))), v = Math.abs(a.my || 0), u = Math.abs(a.mx || 0);
+      const legs = !a.flying && !a.water && !a.dug && !a.hang && s.group !== "solo" && s.group !== "agua" && a.state !== 5, stem = legs && (a.cling || holds(x, y) || holds(x - size * 0.3, y) || holds(x + size * 0.3, y)), v = Math.abs(a.my || 0), u = Math.abs(a.mx || 0);
       if (!stem) a.up = 0; else if (v > 0.004 && v > u * 1.4) a.up = a.my < 0 ? 1 : -1; else if (u > 0.004 && u > v * 1.4) a.up = 0; else if (a.cling && u < 0.002) a.up = a.up || 1; if (a.up) { a.foot = null; a.slope = 0; a.seat = null; a.cling = true; }
-      a.floor = ground(x, y, size + 6);
+      a.floor = a.foot != null && a.foot < size * 0.3 && !a.seat ? a.foot : ground(x, y, size + 6);
       next.set(id, a);
     }
     animals = next;
@@ -70,6 +72,8 @@ export function makeOverlay(canvas, plants, under_, low) {
     const half = a.size * 0.7, step = Math.max(0.5, half / 6); let l = 0, r = 0; for (let d = step; d <= half; d += step) { if (!r && cell(a.x + d, a.y) === 1) r = half - d + step; if (!l && cell(a.x - d, a.y) === 1) l = half - d + step; }
     return l && r ? (l - r) / 2 : l - r;
   }
+  // Something to climb: a plant or a firm wall. Loose grains are none, whoever stands in a heap stands on its slope.
+  const holds = (x, y) => { const c = cell(x, y); if (c !== 1) return c === 5; const k = now.pix[((y | 0) * now.w + (x | 0)) * 4 + 3] & 31; return k !== 1 && k !== 5; };
   const cell = (x, y) => { x |= 0; y |= 0; return x < 0 || y < 0 || x >= now.w || y >= now.h ? 0 : now.pix[(y * now.w + x) * 4 + 3] >> 5; };
   const under = (x, y) => cell(x, y) === 2;
   // How far below its middle an animal of the land finds the ground, or null in the air.
@@ -118,23 +122,29 @@ export function makeOverlay(canvas, plants, under_, low) {
     if (nests.length) { place(0, 0, z, z); const earth = n => { if (n[2] < 4) return n; let y = n[1] - 2 | 0; while (y < n[1] + 7 && !(cell(n[0], y) === 1 && cell(n[0], y + 1) === 1 && cell(n[0] - 1, y + 1) === 1 && cell(n[0] + 1, y + 1) === 1)) y++; return [n[0], y - 0.2, ...n.slice(2)]; }; drawNests(g, nests.map(earth), glow, z, calm.matches ? 0 : seconds); }
     if (webs.length) { place(0, 0, z, z); drawWebs(g, webs, z, glow, calm.matches ? 0 : seconds, now.info.wind || 0); }
 
+    plants.passers = calm.matches ? [] : [...animals.values()].filter(a => a.size > 3 && !a.dug && a.want > 0.05).map(a => [a.x, a.y, a.size, a.mx || 0]);
     let count = 0; spent = 0; const ms = clamp(time - painted, 0, 60), ease = t => 1 - Math.exp(-ms / t); painted = time;
     for (const a of animals.values()) {
       const xWas = a.xs ?? a.x0, yWas = a.ys ?? a.y0, x = a.xs = mix(a.x0, a.x, f), y = a.ys = mix(a.y0, a.y, f), px = a.size * z, s = catalog.animals[a.sp];
       if (!s || a.inside) continue;
       const shape = a.shape, form = shapeFor(shape), swims = WATER.has(shape) && (s.group === "agua" || shape !== s.shape), air = a.flying, leap = swims && !a.water && (a.state === 1 || cell(a.x, a.y + a.size * 0.4 + 1.5) === 0);
       const loose = !swims && !air && !a.water && !a.dug && !a.cling && a.foot == null, feet = a.hang ? -form.foot : form.foot;
-      a.go = mix(a.go, a.state === 4 ? 0 : air || leap ? 1 : a.want || 0, ease(a.want > a.go ? 160 : 420));
+      const paws = !swims && !air && !loose && !a.water || swims && CRAWLS.has(shape) && a.floor != null && a.floor < a.size * 0.7, goes = a.state === 4 ? 0 : air || leap ? 1 : paws && a.want > 0.015 ? Math.max(0.5, a.want) : a.want || 0, was = a.go;      // who walks slowly takes few steps, but whole ones
+      a.go = mix(a.go, goes, ease(goes > a.go ? 160 : 420));
       a.face = leap && a.run || a.dir;      // it turns round at once; in a leap the head leads the arc
        a.turn = mix(a.turn, leap ? a.tilt * 2.2 : swims || air || a.dug ? a.tilt || 0 : a.foot != null && !a.hang ? a.slope * a.dir : 0, ease(leap ? 90 : 260));
-      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : LONG.has(shape) && a.water ? clear(a) : 0, ease(260)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size + (a.seat?.at ? 0 : 0.45 + (a.state === 4 ? 0.045 * a.size : 0)) : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260)); a.bolt = (a.bolt || 0) * Math.exp(-ms / 150); if (swims) { a.curve = clamp(a.curve + a.bolt * 0.5 * (a.own[1] < 0.5 ? 1 : -1) + (a.hooked ? Math.sin(clock * 19 + a.seed) * 0.5 : 0), -1.2, 1.2); if (a.hooked) a.go = Math.max(a.go, 0.9); else if (a.keen) a.go = Math.max(a.go, 0.35); }
+      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : LONG.has(shape) && a.water ? clear(a) : 0, ease(260)); const seat = a.foot != null ? a.foot - feet * a.size + (a.seat?.at ? 0 : 0.45 + (a.state === 4 ? 0.045 * a.size : 0)) : 0;
+      // The body hangs on its legs as on springs: it follows the ground late, goes a little too far and settles.
+      if (a.size > 3 && a.foot != null && !still && !calm.matches) { const w = 26 - Math.min(12, a.size * 0.6); for (let k = 0; k < 3; k++) { const d = ms / 3000; a.sv = ((a.sv || 0) + (seat - a.sink) * w * w * d) * Math.exp(-2 * 0.55 * w * d); a.sink += a.sv * d; } a.sink = clamp(a.sink, seat - 2.5, seat + 1.2); } else { a.sink = mix(a.sink, seat, ease(120)); a.sv = 0; } a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260)); a.bolt = (a.bolt || 0) * Math.exp(-ms / 150); if (swims) { a.curve = clamp(a.curve + a.bolt * 0.5 * (a.own[1] < 0.5 ? 1 : -1) + (a.hooked ? Math.sin(clock * 19 + a.seed) * 0.5 : 0), -1.2, 1.2); if (a.hooked) a.go = Math.max(a.go, 0.9); else if (a.keen) a.go = Math.max(a.go, 0.35); }
       if (a.lift > 0.5) a.fell = 1; else if (!loose) a.fell = (a.fell || 0) * Math.exp(-ms / 110);
       // Who walks or crawls turns its legs by the way it makes, never by the clock; a fish beats its tail so, too,
       // and sculls a little at rest. Wings follow the clock.
       if (!calm.matches && !still) {
-        const way = Math.min(a.size, Math.hypot(x - xWas, y - yWas)), walks = !swims && !air && !loose && !a.water || swims && CRAWLS.has(shape) && a.floor != null && a.floor < a.size * 0.7;
-        const turns = air || leap || loose ? ms / 1000 * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24) : Math.min(ms / 1000 * 5, way / (a.size * (walks ? STRIDE[shape] || 0.29 : 0.62))) + (walks ? 0 : ms / 1000 * form.slow * 0.6);
-        a.ph = (a.ph + TAU * turns) % (TAU * 5);
+        const way = Math.min(a.size, Math.hypot(x - xWas, y - yWas)), walks = paws;
+        const turns = air || leap || loose ? ms / 1000 * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24) : Math.min(ms / 1000 * 5, way / (a.size * (walks ? (STRIDE[shape] || 0.29) * clamp(a.go * 2, 0.3, 1) : 0.62))) + (walks ? 0 : ms / 1000 * form.slow * 0.6);
+        const step = a.ph / Math.PI | 0; a.ph = (a.ph + TAU * turns) % (TAU * 5);
+        if (paws && !swims && a.foot != null && a.size > 2.5 && px > 9 && (a.ph / Math.PI | 0) !== step) plants.contacts.tread(x + a.dir * a.size * (step & 1 ? 0.2 : -0.14), y + a.foot, a.size, way / Math.max(1, ms) * 1000, a.dir);
+        chain(a, y + a.sink, px); stains(a, s, x, y, swims, ms);
       }
       if (!seen(x, y, a.size)) continue;
       const buried = a.size < 3.5 && !a.water && !air && (a.dug || cell(x, y - a.size - 1) === 1 && cell(x, y + a.size + 1) === 1 && cell(x, y - a.size - 4) === 1), near = buried ? clamp((px - 15) / 13, 0, 1) : 1; if (near < 0.02) continue;      // small life inside the earth, and its eggs, is seen only from near
@@ -146,13 +156,17 @@ export function makeOverlay(canvas, plants, under_, low) {
       const flier = air && (shape === "bird" || shape === "parrot" || shape === "owl"), rests = flier ? glideOf(s.key, a.ph) : 0, sway = flier ? wave(buildOf(s.key).glide, a.ph) : 0, [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); if (a.stuck && !calm.matches) a.turn += Math.sin(t * 23) * 0.09 * Math.max(0, Math.sin(t * 1.7));      // it struggles by fits
       a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt - (a.rise = mix(a.rise || 0, a.up || 0, ease(110))) * 1.42; let hx = 0, hy = 0;
       a.hung = mix(a.hung || 0, a.hooked ? a.water ? 0.4 : 1.25 : 0, ease(220)); if (a.hooked) { a.bend -= a.hung; const m = 0.42 * a.size * a.dir, turn = a.bend * a.dir; hx = m - m * Math.cos(turn); hy = -m * Math.sin(turn); }      // it hangs by its mouth
+      // It leans back when it starts and dips its head when it stops.
+      a.push = mix(a.push || 0, paws ? clamp((goes - was) * (goes > was ? 1 : 0.8), -1, 1) : 0, ease(90)); if (!swims && !air) a.bend -= a.push * 0.13;
       const spot = [x + a.side + hx + (bite + ax) * a.size * a.dir, y + a.sink + hy + (bob + ay + sway) * a.size, px * (stands ? 1 : a.face) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir];
       // Its shadow lies on the leaf, stem or thing behind it, close when it sits there and further off in flight.
       const cast = a.pic?.dark || a.desk?.dark; if (cast && px > 6 && !buried) { const off = air || leap ? 0.16 * a.size + 0.8 : swims ? 0.10 * a.size + 0.3 : 0.05 * a.size + 0.16; g.globalCompositeOperation = "source-atop"; g.globalAlpha = (air ? 0.26 : 0.46) * clamp((lit[0] + lit[1] + lit[2]) / 2.4, 0.35, 1); place(spot[0] + Math.cos(((now.info.time ?? 0.5) - 0.25) * TAU) * off, spot[1] + off * 0.85, ...spot.slice(2)); lay(cast); g.globalCompositeOperation = "source-over"; g.globalAlpha = near; }
       place(...spot);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
-      const shade = buried ? 0.34 : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62 - 0.22 * (now.info.day || 0)), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.coat ? 4 + a.coat : a.own[0] * 5 | 0, px };
+      const shade = buried ? 0.34 : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62 - 0.22 * (now.info.day || 0)), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.25, old: a.age > 0.72, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.burnt > 0.3 ? 9 : a.mud > 0.4 ? 8 : a.coat ? 4 + a.coat : a.own[0] * 5 | 0, px };
+      if (px > 40 && paws && a.foot != null && !a.seat?.at) { pose.ground = footing(a, x, y, ms); pose.tail = a.links?.map(l => clamp((l.y - y - a.sink) / a.size * 256, -26, 26)); }
       if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { small(a, s, pose, a.go, px * ratio, shade); }
+      if (a.soak > 0.05 && !a.water && !swims) { const d = a.pic?.dark || a.desk?.dark; if (d) { g.globalAlpha = 0.30 * a.soak; lay(d); g.globalAlpha = 1; } if (a.soak > 0.45 && px > 16) drops(g, t); }
       if (a.foot != null && !a.hang && !a.seat?.at && !a.rise && !swims && !a.dug && px > 12) tuft(a, x, y + (a.floor ?? form.foot * a.size), z, X, Y, ratio);
       g.globalAlpha = 1; a.song = mix(a.song || 0, a.sings ? 1 : 0, ease(300)); if (a.song > 0.03 && px > 12) { place(x + a.side, y + a.sink, px * Math.sign(a.face || 1), px); drawCall(g, shape === "frog", a.song, calm.matches ? 0.6 : t, s.c2, shade, px); }
       if (a.load && s.shape === "ant" && px > 8) { const c = catalog.materials[a.load]?.color; if (c) { place(x + a.size * 0.52 * a.dir, y + a.sink - a.size * 0.04, px, px); g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 0.13, 0.1, 0.4, 0, 7); g.fill(); g.fillStyle = `rgba(14,34,58,${shade})`; g.fill(); } }
@@ -205,16 +219,16 @@ export function makeOverlay(canvas, plants, under_, low) {
     }
     if (d.bench) { a.pic = null; shaded({ body: d.bench, dark: d.dark }, shade); } else borrowed(a, s, shade);
   }
-  const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", null, "rgba(120,190,230,.13)", "rgba(255,244,220,.15)", "rgba(255,250,244,.72)", "rgba(16,14,20,.62)", "rgba(240,176,40,.5)"];      // the last three are mutants
+  const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", null, "rgba(120,190,230,.13)", "rgba(255,244,220,.15)", "rgba(255,250,244,.72)", "rgba(16,14,20,.62)", "rgba(240,176,40,.5)", "rgba(96,66,38,.42)", "rgba(18,14,14,.62)"];      // three mutants, one covered with earth, one singed
   // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
   const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), asked = new Set(), ROOM = 18e6; let kept = 0, scene = "";      // kept: pixels in all the pictures
   function small(a, s, pose, go, size, shade) {
     const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, steps = e > 128 ? 16 : e > 64 ? 12 : 8, phase = (pose.ph / TAU % 1) * steps | 0, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = e > 64 ? Math.round(pose.fear) : 0, glide = Math.round(pose.glide), bend = e > 128 ? Math.round(pose.bend * 3.4) / 3.4 : e > 64 ? Math.round(pose.bend * 2.4) / 2.4 : 0, kin = pose.kin > 4 ? pose.kin : SHOAL.has(pose.shape) && e > 64 ? [1, 2, 3, 2, 4][pose.kin] : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
-    const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear}${glide} ${lamp} ${bend} ${kin}`;
+    const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear}${glide} ${lamp} ${bend} ${kin} ${e > 64 ? +pose.young - +pose.old : 0}`;
     const p = poses.get(key);
     if (!p && !asked.has(key) && room(a)) {
       asked.add(key); const { px, ...rest } = pose;
-      timed(() => order({ s, e, wash: kin === 2 ? null : KIN[kin], apart: true, pose: { ...rest, go: pace / 2, ph: (phase + 0.5) / steps * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) } }, p => {
+      timed(() => order({ s, e, wash: kin === 2 ? null : KIN[kin], apart: true, pose: { ...rest, young: rest.young && e > 64, old: rest.old && e > 64, go: pace / 2, ph: (phase + 0.5) / steps * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) } }, p => {
         asked.delete(key); if (!p) return;
         if (kept > ROOM) for (const [k, o] of poses) { poses.delete(k); kept -= o.e ** 2 * 1.25; if (kept < ROOM * 0.7) break; }
         poses.set(key, { body: p.body, dark: p.dark, e }); kept += e * e * 1.25;
@@ -229,7 +243,25 @@ export function makeOverlay(canvas, plants, under_, low) {
     const whole = g.globalAlpha; g.globalAlpha = shade * whole; lay(p.dark); g.globalAlpha = whole;
   }
   // How far, in lengths of its body, an animal gets with one turn of its legs or one wave of its body.
-  const STRIDE = { mouse: 0.41, squirrel: 0.41, hedgehog: 0.41, bird: 0.31, hen: 0.31, owl: 0.31, spider: 0.25, worm: 0.34, caterpillar: 0.30, snail: 0.34, slug: 0.34, centipede: 0.22 }, CRAWLS = new Set("crab lobster isopod snail slug worm star shrimp axolotl salamander octopus".split(" "));
+  // The heights of the ground under the feet, for the painters: see sole() in reefshell.js.
+  function footing(a, x, y, ms) {
+    const q = a.under ||= [0, 0, 0, 0, 0], plane = y + a.foot, reach = Math.max(1.5, a.size * 0.12), k0 = 1 - Math.exp(-ms / 70), firm = (u, v) => { const c = cell(u, v); return c === 1 || c === 6; };
+    for (let k = 0; k < 5; k++) { const dx = (k - 2) * 50 / 256 * a.size * a.dir, base = plane + Math.tan(a.slope) * dx; let d = 0; for (let e = -reach; e <= reach; e += 0.5) if (firm(x + dx, base + e) && firm(x + dx, base + e + 1)) { d = Math.floor(base + e) - base; break; } q[k] += (clamp(d / a.size * 256, -24, 24) - q[k]) * k0; }
+    return [...q];
+  }
+  // The tail as a chain: each point keeps its way (Verlet) and is held near the one before it.
+  function chain(a, y, px) {
+    if (px < 40 || !TAILS.has(a.shape)) { a.links = null; return; } const q = a.links ||= [0, 1, 2, 3].map(() => ({ y, o: y })); let top = y;
+    for (const l of q) { const v = (l.y - l.o) * 0.88; l.o = l.y; l.y += v + (top - l.y) * 0.24; const m = a.size * 0.05; l.y = clamp(l.y, top - m, top + m); top = l.y; }
+  }
+  // It leaves the water wet, the earth dirty and the fire singed; water washes it, time dries it.
+  function stains(a, s, x, y, swims, ms) {
+    if (swims) return; const s_ = ms / 1000; a.soak = a.water ? 1 : Math.max(0, (a.soak || 0) - s_ / 9);
+    a.mud = a.water ? 0 : (a.dug || a.stuck) && s.group !== "solo" ? 1 : Math.max(0, (a.mud || 0) - s_ / 30);
+    a.burnt = a.water ? 0 : cell(x, y) === 4 || cell(x + a.size * 0.4, y) === 4 || cell(x - a.size * 0.4, y) === 4 ? 1 : Math.max(0, (a.burnt || 0) - s_ / 60);
+  }
+  const TAILS = new Set(["mouse", "squirrel", "molerat", "lizard", "salamander"]);
+  const STRIDE = { mouse: 0.41, squirrel: 0.41, hedgehog: 0.41, bird: 0.31, hen: 0.31, owl: 0.31, spider: 0.29, lizard: 0.354, salamander: 0.354, grasshopper: 0.25, scorpion: 0.27, firefly: 0.31, bug: 0.31, ant: 0.31, worm: 0.34, caterpillar: 0.30, snail: 0.34, slug: 0.34, centipede: 0.22 }, CRAWLS = new Set("crab lobster isopod snail slug worm star shrimp axolotl salamander octopus".split(" "));
   let blot = null, gloom = null;
   // Dark earth around who digs, so that it reads against the brown.
   function halo(x, y, px, ratio) {

@@ -5,6 +5,7 @@ export const S = {
   catalog: null,
   tool: "brush",          // see TOOLS in input.js
   item: null,             // what the brush holds: { kind, key, name, color, ... } of palette.js
+  age: 1,                 // of the next animal: 0 young, 1 grown, 2 old
   size: 5, temp: null, block: false,
   scene: "aquario", view: "normal",
   cam: { x: 320, y: 160, z: 2 }, world: { w: 0, h: 0 }, info: null, frame: null,

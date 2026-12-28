@@ -3,7 +3,7 @@
 // while (p.glide) as in life; standing they lie folded on the back. Asleep it is a ball of feathers.
 import { sin, cos, css, dark, pale, blend } from "./paint.js";
 import { sheet, lay, line } from "./fishkit.js";
-import { solid, zone, spot, coat, plumes, bead, leg, gait } from "./landkit.js";
+import { solid, zone, spot, coat, plumes, bead, leg, gait, sole } from "./landkit.js";
 import { BIRDS } from "./birdbook.js";
 import { buildOf, fit } from "./birdbuild.js";
 
@@ -41,7 +41,7 @@ export function bird(g, s, p) {
   // feet at 64; it stands no more upright than its tail allows (tip)
   const y0 = fly ? -sin(p.ph) * 5 * (1 - still) : z ? 61 - Math.max(...b.p.map(q => q[1])) * 1.1 : 61 - hy - high;
   g.save(); g.translate(0, y0 - hop);
-  if (!fly) for (const far of [1, 0]) { const d = b.run ? gait(p.ph + far * Math.PI, p.go, 15, 8) : [0, 0], X = hx + far * 9, fx = X + d[0] + (cling ? 14 : 2), fy = 61 - y0 - d[1], c = far ? dark(k.leg, 0.35) : k.leg; if (!z) leg(g, [X - 2, hy - 4, X - 8 + d[0] * 0.5, (hy + fy) / 2 + 1, fx, fy], 4.4 * p.fat, c); for (const [x2, y2] of [[-9, 2], [9, 0.6], [12, 2.4], [8, 3]]) line(g, [fx, fy - 1, fx + x2 * 0.5, fy + y2 * 0.2, fx + x2, fy + y2], 2 * p.fat, css(c)); }
+  if (!fly) for (const far of [1, 0]) { const d = b.run ? gait(p.ph + far * Math.PI, p.go, 15, 8) : [0, 0], X = hx + far * 9, fx = X + d[0] + (cling ? 14 : 2), fy = 61 - y0 - d[1] + sole(p, fx), c = far ? dark(k.leg, 0.35) : k.leg; if (!z) leg(g, [X - 2, hy - 4, X - 8 + d[0] * 0.5, (hy + fy) / 2 + 1, fx, fy], 4.4 * p.fat, c); for (const [x2, y2] of [[-9, 2], [9, 0.6], [12, 2.4], [8, 3]]) line(g, [fx, fy - 1, fx + x2 * 0.5, fy + y2 * 0.2, fx + x2, fy + y2], 2 * p.fat, css(c)); }
   g.translate(hx, hy); g.rotate(-up + peck + look); g.translate(-hx, -hy); g.scale(1, z ? 1.03 + 0.012 * sin(t * 2) : 1);
   const rise = Math.max(0, cos(p.ph)) * (1 - still), flap = far => { if (shut) return; const h = (0.12 + 0.98 * beat) * (1 - rise * 0.22) * (b.glide === "bound" ? 1 - still * 1.6 : 1); g.save(); g.translate(18 + far * 9, -14); g.transform(1 - rise * 0.12, 0, rise * 0.5 + (b.glide === "soar" ? still * 0.75 : 0) - 0.12 + Math.min(0, cos(p.ph)) * 0.16 * (1 - still), Math.abs(h) < 0.1 ? 0.1 * Math.sign(h || 1) : h, 0, 0); lay(g, spread(s.key, k, b, far)); g.restore(); }; if (fly) flap(1);
   lay(g, body(s, k, b, z, fly ? 1 : 0)); if (fly && !shut) flap(0); else { const [wx, wy, wl, wh] = b.wing; g.translate(wx, wy - 9); g.rotate(0.12); g.scale(wl, wh); lay(g, folded(s.key, k)); } g.restore();

@@ -5,6 +5,7 @@ import { S } from "./state.js";
 import { order } from "./studio.js";
 import { mk } from "./paint.js";
 import { shapeFor } from "./sprites.js";
+import { fillOf, lengthAt } from "./lengths.js";
 
 let item = null, seed = 1, side = 1, row = 199, asked = "", at = null, pic = null, turn = 0;
 const fresh = () => { seed = 1 + Math.random() * 2e9 | 0; };
@@ -15,7 +16,7 @@ export const flip = () => { side = -side; };
 export function asks(i, x, y) {
   if (i !== item) { item = i; pic = at = null; asked = ""; fresh(); }
   const out = [`place ${i.kind} ${i.key} ${x.toFixed(1)} ${y.toFixed(1)}`];
-  if (i.kind === "animal") { if (asked !== i.key) { asked = i.key; portraitOf(i); } return out; }
+  if (i.kind === "animal") { if (asked !== i.key + S.age) { asked = i.key + S.age; portraitOf(i, S.age); } return out; }
   // a plant stops growing under the edge of the world: there its picture depends on the row
   if (i.kind === "plant") { const r = at ? at[1] - 7 < i.size ? at[1] : 199 : 199; if (r !== row) row = r; }
   if (asked !== name()) { asked = name(); out.push(`ghost ${i.kind} ${asked}`); }
@@ -29,12 +30,13 @@ export function heard(info, paintBodies) {
 export function puts(i, x, y) {
   const p = `${x.toFixed(1)} ${y.toFixed(1)}`;
   if (i.kind === "plant") { const line = `plant ${i.key} ${seed} ${p}`; fresh(); return line; }      // the next one is another
-  return i.kind === "animal" ? `animal ${i.key} 1 ${side} ${p}` : `body ${i.key} ${p}`;
+  return i.kind === "animal" ? `animal ${i.key} 1 ${side} ${S.age} ${p}` : `body ${i.key} ${p}`;
 }
 
-function portraitOf(a) {
+const long = i => i.size * fillOf(i) * lengthAt(i, S.age);
+function portraitOf(a, age) {
   const e = 384, mine = ++turn;
-  order({ s: { key: a.key, shape: a.shape, c1: a.c1, c2: a.c2, size: a.size, group: a.group, birth: a.birth }, e, pose: { ph: 1, go: 0, t: 0.6, state: 0, shape: a.shape } }, p => { if (p && mine === turn && item === a) pic = framed({ c: p.body, x: e / 2, y: e / 2, k: e / 1.5 / a.size }); });
+  order({ s: { key: a.key, shape: a.shape, c1: a.c1, c2: a.c2, size: a.size, group: a.group, birth: a.birth }, e, pose: { ph: 1, go: 0, t: 0.6, state: 0, shape: a.shape, young: age === 0, old: age === 2 } }, p => { if (p && mine === turn && item === a) pic = framed({ c: p.body, x: e / 2, y: e / 2, k: e / 1.5 / long(a) }); });
 }
 const hex = n => "#" + n.toString(16).padStart(6, "0");
 function plant(cells) {
@@ -76,7 +78,7 @@ export function drawGhost(g, place, x, y, ground) {
   if (tall && at) { X = (x | 0); Y = at[2] ? at[1] : y | 0; }
   if (item.kind === "animal") {
     dir = side; if (at && Math.abs(at[1] - y) < 24) Y = at[1];
-    const d = item.group === "agua" || item.group === "ar" ? null : ground(X, Y, item.size + 6); if (d != null) Y = (Y | 0) + d - shapeFor(item.shape).foot * item.size;
+    const d = item.group === "agua" || item.group === "ar" ? null : ground(X, Y, long(item) + 6); if (d != null) Y = (Y | 0) + d - shapeFor(item.shape).foot * long(item);
   }
   place(X, Y, dir / pic.k, 1 / pic.k); g.drawImage(c, -pic.x, -pic.y);
 }

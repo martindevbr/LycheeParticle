@@ -22,16 +22,19 @@ export function makeTrunks() {
   function readOwned(f) {
     const { pix, w, h } = f, n = w * h, n0 = n, of = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n), pegs = []; let print = 7;
     for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] === WOOD) { const o = ownerOf(i); if (!o || buried(pix, i, o)) continue; let g = of.get(o); if (!g) { const p = speciesOf(i); of.set(o, g = p && WOODY.has(p.shape) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p) { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
+    for (let i = 0, k = 3; i < n; i += 3, k += 12) if (pix[k] >> 5 === 5 && pix[k] !== 191) { const g = of.get(ownerOf(i)); if (g && g.p) (g.calls ||= []).push(i); }
     // short brown stems of a tree that stand on the ground: the roots of a mangrove that breathe
     for (let i = n - w - 1, a = i * 4 + 3; i > 5 * w; i--, a -= 4) if (pix[a] >> 5 === 5 && pix[a - 3] > pix[a - 2] && pix[a + 4 * w] >> 5 === 1 && ownerOf(i)) { const p = speciesOf(i); if (!p || p.shape !== "tree") continue; const o = ownerOf(i), q = [i]; while (q.length < 6 && pix[a - 4 * w * q.length] >> 5 === 5 && ownerOf(i - w * q.length) === o) q.push(i - w * q.length); if (q.length < 5) { pegs.push([q, p]); print = Math.imul(print, 31) + i | 0; } }
     if (print === mark && w === read.w) return; mark = print; read.w = w; cells = []; was = []; axes = []; used = 0; front = []; rear = []; palette = []; version++; const drawn = new Set(), near = [1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1];
     for (const g of [...of.values()].filter(g => g.p && g.cells.length).sort((a, b) => b.low - a.low)) {
       const left = new Set(g.cells), parts = []; for (const s of g.cells) { if (!left.delete(s)) continue; const q = [s]; for (let k = 0; k < q.length; k++) for (const d of near) if (left.delete(q[k] + d)) q.push(q[k] + d); parts.push(q); }
+      twigs.from = front.length;
       parts.sort((a, b) => b.length - a.length); const foot = Math.max(...parts[0]) / w | 0; parts.forEach((q, n) => {      // the largest piece is the trunk; what is loose joins it, or is a short root that breathes above the mud
         if (n && q.length > 4 && Math.min(...q) / w > foot - 1 && q.filter(i => [w, -w, 1, -1].some(d => { const c = pix[(i + d) * 4 + 3]; return c >> 5 === 1 && c !== WOOD; })).length > q.length * 0.4) return;      // a root under the foot stays with the ground
         if (q.length < 5 && n && !peg(q, g.p, pix, w, h)) return; for (const i of q) { cells.push(i); was.push(raw[i]); } const low = Math.max(...q), lost = n && q.length < 40 && low + w < n0 && pix[(low + w) * 4 + 3] >> 5 !== 1;      // a bit of a bough whose join is under the leaves would be a stub in the air
         if (q.length > 4 && !lost) tree(q, g.p, pix, w, h, drawn); for (const i of q) drawn.add(i);
       });
+      if (g.calls?.length > 12 && (g.p.shape === "tree" || g.p.shape === "umbrella")) { const every = Math.max(1, g.calls.length / 130); const calls = []; for (let k = 0; k < g.calls.length; k += every) { const i = g.calls[k | 0]; calls.push([i % w + 0.5, (i / w | 0) + 0.5]); } twigs(calls, place(g.cells, g.p, pix)); }
     }
     for (const [q, p] of pegs) if (peg(q, p, pix, w, h)) for (const i of q) { cells.push(i); was.push(raw[i]); }
   }
@@ -145,6 +148,16 @@ export function makeTrunks() {
     }
   }
   // Lines are kept until all are known: a limb lies behind the wood it grows from, which covers its inner end.
+  // Twigs that the engine is too coarse for, by space colonization: leaves call, the nearest wood grows towards those that
+  // call it, and a leaf that is reached falls silent. The forks come out as in a real crown.
+  function twigs(calls, slot) {
+    const nodes = []; for (const [P, r] of front.slice(twigs.from)) for (let k = 1; k < P.length; k++) if (r[k] < 2.6) nodes.push({ x: P[k][0], y: P[k][1], r: Math.min(0.34, r[k] * 0.7), up: null, kids: 0 }); if (!nodes.length) return; const old = nodes.length;
+    for (let round = 0; round < 22 && calls.length && nodes.length < old + 170; round++) {
+      const pull = new Map(); calls = calls.filter(c => { let best = null, near = 196; for (const o of nodes) { const d = (o.x - c[0]) ** 2 + (o.y - c[1]) ** 2; if (d < near) { near = d; best = o; } } if (!best) return round < 6; if (near < 3.2) return false; const v = pull.get(best) || [0, 0], l = Math.sqrt(near); v[0] += (c[0] - best.x) / l; v[1] += (c[1] - best.y) / l; pull.set(best, v); return true; });
+      if (!pull.size) break; for (const [o, v] of pull) { const l = Math.hypot(v[0], v[1]) || 1; if (l < 0.05 || o.kids > 2) continue; o.kids++; nodes.push({ x: o.x + v[0] / l * 1.5, y: o.y + v[1] / l * 1.5 - 0.06, r: Math.max(0.13, o.r * 0.94), up: o, kids: 0 }); }
+    }
+    const done = new Set(); for (let k = nodes.length - 1; k >= old; k--) { let o = nodes[k]; if (done.has(o)) continue; const line = [], r = []; while (o) { line.unshift([o.x, o.y]); r.unshift(o.r); if (done.has(o) || !o.up) break; done.add(o); o = o.up; } if (line.length > 2) { r[r.length - 1] = 0.09; front.unshift([line, r, slot, 0]); } }
+  }
   const strip = (...line) => front.push(line), behind = (...line) => rear.unshift(line), weave = () => { for (const l of rear) ribbon(...l); for (const l of front) ribbon(...l); front = []; rear = []; };
   function ribbon(P, r, slot, flare, feet) {
     const pts = []; let along = 0;

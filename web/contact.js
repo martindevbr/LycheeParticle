@@ -9,7 +9,7 @@
 // Units: cells and seconds of the world (60 ticks), so all slows down with it.
 import { makeWaves } from "./waves.js";
 
-const G = 320, MOST = 420, TICK = 60, { sqrt, abs, min, max, hypot, random, sin, cos, exp, PI } = Math;
+const G = 648, MOST = 420, TICK = 60, { sqrt, abs, min, max, hypot, random, sin, cos, exp, PI } = Math;
 const DENSE = [0.24, 7.8, 1.1, 0.65, 2.7, 0.02, 0.05, 0.65, 0.65, 0.9, 5], STEEL = new Set([1, 10, 15, 18, 19]);
 const SPRING = { 0: [60, 0.35, 0.08], 2: [38, 0.13, 0.22], 5: [20, 0.16, 0.30], 6: [27, 0.14, 0.24], 17: [44, 0.2, 0.14] };      // kind: how fast it swings, how soon it rests, how far it gives
 const DROP = 0, GRAIN = 1, DUST = 2, SPARK = 3, CHIP = 4;
@@ -35,15 +35,16 @@ export function makeContacts() {
   // Struck at x, y; n points out of the ground, v is the lost speed, side the speed along the ground.
   function strike(x, y, nx, ny, v, side, r, dens, steel) {
     const i = ((y | 0) * w + (x | 0)) * 4, a = pix[i + 3], c = a >> 5, color = [pix[i], pix[i + 1], pix[i + 2]], energy = 0.5 * min(6, dens) * r * r * v * v / 5000; if (energy < 0.05) return;
+    if (energy > 8) { thuds.push({ x, y, t: last, power: min(2.4, sqrt(energy) * 0.22) }); if (thuds.length > 6) thuds.shift(); }      // a heavy blow is felt: app.js shakes the picture
     const throwOut = (type, n, push, size, life) => { for (let k = 0; k < n; k++) { const out = (random() * 2 - 1), rise = push * (0.35 + 0.65 * random() ** 2), tx = -ny, ty = nx, flat = out * rise * 0.85 + side * 0.25, m = 0.82 + random() * 0.36; add(type, x + tx * out * r * 0.7 + nx * 0.6, y + ty * out * r * 0.7 + ny * 0.6, tx * flat + nx * rise, ty * flat + ny * rise, size * (0.6 + random() * 0.8), color.map(q => min(255, q * m) | 0), life); } };
     if (c === 5) return throwOut(CHIP, min(10, 1 + sqrt(energy)), v * 0.35, 0.4, 1.4);
-    if (c === 1 && ((a & 31) === 1 || (a & 31) === 5)) { throwOut(GRAIN, min(34, 2 + sqrt(energy) * 2.6), v * 0.55, 0.36, 2.2); throwOut(DUST, min(9, sqrt(energy)), v * 0.10, 1.3, 1.3); return; }
-    if (c === 1) { throwOut(DUST, min(7, sqrt(energy) * 0.8), v * 0.09, 1.1, 1.1); if (energy > 5) throwOut(GRAIN, min(9, sqrt(energy) * 0.7), v * 0.5, 0.24, 1.4); }
+    if (c === 1 && ((a & 31) === 1 || (a & 31) === 5)) { throwOut(GRAIN, min(34, 2 + sqrt(energy) * 2.6), v * 0.55, 0.20, 2.2); throwOut(DUST, min(9, sqrt(energy)), v * 0.10, 1.3, 1.3); return; }
+    if (c === 1) { throwOut(DUST, min(7, sqrt(energy) * 0.8), v * 0.09, 1.1, 1.1); if (energy > 5) throwOut(GRAIN, min(9, sqrt(energy) * 0.7), v * 0.5, 0.15, 1.4); }
     if (steel && v > 45 && c === 1) for (let k = 0, n = min(16, v * 0.12); k < n; k++) { const out = random() * 2 - 1, u = v * (0.5 + random()); add(SPARK, x, y - 0.3, out * u + side * 0.4, -abs(1 - abs(out)) * u * 0.9, 0.13, null, 0.25 + random() * 0.3); }
   }
 
   function move(id, x, y, r, dens, spring, steel, ticks, soft_) {
-    const old = before.get(id), vx = old ? (x - old.x) / ticks * TICK : 0, vy = old ? (y - old.y) / ticks * TICK : 0, o = { x, y, vx, vy, side: 0, wait: max(0, (old?.wait || 0) - ticks) }; if (old && hypot(x - old.x, y - old.y) > 14 + 3 * ticks) { return o; }
+    const old = before.get(id), vx = old ? (x - old.x) / ticks * TICK : 0, vy = old ? (y - old.y) / ticks * TICK : 0, o = { x, y, vx, vy, side: 0, wait: max(0, (old?.wait || 0) - ticks) }; if (old && hypot(x - old.x, y - old.y) > 14 + 14 * ticks) { return o; }
     const top = face(x); if (top != null) { const d = (y - top) / max(0.5, r); o.side = d > 0 ? 1 : -1; const v = hypot(vx, vy); if (old?.side && old.side !== o.side && abs(vy) > 3) { enter(x, r * (soft_ ? 0.7 : 0.9), max(abs(old.vy), abs(vy)) * (soft_ ? 0.7 : 1) * (o.side < 0 ? 0.6 : 1), dens); o.wait = 10; } else if (old && abs(d) < 0.9 && v > 2.5 && !o.wait) { waves.knock(x + Math.sign(vx) * r * 0.6, r * 0.5, min(9, v * 0.16)); o.wait = 5; } }
     if (!old || !old.known) { o.known = !!old; return o; } o.known = true;
     const dx = vx - old.vx, dy = vy - old.vy - (soft_ ? 0 : G * ticks / TICK), lost = hypot(dx, dy), was = hypot(old.vx, old.vy); if (lost < 16 || was < 14 || dx * old.vx + dy * old.vy > -0.3 * lost * was || o.wait > 8) return o;
@@ -52,20 +53,28 @@ export function makeContacts() {
     return o;
   }
 
+  // A foot comes down: a dent in loose ground, grains and dust when it runs.
+  let prints = []; const thuds = [];
+  function tread(x, y, size, speed, dir) {
+    const i = ((y | 0) * w + (x | 0)) * 4, a = pix?.[i + 3]; if (!(a >> 5 === 1)) return; const loose = (a & 31) === 1 || (a & 31) === 5, color = [pix[i], pix[i + 1], pix[i + 2]], quick = speed / (size * 1.6);
+    if (loose && size > 3) { prints.push({ x, y: y | 0, r: min(1.5, 0.22 + size * 0.05), age: 0, color }); if (prints.length > 160) prints.shift(); }
+    if (quick > 0.8 && size > 4) { for (let k = 0, n = loose ? min(7, size * 0.5) : 0; k < n; k++) add(GRAIN, x, y - 0.3, -dir * speed * (0.2 + random() * 0.5), -min(40, speed * 0.6 + 8) * (0.4 + random() * 0.6), 0.08 + random() * 0.10, color, 1.4); if (random() < 0.5) add(DUST, x, y - 0.4, -dir * speed * 0.15, -3, min(1.2, size * 0.08), color, 0.9); }
+  }
+
   function push(f, out, surface, landed) {
-    if (f.w !== w || f.h !== h) { list = []; later = []; before.clear(); soft.clear(); w = f.w; h = f.h; } pix = out; waves.push(surface); const ticks = f.steps ?? 1; if (!ticks) return;
+    if (f.w !== w || f.h !== h) { list = []; later = []; prints = []; before.clear(); soft.clear(); w = f.w; h = f.h; } pix = out; waves.push(surface); waves.wind = f.info.wind; const ticks = f.steps ?? 1; if (!ticks) return;
     if (!waves.alive) waves.step(last, surface);
     const now = new Map();
     for (const [id, , x, y, , size, state] of f.info.animals || []) if (state !== 5 && size > 3) now.set(id, move(id, x, y, size * 0.32, 0.9, null, false, ticks, true));
     for (const b of f.info.bodies || []) if (b[0] !== 9 && b[0] !== 10) { const id = "b" + b[7]; now.set(id, move(id, b[1], b[2], b[5] ? max(b[6], b[5] * 0.6) : b[3], DENSE[b[0]] ?? 0.8, SPRING[b[0]], STEEL.has(b[0]), ticks, false)); }
     before = now; for (const id of soft.keys()) if (!now.has(id)) soft.delete(id);
     // drops of the engine that came down since the last picture
-    let n = 0; for (const o of landed) { if (n++ > 40) break; let y = o.y | 0; for (const end = y + 9; y < end && kind(o.x, y) !== 2 && !hard(kind(o.x, y)); y++); const c = kind(o.x, y), v = min(110, max(20, o.vy * TICK)); if (c === 2) { const top = face(o.x); if (top != null && abs(top - y) < 4) { waves.knock(o.x, 1.2, v * 0.16); burst(o.x, top, v * 0.42, 3, 0.18); } } else if (hard(c)) burst(o.x, y, v * 0.38, 4, 0.16); }
+    let n = 0; for (const o of landed) { if (n++ > 40) break; let y = o.y | 0; for (const end = y + 9; y < end && kind(o.x, y) !== 2 && !hard(kind(o.x, y)); y++); const c = kind(o.x, y), v = min(110, max(20, o.vy * TICK)); if (c === 2) { const top = face(o.x); if (top != null && abs(top - y) < 4) { waves.knock(o.x, 1.2, v * 0.16); burst(o.x, top, v * 0.42, 3, 0.18); if (v > 55 && random() < 0.3) add(DUST, o.x, top - 0.6, (random() - 0.5) * 9, -5, 1.7, [236, 244, 248], 1.5); } } else if (hard(c)) burst(o.x, y, v * 0.38, 4, 0.16); }
   }
   function burst(x, y, v, n, size) { for (let k = 0; k < n; k++) add(DROP, x, y - 0.3, (random() * 2 - 1) * v, -v * (0.4 + random() * 0.7), size * (0.6 + random() * 0.8), null, 0.9); }
 
   function step(t, surface) {
-    const dt = max(0, min(0.06, t - last)); last = t; if (!pix) return 0;
+    const dt = max(0, min(0.06, t - last)); last = t; if (!pix) return 0; for (const o of prints) o.age += dt; prints = prints.filter(o => o.age < 24);
     for (const [id, p] of soft) { const [turn, rest, most] = p.spring; for (let k = 0; k < 4; k++) { p.v -= (turn * turn * p.s + 2 * rest * turn * p.v) * dt / 4; p.s = max(-most * 0.6, min(most, p.s + p.v * dt / 4)); } if (p.v || p.s) p.on = true; if (p.on && abs(p.s) < 0.004 && abs(p.v) < 0.1) soft.delete(id); }
     later = later.filter(o => { if ((o.wait -= dt) > 0) return true; if (o.go) o.go(); else jet(o); return false; });
     if (dt) list = list.filter(o => fly(o, dt));
@@ -87,17 +96,19 @@ export function makeContacts() {
   }
 
   function draw(g, z, light) {
-    if (!list.length || z < 2) return; g.globalAlpha = 1; g.lineCap = "round";
+    if (z < 2) return; g.globalAlpha = 1; g.lineCap = "round";
+    if (prints.length && z > 3) for (const o of prints) { if (kind(o.x, o.y - 1) === 1 || !hard(kind(o.x, o.y))) { o.age = 99; continue; } g.globalAlpha = 0.5 * min(1, (24 - o.age) / 8); g.fillStyle = `rgb(${o.color.map(q => q * 0.42 | 0)})`; g.beginPath(); g.ellipse(o.x, o.y + 0.18, o.r, o.r * 0.34, 0, 0, 7); g.fill(); } g.globalAlpha = 1; if (!list.length) return;
     for (const o of list) {
       const l = o.type === SPARK ? null : light(o.x, o.y, false), k = l ? min(1.05, 0.3 + (l[0] + l[1] + l[2]) / 3 * 0.75) : 1, fade = min(1, (o.life - o.age) / o.life * 2.5), v = hypot(o.vx, o.vy);
       if (o.type === DUST) { const u = o.age / o.life; const c = o.color.map(q => (q * 0.6 + 80) * k | 0), a = 0.42 * (1 - u) ** 1.4 * min(1, o.age * 12), R = o.size * 1.7, f = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, R); f.addColorStop(0, `rgba(${c},${a})`); f.addColorStop(0.45, `rgba(${c},${a * 0.5})`); f.addColorStop(1, `rgba(${c},0)`); g.fillStyle = f; g.beginPath(); g.arc(o.x, o.y, R, 0, 7); g.fill(); continue; }
       if (o.type === SPARK) { const u = o.age / o.life; g.strokeStyle = `rgba(255,${235 - 130 * u | 0},${170 - 150 * u | 0},${1 - u * u})`; g.lineWidth = max(1 / z, o.size); g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * 0.014, o.y - o.vy * 0.014); g.stroke(); continue; }
       const size = max(0.6 / z, o.size);
       if (o.type === DROP) { const long = min(3, 1 + v * 0.014), a = Math.atan2(o.vy, o.vx); g.fillStyle = `rgba(${[186, 222, 236].map(q => q * k | 0)},${0.82 * fade})`; g.beginPath(); g.ellipse(o.x, o.y, size * long, size / sqrt(long), a, 0, 7); g.fill(); if (size * z > 1.6) { g.fillStyle = `rgba(255,255,255,${0.85 * k * fade})`; g.beginPath(); g.arc(o.x - size * 0.25, o.y - size * 0.3, size * 0.28, 0, 7); g.fill(); } continue; }
-      g.fillStyle = `rgba(${o.color.map(q => q * k | 0)},${fade})`; g.beginPath(); if (o.type === CHIP) g.ellipse(o.x, o.y, size, size * (0.25 + 0.5 * abs(sin(o.age * 9 + o.turn))), o.turn + o.age * 5, 0, 7); else g.arc(o.x, o.y, size, 0, 7); g.fill();
+      g.fillStyle = `rgba(${o.color.map(q => q * k | 0)},${0.88 * fade})`;      // under 0.9 a grain gets no outline: light.js
+      g.beginPath(); if (o.type === CHIP) g.ellipse(o.x, o.y, size, size * (0.25 + 0.5 * abs(sin(o.age * 9 + o.turn))), o.turn + o.age * 5, 0, 7); else g.arc(o.x, o.y, size, 0, 7); g.fill();
     }
   }
   // How a thing is pressed now: [direction of the blow, scale along it, scale across it], null when it has its own shape.
   const pressed = id => { const p = soft.get(id); if (!p) return null; const k = 1 - p.s; return [Math.atan2(p.ny, p.nx), k, 1 / k]; };
-  return { push, step, draw, pressed, get surface() { return waves.shown; } };
+  return { push, step, draw, pressed, tread, thuds, get surface() { return waves.shown; } };
 }

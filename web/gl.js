@@ -1,11 +1,11 @@
 // Draws the cells with WebGL2. upload(frame) takes the buffers of the engine, draw(camera, time)
 // paints the window. Two small things are worked out here because a shader cannot: how deep each
 // cell of liquid lies, and where the ground begins in each column (caves are below it).
-import { QUAD, PREP, SCENE } from "./shaders.js";
+import { QUAD, PREP, SCENE, PLAIN } from "./shaders.js";
 import { ownerOf } from "./species.js";
 import { BAKE } from "./bakes.js";
 import { AIR, DOWN, UP, FINAL } from "./light.js";
-import { SEED, CASCADE, GATHER, TRAIL, METER, CASCADES, grading } from "./glow.js";
+import { SEED, CASCADE, GATHER, TRAIL, CASCADES, grading } from "./glow.js";
 import { TUBES } from "./bark.js";
 import { FLOATS } from "./trunks.js";
 import { leafForms } from "./crowns.js";
@@ -41,9 +41,11 @@ export async function makeRenderer(canvas) {
   }
 
   const deep16 = !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")), SPAN = deep16 ? 1 : 2;      // without pictures of 16 bits light is kept halved
-  const begun = [[SCENE], [FINAL], [AIR], [PREP], [BAKE], [TUBES.fragment, TUBES.vertex], [DOWN], [UP], [SEED], [CASCADE], [GATHER], [TRAIL], [METER]].map(s => begin(...s)), side = gl.getExtension("KHR_parallel_shader_compile");
+  const begun = [[PLAIN], [FINAL], [AIR], [PREP], [BAKE], [TUBES.fragment, TUBES.vertex], [DOWN], [UP], [SEED], [CASCADE], [GATHER], [TRAIL]].map(s => begin(...s)), side = gl.getExtension("KHR_parallel_shader_compile"), painted = side ? begin(SCENE) : null; if (!side) begun[0] = begin(SCENE);
   if (side) while (!begun.every(o => gl.getProgramParameter(o.p, side.COMPLETION_STATUS_KHR))) await new Promise(r => setTimeout(r, 30));      // the page stays alive meanwhile
-  const [scene, final, airy, prep, bake, tubes, down, up, seed, cascade, gather, trailing, meter] = begun.map(ready);
+  let [scene, final, airy, prep, bake, tubes, down, up, seed, cascade, gather, trailing] = begun.map(ready), making = !!painted;
+  // The full picture takes over when the card has it ready: true once, when that happens.
+  const finished = () => { if (!making || !gl.getProgramParameter(painted.p, side.COMPLETION_STATUS_KHR)) return false; making = false; scene = ready(painted); return true; };
   const N = gl.NEAREST, L = gl.LINEAR, M = gl.LINEAR_MIPMAP_LINEAR;
   const tex = { uPix: texture(N, N), uLight: texture(L, L), uAux: texture(L, L), uMask: texture(L, M), uGlow: texture(L, M), uSmoke: texture(L, M), uSolid: texture(L, M), uLiquid: texture(L, L), uDepth: texture(L, L), uLines: texture(L, L), uTubes: texture(N, N), uForm: texture(N, N), uNoise: texture(L, L) };
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
@@ -196,7 +198,7 @@ export async function makeRenderer(canvas) {
 
   // How much of the sky reaches each place, as in games of blocks: all of it in the open, less with every cell
   // of earth, so that the ground is dark a little under its skin. Worked out on every second cell, by four sweeps.
-  let skyly = null, skyW = 0; const drift = new Map();      // clouds glide between two pictures of the engine
+  let skyly = null, skyW = 0; const drift = new Map(), puffs = { n: 0, far: new Float32Array(36), more: new Float32Array(36) };
   function findSky(pix) {
     const W = w >> 1, H = h >> 1; if (!skyly || skyly.length !== W * H || skyW !== W) { skyly = new Float32Array(W * H); skyW = W; } const v = skyly, open_ = new Uint8Array(W).fill(1), keep = new Float32Array(W * H);
     for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const c = pix[(y * 2 * w + x * 2) * 4 + 3] >> 5; if (c === 1 && y > 1) open_[x] = 0; keep[i] = c === 1 ? 0.885 : c === 2 ? 0.97 : 0.955; v[i] = open_[x]; }
@@ -248,14 +250,14 @@ export async function makeRenderer(canvas) {
   let grade = 1, done = 0, turn = 0, size = 0;      // done: a bit for each part that shows the present view
   // The passes after it (light.js): whole holds the picture while it is put together from parts, steps the bloom, fog the air.
   const target = () => ({ t: texture(L, L), f: gl.createFramebuffer(), w: 0, h: 0 }), whole = target(), fog = target(), steps = Array.from({ length: 6 }, target);
-  const field = target(), casts = [target(), target()], glowing = target(), trails = [target(), target()], eye = target(), grades = [0, 1].map(sea => { const { N, d } = grading(sea), t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t); gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, N, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, L], [gl.TEXTURE_MAG_FILTER, L], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v); return t; });
-  let booms = [], eyeOpen = false, trailAt = null;
+  const field = target(), casts = [target(), target()], glowing = target(), trails = [target(), target()], grades = [0, 1].map(sea => { const { N, d } = grading(sea), t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t); gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, N, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, L], [gl.TEXTURE_MAG_FILTER, L], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v); return t; });
+  let booms = [], trailAt = null;
   const size2 = (o, W, H) => { o.w = W; o.h = H; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.t); picture(W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.t, 0); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); };
   const pass = (q, to, list) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, to.w, to.h); gl.useProgram(q.p); feed(q, list); };
   // Radiance cascades from the farthest to the nearest, then one picture of all light that arrives.
   function shineAround(from, view) {
     pass(seed, field, [["uSheet", from.t], ["uMask", tex.uMask]]); about(seed, view, view.zoom, view.W, view.H, 0); gl.uniform2f(seed.at.uField, field.w, field.h); gl.uniform1f(seed.at.uSpan, SPAN); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    for (let k = CASCADES - 1; k >= 0; k--) { pass(cascade, casts[k & 1], [["uSeed", field.t], ["uNext", casts[k + 1 & 1].t]]); gl.uniform2f(cascade.at.uField, field.w, field.h); gl.uniform1f(cascade.at.uLevel, k); gl.uniform1i(cascade.at.uGo, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    for (let k = CASCADES - 1; k >= 0; k--) { pass(cascade, casts[k & 1], [["uSeed", field.t], ["uNext", casts[k + 1 & 1].t]]); gl.uniform2f(cascade.at.uField, field.w, field.h); gl.uniform1f(cascade.at.uLevel, k); gl.uniform1f(cascade.at.uPer, 5 / view.zoom); gl.uniform1i(cascade.at.uGo, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     pass(gather, glowing, [["uNext", casts[0].t]]); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   const picture = (W, H) => gl.texImage2D(gl.TEXTURE_2D, 0, deep16 ? gl.RGBA16F : gl.RGBA8, W, H, 0, gl.RGBA, deep16 ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
@@ -267,26 +269,25 @@ export async function makeRenderer(canvas) {
     if (fx) {      // mist: at dawn, a little at dusk, in rain and snow, and always a breath of it
       const hour = info.time, bell = (at, wide) => Math.exp(-(((hour - at) / wide) ** 2)), wet = info.weather > 1 ? 0.30 : 0, mist = reef ? 0.04 : 0.07 + 0.42 * bell(0.27, 0.05) + 0.16 * bell(0.75, 0.05) + wet;
       gl.bindFramebuffer(gl.FRAMEBUFFER, fog.f); gl.viewport(0, 0, fog.w, fog.h); gl.useProgram(airy.p); feed(airy, [["uMask", tex.uMask], ["uLines", tex.uLines], ["uNoise", tex.uNoise], ["uLight", tex.uLight], ["uDepth", tex.uDepth]]); about(airy, cam, zoom * fog.w / W, fog.w, fog.h, time);
-      gl.uniform1f(airy.at.uMist, mist); gl.uniform1f(airy.at.uGrey, info.weather > 3 ? 0.8 : info.weather > 1 ? 0.55 : 0); gl.uniform1f(airy.at.uIndoor, indoor ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.uniform1f(airy.at.uMist, mist); gl.uniform4fv(airy.at["uCloud[0]"], puffs.far); gl.uniform1i(airy.at.uClouds, indoor ? 0 : puffs.n); gl.uniform1f(airy.at.uGrey, info.weather > 3 ? 0.8 : info.weather > 1 ? 0.55 : 0); gl.uniform1f(airy.at.uIndoor, indoor ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     if (!raw) {
       gl.useProgram(down.p); let t = from.t, tw = W, th = H; for (let k = 0; k < levels; k++) { const o = steps[k]; gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.viewport(0, 0, o.w, o.h); feed(down, [["uFrom", t]]); gl.uniform2f(down.at.uStep, 1 / tw, 1 / th); gl.uniform1f(down.at.uFirst, k ? 0 : SPAN); gl.drawArrays(gl.TRIANGLES, 0, 3); t = o.t; tw = o.w; th = o.h; }
       if (fx) {
         const o = trailAt || view; trails.reverse(); pass(trailing, trails[0], [["uFrom", steps[0].t], ["uPrev", trails[1].t]]); gl.uniform2f(trailing.at.uStep, 1 / steps[0].w, 1 / steps[0].h); gl.uniform1f(trailing.at.uKeep, o.zoom === zoom && time > (o.time ?? 0) ? Math.pow(0.02, Math.min(0.1, time - (o.time ?? time))) : 0); gl.uniform2f(trailing.at.uMove, (cam.x - o.x) * zoom / W, -(cam.y - o.y) * zoom / H); gl.drawArrays(gl.TRIANGLES, 0, 3); trailAt = { x: cam.x, y: cam.y, zoom, time };
         shineAround(from, view);
-        pass(meter, eye, [["uSheet", from.t]]); gl.uniform1f(meter.at.uSpan, SPAN); if (eyeOpen) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 0.03); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); } gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); eyeOpen = true;
       }
       gl.useProgram(up.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let k = levels - 1; k > 0; k--) { const a = steps[k], b = steps[k - 1]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); feed(up, [["uFrom", a.t]]); gl.uniform2f(up.at.uStep, 1 / a.w, 1 / a.h); gl.uniform1f(up.at.uGain, 0.85); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.disable(gl.BLEND);
     }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, arts); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(final.p); feed(final, [["uArt", arts], ["uSheet", from.t], ["uAir", fog.t], ["uBloom", steps[0].t], ["uMask", tex.uMask], ["uLines", tex.uLines], ["uNoise", tex.uNoise], ["uGlowing", glowing.t], ["uTrail", trails[0].t], ["uMeter", eye.t]]); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_3D, grades[reef]); gl.uniform1i(final.at.uGrade, 12); gl.uniform2f(final.at.uAirSize, fog.w, fog.h); booms = booms.filter(b => time - b.t < 1.6 && time >= b.t); gl.uniform4fv(final.at["uBoom[0]"], [0, 1, 2, 3].flatMap(k => { const b = booms[booms.length - 1 - k]; return b ? [b.x, b.y, time - b.t, b.power] : [0, 0, 0, 0]; })); about(final, cam, zoom, W, H, time);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(final.p); feed(final, [["uArt", arts], ["uSheet", from.t], ["uAir", fog.t], ["uBloom", steps[0].t], ["uMask", tex.uMask], ["uLines", tex.uLines], ["uNoise", tex.uNoise], ["uGlowing", glowing.t], ["uTrail", trails[0].t]]); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_3D, grades[reef]); gl.uniform1i(final.at.uGrade, 12); gl.uniform2f(final.at.uAirSize, fog.w, fog.h); booms = booms.filter(b => time - b.t < 1.6 && time >= b.t); gl.uniform4fv(final.at["uBoom[0]"], [0, 1, 2, 3].flatMap(k => { const b = booms[booms.length - 1 - k]; return b ? [b.x, b.y, time - b.t, b.power] : [0, 0, 0, 0]; })); about(final, cam, zoom, W, H, time);
     gl.uniform2f(final.at.uFull, W * dot, H * dot); gl.uniform1f(final.at.uDot, dot); gl.uniform1f(final.at.uIndoor, indoor ? 1 : 0); gl.uniform1f(final.at.uSea, reef); gl.uniform1f(final.at.uRaw, raw ? 1 : 0); gl.uniform1f(final.at.uFx, fx ? 1 : 0); gl.uniform1f(final.at.uWind, Math.max(-4, Math.min(4, info.wind || 0))); gl.uniform1f(final.at.uSpan, SPAN); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   const arts = texture(gl.NEAREST, gl.NEAREST);
   function room(W, H) {
     for (const o of [sheet, rough, whole]) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.t); picture(W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.t, 0); }
     steps.forEach((o, k) => { o.w = Math.max(1, W >> k + 1); o.h = Math.max(1, H >> k + 1); gl.bindTexture(gl.TEXTURE_2D, o.t); picture(o.w, o.h); gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.t, 0); });
-    const s = Math.max(2, W / 320), fw = Math.ceil(W / s / 16) * 16, fh = Math.ceil(H / s / 16) * 16; size2(field, fw, fh); size2(glowing, fw, fh); for (const o of casts) size2(o, fw * 2, fh * 2); for (const o of trails) size2(o, steps[0].w, steps[0].h); size2(eye, 1, 1); eyeOpen = false; trailAt = null;
+    const s = Math.max(2, W / 320), fw = Math.ceil(W / s / 16) * 16, fh = Math.ceil(H / s / 16) * 16; size2(field, fw, fh); size2(glowing, fw, fh); for (const o of casts) size2(o, fw * 2, fh * 2); for (const o of trails) size2(o, steps[0].w, steps[0].h); trailAt = null;
     fog.w = Math.min(480, Math.max(1, canvas.width >> 2)); fog.h = Math.max(1, Math.round(fog.w * H / W)); gl.bindTexture(gl.TEXTURE_2D, fog.t); picture(fog.w, fog.h); gl.bindFramebuffer(gl.FRAMEBUFFER, fog.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fog.t, 0);
   }
   const one = (n, v) => gl.uniform1f(scene.at[n], v);
@@ -294,7 +295,8 @@ export async function makeRenderer(canvas) {
     if (!raw) drawTubes(cam, zoom, W, H);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, W, H); gl.useProgram(scene.p);
     for (let k = 0; k < names.length; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[names[k]]); gl.uniform1i(scene.at[names[k]], k); }
-    { const list = info.clouds || [], far = new Float32Array(36), more = new Float32Array(36); list.slice(0, 9).forEach((c, k) => { const o = drift.get(c[4]), x = o == null || Math.abs(o - c[0]) > 30 ? c[0] : o + (c[0] - o) * 0.06; drift.set(c[4], x); far.set([x, c[1], c[2], Math.min(0.99, c[8] || 0) + 2 * Math.round((c[9] || 0) * 20)], k * 4)      /* two values in one: brown, and how hard it reacts */; more.set([c[3], c[4], c[6] || 0, c[7] || 0], k * 4); }); if (drift.size > 40) drift.clear(); gl.uniform4fv(scene.at["uCloud[0]"], far); gl.uniform4fv(scene.at["uCloud2[0]"], more); gl.uniform1i(scene.at.uClouds, Math.min(9, list.length)); }
+    // Clouds glide from one picture of the engine to the next, in all that can be measured of them.
+    { const list = (info.clouds || []).slice(0, 9); puffs.n = list.length; list.forEach((c, k) => { const now = [c[0], c[1], c[2], c[3], c[6] || 0, c[7] || 0, c[8] || 0, c[9] || 0]; let o = drift.get(c[4]); if (!o || Math.abs(o[0] - now[0]) > 30) drift.set(c[4], o = now); else for (let j = 0; j < 8; j++) o[j] += (now[j] - o[j]) * 0.06; puffs.far.set([o[0], o[1], o[2], Math.min(0.99, o[6]) + 2 * Math.round(o[7] * 20) + (c[5] ? 64 : 0)], k * 4)      /* three values in one: brown, how hard it reacts, whether it rains */; puffs.more.set([o[3], c[4], o[4], o[5]], k * 4); }); if (drift.size > 40) drift.clear(); gl.uniform4fv(scene.at["uCloud[0]"], puffs.far); gl.uniform4fv(scene.at["uCloud2[0]"], puffs.more); gl.uniform1i(scene.at.uClouds, puffs.n); one("uMoon", info.moon ?? 0.5); }
     one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", Math.max(-4, Math.min(4, info.wind || 0))); one("uHorizon", horizon); one("uLevel", level);
     gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", reef); one("uDark", place === "abismo" ? 1 : 0); one("uMoss", moss); one("uWet", wetness); one("uHeat", heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
@@ -305,7 +307,7 @@ export async function makeRenderer(canvas) {
   // view: x, y the cell in the middle, zoom dots for a cell, W and H the picture in dots, dot pixels of the canvas for
   // one of them, art the canvas with animals and things in the same dots.
   function draw(view, time, flash, indoor) {
-    if (!info) return; const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
+    if (!info) return; if (finished()) { done = 0; size = 0; } const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
     if (o.W !== W || o.H !== H) { room(W, H); done = 0; size = 0; } const cut = o.place !== place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== view.x || o.y !== view.y || o.z !== z;
     o.x = view.x; o.y = view.y; o.z = z; o.W = W; o.H = H; o.place = place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
     if (moves && !cut && move < 1) { done = 0; size = move; world(rough, view, zoom * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }
@@ -317,5 +319,5 @@ export async function makeRenderer(canvas) {
     finish(whole, view, time, indoor);
   }
 
-  return { boom(x, y, power, t) { booms.push({ x, y, power, t }); if (booms.length > 8) booms.shift(); }, get booms() { return booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, setLand, upload, ripple, draw, hollow: (x, y) => hollow && hollow[y * w + x] > 160, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };
+  return { boom(x, y, power, t) { booms.push({ x, y, power, t }); if (booms.length > 8) booms.shift(); }, get booms() { return booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand, upload, ripple, draw, hollow: (x, y) => hollow && hollow[y * w + x] > 160, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };
 }

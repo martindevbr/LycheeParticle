@@ -3,8 +3,8 @@
 // wet (in water), rest (asleep) and fat (legs are drawn thicker when the animal is tiny on the screen).
 import { TAU, sin, cos, css, dark, pale, blend, chance, oval } from "./paint.js";
 import { sheet, lay, relief, rays, through, line } from "./fishkit.js";
-import { bone, put, gait } from "./reefshell.js";
-export { bone, put, gait };
+import { bone, put, gait, sole } from "./reefshell.js";
+export { bone, put, gait, sole };
 
 export const FLOOR = 64;
 // A lit body from points around its edge; dress(q) paints marks inside; o.fuzz: length of the hair at the edge.
@@ -53,7 +53,7 @@ export function leg(g, d, w, c) {
 // Six legs in two tripods. hips: [x, y] of the front, middle and hind leg; reach: how far each foot stands
 // from its hip; knee: how high. In flight (fold 1) they hang drawn in.
 export function six(g, p, hips, reach, knee, w, c, far, o = {}) {
-  const f = p.air || 0; for (let i = 0; i < 3; i++) { const [X, Y] = hips[i], [d, l] = gait(p.ph + (i + far) % 2 * Math.PI + i * 0.25, p.go * (1 - f), o.step || 15, 9), fx = X + reach[i] + d + far * 7, fy = FLOOR - l - far * 3, bx = X + (reach[i] * 0.3 - 14) * (o.trail ?? 1), by = Y + 26, tx = fx + (bx - fx) * f, ty = fy + (by - fy) * f, kx = X + (tx - X) * 0.52, ky = Math.min(Y, ty) - (knee[i] ?? knee) * (1 - f * 0.9) + far * 2, e = Math.sign(reach[i]) * 9 * (1 - f); leg(g, [X, Y, kx, ky, tx - e * 0.6, ty - 3, tx + e, ty], w * p.fat, far ? dark(c, 0.35) : c); }
+  const f = p.air || 0; for (let i = 0; i < 3; i++) { const [X, Y] = hips[i], [d, l] = gait(p.ph + (i + far) % 2 * Math.PI + i * 0.25, p.go * (1 - f), o.step || 15, 9), fx = X + reach[i] + d + far * 7, fy = FLOOR - l - far * 3 + sole(p, fx, g, f > 0.3 ? 9 : l, w * 0.9), bx = X + (reach[i] * 0.3 - 14) * (o.trail ?? 1), by = Y + 26, tx = fx + (bx - fx) * f, ty = fy + (by - fy) * f, kx = X + (tx - X) * 0.52, ky = Math.min(Y, ty) - (knee[i] ?? knee) * (1 - f * 0.9) + far * 2, e = Math.sign(reach[i]) * 9 * (1 - f); leg(g, [X, Y, kx, ky, tx - e * 0.6, ty - 3, tx + e, ty], w * p.fat, far ? dark(c, 0.35) : c); }
 }
 // A clear wing with veins, root at 0,0, lying along +x.
 export const glassWing = (key, len, wide, c, a, veins = 9, rim) => sheet("wing " + key, len * 2 + 20, wide * 2 + 24, x => {

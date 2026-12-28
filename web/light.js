@@ -35,7 +35,7 @@ vec2 place() { return uCam + (vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) - u
 // it. Water is a fog too, a clear one. rgb: light it adds, alpha: how much of the picture it hides.
 export const AIR = HEAD + PLACE + `
 uniform sampler2D uLight, uDepth;
-uniform float uMist, uGrey, uIndoor;
+uniform float uMist, uGrey, uIndoor; uniform vec4 uCloud[9]; uniform int uClouds;
 void main() {
   vec2 p = place(), uv = p / uSize; color = vec4(0.0); if (uIndoor > 0.5 || p.x < 0.0 || p.x > uSize.x || p.y > uSize.y) return;
   vec4 what = textureLod(uMask, uv, 1.2), row = textureLod(uLines, vec2(uv.x, 0.5), 0.0); float ang = (uHour - 0.25) * 6.28318, up = sin(ang);
@@ -43,9 +43,11 @@ void main() {
   float high = max(0.0, row.b - p.y), dusk = exp(-pow((up - 0.04) / 0.2, 2.0)), depth = textureLod(uDepth, uv, 0.0).r * 255.0, wet = smoothstep(0.25, 0.75, what.a);
   float seen = 1.0, d = 1.0 + 2.0 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));      // the start differs from point to point, so no bands show
   for (int k = 0; k < 14; k++) { vec2 q = p + dir * d; if (q.y < 0.0) break; vec4 m = textureLod(uMask, q / uSize, log2(1.0 + d * 0.16)); seen *= 1.0 - 0.36 * smoothstep(0.10, 0.80, m.r + m.b * 0.85); d += 2.2 + float(k) * 0.75; }
+  float gap = 0.0; for (int k = 0; k < uClouds; k++) { vec4 b = uCloud[k]; float far = p.y - b.y; if (far < 0.0) continue; float x = p.x - dir.x / dir.y * far - b.x + (noise(vec2(p.x * 0.05, 3.0 + float(k))) - 0.5) * 9.0, half_ = b.z * 0.40; gap = max(gap, smoothstep(half_ + 3.0 + far * 0.10, half_ - 5.0, abs(x))); }
+  float shaft = uClouds > 0 ? (1.0 - gap) * smoothstep(0.0, 1.0, float(uClouds)) : 0.0; seen *= 1.0 - 0.62 * gap;      // clouds throw their shade through the haze, and between them stand beams
   float near = length(p - vec2(uSize.x * (0.5 - cos(ang) * 0.42), uHorizon * (0.98 - up * 0.84))) / max(170.0, uHorizon * 1.3);      // as skyAt() of shaders.js
   float roll = noise(p * vec2(0.035, 0.09) + vec2(uTime * 0.05, 0.0)) * 0.6 + noise(p * vec2(0.09, 0.21) - vec2(uTime * 0.04, uTime * 0.02)) * 0.4;
-  float dens = (uMist * exp(-high / 20.0) * (0.35 + 1.3 * roll) + (0.02 + uMist * 0.14) * exp(-high / 90.0)) * smoothstep(5.0, -1.0, p.y - row.a) * (1.0 - 0.72 * smoothstep(0.3, 0.9, what.r)) * (1.0 - 0.45 * what.b);
+  float dens = (uMist * exp(-high / 20.0) * (0.35 + 1.3 * roll) + (0.02 + uMist * 0.14 + 0.045 * shaft * uDay * (0.4 + 0.6 * dusk)) * exp(-high / 90.0)) * smoothstep(5.0, -1.0, p.y - row.a) * (1.0 - 0.72 * smoothstep(0.3, 0.9, what.r)) * (1.0 - 0.45 * what.b);
   vec3 sunny = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.66, 0.42), dusk) * smoothstep(-0.12, 0.35, up) * (1.0 - uGrey * 0.75), air = mix(vec3(0.07, 0.11, 0.18), mix(vec3(0.62, 0.74, 0.80), vec3(0.72, 0.60, 0.60), dusk * 0.6), uDay);
   float phase = 0.30 + 1.10 * exp(-near * 2.6);      // haze shines most around the sun
   vec3 lamp = textureLod(uLight, uv, 0.0).gba * 1.4; dens = clamp(dens, 0.0, 0.85) * (1.0 - wet);
@@ -71,9 +73,11 @@ void main() { vec2 at = gl_FragCoord.xy * 0.5 * uStep, s = uStep; vec3 c = textu
 // The picture is made of large dots, as in pixel art, and the light over it is smooth: the sheet and the canvas of
 // animals and things (uArt) hold one texel for each dot, while fog, beams and bloom are worked out for each pixel.
 export const FINAL = HEAD + PLACE.replace(/vec2 place.*\n/, "") + `
-uniform sampler2D uSheet, uAir, uBloom, uArt, uGlowing, uTrail, uMeter; uniform mediump sampler3D uGrade; uniform vec2 uAirSize; uniform vec4 uBoom[4]; uniform vec2 uFull; uniform float uRaw, uFx, uWind, uSpan, uDot, uIndoor, uSea;
+uniform sampler2D uSheet, uAir, uBloom, uArt, uGlowing, uTrail; uniform mediump sampler3D uGrade; uniform vec2 uAirSize; uniform vec4 uBoom[4]; uniform vec2 uFull; uniform float uRaw, uFx, uWind, uSpan, uDot, uIndoor, uSea;
 // The curve of film (ACES, fitted by K. Narkowicz), on real light; the exposure keeps the middle tones where they were.
 vec3 film(vec3 c) { vec3 x = pow(max(c, 0.0), vec3(2.2)) * 0.74; x = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14) * 1.17; return pow(clamp(x, 0.0, 1.0), vec3(1.0 / 2.2)); }
+// Lights are added as real light, not as numbers of the screen: a faint one beside a strong one hardly counts.
+vec3 join(vec3 a, vec3 b) { return pow(pow(max(a, 0.0), vec3(2.2)) + pow(max(b, 0.0), vec3(2.2)), vec3(1.0 / 2.2)); }
 float bayer(ivec2 p) { int x = p.x & 3, y = p.y & 3, v = x ^ y; return (float(((v & 1) << 3) | ((y & 1) << 2) | (v & 2) | ((y & 2) >> 1)) + 0.5) / 16.0 - 0.5; }
 float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec4 art(ivec2 k) { vec4 a = texelFetch(uArt, clamp(k, ivec2(0), ivec2(uView) - 1), 0); if (uDot > 1.5 && a.a > 0.5) a /= a.a; return a; }      // a dot is there or not: no half tones along an edge
@@ -144,16 +148,18 @@ void main() {
   } }
   c = c * (1.0 - own.a) + own.rgb;
   // light that came the long way round (glow.js), on what it meets and a little in the air
-  if (uFx > 0.5) { vec3 come = clamp(textureLod(uGlowing, at, 0.0).rgb, vec3(0.0), vec3(60.0)); c += (c * 6.0 + 0.10) * come / (1.0 + 0.8 * max(come.r, max(come.g, come.b))) * (1.0 - t.a) * (1.0 - 0.55 * uDay * (1.0 - uIndoor)); }
+  if (uFx > 0.5) { vec3 come = clamp(textureLod(uGlowing, at, 0.0).rgb, vec3(0.0), vec3(60.0)); vec3 more = (c * 6.0 + 0.10) * come / (1.0 + 0.8 * max(come.r, max(come.g, come.b))) * (1.0 - t.a) * (1.0 - 0.55 * uDay * (1.0 - uIndoor)); c = join(c, more * 1.2); }
   if (uFx > 0.5) {       // fog is worked out coarsely: of its four dots around, those count that lie on the same kind of thing as this one
       vec2 g = at * uAirSize - 0.5, f = fract(g); vec4 air = vec4(0.0); float all4 = 0.0, me = wet - firm;
       for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1), a4 = (floor(g) + o + 0.5) / uAirSize; vec4 m = textureLod(uMask, (uCam + (vec2(a4.x, 1.0 - a4.y) - 0.5) * uView / uZoom) / uSize, 0.0); float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) * exp(-abs(smoothstep(0.35, 0.85, m.a) - m.r - me) * 5.0) + 1e-4; air += textureLod(uAir, a4, 0.0) * w; all4 += w; }
       air /= all4; c = c * (1.0 - air.a) + air.rgb; }
-  vec4 trail = textureLod(uTrail, at, 0.0); vec3 halo = textureLod(uBloom, at, 0.0).rgb * 0.085; c += halo / (1.0 + 1.6 * max(halo.r, max(halo.g, halo.b))) * (1.0 - 0.75 * t.a) + trail.rgb * trail.a * 0.45 + struck;
-  c *= clamp(pow(0.34 / max(0.02, texelFetch(uMeter, ivec2(0), 0).r), 0.22), 0.90, 1.20);      // the eye gets used to the dark and to glare
+  vec4 trail = textureLod(uTrail, at, 0.0); vec3 halo = textureLod(uBloom, at, 0.0).rgb * 0.085; c = join(c, 1.25 * (halo / (1.0 + 1.6 * max(halo.r, max(halo.g, halo.b))) * (1.0 - 0.75 * t.a) + trail.rgb * trail.a * 0.45 + struck));
+  c *= mix(1.13, 0.98, uDay);      // the eye gets used to the night. By the hour, never by what is in view: a place keeps its light when one comes nearer
   c = mix(c, film(c), 0.86);
   if (uSea < 0.5) c = mix(c, c * mix(vec3(0.90, 1.12, 1.06), vec3(0.62, 0.84, 1.12), smoothstep(4.0, 110.0, under)), wet * (1.0 - uIndoor) * 0.8);
+  { float tone = dot(c, vec3(0.30, 0.55, 0.15)), night = (1.0 - uDay) * (1.0 - uIndoor);      // by the moon there is little colour, and the dark is a deep blue, never black
+    c = mix(c, tone * vec3(0.78, 0.94, 1.24), 0.26 * night * (1.0 - smoothstep(0.30, 0.75, tone)) * (1.0 - t.a)); c += vec3(0.010, 0.017, 0.036) * (1.0 - smoothstep(0.0, 0.14, tone)); }
   c = textureLod(uGrade, clamp(c, 0.0, 1.0) * (23.0 / 24.0) + 0.5 / 24.0, 0.0).rgb;
-  vec2 v = at - 0.5; c *= 1.0 - dot(v, v) * (0.22 + 0.30 * wet * (1.0 - uSea));
-  color = vec4(clamp(c, 0.0, 1.0) + (grain(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 200.0, 1.0);
+  vec2 v = at - 0.5; c *= 1.0 - dot(v, v) * 0.08;
+  color = vec4(clamp(c, 0.0, 1.0) + (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5) / 170.0, 1.0);
 }`;

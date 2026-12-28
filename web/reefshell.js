@@ -14,6 +14,13 @@ export function put(g, b, x0, y0, x1, y1, w = 1) { const m = g.getTransform(), l
 // even pace, then it is lifted and swings to the front. overlay.js turns ph by the way the animal has made
 // (STRIDE), so that a foot on the ground stays on its place.
 export const DUTY = 0.6, REACH = 1.6;
+// The ground under a foot. p.ground: five heights at x = -100, -50, 0, 50, 100, how much lower than the plane the body
+// stands on. sole() gives the height for a foot at x; with g it also lays the dark spot where the foot presses.
+export const sole = (p, x, g, lift = 9, w = 9) => {
+  const q = p.ground; let y = 0; if (q) { const u = Math.max(0, Math.min(3.999, (x + 100) / 50)), k = u | 0; y = q[k] + (q[k + 1] - q[k]) * (u - k); }
+  if (g && lift < 5 && !(p.air > 0.3) && !p.hang) { g.fillStyle = `rgba(8,14,16,${0.34 * (1 - lift / 5)})`; g.beginPath(); g.ellipse(x, 65 + y, w, 2.6, 0, 0, 6.3); g.fill(); }
+  return y;
+};
 export const gait = (ph, go, reach, lift) => {
   const u = ((ph / 6.28319) % 1 + 1) % 1, much = Math.min(1, go * 2), v = (u - DUTY) / (1 - DUTY), far = reach * REACH * much;
   return u < DUTY ? [far * (1 - 2 * u / DUTY), 0] : [far * (v * v * (3 - 2 * v) * 2 - 1), sin(v * Math.PI) * lift * much];

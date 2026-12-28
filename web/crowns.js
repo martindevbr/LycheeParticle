@@ -19,10 +19,16 @@ export function needles(pix, i, v) { const s = speciesOf(i); if (s) return formO
 // bough is) from the picture of the engine. Many greens belong to several species: the leaves of a block vote,
 // and each cell goes to the species it could be of that has most votes, so plants that touch stay apart.
 // It is done in slices, one with each frame; returns true when a round is complete.
-const SLICES = 12, ROUND = 30;
+const SLICES = 12, ROUND = 30, OPENS = 32;      // a new leaf opens in some eight rounds
+let open = new Uint8Array(0);
 export function leafForms(pix, out, w, rows, count) {
   const at = count % ROUND; if (count && at >= SLICES) return false;
   const B = 16, sure = owned(), h = out.length / 4 / w, raw = new Uint32Array(pix.buffer, pix.byteOffset, w * h), leaf = i => raw[i] >>> 29 === 5 && raw[i] >>> 24 !== 191, bands = Math.ceil(h / B), part = count ? Math.ceil(bands / SLICES) : bands, y0 = at * part * B, yEnd = Math.min(h, y0 + part * B); if (y0 < h) out.fill(0, y0 * w * 4, yEnd * w * 4);
+  // How far each leaf has opened, for the shader: 255 full size. What is there at the start is open.
+  if (open.length !== w * h) open = new Uint8Array(w * h);
+  let fresh = 0; for (let i = y0 * w; i < yEnd * w; i++) if (!leaf(i)) open[i] = 0; else if (!open[i]) fresh++;
+  const sudden = !count || fresh > 500;      // a scene that has just been laid out
+  for (let i = y0 * w; i < yEnd * w; i++) { if (leaf(i) && open[i] < 255) open[i] = sudden ? 255 : Math.min(255, open[i] + OPENS); out[i * 4 + 3] = leaf(i) ? open[i] : 255; }
   if (sure) { for (let i = y0 * w; i < yEnd * w; i++) if (leaf(i)) { const s = speciesOf(i); if (s) out[i * 4] = BLOSSOM.test(s.key) && pix[i * 4 + 1] < Math.max(pix[i * 4], pix[i * 4 + 2]) * 0.96 ? 8 : formOf(s); } }
   else for (let y = y0; y < yEnd; y += B) for (let x = 0; x < w; x += B) {
     const y1 = Math.min(h, y + B), x1 = Math.min(w, x + B), votes = new Map(); let any = false;

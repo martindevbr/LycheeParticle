@@ -19,7 +19,9 @@ export function act(a, shape, t, ms, foot) {
     seek: a.hungry && !a.keen && a.state < 2 && !a.flying && !a.dug, keen: a.keen && !a.hooked && !a.dug, fight: a.hooked, gasp: a.gasps && a.water, angry: a.angry && !a.flying && !a.dug, hide: a.hides && still };      // hungry: it searches; keen: it has smelled food
   let any = 0; for (const k in w) { w[k] += (+now[k] - w[k]) * near; if (w[k] < 0.004) w[k] = 0; any += w[k]; }
   const fell = a.fell > 0.02 && !a.flying && a.foot != null ? a.fell : 0;
-  if (!any && !fell || FIXED.has(shape)) return NONE;
+  // At rest each one has its own habits and its own time for them: it looks about, scratches, stretches.
+  const own = a.own, turn = (t * (0.05 + 0.05 * own[1]) + own[0] * 7) % 1, idle = still && a.state === 0 && !a.fear && !a.dug, fit = idle && turn < 0.16 ? sin(turn / 0.16 * Math.PI) : 0;
+  if (!any && !fell && !fit || FIXED.has(shape)) return NONE;
   const swims = WATER.has(shape) && !FLOOR.has(shape), limb = !swims && !LONG.has(shape), u = a.seed; let tilt = 0, wide = 1, high = 1, dx = 0, dy = 0;
   if (swims) {      // nibbles at the food with the nose down, spawns with the belly low, quivers beside its mate
     tilt += w.eat * (0.3 + 0.1 * sin(t * 2.6)) + w.show * 0.1 * sin(t * 1.7) - w.lay * 0.16; dx += w.eat * 0.035 * max(0, sin(t * 2.6 + 0.8)) ** 3 + w.show * 0.02 * sin(t * 3.4);
@@ -41,6 +43,7 @@ export function act(a, shape, t, ms, foot) {
     high *= 1 + w.angry * 0.07 - w.hide * 0.14; dx += w.angry * 0.09 * max(0, sin(t * 4.2 + u)) ** 5; tilt += w.angry * (limb ? 0.07 : 0.03) * max(0, sin(t * 4.2 + u)) ** 3;      // rises before a rival and butts; hidden it lies low
     tilt -= w.fear * 0.03; high *= 1 - w.fear * 0.08; wide *= 1 + w.fear * 0.03; const breath = sin(t * 1.5 + u); high *= 1 + w.rest * 0.014 * breath; wide *= 1 + w.rest * 0.005 * breath;
   }
+  if (fit) { const habit = (t * (0.05 + 0.05 * own[1]) + own[0] * 7 | 0) % 3; if (habit === 0) tilt -= fit * (limb ? 0.10 : 0.03); else if (habit === 1) { tilt += fit * 0.04 * sin(t * 21); dx += fit * 0.008 * sin(t * 21); } else { wide *= 1 + fit * 0.05; high *= 1 - fit * 0.05; } }
   if (!swims) { const px = tilt > 0 ? 0.14 : -0.16; dx += px - px * cos(tilt) + foot * sin(tilt); dy += foot * (1 - high) + foot - px * sin(tilt) - foot * cos(tilt); }      // the feet stay where they are
   return [dx, dy, tilt, wide, high];
 }

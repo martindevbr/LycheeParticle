@@ -20,6 +20,13 @@ export function makeWaves() {
   }
 
   // Beside water that is shown as it is (-50) the line does not swing, or it would come loose from it.
+  // Wind waves: three trains of Gerstner's waves, with sharp crests and wide hollows. They need room to grow, so a
+  // pool has ripples and a sea has swell. Drawn only: the engine keeps its level.
+  const TRAINS = [[0.085, 0.50, 0], [0.151, 0.31, 1.7], [0.29, 0.19, 4.1]]; let room = new Float32Array(0), wind = 0;
+  function reach(s) { if (room.length !== w) room = new Float32Array(w); for (let a = 0; a < w; a++) { if (s[a * 2] <= 0) { room[a] = 0; continue; } let b = a; while (b < w && s[b * 2] > 0) b++; for (let k = a; k < b; k++) room[k] = Math.min(1, (b - a) / 260) * Math.min(1, (k - a) / 14, (b - 1 - k) / 14); a = b; } }
+  const swell = (x, t) => { let y = 0; for (const [k, a, p] of TRAINS) { const th = k * x - Math.sqrt(320 * k) * 0.55 * t * (wind < 0 ? -1 : 1) + p, c = Math.cos(th); y -= a * (c + 0.32 * (2 * c * c - 1)); } return y; };
+  // Water clings to what it touches and stands a little higher there.
+  const cling = (s, x) => { for (let k = 1; k < 4; k++) if (x >= k && s[(x - k) * 2] === -99 || x + k < w && s[(x + k) * 2] === -99) return [0.42, 0.18, 0.07][k - 1]; return 0; };
   const calm = (s, x) => { for (let k = 1; k < 9; k++) if (s[(x - k) * 2] === -50 || s[(x + k) * 2] === -50) return (k - 1) / 8; return 1; };
 
   function step(t, s) {
@@ -29,8 +36,9 @@ export function makeWaves() {
       for (let x = 0; x < w; x++) { if (s[x * 2] <= 0) continue; const l = x && s[x * 2 - 2] > 0 ? curve[x - 1] : curve[x], r = x < w - 1 && s[x * 2 + 2] > 0 ? curve[x + 1] : curve[x], fourth = l + r - 2 * curve[x]; v[x] = (v[x] + SPEED2 * STEP * (curve[x] + SPREAD * fourth)) * 0.9935 + curve[x] * 0.06; }
       for (let x = 0; x < w; x++) h[x] = Math.max(-MOST, Math.min(MOST, h[x] + v[x] * STEP));
     } else owed = 0;
-    for (let x = 0; x < w; x++) { shown[x * 2] = s[x * 2]; shown[x * 2 + 1] = s[x * 2 + 1] + h[x] * calm(s, x); top = Math.max(top, Math.abs(h[x]), Math.abs(v[x]) * 0.02); }
+    reach(s); const blow = Math.min(1, Math.abs(wind) * 1.4 + 0.30);
+    for (let x = 0; x < w; x++) { const still = s[x * 2] > 0 ? calm(s, x) : 0; shown[x * 2] = s[x * 2]; shown[x * 2 + 1] = s[x * 2 + 1] + (still ? (h[x] + swell(x, t) * room[x] * blow * 1.15 - cling(s, x)) * still : 0); top = Math.max(top, Math.abs(h[x]), Math.abs(v[x]) * 0.02); }
     if (top < 0.004) { h.fill(0); v.fill(0); alive = false; } return top;
   }
-  return { push, knock, step, get shown() { return shown; }, get alive() { return alive; } };
+  return { push, knock, step, set wind(v) { wind += ((v || 0) - wind) * 0.05; }, get shown() { return shown; }, get alive() { return alive; } };
 }

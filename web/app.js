@@ -130,7 +130,7 @@ function paint(now) {
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens", "rod"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
   const high = plants.step(t), view = inDots(), tool = { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, ghost: showsGhost() ? [pointer.cx, pointer.cy] : null, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null };
   overlay.draw(view, view.ratio, clock, t, tool, link.paused);
-  renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene); renderer.draw(view, t, overlay.flash, indoors());
+  renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene); renderer.draw(view, t, overlay.flash, indoors()); document.body.classList.toggle("making", renderer.making);
   overlay.drawAbove(S.cam, over.width / S.box.w, clock, tool);
 }
 // The world is drawn in large dots; the eye moves by whole ones, or they would swim over what they show. The picture
@@ -140,7 +140,8 @@ function inDots() {
   const r = cells.width / S.box.w, z = S.cam.z, dot = S.view !== "normal" ? 1 : Math.max(1, Math.round((z < 11 || ["petri", "sopa", "gota"].includes(S.scene) ? 2 : z < 22 ? 3 : 4) * r)), W = Math.ceil(cells.width / dot), H = Math.ceil(cells.height / dot), zoom = z * r / dot;
   if (low.width !== W || low.height !== H) { low.width = W; low.height = H; }
   // near an explosion the picture shakes, by whole dots and not for long
-  let sx = 0, sy = 0; if (!still_.matches) for (const b of renderer.booms) { const age = clock / 1000 - b.t, far = Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w, a = Math.min(5, Math.sqrt(b.power) * 0.45) * Math.exp(-age * 5.5) / (1 + far * 2); sx += a * Math.sin(age * 71 + b.x); sy += a * Math.sin(age * 59 + b.y); }
+  let sx = 0, sy = 0; if (!still_.matches) for (const b of plants.contacts.thuds) { const age = clock / 1000 - b.t; if (age < 0 || age > 1.5) continue; sy += b.power * Math.exp(-age * 7) * Math.cos(age * 62) / (1 + Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w * 2); }
+  if (!still_.matches) for (const b of renderer.booms) { const age = clock / 1000 - b.t, far = Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w, a = Math.min(5, Math.sqrt(b.power) * 0.45) * Math.exp(-age * 5.5) / (1 + far * 2); sx += a * Math.sin(age * 71 + b.x); sy += a * Math.sin(age * 59 + b.y); }
   return { x: Math.round(sx) / zoom + Math.round((S.cam.x + (W * dot - cells.width) / 2 / (z * r)) * zoom) / zoom, y: Math.round(sy) / zoom + Math.round((S.cam.y - (H * dot - cells.height) / 2 / (z * r)) * zoom) / zoom, z, zoom, W, H, dot, ratio: r / dot, art: low };
 }
 // The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again

@@ -1,7 +1,7 @@
 // The hummingbird, that hangs in the air on blurred wings, and the burrowing owl, upright on long legs.
 import { sin, cos, css, dark } from "./paint.js";
 import { sheet, lay, line } from "./fishkit.js";
-import { solid, zone, spot, plumes, bead, leg, gait, blurWing } from "./landkit.js";
+import { solid, zone, spot, plumes, bead, leg, gait, sole, blurWing } from "./landkit.js";
 import { bird, feather } from "./birds.js";
 
 export function hummingbird(g, s, p) {
@@ -13,7 +13,7 @@ export function hummingbird(g, s, p) {
 export function owl(g, s, p) {
   if (p.fly > 0.5) return bird(g, s, p);
   const z = p.rest, t = p.t, look = z ? 0 : Math.round(sin(t * 0.45) * 1.3) * 0.5, bob = !z && p.go < 0.2 ? Math.max(0, sin(t * 1.7)) ** 6 * -7 : 0; g.save();
-  for (const a of [-1, 1]) { const [d, l] = gait(p.ph + (a > 0 ? Math.PI : 0), p.go, 14, 8), X = a * 13 + d, Y = 60 - l; leg(g, [a * 12, 22, X, 40, X, Y], 8 * p.fat, "#d8c8a8"); for (const b of [-9, 0, 9]) line(g, [X, Y, X + b, Y + 3], 3.4 * p.fat, "#6c5c4c"); }
+  for (const a of [-1, 1]) { const [d, l] = gait(p.ph + (a > 0 ? Math.PI : 0), p.go, 14, 8), X = a * 13 + d, Y = 60 - l + sole(p, X, g, l, 9); leg(g, [a * 12, 22, X, 40, X, Y], 8 * p.fat, "#d8c8a8"); for (const b of [-9, 0, 9]) line(g, [X, Y, X + b, Y + 3], 3.4 * p.fat, "#6c5c4c"); }
   g.translate(0, bob); lay(g, sheet("owl body", 150, 170, x => { for (let i = 0; i < 5; i++) feather(x, -10 + i * 5, 26, Math.PI / 2 + 0.16 - i * 0.08, 27, 12, i % 2 ? "#7c5c3c" : "#8c6c48", "#f0e4cc"); solid(x, [[-30, -42], [30, -42], [42, -14], [38, 16], [22, 34], [-22, 34], [-38, 16], [-42, -14]], "#f0e4cc", q => { for (let i = 0; i < 30; i++) { const X = -30 + i % 6 * 12 + (i / 6 | 0) % 2 * 6, Y = -30 + (i / 6 | 0) * 13; line(q, [X - 5, Y, X, Y + 4, X + 5, Y], 3.6, "#9c7850"); } zone(q, [[-60, -50], [60, -50], [44, -16], [0, -8], [-44, -16]], "#a08058", 1, 4); }, { round: 22, gloss: 0.1, fuzz: 2 }); for (const a of [-1, 1]) { x.save(); x.scale(a, 1); solid(x, [[24, -40], [40, -30], [45, 0], [36, 30], [28, 40], [25, 10], [20, -20]], "#94744c", q => { plumes(q, [16, -44, 50, 44], 8, "#94744c", 0.5); for (let i = 0; i < 9; i++) spot(q, 29 + i % 3 * 6, -28 + i * 6.6, 3, 2.4, "#fff4dc"); }, { round: 9, gloss: 0.1, cast: 0.3 }); x.restore(); } }));
   g.save(); g.translate(look * 8, -56); lay(g, sheet("owl head" + (z ? 1 : 0), 110, 90, x => { solid(x, [[0, -31], [24, -28], [39, -10], [38, 10], [22, 23], [0, 26], [-22, 23], [-38, 10], [-39, -10], [-24, -28]], "#a08058", q => { for (let i = 0; i < 26; i++) spot(q, -34 + i * 13 % 70, -28 + i * 7 % 18, 2.2, 1.7, "#fff4dc"); for (const a of [-1, 1]) { spot(q, a * 16, 2, 17, 17, "#c8ac80"); zone(q, [[a * 2, -4], [a * 14, -15], [a * 34, -14], [a * 32, -9], [a * 14, -9], [a * 4, 2]], "#fffaf0", 1, 0.8); } zone(q, [[-20, 16], [0, 11], [20, 16], [14, 28], [-14, 28]], "#fffaf0", 1, 2); }, { round: 20, gloss: 0.12, fuzz: 2 }); for (const a of [-1, 1]) bead(x, a * 15, 0, 7.4, "#f0c828", "#8c6c48", z); solid(x, [[0, 2], [5, 6], [2, 15], [0, 17], [-2, 15], [-5, 6]], "#d8d0a0", null, { round: 3, gloss: 0.7 }); }), look * 4, 0); g.restore(); g.restore();
 }

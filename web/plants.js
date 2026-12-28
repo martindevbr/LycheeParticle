@@ -16,6 +16,7 @@ import { makeContacts } from "./contact.js";
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.createPattern(leafSkin(), "repeat"); p.setTransform(new DOMMatrix().scale(1 / 240)); skins.set(g, p); } return skins.get(g); };
 export function makePlants() {
+  let api = null;
   const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), willows = makeWillows(), contacts = makeContacts();
   const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), FLOWER = 191;      // leaf, extra 31
   let blossoms = [], leafy = [], blade_ = new Uint8Array(0), dust = [], litter = [], lastPix = null, who = new Int16Array(0), list = [], turf = [], hide = [], old = new Map(), count = 0, drawn = 0, w = 0, h = 0, out = null;
@@ -93,7 +94,7 @@ export function makePlants() {
       let near = 0; for (let d = -14; d <= 14; d++) near += alive[x + d] || 0; if (!near) continue;
       for (let y = 1, open = false; y < h; y++) { const i = y * w + x, c = kind(i); if (c === 0 || c === 3 || c === 5) { open = true; continue; } if (c !== 1) break; const a = pix[i * 4], b = pix[i * 4 + 1], q = pix[i * 4 + 2]; if (open && y + 6 < h && firm(i - w) && pix[i * 4 + 3] === 33 && a > q * 1.18 && a * 0.35 + b * 0.5 + q * 0.15 < 118) { turf.push([x, y, Math.min(1, near / 12)]); break; } break; }
     }
-    const keep = new Map(); for (const p of list) { const o = old.get(p.id); p.now = o ? o.now : p.tall; keep.set(p.id, p); } old = keep;
+    const keep = new Map(); for (const p of list) { const o = old.get(p.id); p.now = o ? o.now : p.tall; p.limp = o ? o.limp : 0; p.thirst = thirst(p); keep.set(p.id, p); } old = keep;
   }
   // Plants that grew into each other are told apart by species: slender ones become blades, the others
   // keep their crown and get flowers and fruit upon it.
@@ -168,9 +169,12 @@ export function makePlants() {
     list.push({ sp: r.sp, pads: pads.map(q => [(q[0] + q[1]) / 2 - r.x, (q[1] - q[0]) / 2 + 0.8]), girth: r.girth || 1, id: r.i, x: r.x + 0.5, y: r.y + 1.3, tall, lean: tip - r.x, free: r.free, stem: wet && (!green(color) || r.free), cells: r.cells.map(q => [q[0], q[1]]), wide, color, wet, seed, leaves, flowers: flowers.map(q => ({ ...q, dx: q.x - r.x, up: r.y - q.y + 0.5 })), many: r.cells.length });
   }
   const ASIDE = [-1, 1, -2, 2, -3, 3, -4, 4, -6, 6];
-  let hour = 0.5, readAt = 0; const ambient = makeAmbient();
+  let hour = 0.5, readAt = 0, dry = [];
+  // Want of water, 0..1: a thirsty stem hangs over, and it rises again when it has drunk.
+  const thirst = p => { let v = 0; if (dry.length && !p.wet) for (const [x, y, much] of dry) if (Math.abs(x + 0.5 - p.x) < 4 && Math.abs(y - p.y) < 5) v = Math.max(v, much / 100); return v; };
+  const ambient = makeAmbient();
   function strip(f, on, blades = true) {
-    hour = f.info?.time ?? hour;
+    hour = f.info?.time ?? hour; if (f.info?.wilt) { dry = f.info.wilt; for (const p of list) p.thirst = thirst(p); }
     lastPix = f.pix; if (!on) { work = null; trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
     if (f.w !== w || f.h !== h || blades !== near) {
       near = blades; if (blades) readNow(f); else { work = null; list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } readAt = count + 10;
@@ -361,7 +365,7 @@ export function makePlants() {
       for (let k = 0; k < turf.length; k++) {
         const [x, y, thick] = turf[k]; if (x < left - 3 || x > right + 3) continue; const wind = breeze + (t ? gust(x, t, breeze) : 0);
         if (k % 8 === 0 || !q) { if (q) g.stroke(); const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62); g.strokeStyle = g.fillStyle = css(blend([14, 34, 58], c, f)); g.beginPath(); q = true; }
-        for (let b = 0; b < 3; b++) { const r = (Math.sin((x * 3 + b) * 12.9 + row * 78.2) * 43758.5) % 1, e = Math.abs(r), a = x + (b + e) / 3, l = long * (0.45 + e * 0.9) * thick, s = (r * 0.7 + sin(t * 1.4 + x * 0.12 + b) * 0.12 + wind * 0.08) * l; g.moveTo(a, y + 0.7); g.quadraticCurveTo(a + s * 0.3, y - l * 0.5, a + s, y - l + 0.2); }
+        for (let b = 0; b < 3; b++) { const r = (Math.sin((x * 3 + b) * 12.9 + row * 78.2) * 43758.5) % 1, e = Math.abs(r), a = x + (b + e) / 3, l = long * (0.45 + e * 0.9) * thick, s = (r * 0.7 + sin(t * 1.4 + x * 0.12 + b) * 0.12 + wind * 0.08) * l; g.moveTo(a, y + 0.1 + e * 0.35); g.quadraticCurveTo(a + s * 0.3, y - l * 0.5, a + s, y - l + 0.2); }
       }
       if (q) g.stroke();
     }
@@ -390,11 +394,13 @@ export function makePlants() {
     if (willows.size) willows.draw(g, { left, right, top, bottom }, z, ratio, t, light, still ? 0 : breeze, hour);
     if (firs.size) firs.draw(g, { left, right, top, bottom }, z, ratio, t, light, still ? 0 : breeze, hour);
     lawn(g, z, left, right, t, light, breeze);
+    // Who goes through a plant pushes it aside and the water with it; it swings back behind him.
+    const brushed = p => { let m = 0; for (const [x, y, size, vx] of api.passers || []) { const d = p.x - x, r = size * 0.6 + 2; if (d > r || d < -r || y > p.y + 3 || y < p.y - p.tall - size * 0.5) continue; m += (Math.sign(vx) * 0.6 + d / r * 0.5) * (1 - Math.abs(d) / r) * Math.min(1, 0.4 + Math.abs(vx) * 3) * Math.min(1, size / 9); } return Math.max(-0.45, Math.min(0.45, m)); };
     for (const p of list) {
       if (p.x < left - p.tall - p.wide || p.x > right + p.tall + p.wide || p.y - p.tall > bottom + 2 || p.y < top - 2) continue;
-      const wind = breeze + (still || p.wet ? 0 : gust(p.x, t, breeze)); p.now += (p.tall - p.now) * 0.04; const l = p.now, lit = light(p.x, p.y - l * 0.6, p.wet), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), day = c => css(blend([14, 34, 58], blend(c, [20, 74, 84], p.wet ? 0.24 : 0), Math.min(1, 0.45 + f * 0.62)));
+      const wind = breeze + (still || p.wet ? 0 : gust(p.x, t, breeze)), shove = p.shove = (p.shove || 0) + (still ? 0 : (brushed(p) - (p.shove || 0)) * 0.09); if (!still) p.limp = (p.limp || 0) + ((p.thirst || 0) - (p.limp || 0)) * 0.02; const limp = p.limp || 0; p.now += (p.tall * (1 - 0.30 * limp) - p.now) * 0.04; const l = p.now, lit = light(p.x, p.y - l * 0.6, p.wet), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), sunny = p.wet ? 0 : Math.max(0, Math.min(1, (f - 0.62) * 2.6)), warm = c => [c[0] * (1 + 0.07 * sunny), c[1] * (1 + 0.03 * sunny), c[2] * (1 - 0.20 * sunny)], day = c => css(blend([14, 34, 58], warm(blend(c, [20, 74, 84], p.wet ? 0.24 : 0)), Math.min(1, 0.45 + f * 0.62)));      // light leans to yellow, shade to blue
       const base = p.color, tone = [day(dark(base, 0.62)), day(dark(base, 0.12)), day(pale(base, 0.24))], seen = c => blend([14, 34, 58], c, Math.min(1, 0.5 + f * 0.62)), tone2 = [day(dark(base, 0.7)), day(dark(base, 0.32)), day(pale(base, 0.06))];
-      const move = (k, amp = 1) => u => { const s = u * u * l * amp; return p.wet ? sin(t * 0.9 + p.seed * 40 + k * 1.3 + u * 2.6) * s * 0.075 : (sin(t * 1.3 + p.x * 0.12 + k * 0.5 + u) * 0.035 + sin(t * 3.1 + p.seed * 50 + k) * 0.010 + wind * 0.06) * s; };
+      const move = (k, amp = 1) => u => { const s = u * u * l * amp; return shove * u * Math.min(l, 9) + limp * u * u * u * Math.min(l, 14) * (p.seed < 0.5 ? -0.55 : 0.55) + (p.wet ? sin(t * 0.9 + p.seed * 40 + k * 1.3 + u * 2.6) * s * 0.075 : (sin(t * 1.3 + p.x * 0.12 + k * 0.5 + u) * 0.035 + sin(t * 3.1 + p.seed * 50 + k) * 0.010 + wind * 0.06) * s); };
       if (p.pads.length) lily(g, p, l, tone, tone2, t, z, seen);
       else if (p.line) ribbon(g, p, tone, t, z);
       else if (p.stem) stalk(g, p, l, tone, t, z, day);
@@ -435,5 +441,5 @@ export function makePlants() {
     }
   }
   const clampLean = v => Math.max(-0.5, Math.min(0.5, v));
-  return { layer: () => shownLayer, strip, draw, corals, trunks, firs, palms, willows, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
+  return api = { passers: [], layer: () => shownLayer, strip, draw, corals, trunks, firs, palms, willows, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
 }

@@ -2,7 +2,7 @@
 // Each has its own outline; asleep they are a curled ball.
 import { TAU, sin, cos, css, dark, pale, blend, chance, oval } from "./paint.js";
 import { sheet, lay, relief, rope, through, mottle, line } from "./fishkit.js";
-import { made, muscle, flex, zone, spot, coat, bead, bone, put, gait } from "./landkit.js";
+import { made, muscle, flex, zone, spot, coat, bead, bone, put, gait, sole } from "./landkit.js";
 
 const solid = made("skin", 0.4);
 
@@ -18,12 +18,14 @@ const BEASTS = {      // p outline, c back, b belly, ear [x, y, a, b, turn, colo
   tuco_tuco: { p: [[106, 18], [102, -6], [84, -26], [54, -32], [10, -36], [-40, -36], [-80, -18], [-92, 14], [-76, 42], [-24, 52], [30, 52], [72, 46], [98, 36]], c: "#94704a", b: "#dcc094", ear: [52, -20, 7, 7, 0, "#6c5038"], eye: [82, -7.5, 2.6], legs: [54, -50], tail: [-86, 22, 0.42], teeth: "#e88020", claws: 1, len: 13 },
   rato_toupeira: { p: [[106, 16], [100, -2], [82, -14], [56, -18], [20, -20], [-30, -24], [-70, -12], [-88, 14], [-76, 40], [-30, 50], [30, 48], [70, 40], [98, 32]], c: "#e4aea0", b: "#f8d8cc", eye: [80, -1.5, 2.6], legs: [48, -48], tail: [-84, 18, 0.45], teeth: "#fff8e0", naked: 1 },
 };
+// How far the tail hangs behind the body: four points of a chain that follow one another (overlay.js).
+const lag = (p, u) => { const q = p.tail; if (!q) return 0; const v = Math.min(3.999, u * 4), k = v | 0, a = k ? q[k - 1] : 0; return a + (q[Math.min(3, k)] - a) * (v - k); };
 export function beast(g, s, p) {
   const k = BEASTS[s.key] || { ...BEASTS.rato, c: s.c1, b: s.c2 }, t = p.t; if (p.rest || k.spines && p.state === 2) return curled(g, s, p, k);
   const run = p.go, skin = k.naked ? k.c : PINK, lc = blend(k.c, k.b, k.plume ? 0.05 : 0.25), fur = q => k.naked ? 0 : coat(q, "lf" + s.key, [-30, -16, 30, 16], 170, k.velvet ? 4 : 7, lc, 0.4, () => 0.5), up = muscle("bu " + s.key, lc, 12, 7, 24, fur, { gloss: 0.08, fuzz: k.naked ? 0 : 2 }), low = muscle("bl " + s.key, k.velvet ? "#d89890" : blend(lc, skin, 0.45), 6.5, 4.4, 20, null, { gloss: 0.1 }), sits = k.plume && p.state === 1 && run < 0.25;
-  const limb = (X, hind, far, i) => { const [d, l] = gait(p.ph + i, run * (1 - p.air), 20, 13), f = far * 9, a = p.air * (hind ? -26 : 24), fx = X + f + d + a + (hind ? 2 : 4), fy = 61 - l - p.air * 8, hy = 34, kx = X + f + (hind ? 14 : -8) + d * 0.4 + a * 0.4, ky = 45 - l * 0.4; flex(g, up, 24, X + f, hy - 2, kx, ky, hind ? 1.4 : 1.05); flex(g, low, 20, kx, ky, fx - (hind ? 8 : 0), fy - 2, p.fat); const c = far ? dark(skin, 0.3) : skin, L = hind ? 19 : 11; line(g, [fx - (hind ? 9 : 1), fy, fx + L * 0.5, fy + 1], 5.4 * p.fat, css(c)); for (const q of [-1, 0, 1]) line(g, [fx + L * 0.4, fy, fx + L, fy + q * 2.2 + 0.6], (k.claws ? 2.6 : 2) * p.fat, css(k.claws ? "#f0e4cc" : c)); };
+  const limb = (X, hind, far, i) => { const [d, l] = gait(p.ph + i, run * (1 - p.air), 20, 13), f = far * 9, a = p.air * (hind ? -26 : 24), fx = X + f + d + a + (hind ? 2 : 4), fy = 61 - l - p.air * 8 + sole(p, fx, g, l, 10), hy = 34, kx = X + f + (hind ? 14 : -8) + d * 0.4 + a * 0.4, ky = 45 - l * 0.4; flex(g, up, 24, X + f, hy - 2, kx, ky, hind ? 1.4 : 1.05); flex(g, low, 20, kx, ky, fx - (hind ? 8 : 0), fy - 2, p.fat); const c = far ? dark(skin, 0.3) : skin, L = hind ? 19 : 11; line(g, [fx - (hind ? 9 : 1), fy, fx + L * 0.5, fy + 1], 5.4 * p.fat, css(c)); for (const q of [-1, 0, 1]) line(g, [fx + L * 0.4, fy, fx + L, fy + q * 2.2 + 0.6], (k.claws ? 2.6 : 2) * p.fat, css(k.claws ? "#f0e4cc" : c)); };
   const hop = p.air ? 0 : Math.abs(sin(p.ph)) * 5 * run; g.save(); g.translate(0, -hop); if (!sits) g.rotate(sin(p.ph) * 0.05 * run);
-  if (k.tail) { const [X, Y, L] = k.tail, n = 118 * L; rope(g, sheet("tail " + s.key, 130, 22, x => solid(x, [[-62, -5.4 * (L < 0.6 ? 1.4 : 1)], [0, -3.4], [60, -1], [62, 0], [60, 1], [0, 3.4], [-62, 5.4 * (L < 0.6 ? 1.4 : 1)]], k.naked || L === 1 ? blend(PINK, k.c, 0.35) : k.c, L === 1 ? q => { for (let i = 0; i < 40; i++) line(q, [-60 + i * 3, -8, -60 + i * 3, 8], 0.7, "rgba(80,40,34,.35)"); } : null, { round: 4 })), 16, u => [X - n * u * (L === 1 ? 0.6 : 0.9), Y + (L === 1 ? 34 * sin(u * 2.4) : 10 * u) + sin(t * 1.1 - u * 3 + p.ph) * 6 * u * (0.6 + run)], p.fat > 1.2 ? 1.5 : 1); }
+  if (k.tail) { const [X, Y, L] = k.tail, n = 118 * L; rope(g, sheet("tail " + s.key, 130, 22, x => solid(x, [[-62, -5.4 * (L < 0.6 ? 1.4 : 1)], [0, -3.4], [60, -1], [62, 0], [60, 1], [0, 3.4], [-62, 5.4 * (L < 0.6 ? 1.4 : 1)]], k.naked || L === 1 ? blend(PINK, k.c, 0.35) : k.c, L === 1 ? q => { for (let i = 0; i < 40; i++) line(q, [-60 + i * 3, -8, -60 + i * 3, 8], 0.7, "rgba(80,40,34,.35)"); } : null, { round: 4 })), 16, u => [X - n * u * (L === 1 ? 0.6 : 0.9), Y + (L === 1 ? 34 * sin(u * 2.4) : 10 * u) + sin(t * 1.1 - u * 3 + p.ph) * 6 * u * (0.6 + run) + lag(p, u)], p.fat > 1.2 ? 1.5 : 1); }
   if (k.plume) plume(g, s, p, k, run);
   if (!sits) { limb(k.legs[0], 0, 1, Math.PI * 0.9); limb(k.legs[1], 1, 1, 0.4 + (run > 0.7 ? 0 : Math.PI)); }
   if (sits) { limb(-22, 1, 1, 0); g.translate(-34, 34); g.rotate(-0.85); g.translate(34, -34); }

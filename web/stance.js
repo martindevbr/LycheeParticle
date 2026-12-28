@@ -10,17 +10,22 @@ export function youngShape(shape, water) {
 }
 // Distance from the middle to the top of what is under the feet; null when there is nothing near.
 function surface(cell, x, y, foot, size) {
-  const hard = d => { const c = cell(x, y + d); return c === 1 || c === 6; }; for (let d = Math.max(0.5, foot - 1.5); d <= foot + 2; d += 0.5) if (hard(d) && !hard(d - 1)) { const top = Math.floor(y + d) - y; if (top > 0) return top; }      // firm ground first, also under low plants
+  const firm = d => { const c = cell(x, y + d); return c === 1 || c === 6; }, hard = d => firm(d) && (firm(d + 1) || SOLID(cell(x - 1, y + d)) && SOLID(cell(x + 1, y + d)));      // a grain that lies or flies alone is no ground
+   for (let d = Math.max(0.5, foot - 1.5); d <= foot + 2; d += 0.5) if (hard(d) && !hard(d - 1)) { const top = Math.floor(y + d) - y; if (top > 0) return top; }      // firm ground first, also under low plants
   let d = foot + 1; if (SOLID(cell(x, y + d))) { while (d > 0 && SOLID(cell(x, y + d - 1))) d--; return d <= 0 ? -1 : Math.floor(y + d) - y; }
   for (const end = foot + 3 + size * 0.12; d < end;) if (SOLID(cell(x, y + ++d))) return Math.floor(y + d) - y; return null;
 }
-export function stance(a, s, shape, cell) {
+export function stance(a, s, shape, cell, holds) {
   const { x, y, size } = a, foot = size * 0.3, swims = WATER.has(shape) && (s.group === "agua" || shape !== s.shape), flies = AIR.has(shape); a.water = cell(x, y) === 2; a.hang = a.cling = a.dug = false; a.foot = null; a.slope = 0;
   if (s.group === "solo") { for (let u = size * 0.2 + 1; u < size * 0.5 + 6 && !a.dug; u++) a.dug = SOLID(cell(x, y - u)); if (a.dug && (SOLID(cell(x, y)) || surface(cell, x, y, foot, size) == null)) { a.flying = false; return; } }      // in the earth, or in its gallery
-  if (swims) { a.flying = false; return; } const d = surface(cell, x, y, foot, size); if (d === -1) a.cling = true; else a.foot = d;
+  if (swims) { a.flying = false; return; } const d = surface(cell, x, y, foot, size); if (d === -1) {      // in a wall it climbs; in a heap of loose grains it stands on the heap
+    let up = 0; while (up < size * 0.6 && SOLID(cell(x, y - up))) up++; if (up < size * 0.6 && !holds(x, y) && !holds(x, y + 1)) a.foot = Math.floor(y - up) + 1 - y; else a.cling = true;
+  } else a.foot = d;
   a.flying = flies && !a.water && a.state !== 4 && a.state !== 5 && (d == null || (a.want || 0) > (a.flying ? 0.12 : 0.3)); if (a.water && d == null || a.flying) { a.foot = null; return; }
   if (shape === "bat" && a.state === 4 && d != null) { let t = 0; const top = y + (d < 0 ? 0 : d) + 0.5; while (t < 5 && SOLID(cell(x, top + t))) t++; if (t < 5 && !SOLID(cell(x, top + t + size * 0.5)) && cell(x, top + t) === 0) { a.hang = true; a.foot = Math.floor(top + t) - y; a.cling = false; return; } }
-  if (d != null && d >= 0) { const w = Math.max(1.5, size * 0.28), l = surface(cell, x - w, y, foot, size), r = surface(cell, x + w, y, foot, size); if (l > 0 && r > 0) a.slope = Math.max(-0.6, Math.min(0.6, Math.atan2(r - l, w * 2) * (LONG.has(shape) ? 1 : 0.5))); }
+  if (d != null && d >= 0) { // the line that lies best through the ground under the whole body
+    const w = Math.max(1.5, size * 0.42); let n = 0, sum = 0; for (const u of size < 3 ? [1] : [1, 0.66, 0.33]) { const l = surface(cell, x - w * u, y, foot, size), r = surface(cell, x + w * u, y, foot, size); if (l > 0 && r > 0) { n += u * u; sum += (r - l) / 2 * u; } }
+    if (n) a.slope = Math.max(-0.7, Math.min(0.7, Math.atan(sum / n / w) * (LONG.has(shape) ? 1 : 0.8))); }
 }
 // Drops that fall behind a fish out of the water.
 export function drops(g, t) { g.fillStyle = "rgba(214,238,248,.85)"; for (let i = 0; i < 7; i++) { const u = (t * 1.6 + i * 0.37) % 1; g.globalAlpha = 1 - u; g.beginPath(); g.ellipse(-0.42 + i * 0.12 - u * 0.12, 0.08 + u * u * 0.75, 0.014 + i % 3 * 0.006, 0.02 + i % 3 * 0.008, 0, 0, 7); g.fill(); } g.globalAlpha = 1; }

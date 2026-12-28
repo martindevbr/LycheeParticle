@@ -8,6 +8,10 @@ export const NIGHT = "22,32,42";
 export function portrait({ s, pose, e, wash, shade = 0, apart }) {
   const c = mk(e, e), g = c.getContext("2d"), k = e / 1.5; g.setTransform(k, 0, 0, k, e / 2, e / 2); drawAnimal(g, s, pose);
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-atop";
+  if (pose.old) {      // the colours of an old one fade, and it goes grey
+    const o = mk(e, e); o.getContext("2d").drawImage(c, 0, 0); g.globalCompositeOperation = "saturation"; g.fillStyle = "rgba(128,128,128,.3)"; g.fillRect(0, 0, e, e);
+    g.globalCompositeOperation = "destination-in"; g.drawImage(o, 0, 0); g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(208,211,214,.11)"; g.fillRect(0, 0, e, e);
+  } else if (pose.young) { g.fillStyle = "rgba(255,238,206,.14)"; g.fillRect(0, 0, e, e); }      // soft and pale
   if (wash) { g.fillStyle = wash; g.fillRect(0, 0, e, e); }
   if (shade > 0.03) { g.fillStyle = `rgba(${NIGHT},${shade})`; g.fillRect(0, 0, e, e); }
   if (!apart) return { body: c };

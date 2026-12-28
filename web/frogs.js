@@ -1,7 +1,7 @@
 // Frogs, toads and lizards. A frog sits folded, and stretches its long legs when it leaps or swims.
 import { TAU, sin, cos, css, dark, pale, blend, chance, oval } from "./paint.js";
 import { sheet, lay, relief, swim, rope, through, tubePath, mottle, line, wetEye } from "./fishkit.js";
-import { made, muscle, flex, zone, spot, bead, bone, put, gait, edge } from "./landkit.js";
+import { made, muscle, flex, zone, spot, bead, bone, put, gait, sole, edge } from "./landkit.js";
 
 const solid = made("skin", 0.6);
 
@@ -49,7 +49,7 @@ const LIZARDS = {      // h depth of the body, w legs, tail length is in the out
 export function lizard(g, s, p) {
   if (s.key === "camaleao") return chameleon(g, s, p);
   const k = LIZARDS[s.key] || { c: s.c1, b: s.c2, eye: "#d89030" }, t = p.t, z = p.rest ? 1 : 0, w = k.smooth ? 1.25 : k.thorns ? 1.1 : 1, up = bone("lz " + s.key, k.c, 8.4 * w, 6.4 * w, { gloss: k.gloss || 0.4, bands: k.crest ? dark(k.c, 0.4) : 0 }), low = bone("ll " + s.key, k.c, 6.2 * w, 4 * w, { gloss: k.gloss || 0.4 }), tc = k.smooth ? "#1c1a20" : k.c;
-  const step = (X, back, far, i) => { const [d, l] = gait(p.ph + i * Math.PI, p.go * (1 - p.air), 17, 9), f = far * 9, hy = 32, ex = X + f + (back ? -13 : -9) + d * 0.4, ey = 40 - l * 0.4 - (back ? 4 : 0), fx = X + f + (back ? -1 : 13) + d, fy = 61 - l; for (let j = 0; j < 4; j++) { const a = -0.5 + j * 0.36 + (back ? 0.05 : 0), L = back ? 18 : 14, x2 = fx + cos(a) * L, y2 = Math.min(63, fy + sin(a) * L * 0.6); line(g, [fx, fy, x2, y2], (k.pads ? 4 : 2.6) * p.fat * w, css(far ? dark(tc, 0.35) : tc)); if (k.pads) spot(g, x2, y2, 4.6, 2.8, far ? dark(k.b, 0.3) : k.b); } put(g, up, X + f, hy, ex, ey, p.fat); put(g, low, ex, ey, fx, fy, p.fat); };
+  const step = (X, back, far, i) => { const [d, l] = gait(p.ph + i * Math.PI, p.go * (1 - p.air), 17, 9), f = far * 9, hy = 32, ex = X + f + (back ? -13 : -9) + d * 0.4, ey = 40 - l * 0.4 - (back ? 4 : 0), fx = X + f + (back ? -1 : 13) + d, fy = 61 - l + sole(p, fx, g, l, 9); for (let j = 0; j < 4; j++) { const a = -0.5 + j * 0.36 + (back ? 0.05 : 0), L = back ? 18 : 14, x2 = fx + cos(a) * L, y2 = Math.min(63 + fy + l - 61, fy + sin(a) * L * 0.6); line(g, [fx, fy, x2, y2], (k.pads ? 4 : 2.6) * p.fat * w, css(far ? dark(tc, 0.35) : tc)); if (k.pads) spot(g, x2, y2, 4.6, 2.8, far ? dark(k.b, 0.3) : k.b); } put(g, up, X + f, hy, ex, ey, p.fat); put(g, low, ex, ey, fx, fy, p.fat); };
   g.save(); g.translate(0, p.rest ? 3 : sin(p.ph * 2) * 1.2 * p.go + (k.crest && p.go < 0.2 ? -Math.max(0, sin(t * 3)) * Math.max(0, sin(t * 0.7)) * 3 : 0)); step(44, 0, 1, 1); step(-34, 1, 1, 0);
   swim(g, sheet(`lizard ${s.key} ${z}`, 280, 130, x => {
     const fat = k.thorns ? 8 : k.smooth ? 3 : 0, P = [[118, 17], [110, 6], [92, -3], [72, -4], [56, 4], [38, 2 - fat], [2, -2 - fat], [-28, 6 - fat * 0.6], [-52, 19], [-90, 32], [-134, 44], [-90, 42], [-52, 38], [-28, 44], [2, 48], [38, 46], [60, 38], [84, 32], [106, 27]];
@@ -58,12 +58,12 @@ export function lizard(g, s, p) {
     solid(x, P, k.c, q => { zone(q, [[118, 24], [80, 30], [30, 34], [-40, 34], [-120, 46], [-60, 70], [100, 70]], k.b, k.smooth ? 0.4 : 0.95, 5); k.marks?.(q); if (!k.smooth) { mottle(q, s.key, [-120, -8, 110, 44], 26, 8, 0.12); for (let i = 0; i < 46; i++) for (let j = 0; j < 9; j++) { q.beginPath(); q.arc(112 - i * 5, -6 + j * 5.6 + i % 2 * 2.8, 2.7, 1.9, 4.4); q.strokeStyle = "rgba(20,16,8,.26)"; q.lineWidth = 0.8; q.stroke(); } } else for (let i = 0; i < 9; i++) line(q, [30 - i * 10, 14, 28 - i * 10, 44], 1.6, "rgba(255,255,255,.12)"); line(q, [117, 19, 99, 21, 82, 23], 2, "rgba(20,12,8,.7)"); spot(q, 112, 11, 1.6, 1.3, "#140c08"); if (!k.smooth) spot(q, 70, 14, 3.6, 5, dark(k.c, 0.6), 0.8); }, { round: 19, gloss: k.gloss || 0.4, bump: k.smooth ? 0 : 1.4, grain: k.smooth ? "skin" : "plate", rough: 0.8 });
     if (k.thorns) for (const [X, Y] of [[74, 10], [52, 14], [30, 8], [10, 16], [-10, 8], [-28, 18], [20, 26], [-46, 26], [-70, 32], [-92, 37], [86, 2], [46, 28], [-8, 30]]) thorn(x, X, Y, -2.1, 11, "#f0dcb0");
     const r = 4.8 * (k.big || 1) * (k.smooth ? 1.15 : 1), ey = k.big ? 5 : 6; if (z) bead(x, 93, ey, r, 0, k.c, 1); else if (k.slit) { wetEye(x, 93, ey, r, k.eye); spot(x, 93, ey, r * 0.95, r * 0.95, k.eye); spot(x, 93, ey, r * 0.22, r * 0.8, "#0a0806"); spot(x, 95, ey - 3, 2, 1.6, "#ffffff"); } else bead(x, 93, ey, r, k.eye, k.c);
-  }), u => sin(p.ph - (1 - u) * 5) * (1 - u) ** 1.5 * (5 + 24 * p.go), 26, 0.12); step(48, 0, 0, 0); step(-30, 1, 0, 1);
+  }), u => sin(p.ph - (1 - u) * 5) * (1 - u) ** 1.5 * (5 + 24 * p.go) + (p.tail ? p.tail[3] * (1 - u) ** 2 * 3 : 0), 26, 0.12); step(48, 0, 0, 0); step(-30, 1, 0, 1);
   if (!p.rest && p.go < 0.3 && !k.smooth && sin(t * 1.3) > 0.93) line(g, [116, 20, 126, 21, 134, 19 + sin(t * 30) * 2], 2, "#c04058"); g.restore();
 }
 function chameleon(g, s, p) {
   const t = p.t, cross = p.state === 2 || p.state === 3, c = cross ? s.c2 : s.c1, d = cross ? "#f0c040" : s.c2, up = bone("ch" + cross, c, 7, 5.5, { bands: d }), sway = sin(p.ph) * 4 * p.go + sin(t * 0.9) * 1.2; g.save(); g.translate(sway, 0);
-  const step = (X, far, i) => { const [e, l] = gait(p.ph + i * Math.PI, p.go, 14, 8), f = X + e - sway + far * 8, kx = X + far * 8 + (X > 0 ? 13 : -13); put(g, up, X + far * 8, 26, kx, 40 - l * 0.5, p.fat); put(g, up, kx, 40 - l * 0.5, f, 58 - l, 0.85 * p.fat); for (const a of [-0.8, 1.2]) line(g, [f, 55 - l, f + a * 9, 61 - l], 7.4 * p.fat, css(far ? dark(c, 0.35) : blend(c, d, 0.12))); }; step(38, 1, 1); step(-34, 1, 0);
+  const step = (X, far, i) => { const [e, l] = gait(p.ph + i * Math.PI, p.go, 14, 8), f = X + e - sway + far * 8, kx = X + far * 8 + (X > 0 ? 13 : -13), h = sole(p, f, g, l, 9) - l; put(g, up, X + far * 8, 26, kx, 40 - l * 0.5, p.fat); put(g, up, kx, 40 - l * 0.5, f, 58 + h, 0.85 * p.fat); for (const a of [-0.8, 1.2]) line(g, [f, 55 + h, f + a * 9, 61 + h], 7.4 * p.fat, css(far ? dark(c, 0.35) : blend(c, d, 0.12))); }; step(38, 1, 1); step(-34, 1, 0);
   lay(g, sheet(`chameleon ${cross} ${p.rest ? 1 : 0}`, 270, 170, x => {
     const at = u => { if (u < 0.35) return [-50 - u * 150, 12 + u * 40]; const a = (u - 0.35) / 0.65 * 9.6, r = 25 * (1 - (u - 0.35) / 0.65 * 0.86); return [-103 + sin(a) * r * -1 , 51 - 25 + r * cos(a) * 1 ]; };
     relief(x, [-134, -10, -40, 62], q => { tubePath(q, at, u => 10 * (1 - u) + 2.6, 90); q.fillStyle = css(c); q.fill(); q.globalCompositeOperation = "source-atop"; for (let i = 0; i < 26; i++) { const [X, Y] = at(i / 26); spot(q, X, Y, 3.4, 9, d, 0.65, i * 0.4); } }, { round: 8, gloss: 0.4 });

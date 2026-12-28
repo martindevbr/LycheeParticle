@@ -23,14 +23,14 @@ void main() {
   else color = vec4(0.0);
 }`;
 export const CASCADE = HEAD + `
-uniform sampler2D uSeed, uNext; uniform vec2 uField; uniform float uLevel; uniform int uGo;
+uniform sampler2D uSeed, uNext; uniform vec2 uField; uniform float uLevel, uPer; uniform int uGo;
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy); int q = 2 << int(uLevel), side = 1 << int(uLevel); ivec2 probe = px / q, bin = px % q; int dir = bin.x + bin.y * q, many = q * q;
   float turn = (float(dir) + 0.5) / float(many) * 6.283185, near = (pow(4.0, uLevel) - 1.0) / 3.0, far = near + pow(4.0, uLevel); vec2 way = vec2(cos(turn), sin(turn)), from = (vec2(probe) + 0.5) * float(side);
   vec3 light = vec3(0.0), left = vec3(1.0); float pace = max(1.0, float(side) * 0.5);
   for (float d = near; d < far * float(uGo); d += pace) {
     vec2 at = from + way * (d + 0.5); if (at.x < 0.0 || at.y < 0.0 || at.x >= uField.x || at.y >= uField.y) { left = vec3(0.0); break; }
-    vec4 s = texelFetch(uSeed, ivec2(at), 0); if (s.a > 0.9) left *= pow(0.80, pace); else if (s.a > 0.4) { light += left * s.rgb; left = vec3(0.0); break; } else if (s.a > 0.1) left *= pow(clamp(s.rgb, vec3(0.001), vec3(1.0)), vec3(pace));
+    vec4 s = texelFetch(uSeed, ivec2(at), 0); if (s.a > 0.9) left *= pow(0.80, pace * uPer); else if (s.a > 0.4) { light += left * s.rgb; left = vec3(0.0); break; } else if (s.a > 0.1) left *= pow(clamp(s.rgb, vec3(0.001), vec3(1.0)), vec3(pace * uPer));      // uPer: what is lost goes by the way in the world, not on the screen
     if (left.r + left.g + left.b < 0.02) break;
   }
   if (int(uLevel) < ${CASCADES - 1} && left.r + left.g + left.b > 0.02) {
@@ -48,11 +48,6 @@ void main() { ivec2 k = ivec2(gl_FragCoord.xy) * 2; color = vec4((texelFetch(uNe
 export const TRAIL = HEAD + `
 uniform sampler2D uFrom, uPrev; uniform vec2 uStep, uMove; uniform float uKeep;
 void main() { vec2 at = gl_FragCoord.xy * uStep; vec3 now = clamp(textureLod(uFrom, at, 0.0).rgb, vec3(0.0), vec3(60.0)), old = max(textureLod(uPrev, at + uMove, 0.0).rgb * uKeep - 0.004, 0.0), c = clamp(max(now, old), vec3(0.0), vec3(60.0)); float a = max(c.r, max(c.g, c.b)), b = max(now.r, max(now.g, now.b)); color = vec4(c, a > 0.01 ? clamp((a - b) / a, 0.0, 1.0) : 0.0); }`;
-// The eye: how bright the picture is, on one dot that follows slowly (it is blended over what it was).
-export const METER = HEAD + `
-uniform sampler2D uSheet; uniform float uSpan;
-void main() { float sum = 0.0; for (int j = 0; j < 8; j++) for (int i = 0; i < 12; i++) { vec3 c = textureLod(uSheet, (vec2(i, j) + 0.5) / vec2(12.0, 8.0), 0.0).rgb * uSpan; sum += log(0.02 + min(1.5, dot(c, vec3(0.30, 0.55, 0.15)))); } color = vec4(clamp(exp(sum / 96.0), 0.0, 4.0)); }`;
-
 // Colour grading as a table (LUT) of 24 x 24 x 24 colours: more life, blue shades and warm lights; under water clearer cyans.
 export function grading(sea) {
   const N = 24, d = new Uint8Array(N * N * N * 4), mix = (a, b, t) => a + (b - a) * t, s = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; let o = 0;
