@@ -28,6 +28,13 @@ fn _bound(s World, a int, b int) bool {
 	return _moving(s, a) == _moving(s, b)
 }
 
+// A crust and what is still molten in it are one lump: it does not float on its own inside. Water under ice
+// and lakes of lava are liquids of their own.
+fn _molten(s World, a int, b int) bool {
+	id := s.m[b]
+	return id == s.m[a] && id != M_AGUA && id != M_BASALTO && id != M_GRANITO && id != M_OBSIDIANA
+}
+
 fn _moving(s World, i int) bool { return s.vel[i] > 0 && s.mv[i] >= s.tick - 1 && s.ph[i] == RIGID }
 
 fn _fluid(s World, i int) bool { return s.ph[i] == GAS || s.ph[i] == LIQUID }
@@ -156,6 +163,10 @@ fn _piece(s World, start int, first int, move bool) {
 				s.mark[j] = now
 				append(p.cells, j)
 			}
+			else if s.ph[j] == LIQUID && _molten(s, c, j) {
+				s.mark[j] = now
+				append(p.cells, j)
+			}
 			else if s.ph[j] == LIQUID { p.wet = true }
 			else if s.ph[j] != GAS && !_moving(s, j) {
 				if q == 2 { append(p.carry, j) }
@@ -182,6 +193,7 @@ fn _piece(s World, start int, first int, move bool) {
 		if len(p.carry) == 0 { for c in p.cells { s.held[c] = 1 } }
 		return
 	}
+	if len(p.carry) > 0 { _cargo(s, p, now) }
 	if len(p.carry) > 0 && !p.grip && _gives(s, p, now) { return }
 	if p.wet && _swim(s, p, now) { return }
 	if len(p.carry) > 0 {
@@ -192,6 +204,28 @@ fn _piece(s World, start int, first int, move bool) {
 		}
 	}
 	if len(p.carry) == 0 { _drop(s, p, now) } else if !p.grip && !_snap(s, p) { _tip(s, p, now, p.carry) }
+}
+
+// Grains in a hollow of the piece lie on the piece itself: they bear nothing and go with it.
+fn _cargo(s World, p Piece, now int) {
+	left := make([]int, 0)
+	for j in p.carry {
+		if s.mark[j] == now { continue }
+		k := j
+		while k < s.n - s.w && s.ph[k] == POWDER && s.mark[k] != now { k += s.w }
+		if s.ph[j] != POWDER || k - j > 12 * s.w || s.mark[k] != now {
+			append(left, j)
+			continue
+		}
+		while k > j {
+			k -= s.w
+			s.mark[k] = now
+			append(p.cells, k)
+			p.mass += _weight(s, k)
+			p.mx += _weight(s, k) * float(k % s.w)
+		}
+	}
+	p.carry = left
 }
 
 const HARDY = 20.0       // the pull at the edge of a row that breaks a brittle stuff, over its hardness
@@ -454,7 +488,7 @@ fn _foot(s World, start int) int {
 
 fn _stays(s World, p Piece, now int) { for c in p.cells { s.mark[c] = now + 1 } }
 
-fn _own(s World, j int, now int) bool { return s.mark[j] == now && s.ph[j] == RIGID }
+fn _own(s World, j int, now int) bool { return s.mark[j] == now && (s.ph[j] == RIGID || s.ph[j] == POWDER || s.ph[j] == LIQUID && s.m[j] != M_AGUA) }
 
 // Free cells under the whole piece, at most `most`.
 fn _room(s World, p Piece, now int, most int, step int) int {
@@ -758,8 +792,14 @@ fn _stagger(s World, p Piece, now int) {
 fn _topple(s World, p Piece, now int, edge int, foot int, side int) {
 	if len(p.cells) > 1500 || len(s.tilts) > 12 { return }
 	w := s.w
-	t := Tilt{at: p.cells, px: edge, py: foot, side: side, w: w, n: s.n}
+	t := Tilt{px: edge, py: foot, side: side, w: w, n: s.n}
 	for c in p.cells {
+		// Grains and melt in it do not turn with it, they are in its way.
+		if s.ph[c] != RIGID {
+			s.mark[c] = 0
+			continue
+		}
+		append(t.at, c)
 		append(t.rx, (c % w - edge) * side)
 		append(t.ry, foot - c / w)
 		append(t.id, s.m[c])

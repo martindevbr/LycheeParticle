@@ -1,6 +1,8 @@
 // Heat flows between neighbours; what crosses a melting or boiling point changes phase, and what
 // crosses its decomposition point becomes something else. Only warm blocks are visited each tick.
 import "../core/world.lych"
+import "fall.lych"
+import "move.lych"
 
 // Temperature of the open air at a height.
 fn ambient(s World, y int) float {
@@ -151,6 +153,7 @@ fn phase_change(s World, i int) {
 		mp := q.mp[id]
 		if s.ax[i] != 0 && id == M_AGUA { mp = -9.0 }
 		if t < mp - 1.0 {
+			if id != M_AGUA && _in_the_air(s, i, id) { return }
 			if id == M_AGUA { s.ax[i] = 0 }
 			if q.sol[id] != id { s.m[i] = q.sol[id] }
 			if id == M_BASALTO || id == M_GRANITO {
@@ -176,6 +179,20 @@ fn phase_change(s World, i int) {
 		if is_device(id) { _slag(s, i) }
 	}
 	else if t > q.dec[id] && rnd(s) & 63 == 0 { _decompose(s, i, id) }
+}
+
+// Molten sugar, wax, glass on its way down stays soft until it lands: a crust around a liquid middle would hang
+// there, each borne by the other. Lava with air right under it sets to a lump at once.
+fn _in_the_air(s World, i int, id int) bool {
+	j := i + s.w
+	if id == M_BASALTO || id == M_GRANITO { if s.ph[j] == GAS { return false } }
+	for k in 0..80 {
+		if j >= s.n - s.w { return false }
+		if s.ph[j] == GAS { return true }
+		if s.m[j] != id && s.m[j] != s.mats.sol[id] { return false }
+		j += s.w
+	}
+	return false
 }
 
 fn is_device(id int) bool { return (id >= M_BATERIA && id <= M_GELADOR) || (id >= M_AERADOR && id <= M_TERMOGERADOR) || id == M_NEON_L }
@@ -254,4 +271,38 @@ test "heat is not made or lost inside a body" {
 	for k in 0..50 { heat_step(s) }
 	loss := (sum0 - sum(s.t)) / sum0
 	assert loss > -0.0001 && loss < 0.02
+}
+
+test "molten sugar falls whole and sets on the ground" {
+	for hot in [200.0, 300.0] {
+		s := world_new(96, 96, 3)
+		hold_all(s)
+		for y in 15..35 { for x in 40..60 { put(s, y * 96 + x, M_ACUCAR, hot) } }
+		for k in 0..260 {
+			s.tick += 1
+			heat_step(s)
+			move_step(s)
+			fall_step(s)
+		}
+		high := 0
+		for i in 0..50 * 96 { if s.m[i] == M_ACUCAR { high += 1 } }
+		assert high == 0
+	}
+	// With a crust of its own already, over water: it goes down as one lump.
+	s := world_new(96, 96, 3)
+	hold_all(s)
+	for y in 60..95 { for x in 1..95 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+	for y in 25..45 { for x in 40..60 {
+		put(s, y * 96 + x, M_ACUCAR, 200.0)
+		if y < 27 || y > 42 || x < 42 || x > 57 { put(s, y * 96 + x, M_ACUCAR, 20.0)
+			s.ph[y * 96 + x] = RIGID }
+	} }
+	for k in 0..400 {
+		s.tick += 1
+		move_step(s)
+		fall_step(s)
+	}
+	high := 0
+	for i in 0..44 * 96 { if s.m[i] == M_ACUCAR { high += 1 } }      // its shell may float as a hull
+	assert high == 0
 }

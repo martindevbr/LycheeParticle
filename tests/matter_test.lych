@@ -226,6 +226,7 @@ test "in water things float or sink by their density" {
 // The phase a cell takes when it is kept at a temperature.
 fn _at(s World, id int, from int, t float) int {
 	i := 20 * s.w + 20
+	put(s, i + s.w, M_PAREDE, 20.0)      // what falls does not set
 	put(s, i, id, 20.0)
 	s.ph[i] = from
 	for k in 0..3000 {
