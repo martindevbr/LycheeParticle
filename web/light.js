@@ -1,0 +1,122 @@
+// Light, in two halves. SURFACE is a piece of the shader of shaders.js: normals from the relief of a material, how
+// rough it is, soft shadows that point away from the sun, light through leaves. The passes after it work on the
+// finished picture, which holds light beyond white: AIR (fog with shafts, at a quarter of the size), DOWN and UP
+// (the bloom of what shines) and FINAL (the mirror of still water, fog, bloom and the ACES curve of film).
+
+export const SURFACE = `
+// How much stands between a place and the sun: a cone that widens with the distance, so a shadow is sharp at its
+// foot and soft far away. The mips of the mask are the cone.
+float covers(vec2 q, float lod) { vec4 m = textureLod(uMask, q / uSize, lod); return m.r + m.b * 0.8; }
+float shadow(vec2 p, vec2 to) {
+  vec2 dir = normalize(to); float s = 1.0, d = 1.1;
+  for (int k = 0; k < 9; k++) { vec2 q = p + dir * d; if (q.y < 0.0) break; s *= 1.0 - 0.60 * smoothstep(0.16, 0.90, covers(q, log2(1.0 + d * 0.34))); d *= 1.52; }
+  return smoothstep(0.04, 0.96, s);
+}
+// Leaves that the light crosses on its way: how much of it is left.
+float through(vec2 p, vec2 to) { vec2 dir = normalize(to); float s = 0.0; for (int k = 0; k < 4; k++) { float d = 1.0 + float(k) * 2.4; s += textureLod(uMask, (p + dir * d) / uSize, 0.8 + float(k) * 0.5).b; } return exp(-s * 0.62); }
+// The shine of a surface (GGX): rough ones spread it wide and faint; at a grazing angle all of them reflect more.
+float shine(vec3 n, vec3 l, float rough, float f0) {
+  vec3 h = normalize(l + vec3(0.0, 0.0, 1.0)); float a = rough * rough, a2 = a * a, nh = max(dot(n, h), 0.0), k = nh * nh * (a2 - 1.0) + 1.0;
+  return min(3.0, a2 / (k * k) * 0.25 * (f0 + (1.0 - f0) * pow(1.0 - max(n.z, 0.0), 5.0)) * max(dot(n, l), 0.0));
+}
+`;
+
+const HEAD = `#version 300 es
+precision highp float;
+out vec4 color;
+`, PLACE = `
+uniform sampler2D uMask, uLines, uNoise;
+uniform vec2 uView, uCam, uSize; uniform float uZoom, uTime, uHour, uDay;
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); return textureLod(uNoise, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / 256.0, 0.0).r; }
+vec2 place() { return uCam + (vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) - uView * 0.5) / uZoom; }
+`;
+
+// Fog lies on the ground and thins with height; what stands in the way of the sun throws shafts of shade through
+// it. Water is a fog too, a clear one. rgb: light it adds, alpha: how much of the picture it hides.
+export const AIR = HEAD + PLACE + `
+uniform sampler2D uLight, uDepth;
+uniform float uMist, uGrey, uIndoor;
+void main() {
+  vec2 p = place(), uv = p / uSize; color = vec4(0.0); if (uIndoor > 0.5 || p.x < 0.0 || p.x > uSize.x || p.y > uSize.y) return;
+  vec4 what = textureLod(uMask, uv, 1.2), row = textureLod(uLines, vec2(uv.x, 0.5), 0.0); float ang = (uHour - 0.25) * 6.28318, up = sin(ang);
+  vec2 dir = normalize(vec2(-cos(ang) * 0.9, -0.85));
+  float high = max(0.0, row.b - p.y), dusk = exp(-pow((up - 0.04) / 0.2, 2.0)), depth = textureLod(uDepth, uv, 0.0).r * 255.0, wet = smoothstep(0.25, 0.75, what.a);
+  float seen = 1.0, d = 1.0 + 2.0 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));      // the start differs from point to point, so no bands show
+  for (int k = 0; k < 14; k++) { vec2 q = p + dir * d; if (q.y < 0.0) break; vec4 m = textureLod(uMask, q / uSize, log2(1.0 + d * 0.16)); seen *= 1.0 - 0.36 * smoothstep(0.10, 0.80, m.r + m.b * 0.85); d += 2.2 + float(k) * 0.75; }
+  vec2 v = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) / uView, sunAt = vec2(0.5 - cos(ang) * 0.34, 0.62 - up * 0.46); float near = length((v - sunAt) * vec2(uView.x / uView.y, 1.0));
+  float roll = noise(p * vec2(0.035, 0.09) + vec2(uTime * 0.05, 0.0)) * 0.6 + noise(p * vec2(0.09, 0.21) - vec2(uTime * 0.04, uTime * 0.02)) * 0.4;
+  float dens = (uMist * exp(-high / 20.0) * (0.35 + 1.3 * roll) + (0.02 + uMist * 0.14) * exp(-high / 90.0)) * smoothstep(5.0, -1.0, p.y - row.a) * (1.0 - 0.72 * smoothstep(0.3, 0.9, what.r)) * (1.0 - 0.45 * what.b);
+  vec3 sunny = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.66, 0.42), dusk) * smoothstep(-0.12, 0.35, up) * (1.0 - uGrey * 0.75), air = mix(vec3(0.07, 0.11, 0.18), mix(vec3(0.62, 0.74, 0.80), vec3(0.72, 0.60, 0.60), dusk * 0.6), uDay);
+  float phase = 0.30 + 1.10 * exp(-near * 2.6);      // haze shines most around the sun
+  vec3 lamp = textureLod(uLight, uv, 0.0).gba * 1.4; dens = clamp(dens, 0.0, 0.85) * (1.0 - wet);
+  color = vec4((air * (0.62 + 0.30 * seen) + sunny * seen * phase * 0.62 + lamp) * dens, dens * 0.92);
+  if (wet > 0.01) {      // beams that the waves cut out of the light; they move with the swell and end where something shades them
+    float side = p.x - p.y * dir.x / dir.y * 0.62, beam = smoothstep(0.42, 0.80, noise(vec2(side * 0.11 + uTime * 0.10, uTime * 0.13)) * 0.65 + noise(vec2(side * 0.31 - uTime * 0.14, 7.0 + uTime * 0.09)) * 0.35);
+    float in_ = wet * exp(-depth / 46.0) * smoothstep(0.0, 5.0, depth) * uDay * (1.0 - uGrey * 0.7); color.rgb += vec3(0.42, 0.86, 0.80) * in_ * seen * (0.03 + 0.42 * beam) + textureLod(uLight, uv, 0.0).gba * wet * 0.10; color.a += in_ * 0.05;
+  }
+}`;
+
+// Bloom: only what gives light (alpha) or is brighter than white passes; each level is half the size of the one before.
+export const DOWN = HEAD + `
+uniform sampler2D uFrom; uniform vec2 uStep; uniform float uFirst;
+vec3 take(vec2 at) { vec4 t = textureLod(uFrom, at, 0.0); if (uFirst < 0.5) return t.rgb; t.rgb *= uFirst; float top = max(t.r, max(t.g, t.b)); return min(t.rgb, vec3(6.0)) * clamp(max(t.a, smoothstep(1.02, 1.7, top)), 0.0, 1.0); }
+void main() { vec2 at = gl_FragCoord.xy * 2.0 * uStep, s = uStep; color = vec4((take(at) * 4.0 + take(at + s) + take(at - s) + take(at + vec2(s.x, -s.y)) + take(at + vec2(-s.x, s.y))) / 8.0, 1.0); }`;
+export const UP = HEAD + `
+uniform sampler2D uFrom; uniform vec2 uStep; uniform float uGain;
+void main() { vec2 at = gl_FragCoord.xy * 0.5 * uStep, s = uStep; vec3 c = textureLod(uFrom, at, 0.0).rgb * 4.0;
+  for (int k = 0; k < 4; k++) { vec2 e = k == 0 ? vec2(s.x, 0.0) : k == 1 ? vec2(-s.x, 0.0) : k == 2 ? vec2(0.0, s.y) : vec2(0.0, -s.y); c += textureLod(uFrom, at + e, 0.0).rgb * 2.0; }
+  c += textureLod(uFrom, at + s, 0.0).rgb + textureLod(uFrom, at - s, 0.0).rgb + textureLod(uFrom, at + vec2(s.x, -s.y), 0.0).rgb + textureLod(uFrom, at + vec2(-s.x, s.y), 0.0).rgb;
+  color = vec4(c / 16.0 * uGain, 1.0); }`;
+
+// The picture is made of large dots, as in pixel art, and the light over it is smooth: the sheet and the canvas of
+// animals and things (uArt) hold one texel for each dot, while fog, beams and bloom are worked out for each pixel.
+export const FINAL = HEAD + PLACE.replace(/vec2 place.*\n/, "") + `
+uniform sampler2D uSheet, uAir, uBloom, uArt; uniform vec2 uFull; uniform float uRaw, uFx, uWind, uSpan, uDot, uIndoor;
+// The curve of film (ACES, fitted by K. Narkowicz), on real light; the exposure keeps the middle tones where they were.
+vec3 film(vec3 c) { vec3 x = pow(max(c, 0.0), vec3(2.2)) * 0.74; x = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14) * 1.17; return pow(clamp(x, 0.0, 1.0), vec3(1.0 / 2.2)); }
+float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float bayer(ivec2 p) { int x = p.x & 3, y = p.y & 3, v = x ^ y; return (float(((v & 1) << 3) | ((y & 1) << 2) | (v & 2) | ((y & 2) >> 1)) + 0.5) / 16.0 - 0.5; }
+vec4 art(ivec2 k) { vec4 a = texelFetch(uArt, clamp(k, ivec2(0), ivec2(uView) - 1), 0); if (uDot > 1.5 && a.a > 0.5) a /= a.a; return a; }      // a dot is there or not: no half tones along an edge
+vec3 seen(ivec2 k) { vec4 a = art(k); return min(texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0).rgb * uSpan, vec3(2.5)) * (1.0 - a.a) + a.rgb; }
+void main() {
+  ivec2 k = ivec2(gl_FragCoord.xy / uDot); vec2 at = gl_FragCoord.xy / uFull; vec4 t = texelFetch(uSheet, k, 0); vec3 c = t.rgb * uSpan; vec4 own = art(k);
+  if (uRaw > 0.5) { color = vec4(c * (1.0 - own.a) + own.rgb, 1.0); return; }
+  vec2 p = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; bool inside = p.x > 0.0 && p.x < uSize.x && p.y > 0.0 && p.y < uSize.y; float wet = inside ? smoothstep(0.35, 0.85, textureLod(uMask, p / uSize, 0.0).a) : 0.0;
+  if (uFx > 0.5 && inside) {
+    // Still water is a mirror, most at a flat angle (Fresnel): what stands above its line is seen below it, drawn out and shaken by the waves.
+    vec4 line2 = texelFetch(uLines, ivec2(p.x, 0), 0); float line = line2.x + line2.y, d = p.y - line;
+    if (line2.x > 0.0 && d > 0.0 && d < 26.0 && wet > 0.0) {
+      float swing = 0.25 + 0.20 * abs(uWind), push = (noise(vec2(p.x * 0.55, p.y * 2.1 - uTime * 0.9)) - 0.5) * (0.5 + d * 0.30) * swing * 2.2 + (noise(vec2(p.x * 1.7, p.y * 4.3 + uTime * 1.3)) - 0.5) * 0.5 * swing;
+      vec2 q = (vec2(p.x + push, line - 0.5 - d * 1.9) - uCam) * uZoom + uView * 0.5, s = q / uView;
+      float edge = smoothstep(0.0, 0.05, s.x) * smoothstep(1.0, 0.95, s.x) * smoothstep(0.0, 0.07, s.y), fresnel = 0.03 + 0.80 * pow(1.0 - d / (d + 7.0), 2.6);
+      if (edge > 0.0) c = mix(c, seen(ivec2(q.x, uView.y - q.y)) * vec3(0.84, 0.95, 0.98), fresnel * edge * wet * smoothstep(0.0, 0.6, d));
+    }
+  }
+  if (uDot > 1.5) {
+    // few tones, with an ordered pattern where two of them meet
+    float glow = smoothstep(0.9, 1.4, max(c.r, max(c.g, c.b))); c = mix(floor(c * 30.0 + 0.5 + bayer(k) * 0.7) / 30.0, c, max(glow, t.a));
+    // a dark line around animals and things, in a deep shade of their own colour; not around what is only a dot or two thick
+    if (own.a < 0.5) { vec3 rim = vec3(0.0); float n = 0.0; for (int j = 0; j < 4; j++) { ivec2 e = j == 0 ? ivec2(1, 0) : j == 1 ? ivec2(-1, 0) : j == 2 ? ivec2(0, 1) : ivec2(0, -1); vec4 a = art(k + e); if (a.a > 0.9 && art(k + e * 2).a > 0.9 && art(k + e * 3).a > 0.9 && art(k + e * 4).a > 0.9) { rim += a.rgb; n += 1.0; } }
+      if (n > 0.0) own = mix(own, vec4(rim / n * vec3(0.20, 0.22, 0.34) + vec3(0.008, 0.016, 0.04), 1.0), 0.82); }
+    else own.rgb = floor(own.rgb * 26.0 + 0.5) / 26.0;
+  }
+  // under water things take the colour of the water, more with the depth
+  float under = 0.0; if (wet > 0.0) { vec4 l = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0); under = l.x > 0.0 ? max(0.0, p.y - l.x) : p.y * 0.4; }
+  own.rgb = mix(own.rgb, own.rgb * vec3(0.62, 0.90, 1.06) + vec3(0.0, 0.03, 0.07) * own.a, wet * (0.35 + 0.45 * smoothstep(0.0, 90.0, under)));
+  // what drifts in clear water: specks that sink, and here and there a string of bubbles
+  if (uFx > 0.5 && wet > 0.5 && uIndoor < 0.5) for (int n = 0; n < 2; n++) {
+    float f = float(n), cell_ = 26.0 - f * 9.0; vec2 q = vec2(k.x, -k.y) + vec2(uCam.x, uCam.y) * uZoom * (0.75 + f * 0.25) + vec2(sin(uTime * 0.23 + f) * 5.0, -uTime * (2.2 + f)); vec2 id = floor(q / cell_); float r = grain(id + f * 31.0); vec2 s = floor(fract(q / cell_) * cell_), spot = floor(vec2(grain(id + 3.0), grain(id + 7.0)) * (cell_ - 2.0));
+    if (r > 0.45 && s == spot) c += vec3(0.20, 0.34, 0.34) * (0.35 + 0.65 * fract(r * 37.0)) * (0.55 + 0.45 * uDay) * smoothstep(3.0, 14.0, under);
+    vec2 b = vec2(k.x, -k.y) + uCam * uZoom + vec2(0.0, uTime * (26.0 + f * 8.0)); float lane = floor(b.x / 90.0), ok = step(0.86, grain(vec2(lane, 5.0 + f))); b.x += floor(sin(b.y * 0.045 + lane) * 2.5); vec2 e = vec2(mod(b.x, 90.0) - 20.0 - 50.0 * grain(vec2(lane, 2.0)), mod(b.y, 23.0) - 11.0 + 8.0 * grain(vec2(lane, floor(b.y / 23.0)))); float l = length(floor(e) + 0.5), size = 1.0 + 1.7 * grain(vec2(floor(b.y / 23.0), lane));
+    if (ok > 0.5 && l < size && under > 4.0) c = mix(c, vec3(0.62, 0.92, 0.96), l > size - 1.1 ? 0.42 : 0.10);
+  }
+  c = c * (1.0 - own.a) + own.rgb;
+  if (uFx > 0.5) { vec4 air = textureLod(uAir, at, 0.0); c = c * (1.0 - air.a) + air.rgb; }
+  c += textureLod(uBloom, at, 0.0).rgb * 0.085;
+  c = mix(c, film(c), 0.86);
+  // colour: clear water from turquoise to navy, warm lights and blue shades on land
+  float grey = dot(c, vec3(0.30, 0.55, 0.15)); c = mix(vec3(grey), c, 1.14); c = mix(c, c * mix(vec3(0.90, 1.12, 1.06), vec3(0.62, 0.84, 1.12), smoothstep(4.0, 110.0, under)), wet * (1.0 - uIndoor) * 0.8);
+  c *= mix(mix(vec3(0.90, 0.95, 1.10), vec3(1.02, 1.01, 0.98), smoothstep(0.12, 0.62, grey)), vec3(1.0), wet);
+  vec2 v = at - 0.5; c *= 1.0 - dot(v, v) * (0.22 + 0.30 * wet);
+  color = vec4(clamp(c, 0.0, 1.0) + (grain(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 200.0, 1.0);
+}`;

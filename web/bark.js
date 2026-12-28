@@ -26,7 +26,10 @@ vec4 bark(vec2 p, vec2 sunAt, vec3 light, vec3 lamp) {
   vec2 side = vec2(cos(a), sin(a)) * w; float lit = dot(side, sunAt) * 0.42 + up * 0.44 + 0.40;
   float dark_ = smoothstep(-0.1, 0.8, -side.x * sign(sunAt.x + 0.001)) * uMoss * smoothstep(0.36, 0.66, noise(q * vec2(1.2, 0.5) + 5.0) + 0.25 * noise(q * 3.0) - v * 0.004) * smoothstep(0.7, 1.6, r);
   c = mix(c, vec3(0.30, 0.42, 0.16) * (0.75 + 0.6 * noise(q * vec2(6.0, 5.0))), dark_ * 0.75);
-  c *= lit * (light) + lamp; c += vec3(0.05, 0.07, 0.10) * pow(1.0 - up, 3.0) * uDay;
+  // the relief of the bark as a normal: its height changes from pixel to pixel; plates and ridges shine a little, wet ones more
+  vec2 rise = vec2(dFdx(h + fine * 0.35), -dFdy(h + fine * 0.35)) * min(uZoom, 24.0) * near_; vec3 nrm = normalize(vec3(side * 0.9 - rise * 0.16, 0.35 + up)), sunL = normalize(vec3(sunAt, 0.7)); float smooth_ = kind == 4 || kind == 1 ? 0.45 : 0.72;
+  lit *= clamp(1.0 + dot(-rise * 0.16, sunAt) * 1.4, 0.55, 1.5) * (0.80 + 0.20 * smoothstep(0.0, 0.5, h));
+  c *= lit * (light) + lamp; c += light * uDay * (shine(nrm, sunL, smooth_ - 0.22 * uWet, 0.05) * 0.8 + pow(1.0 - up, 2.5) * max(dot(normalize(side + 0.0001), normalize(sunAt)), 0.0) * vec3(0.42, 0.36, 0.25)); c += vec3(0.05, 0.07, 0.10) * pow(1.0 - up, 3.0) * uDay;
   ivec2 at = ivec2(gl_FragCoord.xy); bool within = true; for (int k = 0; k < 4; k++) if (texelFetch(uTubes, at + ivec2(k == 0 ? 2 : k == 1 ? -2 : 0, k == 2 ? 2 : k == 3 ? -2 : 0), 0).w == 0u) within = false;      // wood over wood: no sky between them
   return vec4(c, within ? 1.0 : clamp((1.0 - abs(u)) * r * uZoom + 0.5, 0.0, 1.0));
 }

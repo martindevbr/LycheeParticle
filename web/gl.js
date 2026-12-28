@@ -4,24 +4,27 @@
 import { QUAD, PREP, SCENE } from "./shaders.js";
 import { ownerOf } from "./species.js";
 import { BAKE } from "./bakes.js";
+import { AIR, DOWN, UP, FINAL } from "./light.js";
 import { TUBES } from "./bark.js";
 import { FLOATS } from "./trunks.js";
 import { leafForms } from "./crowns.js";
 import { land, paintLand } from "./distance.js";
 
-export function makeRenderer(canvas) {
+export async function makeRenderer(canvas) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" });
   if (!gl) return null;
 
-  function program(source, vertex = QUAD) {
-    const p = gl.createProgram();
+  // All programs are handed over first and asked for later, so that the card can compile them side by side.
+  function begin(source, vertex = QUAD) {
+    const p = gl.createProgram(), parts = [];
     for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, source]]) {
       const s = gl.createShader(type);
-      gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s); parts.push(s);
     }
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    gl.linkProgram(p); return { p, parts };
+  }
+  function ready({ p, parts }) {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(parts.map(s => gl.getShaderInfoLog(s)).join("") || gl.getProgramInfoLog(p));
     const at = {};
     for (let k = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; k >= 0; k--) { const n = gl.getActiveUniform(p, k).name; at[n] = gl.getUniformLocation(p, n); }
     return { p, at };
@@ -36,7 +39,10 @@ export function makeRenderer(canvas) {
     return t;
   }
 
-  const prep = program(PREP), scene = program(SCENE), bake = program(BAKE), tubes = program(TUBES.fragment, TUBES.vertex);
+  const deep16 = !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")), SPAN = deep16 ? 1 : 2;      // without pictures of 16 bits light is kept halved
+  const begun = [[SCENE], [FINAL], [AIR], [PREP], [BAKE], [TUBES.fragment, TUBES.vertex], [DOWN], [UP]].map(s => begin(...s)), side = gl.getExtension("KHR_parallel_shader_compile");
+  if (side) while (!begun.every(o => gl.getProgramParameter(o.p, side.COMPLETION_STATUS_KHR))) await new Promise(r => setTimeout(r, 30));      // the page stays alive meanwhile
+  const [scene, final, airy, prep, bake, tubes, down, up] = begun.map(ready);
   const N = gl.NEAREST, L = gl.LINEAR, M = gl.LINEAR_MIPMAP_LINEAR;
   const tex = { uPix: texture(N, N), uLight: texture(L, L), uAux: texture(L, L), uMask: texture(L, M), uGlow: texture(L, M), uSmoke: texture(L, M), uSolid: texture(L, M), uLiquid: texture(L, L), uDepth: texture(L, L), uLines: texture(L, L), uTubes: texture(N, N), uForm: texture(N, N), uNoise: texture(L, L) };
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
@@ -228,8 +234,32 @@ export function makeRenderer(canvas) {
   const GRADES = [{ parts: 1, move: 1 }, { parts: 2, move: 0.8 }, { parts: 2, move: 0.65 }, { parts: 3, move: 0.5 }], ACROSS = 4;
   const sheet = { t: texture(L, L), f: gl.createFramebuffer() }, rough = { t: texture(L, L), f: gl.createFramebuffer() }, last = { x: 0, y: 0, z: 0, W: 0, H: 0, place: null, indoor: null, raw: null };
   let grade = 1, done = 0, turn = 0, size = 0;      // done: a bit for each part that shows the present view
-  function room() {
-    for (const o of [sheet, rough]) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.t, 0); }
+  // The passes after it (light.js): whole holds the picture while it is put together from parts, steps the bloom, fog the air.
+  const target = () => ({ t: texture(L, L), f: gl.createFramebuffer(), w: 0, h: 0 }), whole = target(), fog = target(), steps = Array.from({ length: 6 }, target);
+  const picture = (W, H) => gl.texImage2D(gl.TEXTURE_2D, 0, deep16 ? gl.RGBA16F : gl.RGBA8, W, H, 0, gl.RGBA, deep16 ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+  const feed = (q, list) => list.forEach(([name, t], k) => { if (!q.at[name]) return; gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(q.at[name], k); });
+  function about(q, cam, zoom, W, H, time) { gl.uniform2f(q.at.uView, W, H); gl.uniform2f(q.at.uCam, cam.x, cam.y); gl.uniform2f(q.at.uSize, w, h); gl.uniform1f(q.at.uZoom, zoom); gl.uniform1f(q.at.uTime, time % 3600); gl.uniform1f(q.at.uHour, info.time); gl.uniform1f(q.at.uDay, info.day); }
+  function finish(from, view, time, indoor) {
+    const { W, H, zoom, dot, art } = view, cam = view;
+    const fx = !raw && grade < 3, levels = grade < 2 ? steps.length : 4; gl.disable(gl.SCISSOR_TEST); gl.bindVertexArray(blank);
+    if (fx) {      // mist: at dawn, a little at dusk, in rain and snow, and always a breath of it
+      const hour = info.time, bell = (at, wide) => Math.exp(-(((hour - at) / wide) ** 2)), wet = info.weather > 1 ? 0.30 : 0, mist = reef ? 0.04 : 0.07 + 0.42 * bell(0.27, 0.05) + 0.16 * bell(0.75, 0.05) + wet;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fog.f); gl.viewport(0, 0, fog.w, fog.h); gl.useProgram(airy.p); feed(airy, [["uMask", tex.uMask], ["uLines", tex.uLines], ["uNoise", tex.uNoise], ["uLight", tex.uLight], ["uDepth", tex.uDepth]]); about(airy, cam, zoom * fog.w / W, fog.w, fog.h, time);
+      gl.uniform1f(airy.at.uMist, mist); gl.uniform1f(airy.at.uGrey, info.weather > 3 ? 0.8 : info.weather > 1 ? 0.55 : 0); gl.uniform1f(airy.at.uIndoor, indoor ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (!raw) {
+      gl.useProgram(down.p); let t = from.t, tw = W, th = H; for (let k = 0; k < levels; k++) { const o = steps[k]; gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.viewport(0, 0, o.w, o.h); feed(down, [["uFrom", t]]); gl.uniform2f(down.at.uStep, 1 / tw, 1 / th); gl.uniform1f(down.at.uFirst, k ? 0 : SPAN); gl.drawArrays(gl.TRIANGLES, 0, 3); t = o.t; tw = o.w; th = o.h; }
+      gl.useProgram(up.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let k = levels - 1; k > 0; k--) { const a = steps[k], b = steps[k - 1]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); feed(up, [["uFrom", a.t]]); gl.uniform2f(up.at.uStep, 1 / a.w, 1 / a.h); gl.uniform1f(up.at.uGain, 0.85); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.disable(gl.BLEND);
+    }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, arts); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(final.p); feed(final, [["uArt", arts], ["uSheet", from.t], ["uAir", fog.t], ["uBloom", steps[0].t], ["uMask", tex.uMask], ["uLines", tex.uLines], ["uNoise", tex.uNoise]]); about(final, cam, zoom, W, H, time);
+    gl.uniform2f(final.at.uFull, W * dot, H * dot); gl.uniform1f(final.at.uDot, dot); gl.uniform1f(final.at.uIndoor, indoor ? 1 : 0); gl.uniform1f(final.at.uRaw, raw ? 1 : 0); gl.uniform1f(final.at.uFx, fx ? 1 : 0); gl.uniform1f(final.at.uWind, Math.max(-4, Math.min(4, info.wind || 0))); gl.uniform1f(final.at.uSpan, SPAN); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  const arts = texture(gl.NEAREST, gl.NEAREST);
+  function room(W, H) {
+    for (const o of [sheet, rough, whole]) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.t); picture(W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.t, 0); }
+    steps.forEach((o, k) => { o.w = Math.max(1, W >> k + 1); o.h = Math.max(1, H >> k + 1); gl.bindTexture(gl.TEXTURE_2D, o.t); picture(o.w, o.h); gl.bindFramebuffer(gl.FRAMEBUFFER, o.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.t, 0); });
+    fog.w = Math.min(480, Math.max(1, canvas.width >> 2)); fog.h = Math.max(1, Math.round(fog.w * H / W)); gl.bindTexture(gl.TEXTURE_2D, fog.t); picture(fog.w, fog.h); gl.bindFramebuffer(gl.FRAMEBUFFER, fog.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fog.t, 0);
   }
   const one = (n, v) => gl.uniform1f(scene.at[n], v);
   function world(to, cam, zoom, W, H, time, flash, indoor, parts, part) {
@@ -237,23 +267,25 @@ export function makeRenderer(canvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, W, H); gl.useProgram(scene.p);
     for (let k = 0; k < names.length; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[names[k]]); gl.uniform1i(scene.at[names[k]], k); }
     one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", Math.max(-4, Math.min(4, info.wind || 0))); one("uHorizon", horizon); one("uLevel", level);
-    one("uReef", reef); one("uMoss", moss); one("uWet", wetness); one("uHeat", heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
+    gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", reef); one("uMoss", moss); one("uWet", wetness); one("uHeat", heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
     gl.uniform3fv(scene.at.uWater, water); gl.uniform3fv(scene.at.uTint, tint); gl.uniform4fv(scene.at["uBark[0]"], bark);
     if (parts === 1) { gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
     gl.enable(gl.SCISSOR_TEST); const n = parts * ACROSS; for (let k = part; k < n; k += parts) { const a = Math.round(W * k / n); gl.scissor(a, 0, Math.round(W * (k + 1) / n) - a, H); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.disable(gl.SCISSOR_TEST);
   }
-  // cam: x, y the cell in the middle, z pixels of the page for a cell; ratio: pixels of the canvas for one of the page.
-  function draw(cam, ratio, time, flash, indoor) {
-    if (!info) return; const W = canvas.width, H = canvas.height, { parts, move } = GRADES[grade], o = last;
-    if (o.W !== W || o.H !== H) { room(); done = 0; size = 0; } const cut = o.place !== place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== cam.x || o.y !== cam.y || o.z !== cam.z;
-    o.x = cam.x; o.y = cam.y; o.z = cam.z; o.W = W; o.H = H; o.place = place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
-    if (moves && !cut && move < 1) { done = 0; size = move; world(rough, cam, cam.z * ratio * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }
-    else if (parts === 1 || (wild || swings) && grade < 2 || cut || moves || flash > 0.02 || !size && done !== all) { world(sheet, cam, cam.z * ratio, W, H, time, flash, indoor, 1, 0); done = all; }
-    else { turn = (turn + 1) % parts; world(sheet, cam, cam.z * ratio, W, H, time, flash, indoor, parts, turn); done |= 1 << turn; }
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    if (done !== all) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rough.f); gl.blitFramebuffer(0, 0, Math.round(W * size), Math.round(H * size), 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR); }
-    if (done) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sheet.f); if (done === all) gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); else { const n = parts * ACROSS; for (let k = 0; k < n; k++) if (done >> k % parts & 1) { const a = Math.round(W * k / n), b = Math.round(W * (k + 1) / n); gl.blitFramebuffer(a, 0, b, H, a, 0, b, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); } } }
+  // view: x, y the cell in the middle, zoom dots for a cell, W and H the picture in dots, dot pixels of the canvas for
+  // one of them, art the canvas with animals and things in the same dots.
+  function draw(view, time, flash, indoor) {
+    if (!info) return; const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
+    if (o.W !== W || o.H !== H) { room(W, H); done = 0; size = 0; } const cut = o.place !== place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== view.x || o.y !== view.y || o.z !== z;
+    o.x = view.x; o.y = view.y; o.z = z; o.W = W; o.H = H; o.place = place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
+    if (moves && !cut && move < 1) { done = 0; size = move; world(rough, view, zoom * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }
+    else if (parts === 1 || (wild || swings) && grade < 2 || cut || moves || flash > 0.02 || !size && done !== all) { world(sheet, view, zoom, W, H, time, flash, indoor, 1, 0); done = all; }
+    else { turn = (turn + 1) % parts; world(sheet, view, zoom, W, H, time, flash, indoor, parts, turn); done |= 1 << turn; }
+    if (done === all) { finish(sheet, view, time, indoor); return; }
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole.f); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rough.f); gl.blitFramebuffer(0, 0, Math.round(W * size), Math.round(H * size), 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    if (done) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sheet.f); const n = parts * ACROSS; for (let k = 0; k < n; k++) if (done >> k % parts & 1) { const a = Math.round(W * k / n), b = Math.round(W * (k + 1) / n); gl.blitFramebuffer(a, 0, b, H, a, 0, b, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); } }
+    finish(whole, view, time, indoor);
   }
 
   return { grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, setLand, upload, ripple, draw, hollow: (x, y) => hollow && hollow[y * w + x] > 160, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };

@@ -1023,7 +1023,7 @@ Este arquivo lista o que do mundo real pode ser simulado no LycheeParticle: `[x]
 - [x] Céu com gradiente por hora e estação `web/shaders.js`
 - [x] Brilho em fogo, lava, plasma e lâmpadas `web/shaders.js`
 - [x] Folhagem balançando com o vento `web/shaders.js`
-- [~] Ondulação e brilho na superfície da água, falta refletir o cenário `web/shaders.js`
+- [x] Ondulação, brilho e reflexo do cenário na superfície da água `web/shaders.js` `web/light.js`
 - [~] Chuva e neve caem como células, faltam partículas soltas de faísca e respingo `src/phys/weather.lych` `web/shaders.js`
 - [x] Sprites animados dos animais `web/sprites.js` `web/overlay.js`
 - [x] Micróbios visíveis ao aproximar `web/overlay.js` `web/micro.js`

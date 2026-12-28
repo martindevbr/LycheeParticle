@@ -17,8 +17,10 @@ import { drawGhost } from "./ghost.js";
 const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-export function makeOverlay(canvas, plants, under_) {
-  const g = canvas.getContext("2d");
+// low: the canvas of the dots, for animals, plants and things (light.js puts it into the picture); canvas: the one
+// above the picture, sharp, for the lens, words and marks.
+export function makeOverlay(canvas, plants, under_, low) {
+  const sharp = canvas.getContext("2d"), dots = low.getContext("2d"); let g = dots;
   let catalog = null, now = null, before = null, at = 0, gap = 16, kinds = [];
   let animals = new Map(), labels = [], bolts = [], flash = 0, ambient = [1, 1, 1], sun = [1, 1, 1], clock = 0, painted = 0;
   const TAU = Math.PI * 2;
@@ -89,11 +91,11 @@ export function makeOverlay(canvas, plants, under_) {
   }
 
   function draw(cam, ratio, time, seconds, tool, still) {
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, canvas.width, canvas.height);
+    g = dots; g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, low.width, low.height);
     if (!now || !catalog) return;
     clock = seconds;
-    const W = canvas.width / ratio, H = canvas.height / ratio, z = cam.z, f = clamp((time - at) / gap, 0, 1);
+    const W = low.width / ratio, H = low.height / ratio, z = cam.z, f = clamp((time - at) / gap, 0, 1);
     const X = x => (x - cam.x) * z + W / 2, Y = y => (y - cam.y) * z + H / 2;
     const seen = (x, y, r) => { const a = X(x), b = Y(y), d = r * z; return a > -d && b > -d && a < W + d && b < H + d; };
     const place = (x, y, sx, sy, turn = 0) => { const c = Math.cos(turn), s = Math.sin(turn); g.setTransform(ratio * sx * c, ratio * sx * s, -ratio * sy * s, ratio * sy * c, ratio * X(x), ratio * Y(y)); };
@@ -150,15 +152,20 @@ export function makeOverlay(canvas, plants, under_) {
     }
 
     turn++; busy = busy < 9 ? count : crowd(cam, W, H);
-    blooms(z, X, Y, ratio); microbes(z, ms, seen, X, Y, ratio, W, H, tool);
+    blooms(z, X, Y, ratio); microbes(z, ms, seen, X, Y, ratio, W, H, null);
     rays(z, f, X, Y, ratio);
     if (now.info.hook) { const h = now.info.hook, o = before?.info.hook, q = o ? [mix(o[0], h[0], f), mix(o[1], h[1], f), h[2], h[3]] : h; drawRod(g, q, X, Y, z, W, ratio, cell, ms, calm.matches ? 0 : seconds); } else stow();
     if (tool?.ghost) drawGhost(g, scaled, tool.ghost[0], tool.ghost[1], ground);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     lightning(time, X, Y, z);
-    floating(time, X, Y);
-    marks(tool, X, Y, z);
     flash = flash < 0.02 ? 0 : flash * 0.86;
+  }
+  // What lies above the finished picture.
+  function drawAbove(cam, ratio, time, tool) {
+    g = sharp; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); if (!now || !catalog) return;
+    const W = canvas.width / ratio, H = canvas.height / ratio, z = cam.z, X = x => (x - cam.x) * z + W / 2, Y = y => (y - cam.y) * z + H / 2;
+    if (tool?.lens) microbes(z, 0, () => false, X, Y, ratio, W, H, tool);
+    g.setTransform(ratio, 0, 0, ratio, 0, 0); floating(time, X, Y); marks(tool, X, Y, z);
   }
 
   // How many near animals are in view: with nine or more, only the largest are painted live.
@@ -264,15 +271,15 @@ export function makeOverlay(canvas, plants, under_) {
       }
       g.globalAlpha = 1;
     };
-    if (open && slide) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open * wetness(), S.cam, calm.matches ? 0 : clock); }
+    if (open && slide && !lens) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open * wetness(), S.cam, calm.matches ? 0 : clock); }
     const R = phone() ? 62 : 84, x0 = lens ? X(lens[0]) : 0, y0 = lens ? Y(lens[1]) : 0, under = (x, y) => lens && Math.hypot(X(x) - x0, Y(y) - y0) < R;
-    if (open) paint(z, X, Y, (x, y) => seen(x, y, 3) && !under(x, y), open, slide);
+    if (open && !lens) paint(z, X, Y, (x, y) => seen(x, y, 3) && !under(x, y), open, slide);
     if (lens) {
       // A glass that enlarges everything under it alike: the ground, the animal and the microbes on it.
       const big = slide ? clamp(z * 2.4, 34, 160) : clamp(z * 4, 48, 1040), m = big / z, side = R * 2 / m, [cx, cy] = lens;
       g.setTransform(ratio, 0, 0, ratio, 0, 0); g.save(); g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.clip();
       if (!glass) glass = document.createElement("canvas"); const e = glass.width = glass.height = Math.ceil(R * 2 * ratio), q = glass.getContext("2d");
-      for (const [from, k] of [[under_, under_.width / W], [g.canvas, ratio]]) q.drawImage(from, (x0 - R / m) * k, (y0 - R / m) * k, side * k, side * k, 0, 0, e, e);
+      const k = under_.width / W; q.imageSmoothingEnabled = false; q.drawImage(under_, (x0 - R / m) * k, (y0 - R / m) * k, side * k, side * k, 0, 0, e, e);
       g.drawImage(glass, x0 - R, y0 - R, R * 2, R * 2);
       paint(big, x => x0 + (x - cx) * big, y => y0 + (y - cy) * big, (x, y) => Math.hypot(x - cx, y - cy) * big < R + 40, 1, slide); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.restore();
       const edge = g.createRadialGradient(x0, y0, R * 0.8, x0, y0, R); edge.addColorStop(0, "rgba(234,246,244,0)"); edge.addColorStop(1, "rgba(234,246,244,.28)"); g.fillStyle = edge; g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.fill(); g.strokeStyle = "rgba(234,246,244,.9)"; g.lineWidth = 2; g.stroke();
@@ -336,5 +343,5 @@ export function makeOverlay(canvas, plants, under_) {
     if (tool.x != null) ring(X(tool.x), Y(tool.y), Math.max(4, tool.r * z), "rgba(234,246,244,.75)");
   }
 
-  return { setCatalog, push, draw, paintBodies, get shown() { return now; }, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
+  return { setCatalog, push, draw, drawAbove, paintBodies, get shown() { return now; }, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
 }

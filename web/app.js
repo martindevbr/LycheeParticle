@@ -22,10 +22,10 @@ function fail(title, text) {
   $("button", box).onclick = () => location.reload();
 }
 
-try { renderer = makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
+try { renderer = await makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
 if (!renderer && !failed) fail("Este navegador não tem WebGL2", "Atualize o navegador ou ligue a aceleração gráfica nas configurações.");
 const plants = makePlants(); let slender = true, heavy = 0, light_ = 0, tries = 8, mean = 16.7, risen = false;      // near enough to see blades
-overlay = makeOverlay(over, plants, cells); S.paintBodies = overlay.paintBodies;
+const low = document.createElement("canvas"); overlay = makeOverlay(over, plants, cells, low); S.paintBodies = overlay.paintBodies;
 cells.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("A placa de vídeo reiniciou", "O contexto gráfico foi perdido."); });
 
 const dress = f => { setOwners(f.owners, f.w, f.h); plants.ambient.indoor = indoors(); const pix = plants.strip(f, S.view === "normal", slender); return { ...f, pix, surface: plants.surface, trunks: plants.trunks, ambient: plants.ambient }; };
@@ -128,8 +128,17 @@ on("photo", () => {
 function paint(now) {
   if (slender !== S.cam.z > 3.4) { slender = !slender; renderer.upload(dress(S.frame)); }
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens", "rod"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
-  const high = plants.step(t); renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene); renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors());
-  overlay.draw(S.cam, over.width / S.box.w, clock, t, { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, ghost: showsGhost() ? [pointer.cx, pointer.cy] : null, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null }, link.paused);
+  const high = plants.step(t), view = inDots(), tool = { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, ghost: showsGhost() ? [pointer.cx, pointer.cy] : null, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null };
+  overlay.draw(view, view.ratio, clock, t, tool, link.paused);
+  renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene); renderer.draw(view, t, overlay.flash, indoors());
+  overlay.drawAbove(S.cam, over.width / S.box.w, clock, tool);
+}
+// The world is drawn in large dots; the eye moves by whole ones, or they would swim over what they show. The picture
+// covers the page to the last dot, so its middle lies a little beside the middle of the page.
+function inDots() {
+  const r = cells.width / S.box.w, z = S.cam.z, dot = S.view !== "normal" ? 1 : Math.max(1, Math.round((z < 11 || ["petri", "sopa", "gota"].includes(S.scene) ? 2 : z < 22 ? 3 : 4) * r)), W = Math.ceil(cells.width / dot), H = Math.ceil(cells.height / dot), zoom = z * r / dot;
+  if (low.width !== W || low.height !== H) { low.width = W; low.height = H; }
+  return { x: Math.round((S.cam.x + (W * dot - cells.width) / 2 / (z * r)) * zoom) / zoom, y: Math.round((S.cam.y - (H * dot - cells.height) / 2 / (z * r)) * zoom) / zoom, z, zoom, W, H, dot, ratio: r / dot, art: low };
 }
 // The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again
 // after some calm; when that fails it waits twice as long before the next try.

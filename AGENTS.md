@@ -47,6 +47,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how an acid thins out in water | `_dilute`, `_neutral`, `_weak` in `src/chem/react.lych` |
 | change how animal portraits are painted | `web/portrait.js`; `studio.js` hands them to workers (`painter.js`) |
 | change how stirred water and drops look | `findChurn` in `web/gl.js`, the liquid part of `web/shaders.js`; drops: `web/spray.js` |
+| change light, fog, bloom, the film curve or the look of large dots | `web/light.js`; size of a dot: `inDots` in `web/app.js` |
 | change what is seen where things meet (splash, dust, sparks, squeezed balls) | `web/contact.js`; the swinging surface: `web/waves.js` |
 | add an animal shape | `web/sprites.js`, `docs/PROTOCOL.md` |
 | place, turn, tint and cache the animals | `web/overlay.js`; what they stand on: `web/stance.js`; whole-body actions (eat, drink, lay, sleep): `web/act.js` |
