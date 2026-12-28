@@ -674,6 +674,7 @@ fn _in_wall(s World, i int, side int) bool {
 fn _liquid(s World, i int, x int, y int, g float) {
 	w := s.w
 	if _blown(s, i, x, y, 0.35) { return }
+	if s.m[i + 1] == M_AR { _takes_air(s, i, x) }
 	if g < 0.05 { return }
 	d := i + w
 	thick := s.mats.visc[s.m[i]]
@@ -805,6 +806,38 @@ fn _gas(s World, i int, x int, y int, g float) {
 		o := i - w - 1 + rnd(s) % 3
 		if s.ph[o] != LIQUID { o = i - w }
 		if rnd(s) & 1 == 0 { _go(s, i, o, x, y) }
+		return
+	}
+	if s.ph[i + w] == LIQUID && s.ph[i - w] == RIGID { _under_roof(s, i, x, y) }
+}
+
+// Gas caught under a roof in the water slides along it until it finds a way up. (Plain air does so by the water
+// that moves past it.) What is left, a bubble or two, goes into the water; a large pocket stays, as in a diving bell.
+fn _under_roof(s World, i int, x int, y int) {
+	q := rnd(s)
+	side := 1 - (q & 2)
+	if q & 12 == 0 && s.ph[i + side] == LIQUID {
+		_go(s, i, i + side, x, y)
+		return
+	}
+}
+
+// The water beside a bubble under a roof takes it up, when it is not more than three cells long, and gives the
+// air off at its open surface: the bubble changes places with a cell from there, so no water is made.
+fn _takes_air(s World, i int, x int) {
+	w := s.w
+	o := i + 1
+	if s.ph[o] != GAS || s.ph[o - w] != RIGID || s.ph[o + w] != LIQUID || x > w - 7 || o < w * 13 { return }
+	if s.ph[o - w * 5] != RIGID || s.ph[o - w * 12] != RIGID || rnd(s) % 40 != 0 { return }
+	n := 0
+	for k in max(1, x - 9)..min(w - 1, x + 11) { if s.ph[o - x - 1 + k] == GAS { n += 1 } }
+	if n > 3 { return }
+	for q in 0..4 {
+		k := rnd(s) % (w - 4) + 2 + w * 2
+		while k < o - x && s.ph[k] == GAS { k += w }
+		if k >= o - x || s.ph[k] != LIQUID || s.m[k] != s.m[i] { continue }
+		_go(s, k, o, k % w, k / w)
+		return
 	}
 }
 
@@ -972,4 +1005,28 @@ test "a wall of water comes down as a slope" {
 	n = 0
 	for i in 0..s.n { if s.m[i] == M_AGUA { n += 1 } }
 	assert n == 49 * 59
+}
+
+test "a small bubble under a roof is taken up by the water, a large pocket stays" {
+	for wide in [2, 26] {
+		s := world_new(64, 64, 3)
+		for y in 4..63 { for x in 1..63 { put(s, y * s.w + x, M_AGUA, 20.0) } }
+		for y in 5..24 { for x in 1..63 - 19 * (28 - wide) / 26 { put(s, y * s.w + x, M_GRANITO, 20.0) } }
+		for y in 24..30 { put(s, y * s.w + 43, M_GRANITO, 20.0) }
+		for x in 8..8 + wide { for y in 24..24 + wide / 8 + 1 { put(s, y * s.w + x, M_AR, 20.0) } }
+		water := 0
+		for i in 0..s.n { if s.ph[i] == LIQUID { water += 1 } }
+		for k in 0..2500 {
+			s.tick += 1
+			move_step(s)
+		}
+		left := 0
+		for i in 0..s.n {
+			if s.ph[i] == GAS && i > s.w * 24 { left += 1 }
+			if s.ph[i] == LIQUID { water -= 1 }
+		}
+		println("bubble of ${wide}: ${left} left")
+		assert water == 0
+		if wide == 2 { assert left == 0 } else { assert left > 60 }
+	}
 }
