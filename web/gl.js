@@ -260,7 +260,7 @@ export async function makeRenderer(canvas) {
   }
   const picture = (W, H) => gl.texImage2D(gl.TEXTURE_2D, 0, deep16 ? gl.RGBA16F : gl.RGBA8, W, H, 0, gl.RGBA, deep16 ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
   const feed = (q, list) => list.forEach(([name, t], k) => { if (!q.at[name]) return; gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(q.at[name], k); });
-  function about(q, cam, zoom, W, H, time) { gl.uniform2f(q.at.uView, W, H); gl.uniform2f(q.at.uCam, cam.x, cam.y); gl.uniform2f(q.at.uSize, w, h); gl.uniform1f(q.at.uZoom, zoom); gl.uniform1f(q.at.uTime, time % 3600); gl.uniform1f(q.at.uHour, info.time); gl.uniform1f(q.at.uDay, info.day); }
+  function about(q, cam, zoom, W, H, time) { gl.uniform2f(q.at.uView, W, H); gl.uniform2f(q.at.uCam, cam.x, cam.y); gl.uniform2f(q.at.uSize, w, h); gl.uniform1f(q.at.uZoom, zoom); gl.uniform1f(q.at.uTime, time % 3600); gl.uniform1f(q.at.uHour, info.time); gl.uniform1f(q.at.uDay, info.day); gl.uniform1f(q.at.uHorizon, horizon); }
   function finish(from, view, time, indoor) {
     const { W, H, zoom, dot, art } = view, cam = view;
     const fx = !raw && grade < 3, levels = grade < 2 ? steps.length : 4; gl.disable(gl.SCISSOR_TEST); gl.bindVertexArray(blank);

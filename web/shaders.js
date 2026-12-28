@@ -69,25 +69,28 @@ ${SURFACE}
 ${BARK}
 float grey, dusk;
 uniform vec4 uCloud[9]; uniform vec4 uCloud2[9]; uniform int uClouds;
-// A cloud is a heap of round billows on a flat base, small ones on the large ones. Each billow is a ball: where the
-// balls lie over each other the nearest gives the direction of the surface, and with it the light. What comes back:
-// the cover, the height above the base; the direction in face6, and what is in the cloud in kind6 (grey, soot, sour).
-vec3 face6, kind6;
-vec2 heaps(vec2 p) {
-  vec2 q = p * vec2(0.0068, 0.0082) + vec2(uTime * 0.00035, 0.0); float big = textureLod(uNet, q, 0.0).g - 0.5, fine = textureLod(uNet, q * 2.7 + 0.3, 0.0).g - 0.5, tiny = textureLod(uNet, q * 6.3 + 0.7, 0.5).g - 0.5;
-  float cover = 0.0, sum = 1e-4, rise = 0.0; face6 = vec3(0.0); kind6 = vec3(0.0);
-  for (int k = 0; k < uClouds * uGo; k++) {
-    vec4 b = uCloud[k]; vec2 d = (p - b.xy) / b.z; if (abs(d.x) > 0.66 || d.y > 0.24 || d.y < -0.62) continue; vec4 own = uCloud2[k];
-    d += vec2(big, fine) * 0.085 + vec2(fine, tiny) * 0.050 + vec2(tiny, -tiny) * 0.022; float full = 0.0;
-    for (int j = 0; j < 14 * uGo; j++) {
-      float f = float(j), h1 = fract(own.y * 1.37 + f * 0.618), h2 = fract(own.y * 2.91 + f * 0.755), u = (f + 0.5) / 14.0 * 2.0 - 1.0, bell = 1.0 - u * u, r = (0.070 + 0.085 * bell) * (0.75 + 0.6 * h1);
-      vec2 at6 = vec2(u * 0.40 + (h2 - 0.5) * 0.05, 0.085 - r * 0.72 - bell * h2 * (0.10 + 0.16 * h1)), m = (d - at6) / r; float s = 1.0 - dot(m, m); if (s <= 0.0) continue;
-      float front = sqrt(s) * r + h1 * 0.05, w = exp(front * 42.0); full = max(full, s); face6 += vec3(m, sqrt(s)) * w; sum += w;
+// Clouds of the engine: a flat base, towers over it, and puffs that eat into the outline. It is a cloud of drops, so
+// light gets lost on its way in: the shader goes some steps towards the sun and adds up what lies between. Comes
+// back: cover, height over the base, how much light arrives, relief of the puffs. kind6: grey, soot, sour.
+vec3 kind6;
+vec4 heaps(vec2 p, vec2 to) {
+  float cover = 0.0, rise = 0.0, way = 0.0, first = 0.0, relief = 0.0; kind6 = vec3(0.0); vec2 roll = vec2(uTime * 0.0007, uTime * 0.0002);
+  for (int j = 0; j < uGo * 7; j++) {
+    float far = float(j * j) * 0.62 + (j > 0 ? 0.9 : 0.0); vec2 q = p + to * far; float full = -1.0, up = 0.0, wisp = textureLod(uNet, q * vec2(0.0062, 0.0085) + roll, 0.0).g - 0.5;
+    for (int k = 0; k < uClouds * uGo; k++) {
+      vec4 b = uCloud[k]; vec2 d = (q - b.xy) / b.z; d.x += wisp * 0.16; float u = d.x / 0.56, bell = 1.0 - u * u; if (bell <= 0.0 || abs(d.y) > 0.7) continue;
+      float s = uCloud2[k].y * 0.137, tower = 0.5 + 0.28 * sin(u * 5.3 + s * 40.0) + 0.22 * sin(u * 9.1 + s * 71.0), high = 0.10 - d.y, top = sqrt(bell) * (0.13 + 0.25 * tower * (0.4 + 0.6 * bell)), e = min(min(high * 11.0 + 0.2, (top - high) * 9.0), bell * 5.0 - 0.6);
+      if (e > full) { full = e; up = clamp(high / 0.36, 0.0, 1.0); if (j == 0) kind6 = uCloud2[k].xzw; }
     }
-    float base = 1.0 - smoothstep(0.045, 0.125, d.y + fine * 0.05), here = smoothstep(0.02, 0.42, full + (fine + tiny) * 0.75) * smoothstep(0.0, 0.16, full) * base; if (here > cover) { cover = here; rise = clamp((0.09 - d.y) / 0.34, 0.0, 1.0); kind6 = own.xzw; }
+    if (full < -0.95) { if (j == 0) return vec4(0.0); continue; }
+    vec2 q6 = q + vec2(wisp, textureLod(uNet, q.yx * 0.009, 1.0).g - 0.5) * 14.0; float lod = float(j) * 0.4, puff = textureLod(uNet, mat2(0.80, 0.60, -0.60, 0.80) * q6 * 0.0062 - roll, lod).b * 0.62 + textureLod(uNet, q6 * 0.0150 + 0.3, lod).b * 0.38, body = full + (puff - 0.66) * mix(1.8, 5.0, smoothstep(0.0, 0.3, up)) + wisp * 0.9, m = smoothstep(-0.10, 1.15, body);
+    if (j == 0) { if (m < 0.004) return vec4(0.0); cover = m; rise = up; first = puff; } else { if (j == 1) relief = first - puff; way += m * (0.5 + 0.42 * float(j)); }
   }
-  face6 = normalize(face6 / sum + vec3(big * 0.5 + fine * 0.9, fine * 0.5 + tiny * 0.9, 0.15)); return vec2(cover, rise);
+  return vec4(cover, rise, exp(-way * 0.135), relief);
 }
+// Sun and moon hang at a place of the world: they stay there when the view moves, and cross the sky from one end
+// of the world to the other. side: 1 the sun, -1 the moon.
+vec2 skyAt(float side) { float a = (uHour - 0.25) * 6.28318; return vec2(uSize.x * (0.5 - side * cos(a) * 0.42), uHorizon * (0.98 - side * sin(a) * 0.84)); }
 vec3 backdrop(vec2 p, vec2 px) {
   vec2 v = px / uView;
   if (uIndoor > 0.5) {      // a quiet room, a warm lamp at the left
@@ -103,28 +106,30 @@ vec3 backdrop(vec2 p, vec2 px) {
   if (uSeason > 2.5) low = mix(low, vec3(0.84, 0.88, 0.90) * (0.2 + 0.8 * day), 0.4); else if (uSeason > 1.5) low = mix(low, vec3(0.90, 0.80, 0.66) * (0.2 + 0.8 * day), 0.4);
   vec3 dull = vec3(0.42, 0.48, 0.50) * (0.2 + 0.8 * day); top = mix(top, dull * 0.8, grey); low = mix(low, dull * 1.25, grey);
   vec3 c = mix(top, low, h * h * (3.0 - 2.0 * h));
-  float a = (uHour - 0.25) * 6.28318, night = 1.0 - day;
-  vec2 mid = vec2(0.5, 0.62), orbit = vec2(cos(a) * 0.34, sin(a) * 0.46), k = vec2(uView.x / uView.y, 1.0);
-  float d = length((v - mid + orbit) * k), m = length((v - mid - orbit) * k);
+  float night = 1.0 - day, reach = max(170.0, uHorizon * 1.3); vec2 sunAt = skyAt(1.0), moonAt = skyAt(-1.0), face = (p - moonAt) / reach;
+  float d = length(p - sunAt) / reach, m = length(face);
   c += vec3(1.0, 0.90, 0.70) * (exp(-d * 5.0) * 0.26 + smoothstep(0.034, 0.026, d) * 1.9) * day * (1.0 - grey);
   if (night > 0.02) {
-    vec2 g = px / 7.0, id = floor(g); float r = hash(id);
+    vec2 g = p * 0.8, id = floor(g); float r = hash(id);
     c += step(0.984, r) * smoothstep(0.10 + 0.25 * fract(r * 977.0), 0.0, length(fract(g) - 0.5)) * (0.8 + 0.3 * sin(uTime + r * 90.0)) * night * (1.0 - h * h) * (1.0 - grey);
   }
-  // clouds drift over it, lit from the side of the sun
-  vec2 cu = vec2((p.x - uCam.x * 0.86) * 0.0036 + uTime * (0.0009 + 0.0012 * uWind), p.y * 0.0085); float thin = textureLod(uNet, cu, 0.0).g, sunny = thin - textureLod(uNet, cu + vec2(orbit.x < 0.0 ? 0.022 : -0.022, 0.030), 2.0).g;
-  float veil = smoothstep(0.53 - grey * 0.22, 0.66 - grey * 0.10, thin + 0.05 * (1.0 - h)) * (0.88 - 0.45 * h * h) * (1.0 - 0.45 * night * (1.0 - grey)) * (uClouds > 0 ? 0.26 + 0.6 * grey : 1.0);      // high thin veils over the clouds of the engine
-  vec3 lit = mix(mix(vec3(0.17, 0.22, 0.30), vec3(0.94, 0.95, 0.93), day), mix(vec3(0.66, 0.36, 0.42), vec3(1.0, 0.74, 0.58), smoothstep(0.0, 0.35, day)), dusk * 0.75) * (1.0 - grey * 0.42);
-  c = mix(c, lit * (0.93 + clamp(sunny, -0.16, 0.12) * 1.0), veil);
-  vec2 heap = vec2(0.0); if (uClouds > 0) {
-    heap = heaps(p); if (heap.x > 0.004) {      // the side to the sun or the moon is bright, valleys between billows and the base are grey, thin borders shine
-      vec2 to6 = normalize((day > 0.35 ? mid - orbit : mid + orbit) * uView - px + 0.001); float near6 = exp(-(day > 0.35 ? d : m) * 3.4), storm = clamp(kind6.x, 0.0, 1.4), turned = dot(face6, normalize(vec3(to6 * 0.62 + vec2(0.0, -0.55), 0.42))), lit6 = smoothstep(-0.35, 0.95, turned) * mix(0.42, 1.0, smoothstep(0.0, 0.62, heap.y)), hollow6 = 0.80 + 0.20 * face6.z;
-      vec3 bright = mix(vec3(0.23, 0.29, 0.42), mix(vec3(1.13, 1.12, 1.09), vec3(1.20, 0.80, 0.58), dusk * 0.85), day), shade6 = mix(vec3(0.050, 0.070, 0.125), mix(vec3(0.47, 0.57, 0.70), vec3(0.44, 0.33, 0.45), dusk * 0.85), day);
-      vec3 own6 = mix(shade6, bright, lit6 * (1.0 - 0.38 * storm)) * hollow6 * (1.0 - 0.36 * storm * (1.0 - 0.6 * heap.y)); own6 *= mix(vec3(1.0), vec3(0.30, 0.28, 0.27), clamp(kind6.y, 0.0, 1.0) * 0.85) * mix(vec3(1.0), vec3(0.98, 0.86, 0.52), clamp(kind6.z, 0.0, 1.0) * 0.8);
-      own6 += bright * near6 * (1.0 - smoothstep(0.1, 0.8, heap.x)) * 0.8; heap.x *= 0.97; c = mix(c, own6 + uFlash * 0.5 * storm, heap.x); }
+  // high up ice drifts in long thin threads; before rain a grey sheet closes the sky
+  vec2 cu = vec2((p.x - uCam.x * 0.25) * 0.0019 + p.y * 0.0021 + uTime * (0.0003 + 0.0004 * uWind), p.y * 0.0105 - p.x * 0.0008); float thread = textureLod(uNet, cu + (textureLod(uNet, cu * 0.6, 2.0).g - 0.5) * 0.12, 0.0).g, patch6 = textureLod(uNet, cu * vec2(0.55, 0.22) + 0.4, 2.0).g;
+  float veil = smoothstep(0.46, 0.80, thread) * smoothstep(0.42, 0.66, patch6) * (0.62 - 0.4 * h) * (1.0 - 0.55 * night), sheet = grey * clamp(0.62 + 1.5 * (textureLod(uNet, cu * vec2(0.7, 0.5) + 0.7, 1.5).g - 0.5) - 0.35 * h, 0.0, 1.0);
+  vec3 lit = mix(mix(vec3(0.17, 0.22, 0.30), vec3(0.98, 0.99, 1.0), day), mix(vec3(0.66, 0.36, 0.42), vec3(1.0, 0.74, 0.58), smoothstep(0.0, 0.35, day)), dusk * 0.75);
+  c = mix(c, lit, veil * (1.0 - grey)); c = mix(c, lit * (0.50 + 0.22 * thread), sheet);
+  vec4 heap = vec4(0.0); if (uClouds > 0) {
+    vec2 to6 = normalize((day > 0.35 ? sunAt : moonAt) - p + 0.001); heap = heaps(p, normalize(to6 + vec2(0.0, -0.55))); if (heap.x > 0.004) {
+      float near6 = exp(-(day > 0.35 ? d : m) * 3.4), storm = clamp(max(kind6.x, grey), 0.0, 1.4), thin6 = 1.0 - smoothstep(0.15, 0.95, heap.x);
+      vec3 bright = mix(vec3(0.25, 0.31, 0.45), mix(vec3(1.30, 1.27, 1.20), vec3(1.42, 0.86, 0.56), dusk * 0.85), day), shade6 = mix(vec3(0.045, 0.065, 0.120), mix(vec3(0.46, 0.55, 0.68), vec3(0.42, 0.32, 0.46), dusk * 0.85), day);
+      // what the sun reaches, softened by light that wanders inside; the sky lights the top, the ground hardly the base
+      float in6 = clamp(heap.z * 0.80 * mix(0.62, 1.0, smoothstep(0.0, 0.35, heap.y)) + 0.30 * heap.y + heap.w * 1.15, 0.0, 1.0); in6 = in6 * (1.0 - 0.45 * storm); vec3 own6 = mix(shade6 * (0.80 + 0.42 * heap.y) * (1.0 + heap.w * 0.5) * (1.0 - 0.42 * storm), bright, in6);
+      own6 *= mix(vec3(1.0), vec3(0.30, 0.28, 0.27), clamp(kind6.y, 0.0, 1.0) * 0.85) * mix(vec3(1.0), vec3(0.98, 0.86, 0.52), clamp(kind6.z, 0.0, 1.0) * 0.8);
+      own6 += bright * near6 * thin6 * 1.1;      // drops throw most light straight on: the rim before the sun shines
+      c = mix(c, own6 + uFlash * 0.5 * storm, heap.x * 0.985); }
     veil = max(veil, heap.x);
-  }
-  if (night > 0.02) { float sea = noise(v * k * 90.0) * 0.6 + noise(v * k * 190.0) * 0.4; c = mix(c, vec3(0.90, 0.93, 0.90) * (0.84 + 0.24 * smoothstep(0.35, 0.65, sea)), smoothstep(0.029, 0.026, m) * night * (1.0 - grey) * (1.0 - max(veil * 0.45, heap.x * 0.96))); c += vec3(0.42, 0.55, 0.72) * (exp(-m * 7.0) * 0.30 + exp(-m * 2.2) * 0.12) * night * (1.0 - grey); }
+  } veil = max(veil, sheet);
+  if (night > 0.02) { float sea = noise(face * 90.0 + 40.0) * 0.6 + noise(face * 190.0 + 90.0) * 0.4; c = mix(c, vec3(0.90, 0.93, 0.90) * (0.84 + 0.24 * smoothstep(0.35, 0.65, sea)), smoothstep(0.029, 0.026, m) * night * (1.0 - grey) * (1.0 - max(veil * 0.45, heap.x * 0.96))); c += vec3(0.42, 0.55, 0.72) * (exp(-m * 7.0) * 0.30 + exp(-m * 2.2) * 0.12) * night * (1.0 - grey); }
   c += vec3(1.0, 0.55, 0.25) * dusk * exp(-d * 2.6) * 0.30 * (1.0 - grey);
   // the far land: hills, a middle distance and a near line, each deeper in colour and quicker to pass
   for (int n = 0; n < uGo * 3; n++) {

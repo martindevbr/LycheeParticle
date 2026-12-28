@@ -12,7 +12,7 @@ const HEAVY = 1.5      // water for each cell of width with which a cloud begins
 fn has_sky(s World) bool { return !s.sealed && s.w >= 320 && s.gravity > 0.05 && s.sky > 0 }
 
 fn _born(s World, x float, wet float) {
-	wide := between(s, 34.0, 88.0)
+	wide := between(s, 48.0, 116.0)
 	append(s.clouds, Cloud{x: x, y: between(s, 0.05, 0.17) * float(s.h), wide: wide, water: wide * wet, rains: false, seed: rndf(s) * 100.0, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, seeded: 0})
 }
 

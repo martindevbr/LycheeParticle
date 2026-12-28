@@ -19,12 +19,18 @@ vec2 plain(vec2 p) {      // earth, rock: each a factor around one half
   float seam = 1.0 - smoothstep(0.012, 0.05, abs(noise(p * vec2(0.055, 0.10) + noise(p * 0.3) * 0.5) - 0.5));      // thin cracks
   return vec2(0.5 + earth * 0.5, 0.5 * (0.90 + 0.26 * r0) * (1.0 + clamp(slope * 1.6, -0.42, 0.5)) * (1.0 - 0.40 * pits) * (1.0 + grit * 0.28) * (1.0 - 0.30 * seam));
 }
+// Round puffs side by side, small ones on the large ones, as on the head of a cloud.
+float puffs(vec2 u) {
+  float sum = 0.0, part = 0.56, n = 6.0;
+  for (int o = 0; o < 4; o++) { vec2 g = u * n, k0 = floor(g); float near = 1.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 k = k0 + vec2(i, j), d = k + hash2(mod(k, n) + 57.0 + n) - g; near = min(near, dot(d, d)); } sum += part * (1.0 - near); part *= 0.5; n *= 2.0; }
+  return sum;
+}
 void main() {
   if (uPart > 0.5) {
     vec2 q = gl_FragCoord.xy / uSide * 6.28318 - 250.0, i = q; float c = 1.0;
     for (int n = 1; n < 5; n++) { float s = 23.0 * (1.0 - 3.5 / float(n)); i = q + vec2(cos(s - i.x) + sin(s + i.y), sin(s - i.y) + cos(s + i.x)); c += 1.0 / length(vec2(q.x / (sin(i.x + s) * 200.0), q.y / (cos(i.y + s) * 200.0))); }
     vec2 u = gl_FragCoord.xy / uSide; u += (vec2(ring(u * 7.0, 7.0), ring(u * 7.0 + 3.0, 7.0)) - 0.5) * 0.16 + (vec2(ring(u * 19.0, 19.0), ring(u * 19.0 + 5.0, 19.0)) - 0.5) * 0.05; float cloud = ring(u * 5.0, 5.0) * 0.50 + ring(u * 11.0, 11.0) * 0.26 + ring(u * 23.0, 23.0) * 0.13 + ring(u * 47.0, 47.0) * 0.07 + ring(u * 95.0, 95.0) * 0.04;
-    color = vec4(clamp(pow(abs(1.17 - pow(c / 5.0, 1.4)), 8.0), 0.0, 1.0), cloud, 0.0, 1.0); return;
+    color = vec4(clamp(pow(abs(1.17 - pow(c / 5.0, 1.4)), 8.0), 0.0, 1.0), cloud, clamp(puffs(gl_FragCoord.xy / uSide), 0.0, 1.0), 1.0); return;
   }
   vec2 p = gl_FragCoord.xy / uSide * 128.0, s = smoothstep(114.0, 128.0, p);      // the edges fade into the next tile
   vec2 a = plain(p); if (s.x > 0.0) a = mix(a, plain(p - vec2(128.0, 0.0)), s.x);

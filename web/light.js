@@ -26,7 +26,7 @@ precision highp float;
 out vec4 color;
 `, PLACE = `
 uniform sampler2D uMask, uLines, uNoise;
-uniform vec2 uView, uCam, uSize; uniform float uZoom, uTime, uHour, uDay;
+uniform vec2 uView, uCam, uSize; uniform float uZoom, uTime, uHour, uDay, uHorizon;
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); return textureLod(uNoise, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / 256.0, 0.0).r; }
 vec2 place() { return uCam + (vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) - uView * 0.5) / uZoom; }
 `;
@@ -43,7 +43,7 @@ void main() {
   float high = max(0.0, row.b - p.y), dusk = exp(-pow((up - 0.04) / 0.2, 2.0)), depth = textureLod(uDepth, uv, 0.0).r * 255.0, wet = smoothstep(0.25, 0.75, what.a);
   float seen = 1.0, d = 1.0 + 2.0 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));      // the start differs from point to point, so no bands show
   for (int k = 0; k < 14; k++) { vec2 q = p + dir * d; if (q.y < 0.0) break; vec4 m = textureLod(uMask, q / uSize, log2(1.0 + d * 0.16)); seen *= 1.0 - 0.36 * smoothstep(0.10, 0.80, m.r + m.b * 0.85); d += 2.2 + float(k) * 0.75; }
-  vec2 v = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) / uView, sunAt = vec2(0.5 - cos(ang) * 0.34, 0.62 - up * 0.46); float near = length((v - sunAt) * vec2(uView.x / uView.y, 1.0));
+  float near = length(p - vec2(uSize.x * (0.5 - cos(ang) * 0.42), uHorizon * (0.98 - up * 0.84))) / max(170.0, uHorizon * 1.3);      // as skyAt() of shaders.js
   float roll = noise(p * vec2(0.035, 0.09) + vec2(uTime * 0.05, 0.0)) * 0.6 + noise(p * vec2(0.09, 0.21) - vec2(uTime * 0.04, uTime * 0.02)) * 0.4;
   float dens = (uMist * exp(-high / 20.0) * (0.35 + 1.3 * roll) + (0.02 + uMist * 0.14) * exp(-high / 90.0)) * smoothstep(5.0, -1.0, p.y - row.a) * (1.0 - 0.72 * smoothstep(0.3, 0.9, what.r)) * (1.0 - 0.45 * what.b);
   vec3 sunny = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.66, 0.42), dusk) * smoothstep(-0.12, 0.35, up) * (1.0 - uGrey * 0.75), air = mix(vec3(0.07, 0.11, 0.18), mix(vec3(0.62, 0.74, 0.80), vec3(0.72, 0.60, 0.60), dusk * 0.6), uDay);
