@@ -17,7 +17,7 @@ export function makeOverlay(canvas, plants, under_) {
   const g = canvas.getContext("2d");
   let catalog = null, now = null, before = null, at = 0, gap = 16, kinds = [];
   let animals = new Map(), labels = [], bolts = [], flash = 0, ambient = [1, 1, 1], sun = [1, 1, 1], clock = 0, painted = 0;
-  const TAU = Math.PI * 2, warm = new Set();
+  const TAU = Math.PI * 2;
 
   function setCatalog(c) { catalog = c; kinds = c.microbes.map(m => ({ shape: shapeOf(m), length: lengthOf(m), color: m.color })); }
 
@@ -86,7 +86,7 @@ export function makeOverlay(canvas, plants, under_) {
       place(x, y, r * z, r * z); shine(g, kind);
     }
 
-    let count = 0; const began = performance.now(), ms = clamp(time - painted, 0, 60), ease = t => 1 - Math.exp(-ms / t); painted = time;
+    let count = 0; spent = 0; const ms = clamp(time - painted, 0, 60), ease = t => 1 - Math.exp(-ms / t); painted = time;
     for (const a of animals.values()) {
       const x = a.xs = mix(a.x0, a.x, f), y = a.ys = mix(a.y0, a.y, f), px = a.size * z, s = catalog.animals[a.sp];
       if (!s) continue;
@@ -98,7 +98,7 @@ export function makeOverlay(canvas, plants, under_) {
       a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : 0, ease(120)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) + (1 - Math.abs(a.face)) * (a.own[1] < 0.5 ? 0.9 : -0.9) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260));
       if (!calm.matches && !still) a.ph = (a.ph + ms / 1000 * TAU * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24)) % (TAU * 5);
       if (!seen(x, y, a.size)) continue;
-      const kind = shape + s.key + (a.state === 4) + a.flying; if (!warm.has(kind)) { if (performance.now() - began > 20) continue; warm.add(kind); }      // first pictures are slow: a few species for each frame
+      if (!a.pic && !a.desk && spent > 8) continue;      // first pictures are slow: a few for each frame
       const t = calm.matches ? a.seed : clock + a.seed, lit = light(x, y, a.water), narrow = Math.abs(a.face) < 0.18 ? 0.18 * (a.face < 0 ? -1 : 1) : a.face;
       if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 14) shadow(X(x), Y(y + a.floor), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * 0.5 + 5), 0, 1), ratio);
       const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
@@ -108,10 +108,10 @@ export function makeOverlay(canvas, plants, under_) {
       place(x + a.side + (bite + ax) * a.size * a.dir, y + a.sink + (bob + ay + sway) * a.size, px * (stands ? 1 : narrow) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
       const shade = clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.own[0] * 5 | 0, px };
-      if (px > 110 || px > 40 && busy < 9) { count++; live(s, pose, px * ratio, shade); } else small(s, pose, a.go, px * ratio, shade);
+      if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { a.desk = null; small(a, s, pose, a.go, px * ratio, shade); }
     }
 
-    busy = busy < 9 ? count : crowd(cam, W, H);
+    turn++; busy = busy < 9 ? count : crowd(cam, W, H);
     microbes(z, ms, seen, X, Y, ratio, W, H, tool);
     rays(z, f, X, Y, ratio);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -124,32 +124,41 @@ export function makeOverlay(canvas, plants, under_) {
   // How many near animals are in view: with nine or more, only the largest are painted live.
   let busy = 0;
   const crowd = (cam, W, H) => { let n = 0; for (const a of animals.values()) if (a.size * cam.z > 40 && Math.abs(a.x - cam.x) * cam.z < W / 2 && Math.abs(a.y - cam.y) * cam.z < H / 2) n++; return n < 7 ? n : 9; };
-  // Near animals are painted anew for every picture, on a small canvas that can be darkened alone.
-  const bench = document.createElement("canvas"), desk = bench.getContext("2d");
-  function live(s, pose, size, shade) {
-    const e = Math.min(900, Math.ceil(size * 1.5 / 32) * 32);
+  // Painting an animal is dear. All of them together get a few ms for each picture of the page; who is not served
+  // is shown as it was last painted, and who has waited longest goes first the next time.
+  const ENOUGH = 1.6; let spent = 0, turn = 0;
+  const timed = f => { const t = performance.now(); f(); spent += performance.now() - t; };
+  // Near animals are painted anew again and again, each on a small canvas of its own that can be darkened alone.
+  function live(a, s, pose, size, shade) {
+    const e = Math.min(900, Math.ceil(size * 1.5 / 32) * 32), d = a.desk ||= { bench: document.createElement("canvas"), at: -9 }; a.pic = null;
+    if (d.at < 0 || turn - d.at > 1 + Math.min(4, busy >> 1) && spent < ENOUGH * 1.5 || turn - d.at > 1 && spent < ENOUGH) { timed(() => anew(d, s, pose, e, shade)); d.at = turn; }
+    g.drawImage(d.bench, -0.75, -0.75, 1.5, 1.5);
+  }
+  function anew(d, s, pose, e, shade) {
+    const bench = d.bench, desk = d.desk ||= bench.getContext("2d");
     if (bench.width !== e) bench.width = bench.height = e; else { desk.setTransform(1, 0, 0, 1, 0, 0); desk.clearRect(0, 0, e, e); }
     const k = e / 1.5; desk.setTransform(k, 0, 0, k, e / 2, e / 2); drawAnimal(desk, s, pose);
     { desk.setTransform(1, 0, 0, 1, 0, 0); desk.globalCompositeOperation = "source-atop"; desk.fillStyle = KIN[pose.kin]; desk.fillRect(0, 0, e, e); if (shade > 0.03) { desk.fillStyle = `rgba(${NIGHT},${shade})`; desk.fillRect(0, 0, e, e); } desk.globalCompositeOperation = "source-over"; }
-    g.drawImage(bench, -0.75, -0.75, 1.5, 1.5);
   }
   // A light wash of colour, so that no two of a shoal look the same.
   const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", "rgba(255,255,255,0)", "rgba(120,190,230,.13)", "rgba(255,244,220,.15)"];
   // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
-  const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), NIGHT = "18,44,74";
-  function small(s, pose, go, size, shade) {
-    const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, phase = (pose.ph / TAU % 1) * 16 | 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = Math.round(pose.fear * 2) / 2, glide = Math.round(pose.glide), bend = Math.round(pose.bend * 5) / 5, kin = SHOAL.has(pose.shape) ? pose.kin : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
+  const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), NIGHT = "18,44,74", ROOM = 36e6; let kept = 0;      // kept: pixels in all the pictures
+  function small(a, s, pose, go, size, shade) {
+    const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, steps = e > 64 ? 16 : 10, phase = (pose.ph / TAU % 1) * steps | 0, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = Math.round(pose.fear * 2) / 2, glide = Math.round(pose.glide), bend = e > 64 ? Math.round(pose.bend * 3.4) / 3.4 : Math.round(pose.bend * 2) / 2, kin = SHOAL.has(pose.shape) && e > 64 ? pose.kin : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
     const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear}${glide} ${lamp} ${bend} ${kin}`;
     let p = poses.get(key);
-    if (!p) {
-      if (poses.size > 2400) poses.clear();
-      const c = document.createElement("canvas"); c.width = c.height = e; const k = c.getContext("2d"); k.setTransform(e / 1.5, 0, 0, e / 1.5, e / 2, e / 2); drawAnimal(k, s, { ...pose, go: pace / 2, ph: (phase + 0.5) / 16 * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) });
+    if (!p && a.pic && spent > ENOUGH) p = a.pic;
+    if (!p) timed(() => {
+      if (kept > ROOM) for (const [k, o] of poses) { poses.delete(k); kept -= o.body.width ** 2 * (o.shade ? 2 : 1); if (kept < ROOM * 0.7) break; }
+      const c = document.createElement("canvas"); c.width = c.height = e; const k = c.getContext("2d"); k.setTransform(e / 1.5, 0, 0, e / 1.5, e / 2, e / 2); drawAnimal(k, s, { ...pose, go: pace / 2, ph: (phase + 0.5) / steps * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) });
       if (kin !== 2) { k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-atop"; k.fillStyle = KIN[kin]; k.fillRect(0, 0, e, e); }
-      poses.set(key, p = { body: c });
-    }
+      poses.set(key, p = { body: c }); kept += e * e;
+    });
+    a.pic = p;
     g.drawImage(p.body, -0.75, -0.75, 1.5, 1.5);
     if (shade > 0.04) {
-      if (!p.shade) { const c = p.shade = document.createElement("canvas"); c.width = c.height = p.body.width; const k = c.getContext("2d"); k.drawImage(p.body, 0, 0); k.globalCompositeOperation = "source-in"; k.fillStyle = `rgb(${NIGHT})`; k.fillRect(0, 0, c.width, c.width); }
+      if (!p.shade) { kept += p.body.width ** 2; const c = p.shade = document.createElement("canvas"); c.width = c.height = p.body.width; const k = c.getContext("2d"); k.drawImage(p.body, 0, 0); k.globalCompositeOperation = "source-in"; k.fillStyle = `rgb(${NIGHT})`; k.fillRect(0, 0, c.width, c.width); }
       g.globalAlpha = shade; g.drawImage(p.shade, -0.75, -0.75, 1.5, 1.5); g.globalAlpha = 1;
     }
   }

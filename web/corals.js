@@ -22,7 +22,7 @@ export function makeCorals() {
       for (let k = 0; k < group.length; k++) { const i = group[k]; for (const d of [-1, 1, w, -w, w + 1, w - 1, -w - 1, 1 - w]) { const j = i + d; if (j >= 0 && j < n && !seen[j] && kind[j] === kind[s] && kind[j] !== -2) { seen[j] = 1; group.push(j); } } }
       split(group.map(i => [i % w, i / w | 0, i]), plant(kind[s]));
     }
-    for (const c of list) { const o = old.get(c.id); if (o && o.print === c.print) { c.kept = o.kept; } keep.set(c.id, c); } old = keep;
+    for (const c of list) { const o = old.get(c.id); if (o && o.print === c.print) { c.kept = o.kept; c.film = o.film; c.step = o.step; } keep.set(c.id, c); } old = keep;
 
     function split(all, sp) {
       const xs = all.map(c => c[0]), a = Math.min(...xs), b = Math.max(...xs) + 1, high = sp?.size || 12, form = formOf(sp, all);
@@ -47,14 +47,21 @@ export function makeCorals() {
     for (let k = 0; k < 40 && left.length; k++) { const next = []; for (let q = left.length - 1; q >= 0; q--) if (!turn(left[q])) next.push(left[q]); if (next.length === left.length) break; left = next.reverse(); }
   }
 
-  const SIZES = [4, 8, 16, 28, 44];
+  const SIZES = [4, 8, 16, 28, 44]; let turn = 0;
   function draw(g, z, ratio, box, t, light, still) {
     const px = z * ratio, size = SIZES.find(s => s >= px * 0.85) || 44, until = performance.now() + 7;
-    for (const c of list) {
+    let spent = 0; turn++; for (const c of list) {
       const m = 3; if (c.x + c.right + m < box.left || c.x + c.left - m > box.right || c.y - c.tall - m > box.bottom || c.y + 2 < box.top) continue;
       const lit = light(c.x, c.y - c.tall * 0.6, true), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), step = c.step = Math.abs(f * 10 - (c.step ?? -9)) > 0.8 ? Math.round(f * 10) : c.step;
       const day = q => css(blend([12, 32, 58], blend(q, [22, 82, 104], 0.05), Math.min(1.12, 0.58 + step * 0.066))), form = FORMS[c.form];
-      if (form.live && px > 5) { g.save(); g.translate(c.x, c.y); form.live(g, c, day, still ? c.seed * 9 : t, px); g.restore(); continue; }
+      if (form.live && px > 5) {      // they wave slowly: each has a picture that is painted again in turn, some for each picture of the page
+        const M = 7, W = c.right - c.left + M * 2, H = c.tall + M + 2.5, o = c.film ||= { p: mk(1, 1), at: -99, px: 0 }, sharp = Math.min(px, 1400 / Math.max(W, H));
+        if (o.at < 0 || (turn - o.at > 3 || o.px !== sharp) && spent < 1.2) {
+          const from = performance.now(), wide = Math.ceil(W * sharp), high = Math.ceil(H * sharp), x = o.x ||= o.p.getContext("2d"); if (o.p.width !== wide || o.p.height !== high) { o.p.width = wide; o.p.height = high; } else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, wide, high); }
+          x.setTransform(sharp, 0, 0, sharp, (M - c.left) * sharp, (c.tall + M) * sharp); x.lineCap = x.lineJoin = "round"; form.live(x, c, day, still ? c.seed * 9 : t, px); o.at = turn; o.px = sharp; o.W = wide / sharp; o.H = high / sharp; spent += performance.now() - from;
+        }
+        g.drawImage(o.p, c.x + c.left - M, c.y - c.tall - M, o.W, o.H); continue;
+      }
       const key = size * 100 + step; let k = c.kept;
       if (!k || k.key !== key && performance.now() < until) {
         const W = c.right - c.left + m * 2, H = c.tall + m + 1.5, p = mk(Math.ceil(W * size), Math.ceil(H * size)), x = p.getContext("2d"); x.scale(size, size); x.translate(m - c.left, c.tall + m); x.lineCap = x.lineJoin = "round";
