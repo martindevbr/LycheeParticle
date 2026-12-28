@@ -20,8 +20,10 @@ export function makeTrunks() {
 
   // With the owners from the engine each plant is one group and nothing has to be guessed.
   function readOwned(f) {
-    const { pix, w, h } = f, n = w * h, of = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n); let print = 7;
-    for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] === WOOD) { const o = ownerOf(i); if (!o) continue; let g = of.get(o); if (!g) { const p = speciesOf(i); of.set(o, g = p && WOODY.has(p.shape) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p) { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
+    const { pix, w, h } = f, n = w * h, of = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n), pegs = []; let print = 7;
+    for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] === WOOD) { const o = ownerOf(i); if (!o || buried(pix, i, o)) continue; let g = of.get(o); if (!g) { const p = speciesOf(i); of.set(o, g = p && WOODY.has(p.shape) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p) { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
+    // short brown stems of a tree that stand on the ground: the roots of a mangrove that breathe
+    for (let i = n - w - 1, a = i * 4 + 3; i > 5 * w; i--, a -= 4) if (pix[a] >> 5 === 5 && pix[a - 3] > pix[a - 2] && pix[a + 4 * w] >> 5 === 1 && ownerOf(i)) { const p = speciesOf(i); if (!p || p.shape !== "tree") continue; const o = ownerOf(i), q = [i]; while (q.length < 6 && pix[a - 4 * w * q.length] >> 5 === 5 && ownerOf(i - w * q.length) === o) q.push(i - w * q.length); if (q.length < 5) { pegs.push([q, p]); print = Math.imul(print, 31) + i | 0; } }
     if (print === mark && w === read.w) return; mark = print; read.w = w; cells = []; was = []; axes = []; used = 0; palette = []; version++; const drawn = new Set(), near = [1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1];
     for (const g of [...of.values()].filter(g => g.p && g.cells.length).sort((a, b) => b.low - a.low)) {
       const left = new Set(g.cells), parts = []; for (const s of g.cells) { if (!left.delete(s)) continue; const q = [s]; for (let k = 0; k < q.length; k++) for (const d of near) if (left.delete(q[k] + d)) q.push(q[k] + d); parts.push(q); }
@@ -29,7 +31,10 @@ export function makeTrunks() {
         if (q.length < 5 && n && !peg(q, g.p, pix, w, h)) return; for (const i of q) { cells.push(i); was.push(raw[i]); } if (q.length > 4) tree(q, g.p, pix, w, h, drawn); for (const i of q) drawn.add(i);
       });
     }
+    for (const [q, p] of pegs) if (peg(q, p, pix, w, h)) for (const i of q) { cells.push(i); was.push(raw[i]); }
   }
+  // Roots under the ground lie between soil on both sides: they stay with the picture of the ground.
+  function buried(pix, i, o) { for (const d of [-1, 1]) { let k = 1; while (k < 6 && pix[(i + d * k) * 4 + 3] === WOOD && ownerOf(i + d * k) === o) k++; const c = pix[(i + d * k) * 4 + 3]; if (k === 6 || c >> 5 !== 1) return false; } return true; }
   function read(f) {
     if (owned()) return readOwned(f);
     const { pix, w, h } = f, n = w * h, sp = new Map(), tally = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n);
@@ -56,7 +61,7 @@ export function makeTrunks() {
   const place = (group, p, pix) => { let slot = palette.findIndex(q => q.p === p); if (slot < 0) { if (palette.length < 32) palette.push({ p, color: [0, 1, 2].map(c => group.reduce((v, i) => v + pix[i * 4 + c], 0) / group.length), bark: barkOf(p) }); slot = palette.length - 1; } return slot; };
   // A small upright stick on the ground.
   function peg(q, p, pix, w, h) {
-    const low = Math.max(...q), high = Math.min(...q), x = q.reduce((v, i) => v + i % w, 0) / q.length + 0.5, y = low / w | 0, top = high / w | 0; if (low + w >= w * h || pix[(low + w) * 4 + 3] >> 5 !== 1 || pix[(low + w) * 4 + 3] === WOOD) return false;
+    const low = Math.max(...q), high = Math.min(...q), x = q.reduce((v, i) => v + i % w, 0) / q.length + 0.5, y = low / w | 0, top = high / w | 0; if (low + w >= w * h || pix[(low + w) * 4 + 3] >> 5 !== 1) return false;
     const lean = Math.sin(low * 1.7) * 0.35, tall = y - top + 1.2; strip([[x, y + 1.6], [x + lean * 0.4, y + 1 - tall * 0.5], [x + lean, y + 1 - tall]], [0.42, 0.34, 0.16], place(q, p, pix), 0.3); return true;
   }
   function tree(group, p, pix, w, h, drawn) {
@@ -64,8 +69,13 @@ export function makeTrunks() {
     // the feet: lowest cells of the wood that stand on something
     let queue = group.filter(i => { const y = i / w | 0; if (mine.has(i + w) || y < low - Math.max(3, (low - high) * 0.3)) return false; const c = i + w < w * h ? pix[(i + w) * 4 + 3] >> 5 : 1; return y > low - 2 || c === 1; });
     // beside a stout trunk the thin feet are stilt roots: they are followed from the trunk down to the mud
-    const runs = []; for (const i of [...queue].sort((a, b) => a % w - b % w)) { const l = runs[runs.length - 1]; if (l && i % w - l[l.length - 1] % w <= 1 && Math.abs((i / w | 0) - (l[l.length - 1] / w | 0)) < 3) l.push(i); else runs.push([i]); }
-    if (runs.length > 1) { const most = Math.max(...runs.map(l => l.length)); if (most > 2) queue = runs.filter(l => l.length === most)[0]; }
+    const runs = [], arches = []; for (const i of [...queue].sort((a, b) => a % w - b % w)) { const l = runs[runs.length - 1]; if (l && i % w - l[l.length - 1] % w <= 1 && Math.abs((i / w | 0) - (l[l.length - 1] / w | 0)) < 3) l.push(i); else runs.push([i]); }
+    if (runs.length > 1) { const most = Math.max(...runs.map(l => l.length)); if (most > 2) { const main = runs.find(l => l.length === most), X = main.reduce((v, i) => v + i % w, 0) / most, m0 = Math.min(...main.map(i => i % w)) - 1, m1 = Math.max(...main.map(i => i % w)) + 1; queue = main;
+      if (owned()) for (const l of runs) {
+        if (l === main || l.length > 2) continue; let i = l[0]; const fx = i % w, fy = i / w | 0; for (let go = true; go;) { go = false; for (const d of [-w, -w + 1, -w - 1]) if (mine.has(i + d) && Math.abs((i + d) % w - fx) < 7) { i += d; go = true; break; } }
+        const ty = i / w | 0, side = fx < X ? -1 : 1, edge = side < 0 ? m0 : m1; if (fy - ty < 2 || side * (fx - edge) < 1) continue;
+        arches.push([X, edge, fx, fy, ty]); for (const j of [...mine.keys()]) { const x = j % w; if ((j / w | 0) >= ty - 1 && side * (x - edge) > 0 && side * (x - fx) < 3) mine.delete(j); }
+      } } }
     for (const i of queue) mine.set(i, 0); for (let k = 0; k < queue.length; k++) for (const d of near) { const j = queue[k] + d; if (mine.get(j) === -1) { mine.set(j, mine.get(queue[k]) + 1); queue.push(j); } }
     // each step of the way up in connected pieces; a piece hangs on the one below that it touches most
     const nodes = [], of = new Map(), band = i => mine.get(i) / STEP | 0;
@@ -77,13 +87,16 @@ export function makeTrunks() {
     }
     for (let k = nodes.length - 1; k >= 0; k--) { const o = nodes[k]; if (o.up) o.up.size += o.size; o.far = Math.max(1, ...o.kids.map(c => c.far + 1)); }
     const slot = place(group, p, pix);
+    for (const [X, edge, fx, fy, ty] of arches) { const a = edge + 0.5, b = fx + 0.5, d = b - a, tall = fy - ty; strip([[(X + a) / 2 + 0.25, ty - tall * 0.22], [a + d * 0.3, ty - tall * 0.05], [a + d * 0.68, ty + tall * 0.16], [a + d * 0.92, ty + tall * 0.5], [b, fy + 0.4], [b + d * 0.04, fy + 2.2]], [0.62, 0.56, 0.5, 0.46, 0.44, 0.3], slot, 0); }
     const lines = []; let joint = null, close = 82; if (!queue.some(i => mine.get(i) === 0 && i + w < w * h && pix[(i + w) * 4 + 3] >> 5 === 1 && !drawn.has(i + w))) for (const i of queue) { if (mine.get(i)) break; for (let y = -3; y <= 9; y++) for (let x = -8; x <= 8; x++) if (x * x + y * y < close && drawn.has(i + y * w + x)) { close = x * x + y * y; joint = { x: i % w + x + 0.5, y: (i / w | 0) + y + 0.5 }; } }
     const follow = (node, from) => {
       const line = from ? [from] : []; while (node) { line.push(node); const kids = node.kids.sort((a, b) => b.far * b.n ** 0.5 - a.far * a.n ** 0.5); for (const c of kids.slice(1)) if (c.far > 1) follow(c, node); node = kids[0]; }
       if (line.length > 1) lines.push({ line, root: !from });
     };
     for (const o of nodes) if (!o.up) follow(o, null); if (joint) for (const l of lines) if (l.root) { l.root = false; l.trunk = true; l.line.unshift({ ...joint, n: l.line[0].n, r: Math.max(0.5, l.line[0].n / STEP / 2) }); }
+    const under = arches.length ? Math.min(...arches.map(a => a[4])) - 1 : 1e9;
     for (const { line, root, trunk } of lines) {
+      if (!root && !trunk && line.every(o => o.y > under)) continue;      // the rest of an arch that another plant cuts off
       let r = line.map(o => Math.max(0.42, o.n / STEP / 2)); r = r.map((v, k) => [r[Math.max(0, k - 1)], v, r[Math.min(r.length - 1, k + 1)]].sort((a, b) => a - b)[1]);
       if (!root) r[0] = Math.min(line[0].r || 9, r[1] * 1.15); if (root && r.length > 3) r[0] = Math.max(r[1], Math.min(r[0], r[1] * 1.3));
       for (let k = 1; k < r.length; k++) r[k] = Math.min(r[k], r[k - 1]); for (let t = 0; t < 3; t++) r = r.map((v, k) => k && k < r.length - 1 ? (r[k - 1] + 2 * v + r[k + 1]) / 4 : v);
