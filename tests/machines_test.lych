@@ -548,3 +548,28 @@ test "the end of a rope takes only what it touches, whatever else is there" {
 			assert s.bodies[k].to == to }
 	}
 }
+
+test "the hinge of the playground stays open: one leaf hangs, one lies on its ledge" {
+	s := lab_make("playground", 512, 288, 1)
+	for round in 0..4 {
+		leaves := filter(s.bodies, b => b.kind == HINGE)
+		assert len(leaves) == 2
+		left := leaves[0]
+		right := leaves[1]
+		print("tick ${s.tick}: leaves at ${left.x},${left.y} and ${right.x},${right.y}, still ${left.still} ${right.still}\n")
+		// The pin is at 386, a leaf is 20 long; its middle is 10 away from the pin.
+		assert right.x > 392.0 && right.x < 395.5
+		if round > 0 { assert abs(left.x - 386.0) < 3.0 && left.still > 20 && right.still > 20 }
+		_run(s, 400)
+	}
+}
+
+test "line ends of Windows change nothing in the tables of bodies and scenes" {
+	q := columns("Balão|borracha|.0008|.5|.5|6|0|0|90\r")
+	assert len(q) == 9 && q[8] == "90"
+	s := _room(M_CONCRETO)
+	for kind in 0..KINDS { assert !contains(body_name(kind), "\r") }
+	body_new(s, 5, 40.0, 60.0)
+	assert s.bodies[0].pop == 90.0
+	assert !contains(data_labs(), "\r")
+}

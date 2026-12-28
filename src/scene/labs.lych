@@ -12,7 +12,7 @@ import "drop.lych"
 
 // key | name | size | description
 fn data_labs() str {
-	return "laboratorio|Laboratório|480x272|Bancada com metais, ácidos, água, sais e fogo para misturar à vontade.
+	return replace("laboratorio|Laboratório|480x272|Bancada com metais, ácidos, água, sais e fogo para misturar à vontade.
 vulcao|Vulcão|896x352|A lava sobe pela chaminé, encontra o mar e vira obsidiana.
 reator|Reator nuclear|448x272|Barras de urânio em água, com bronze de cádmio para frear. Tire as barras com cuidado.
 circuito|Circuito elétrico|448x256|Bateria, solar, interruptor, lâmpadas, resistência, eletrólise e detonador.
@@ -25,7 +25,7 @@ aquario|Aquário|192x112|Poucos bichos, vistos de perto, num mundo fechado em vi
 aquario_recife|Aquário de recife|240x144|Rocha viva, corais e quarenta bichos pequenos: cada um com seu jeito de nadar, comer e se esconder.
 aquario_amazonico|Aquário amazônico|240x144|Cardumes de neons e rodóstomos entre plantas vermelhas, troncos e um gramado submerso.
 playground|Parque da física|512x288|Roda d'água, alavanca, mola, roldana, dobradiça e carrinho, com caixas, bolas, água, óleo e mercúrio para mexer.
-vazio|Vazio|512x288|Um mundo vazio, só seu."
+vazio|Vazio|512x288|Um mundo vazio, só seu.", "\r", "")      // whatever line ends the file has
 }
 
 fn lab_make(key str, w int, h int, seed int) World {
@@ -393,7 +393,13 @@ fn _playground(s World) {
 		body_new(s, [ROPE, CHAIN][k], x, float(h - 137))
 	}
 	body_new(s, PULLEY, 344.0, float(h - 128))
+	// One leaf hangs, the other lies with its end on a ledge of the post: so it reads as a hinge.
+	box(s, M_ACO, 394, h - 123, 407, h - 121, 20.0)
 	body_new(s, HINGE, 386.0, float(h - 137) + 0.5)
+	leaf := s.bodies[len(s.bodies) - 1]
+	leaf.a = 0.6
+	leaf.x = 386.0 + 10.0 * fast_cos(leaf.a)
+	leaf.y = float(h - 137) + 0.5 + 10.0 * fast_sin(leaf.a)
 	body_new(s, 8, 180.0, float(h - 90))
 	body_new(s, 5, 480.0, float(h - 60))
 }

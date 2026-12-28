@@ -26,7 +26,10 @@ const MAX_BODIES = 160
 const WEIGHT = 0.09         // cells per tick² at 9.8 m/s²
 const FAST = 5.0
 
-fn _line(kind int) []str { return split(split(data_bodies(), "\n")[clampi(kind, 0, ALL_KINDS - 1)], "|") }
+fn _line(kind int) []str { return columns(split(data_bodies(), "\n")[clampi(kind, 0, ALL_KINDS - 1)]) }
+
+// The columns of a line of a table. A file saved with the line ends of Windows leaves a "\r" at the end.
+fn columns(line str) []str { return split(trim_end(line), "|") }
 
 fn body_name(k int) str { return _line(k)[0] }
 
