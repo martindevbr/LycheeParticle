@@ -95,7 +95,7 @@ export function makeOverlay(canvas, plants, under_) {
     }
 
     const webs = (now.info.webs || []).filter(w => seen((w[0] + w[2]) / 2, (w[1] + w[3]) / 2, 32)), nests = (now.info.nests || []).filter(n => seen(n[0], n[1], 6)), glow = (x, y) => light(x, y, false);
-    if (nests.length) { place(0, 0, z, z); drawNests(g, nests, glow); }
+    if (nests.length) { place(0, 0, z, z); const earth = n => { if (n[2] < 4) return n; let y = n[1] - 2 | 0; while (y < n[1] + 7 && !(cell(n[0], y) === 1 && cell(n[0], y + 1) === 1 && cell(n[0] - 1, y + 1) === 1 && cell(n[0] + 1, y + 1) === 1)) y++; return [n[0], y - 0.2, ...n.slice(2)]; }; drawNests(g, nests.map(earth), glow, z, calm.matches ? 0 : seconds); }
     if (webs.length) { place(0, 0, z, z); drawWebs(g, webs, z, glow, calm.matches ? 0 : seconds, now.info.wind || 0); }
 
     let count = 0; spent = 0; const ms = clamp(time - painted, 0, 60), ease = t => 1 - Math.exp(-ms / t); painted = time;

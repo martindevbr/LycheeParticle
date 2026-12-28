@@ -98,23 +98,27 @@ export function makeTrunks() {
     const under = arches.length ? Math.min(...arches.map(a => a[4])) - 1 : 1e9;
     for (const { line, root, trunk } of lines) {
       if (!root && !trunk && line.every(o => o.y > under)) continue;      // the rest of an arch that another plant cuts off
+      if (!root && !trunk && line.length < 6) { const a = line[0], b = line[line.length - 1]; if (Math.hypot(b.x - a.x, b.y - a.y) < 4.5 + (a.r || a.n / STEP / 2)) continue; }      // a lump on the side of a thick bough, not a branch
       let r = line.map(o => Math.max(0.42, o.n / STEP / 2)); r = r.map((v, k) => [r[Math.max(0, k - 1)], v, r[Math.min(r.length - 1, k + 1)]].sort((a, b) => a - b)[1]);
       if (!root) r[0] = Math.min(line[0].r || 9, r[1] * 1.15); if (root && r.length > 3) r[0] = Math.max(r[1], Math.min(r[0], r[1] * 1.3));
       for (let k = 1; k < r.length; k++) r[k] = Math.min(r[k], r[k - 1]); for (let t = 0; t < 3; t++) r = r.map((v, k) => k && k < r.length - 1 ? (r[k - 1] + 2 * v + r[k + 1]) / 4 : v);
       let P = line.map(o => [o.x, o.y]); for (let t = 0; t < 4; t++) P = P.map((q, k) => k && k < P.length - 1 ? [(P[k - 1][0] + 2 * q[0] + P[k + 1][0]) / 4, (P[k - 1][1] + 2 * q[1] + P[k + 1][1]) / 4] : q);
       line.forEach((o, k) => { if (!o.r) { o.r = r[k]; o.x = P[k][0]; o.y = P[k][1]; } }); const ends = !root || line.length > 2; if (ends) r[r.length - 1] *= 0.55;
-      if (root) P[0][1] = Math.max(P[0][1] + STEP / 2 + 0.5, Math.min(low + 1.8, P[0][1] + r[0] * 1.2));      // the foot reaches the lowest wood, also on a slope
-      if (root && r[0] > 2.5) P[0][0] = P[1][0] = (P[0][0] + P[1][0]) / 2;      // and a wide one stands level
+      // The foot ends on the ground at its left and at its right separately, as a slope wants it.
+      let feet = null; if (root) {
+        const R = r[0] + 0.2, start = P[0][1], land = x => { x = Math.max(0, Math.min(w - 1, x | 0)); for (let y = Math.max(0, start - 9 | 0); y < Math.min(h, start + 14); y++) { const a = pix[(y * w + x) * 4 + 3]; if (a >> 5 === 1 && a !== WOOD) return y + 0.7; } return low + 1.4; };
+        feet = [land(P[0][0] - R * 0.9), land(P[0][0] + R * 0.9)]; const most = 1.6 * R + 1.5, mid = land(P[0][0]); feet = feet.map(y => Math.max(mid - most, Math.min(mid + most, y))); const top = Math.min(...feet) - 0.6; P[0][1] = (feet[0] + feet[1]) / 2;
+        while (P.length > 2 && P[1][1] > top) { P.splice(1, 1); r.splice(1, 1); } if (P[1][1] > top) P[1][1] = top - 0.4;
+      }
       if (root || trunk) { if (p.shape === "conifer") axes.push({ p, owner: owned() ? ownerOf(group[0]) : 0, x: P.map(q => q[0]), y: P.map(q => q[1]), top: P[P.length - 1][1], foot: P[0][1] }); }
       if (root && r[0] > 0.8 && stands(P[0], r[0], pix, w, h)) {
-        const under = x => { x |= 0; for (let y = P[0][1] - 5 | 0; y < P[0][1] + 8; y++) { if (x < 0 || x >= w || y < 0 || y >= h) return null; const a = pix[(y * w + x) * 4 + 3]; if (a >> 5 === 1 && a !== WOOD) return y; } return null; }, R = Math.min(r[0], 2.6), first = P[0][1];
-        const mid = under(P[0][0]); const gap = pix[(Math.min(h - 1, first + 0.6 | 0) * w + (P[0][0] | 0)) * 4 + 3] >> 5; if (mid !== null && mid > first + 0.5 && (gap === 0 || gap === 3)) { P.unshift([P[0][0], mid + 1]); r.unshift(r[0] * 1.05); }      // where the soil has slid away the foot goes on down
+        const under = x => { x |= 0; for (let y = P[0][1] - 5 | 0; y < P[0][1] + 8; y++) { if (x < 0 || x >= w || y < 0 || y >= h) return null; const a = pix[(y * w + x) * 4 + 3]; if (a >> 5 === 1 && a !== WOOD) return y; } return null; }, R = Math.min(r[0], 2.6);
         for (const side of [-1, 1]) for (const o of [0.55, 1]) {      // roots run out from the foot, each down to the ground on its side
-          const y = first, x = P[0][0] + side * (r[0] - R), X = x + side * R * (1.3 + o * 1.3), to = under(X), end = to === null ? y + 0.9 : to + 0.6, drop = end - y - 0.9; strip([[x + side * R * 0.35 * o, y - R * 2.1 * o], [x + side * R * 0.9 * o, y - R * 0.7 * o + drop * 0.25], [x + side * R * (1.0 + o * 0.6), y + 0.1 + drop * 0.65], [X, end]], [R * 0.45, R * 0.38, R * 0.28, 0.12], slot, 0);
+          const y = feet[side < 0 ? 0 : 1] - 0.7, x = P[0][0] + side * (r[0] - R), X = x + side * R * (1.3 + o * 1.3), to = under(X), end = to === null ? y + 0.9 : to + 0.6, drop = end - y - 0.9; strip([[x + side * R * 0.35 * o, y - R * 2.1 * o], [x + side * R * 0.9 * o, y - R * 0.7 * o + drop * 0.25], [x + side * R * (1.0 + o * 0.6), y + 0.1 + drop * 0.65], [X, end]], [R * 0.45, R * 0.38, R * 0.28, 0.12], slot, 0);
         }
       }
       const n = P.length - 1, R = r[n]; if (ends && R > 0.7 && n > 0) { const l = Math.hypot(P[n][0] - P[n - 1][0], P[n][1] - P[n - 1][1]) || 1, u = (P[n][0] - P[n - 1][0]) / l, v = (P[n][1] - P[n - 1][1]) / l; for (const [far, wide] of [[0.5, 0.85], [0.85, 0.55], [1, 0.15]]) { P.push([P[n][0] + u * R * far, P[n][1] + v * R * far]); r.push(R * wide); } }      // a thick end is round
-      strip(P, r, slot, root ? 0.5 * Math.min(1, 2.2 / r[0]) : 0);
+      strip(P, r, slot, root ? 0.28 * Math.min(1, 2.2 / r[0]) : 0, feet);
     }
   }
 
@@ -122,13 +126,14 @@ export function makeTrunks() {
   function stands([x, y], r, pix, w, h) { const far = Math.ceil(r + 4), Y = Math.min(h - 1, y + 3 | 0); let n = 0; for (let d = -far; d <= far; d++) { const X = (x | 0) + d; if (X < 0 || X >= w || pix[(Y * w + X) * 4 + 3] >> 5 === 1) n++; } return n > far * 1.4; }
 
   // One line as a ribbon of triangles, through a smooth curve of its points.
-  function strip(P, r, slot, flare) {
+  function strip(P, r, slot, flare, feet) {
     const pts = []; let along = 0;
     for (let k = 0; k < P.length - 1; k++) { const a = P[Math.max(0, k - 1)], b = P[k], c = P[k + 1], d = P[Math.min(P.length - 1, k + 2)]; for (let q = 0; q < 3 || k === P.length - 2 && q === 3; q++) { const t = q / 3, m = i => 0.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t * t * t), o = [m(0), m(1), r[k] + (r[k + 1] - r[k]) * t], l = pts[pts.length - 1]; if (l) along += Math.hypot(o[0] - l[0], o[1] - l[1]); o[2] *= 1 + flare * Math.exp(-along / (r[0] * 1.2)); o.push(along); pts.push(o); } }
     const need = (used + pts.length * 6) * FLOATS; if (data.length < need) { const more = new Float32Array(need * 2); more.set(data); data = more; }
     let old = null; pts.forEach((q, k) => {
       const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, R = q[2], wide = R + 0.2, u = wide / R, angle = Math.atan2(ny, nx);
       const L = [q[0] - nx * wide, q[1] - ny * wide, -u, q[3], R, angle, slot], Q = [q[0] + nx * wide, q[1] + ny * wide, u, q[3], R, angle, slot];
+      if (feet && !k) { L[1] = feet[0]; Q[1] = feet[1]; }
       if (old) for (const c of [old[0], old[1], L, old[1], Q, L]) { data.set(c, used * FLOATS); used++; } old = [L, Q];
     });
   }
