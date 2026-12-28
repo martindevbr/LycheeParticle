@@ -249,6 +249,10 @@ fn _things(s World, o _Shift) {
 		m.x += dx
 		m.y += dy
 	}
+	for r in s.rifts {
+		r.x += int(dx)
+		r.floor += int(dy)
+	}
 	for m in s.meteors {
 		m.x += dx
 		m.y += dy
@@ -281,7 +285,7 @@ fn _things(s World, o _Shift) {
 		f.y += dy
 	}
 	for r in s.rays {
-		r.x += dx
+		r.x += int(dx)
 		r.y += dy
 	}
 	for l in s.labels {

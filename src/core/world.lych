@@ -85,6 +85,7 @@ struct Animal {
 	load int         // ants: material it carries home; bees: flowers since the last visit to the nest
 	turned int       // tick of its last turn, and how many short ones before it
 	turns int
+	keen int         // tick up to which it is after food that was given to it
 }
 
 struct Web {
@@ -305,6 +306,32 @@ struct Meteor {
 	sea int          // ticks since it went into deep water, 0 before
 }
 
+// A crack in the ground out of which lava comes for a while.
+struct Rift {
+	x int
+	floor int        // the row of the ground before it opened
+	left int         // ticks
+}
+
+// Food that a person threw in (life/bait.lych).
+struct Bait {
+	x float
+	y float
+	left int
+}
+
+// A hook on a line, held by a person.
+struct Hook {
+	on bool
+	x float
+	y float
+	tx float         // where the hand wants it
+	ty float
+	fish int         // id of who hangs on it, 0 for none
+	pull float       // how hard the line is pulled now, 0 to 1
+	rest int         // ticks until the next one dares
+}
+
 struct World {
 	w int
 	h int
@@ -448,6 +475,9 @@ struct World {
 	rock []int       // columns: the tick up to which the piece that stands on the floor there is known to be landscape (phys/fall.lych)
 	meteors []Meteor // on their way down (phys/meteor.lych)
 	germ_craft []int // what each species of microbe does to its place (life/craft.lych)
+	rifts []Rift     // open cracks (phys/volcano.lych)
+	baits []Bait     // food that was given (life/bait.lych)
+	hook Hook
 }
 
 fn world_new(w int, h int, seed int) World {

@@ -348,13 +348,7 @@ fn _event(a App, k str, x float, y float) {
 	else if k == "terremoto" { start_quake(s) }
 	else if k == "tornado" { start_tornado(s, int(x)) }
 	else if k == "vulcao" {
-		for yy in s.h - 40..s.h - 2 { for xx in int(x) - 10..int(x) + 11 { if inside(s, xx, yy) { put(s, yy * s.w + xx, M_BASALTO, 1500.0) } } }
-		for q in 0..4 { explode(s, int(x) + rnd(s) % 9 - 4, s.h - 44 - q * 22, 60.0) }
-		top := 4
-		while top < s.h - 4 && s.ph[top * s.w + int(x)] == GAS { top += 1 }
-		for yy in top..s.h - 40 { for xx in int(x) - 3..int(x) + 4 { if inside(s, xx, yy) { put(s, yy * s.w + xx, M_BASALTO, 1400.0) } } }
-		for q in 0..160 { i := cell_at(s, x + between(s, -24.0, 24.0), float(top) - rndf(s) * 40.0)
-			if s.m[i] == M_AR { put(s, i, M_GAS_VULC, 300.0) } }
+		rift_new(s, int(x))
 		say(s, "erupcao${s.tick}", "Uma fenda se abriu e a lava está subindo.")
 	}
 	else if k == "tsunami" {

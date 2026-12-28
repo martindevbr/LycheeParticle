@@ -53,8 +53,8 @@ test "water and carbon dioxide put fire out" {
 			if gas == 1 { for c in 0..s.cn { s.o2[c] = 0.1 } }
 			fire_run(s, 400)
 			if _flames(s) > 0 && (gas == 1 || s.mats.dens[id] >= 1.0) { append(bad, "${s.mats.key[id]}: ${_flames(s)} flames, gas ${gas}") }
-			// Fat, wax and foam swim up and go on burning on the water, sugar dissolves in it, soot clouds it.
-			if gas == 0 && (s.mats.dens[id] < 1.0 && s.mats.mp[id] < s.mats.ign[id] || s.mats.dens[id] < 0.1 || s.mats.loose[id] > 0.0 || id == M_ACUCAR) { continue }
+			// Fat, wax, foam and cotton swim up and go on burning on the water where they stay dry, sugar dissolves in it, soot clouds it.
+			if gas == 0 && (s.mats.dens[id] < 1.0 && s.mats.mp[id] < s.mats.ign[id] || s.mats.dens[id] < 0.25 || s.mats.loose[id] > 0.0 || id == M_ACUCAR) { continue }
 			if fire_stuff(s) < was * 3 / 4 { append(bad, "${s.mats.key[id]}: ${was} > ${fire_stuff(s)} after it was put out, gas ${gas}") }
 		}
 	}

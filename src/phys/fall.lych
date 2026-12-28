@@ -80,7 +80,8 @@ fn _pieces(s World, move bool) {
 			for i in y * w + bx..y * w + bx + 16 {
 				if ph[i] != RIGID || s.mark[i] >= first { continue }
 				// Only a block with something light under it can fall, with a liquid over it rise.
-				if ph[i + w] == RIGID || ph[i + w] == POWDER { if ph[i - w] != LIQUID { continue } }
+				// One on grains or on a stalk is looked at now and then: these may be too weak for it.
+				if ph[i + w] == RIGID || ph[i + w] == POWDER { if ph[i - w] != LIQUID && !(move && (s.tick + b) & 7 == 0 && (ph[i + w] == POWDER || is_plant_cell(s, i + w))) { continue } }
 				if !often && s.mv[i] < s.tick - 1 { continue }
 				if is_block(s, i) && (!move || s.held[i] == 0) { _piece(s, i, first, move) }
 			}
@@ -181,6 +182,7 @@ fn _piece(s World, start int, first int, move bool) {
 		if len(p.carry) == 0 { for c in p.cells { s.held[c] = 1 } }
 		return
 	}
+	if len(p.carry) > 0 && !p.grip && _gives(s, p, now) { return }
 	if p.wet && _swim(s, p, now) { return }
 	if len(p.carry) > 0 {
 		load := _load(s, p, first, now)
@@ -189,14 +191,168 @@ fn _piece(s World, start int, first int, move bool) {
 			return
 		}
 	}
-	// Leaves and stalks give way to what is heavy.
-	firm := make([]int, 0)
-	for j in p.carry {
-		if is_plant_cell(s, j) && s.mats.hard[s.m[j]] < 10.0 && p.mass > float(len(p.carry)) * 3.0 { shatter(s, j) }
-		else { append(firm, j) }
+	if len(p.carry) == 0 { _drop(s, p, now) } else if !p.grip && !_snap(s, p) { _tip(s, p, now, p.carry) }
+}
+
+const HARDY = 20.0       // the pull at the edge of a row that breaks a brittle stuff, over its hardness
+
+// A heavy top on a thin neck: the row that has to bear more than its stuff can breaks to grains.
+fn _snap(s World, p Piece) bool {
+	if p.mass < 300.0 || p.y1 - p.y0 < 4 { return false }
+	w := s.w
+	n := p.y1 - p.y0 + 1
+	mass := make([]float, n)
+	mx := make([]float, n)
+	wide := make([]int, n)
+	lo := make([]int, n, w)
+	hi := make([]int, n)
+	hard := make([]float, n, 1000000.0)
+	for c in p.cells {
+		k := c / w - p.y0
+		q := _weight(s, c)
+		mass[k] += q
+		mx[k] += q * float(c % w)
+		wide[k] += 1
+		lo[k] = min(lo[k], c % w)
+		hi[k] = max(hi[k], c % w)
+		if s.mats.brit[s.m[c]] { hard[k] = min(hard[k], s.mats.hard[s.m[c]]) }
 	}
-	if len(p.carry) == 0 { _drop(s, p, now) }
-	else if len(firm) == len(p.carry) && !p.grip { _tip(s, p, now, firm) }
+	over := 0.0
+	turn := 0.0
+	worst := 1.0
+	at := -1
+	for k in 0..n {
+		if over > 300.0 && hard[k] < 100000.0 {
+			arm := abs(turn / over - float(lo[k] + hi[k]) * 0.5)
+			pull := (over / float(wide[k]) + 6.0 * over * arm / float(wide[k] * (hi[k] - lo[k] + 1))) * s.gravity / 9.8
+			if pull / (hard[k] * HARDY) > worst {
+				worst = pull / (hard[k] * HARDY)
+				at = k
+			}
+		}
+		over += mass[k]
+		turn += mx[k]
+	}
+	if at < 0 { return false }
+	for c in p.cells { if c / w == p.y0 + at { shatter(s, c) } }
+	return true
+}
+
+test "a heavy head breaks a thin neck, a thick one carries it" {
+	for thick in [1, 12] {
+		s := world_new(96, 96, 3)
+		hold_all(s)
+		id := s.mats.by_key["calcario"]
+		for y in 40..95 { for x in 48..48 + thick { put(s, y * 96 + x, id, 20.0) } }
+		for y in 20..40 { for x in 40..70 { put(s, y * 96 + x, id, 20.0) } }
+		for k in 0..300 {
+			s.tick += 1
+			move_step(s)
+			fall_step(s)
+		}
+		stands := s.m[25 * 96 + 50] == id
+		assert stands == (thick == 12)
+	}
+}
+
+const BEARS = 5.0        // the weight over one cell that loose grains bear without going aside
+const ASIDE = 40
+
+// What is under a piece and too weak for its weight goes away: stalks break, grains are pressed aside where the
+// heap has an end near by, and through to the water when they only float. A wide bed of sand holds.
+fn _gives(s World, p Piece, now int) bool {
+	w := s.w
+	weight := p.mass
+	if p.wet { weight -= float(len(p.cells)) }      // the water bears its part
+	each := weight / float(len(p.carry))
+	if each < 3.0 { return false }
+	// One firm place under it is enough: nothing gives then but stalks.
+	firm := false
+	for j in p.carry { if s.ph[j] == RIGID && !is_plant_cell(s, j) && !(_earth(s.m[j]) && s.held[j] == 0) { firm = true } }
+	gave := false
+	for j in p.carry {
+		if is_plant_cell(s, j) {
+			if s.mats.hard[s.m[j]] < 10.0 || each > 60.0 && s.mats.hard[s.m[j]] < 40.0 {
+				shatter(s, j)
+				gave = true
+			}
+			continue
+		}
+		loose := s.ph[j] == POWDER
+		if !loose && !(s.ph[j] == RIGID && _earth(s.m[j]) && each > 30.0 && s.held[j] == 0) || each < BEARS || firm { continue }
+		if loose {
+			low := j
+			for k in 0..60 { if low < s.n - 2 * w && s.ph[low] == POWDER { low += w } }
+			if s.ph[low] == LIQUID && _weight(s, j) < s.mats.dens[s.m[low]] * 1.05 {
+				swap_cells(s, j, low)
+				wake(s, j)
+				wake(s, low)
+				gave = true
+				continue
+			}
+		}
+		reach := ASIDE
+		if !loose { reach = 6 }
+		for k in 1..reach {
+			o := 0
+			for side in [-1, 1] {
+				q := j + side * k
+				if q / w != j / w || !_fluid(s, q) || !_open_row(s, j, side, k, now) { continue }
+				// Out from under it, or down: so it ends.
+				if _fluid(s, q + w) || q % w < p.x0 || q % w > p.x1 { o = q }
+			}
+			if o == 0 { continue }
+			if !loose { s.ph[j] = POWDER }
+			swap_cells(s, j, o)
+			wake(s, j)
+			wake(s, o)
+			gave = true
+			break
+		}
+	}
+	if !gave { return false }
+	_wake_piece(s, p)
+	// At once, before the grains come back.
+	if _room_wet(s, p, now) {
+		_shift(s, p, now, w)
+		_speed(s, p, 200)
+	}
+	return true
+}
+
+// Only grains, fluids or weak stalks between a grain and the free place beside.
+fn _open_row(s World, j int, side int, far int, now int) bool {
+	for k in 1..far {
+		q := j + side * k
+		if s.ph[q] == RIGID && !is_plant_cell(s, q) && !(_earth(s.m[q]) && s.held[q] == 0) { return false }
+	}
+	return true
+}
+
+test "a heavy stone goes through a skin of ash and breaks the weed under it" {
+	s := world_new(96, 96, 4)
+	hold_all(s)
+	for y in 40..95 { for x in 1..95 { put(s, y * 96 + x, M_AGUA, 20.0) } }
+	for y in 36..40 { for x in 1..95 { put(s, y * 96 + x, M_CINZA, 20.0) } }
+	for x in [40, 46, 52] { for y in 75..95 {
+		put(s, y * 96 + x, M_ALGA, 20.0)
+		s.ph[y * 96 + x] = RIGID
+	} }
+	id := s.mats.by_key["rubi"]
+	for y in 12..26 { for x in 38..56 { put(s, y * 96 + x, id, 20.0) } }
+	for k in 0..900 {
+		s.tick += 1
+		move_step(s)
+		fall_step(s)
+	}
+	low := 0
+	n := 0
+	for i, m in s.m { if m == id {
+		low = max(low, i / 96)
+		n += 1
+	} }
+	assert n == 252
+	assert low >= 90
 }
 
 // What the piece lies on, when all of that lies on the piece itself: snow in a ring, a stone in a box.
@@ -456,7 +612,12 @@ fn _swim(s World, p Piece, now int) bool {
 	if level < 0 {
 		// As wide as its tank.
 		if resting { return false }
-		return p.mass <= dens * float(len(p.cells))
+		if p.mass <= dens * float(len(p.cells)) { return true }
+		// Under a skin of grains no level is seen: what it takes the place of comes up behind it.
+		if _under_grains(s, p) && _room_wet(s, p, now) { _shift(s, p, now, w) }
+		else { return false }
+		_speed(s, p, 200)
+		return true
 	}
 	// Below the level all counts that the liquid cannot enter: the air in a hull as well.
 	push := 0.0
@@ -489,6 +650,16 @@ fn _swim(s World, p Piece, now int) bool {
 	for k in 0..min(2, _steps(s, v)) { if !_sink(s, p, now, level) { break } }
 	_speed(s, p, v)
 	if p.v > 300 && p.y0 <= level + 1 { splash(s, (p.x0 + p.x1) / 2, level, float(p.v) / 256.0 * min(1.0, 0.4 + p.mass * 0.02), wide / 2) }
+	return true
+}
+
+fn _under_grains(s World, p Piece) bool {
+	for c in p.cells { for j in [c - 1, c + 1, c - s.w] { if s.ph[j] == POWDER { return true } } }
+	return false
+}
+
+fn _room_wet(s World, p Piece, now int) bool {
+	for c in p.cells { if !_own(s, c + s.w, now) && !_fluid(s, c + s.w) { return false } }
 	return true
 }
 

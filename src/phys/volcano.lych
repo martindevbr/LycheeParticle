@@ -2,7 +2,11 @@
 // dark crust that breaks open here and there. Smoke rises all the time. Now and then a burst throws
 // lumps in arcs over the rim, and a tongue of lava runs down one flank until it is rock.
 import "../core/world.lych"
+import "blast.lych"
 import "fly.lych"
+import "fall.lych"
+import "heat.lych"
+import "move.lych"
 
 const MAGMA = 1240.0
 const MOST_OUT = 900         // cells of new rock around a crater; then it only throws lumps back into itself
@@ -165,4 +169,128 @@ fn _ground(s World, v Vent, x int) int {
 	y := max(2, v.y - 40)
 	while y < s.h - 2 && s.ph[y * s.w + clampi(x, 1, s.w - 2)] == GAS { y += 1 }
 	return y
+}
+
+// ---- a crack that opens anywhere ----
+
+const POURS = 800            // ticks that a crack gives lava
+const CONE = 46              // cells that its cone may grow
+
+fn _still_ground(s World, i int) bool { return s.ph[i] == RIGID && !(s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL) || s.ph[i] == POWDER }
+
+fn rift_new(s World, x0 int) {
+	if len(s.rifts) >= 4 { return }
+	x := clampi(x0, 14, s.w - 15)
+	floor := s.h - 4
+	while floor > 12 && (_still_ground(s, floor * s.w + x) || _still_ground(s, (floor - 3) * s.w + x)) { floor -= 1 }
+	floor += 1
+	for y in max(floor + 4, s.h - 40)..s.h - 2 { for xx in x - 10..x + 11 { put(s, y * s.w + xx, M_BASALTO, 1500.0) } }
+	for y in floor..s.h - 2 { for xx in x - 2..x + 3 { put(s, y * s.w + xx, M_BASALTO, 1400.0) } }
+	explode(s, x, floor, 60.0)
+	append(s.rifts, Rift{x: x, floor: floor, left: POURS})
+}
+
+fn rifts_step(s World) {
+	if len(s.rifts) == 0 { return }
+	left := make([]Rift, 0)
+	for r in s.rifts {
+		_pour(s, r)
+		r.left -= 1
+		if r.left > 0 { append(left, r) }
+	}
+	s.rifts = left
+}
+
+fn _pour(s World, r Rift) {
+	w := s.w
+	if r.x < 6 || r.x > w - 7 || r.floor < 8 || r.floor > s.h - 3 { return }
+	// The mouth climbs with the cone that the lava builds.
+	y := r.floor
+	while y > max(6, r.floor - CONE) && _filled(s, y * w + r.x) { y -= 1 }
+	// The way up to it stays molten.
+	for k in 0..5 {
+		row := y + 1 + rnd(s) % max(1, s.h - 4 - y)
+		for i in row * w + r.x - 1..row * w + r.x + 2 {
+			// What fell in melts too.
+			if s.m[i] != M_BASALTO && s.m[i] != M_OBSIDIANA && s.ph[i] != POWDER { continue }
+			s.m[i] = M_BASALTO
+			s.ph[i] = LIQUID
+			s.t[i] = MAGMA + 60.0
+			wake(s, i)
+		}
+	}
+	force := 0.35 + 0.65 * float(r.left) / float(POURS)
+	// In the sea it wells up quietly, now here and now there, and sets to pillows.
+	wet := y * w + r.x
+	if s.ph[wet] == LIQUID && s.m[wet] != M_BASALTO || s.m[wet] == M_AGUA {
+		for k in 0..2 { if rndf(s) < force { _pillow(s, r, y) } }
+		return
+	}
+	i := y * w + r.x + rnd(s) % 3 - 1
+	if s.m[i] != M_AR { return }
+	if s.tick % 2 == 0 {
+		put(s, i, M_BASALTO, 1060.0)
+		s.ph[i] = POWDER
+		throw_cell(s, i, (rndf(s) - 0.5) * 2.4 * force, -(1.2 + rndf(s) * 2.2) * force)
+	}
+	else if s.tick % 5 == 0 { put(s, i, M_BASALTO, MAGMA + 60.0) }
+	if s.tick % 7 == 0 && s.m[i - 4 * w] == M_AR { put(s, i - 4 * w, M_FUMACA, 260.0) }
+	wake(s, i)
+}
+
+// One cell of lava beside the mouth; the water that it takes the place of stands higher after that.
+fn _pillow(s World, r Rift, y int) {
+	w := s.w
+	// It rolls down the slope until this is gentle, so a cone grows and no chimney.
+	side := 1 - (rnd(s) & 1) * 2
+	x := r.x
+	i := _bed(s, x, y - 3)
+	for k in 0..70 {
+		if x + side < 2 || x + side > w - 3 { break }
+		j := _bed(s, x + side, i / w)
+		if j / w < i / w + 1 - (rnd(s) & 1) || rnd(s) % 12 == 0 { break }
+		x += side
+		i = j
+	}
+	if s.ph[i] != LIQUID || s.m[i] == M_BASALTO { return }
+	up := i
+	while up > 2 * w && s.m[up] != M_AR && (s.ph[up] == LIQUID || s.ph[up] == GAS) { up -= w }
+	if s.m[up] != M_AR { return }
+	swap_cells(s, i, up)
+	wake(s, up)
+	put(s, i, M_BASALTO, MAGMA + 60.0)
+	s.ph[i] = LIQUID
+	wake(s, i)
+}
+
+// The lowest free cell of a column from row y on.
+fn _bed(s World, x int, y int) int {
+	i := max(4, y) * s.w + x
+	while i < s.n - 3 * s.w && !_filled(s, i + s.w) { i += s.w }
+	return i
+}
+
+fn _filled(s World, i int) bool { return s.ph[i] == RIGID || s.ph[i] == POWDER && s.vel[i] < 200 && s.mv[i] < s.tick - 2 || s.ph[i] == LIQUID && s.m[i] == M_BASALTO }
+
+test "a crack under water builds a hill and leaves nothing hanging" {
+	s := world_new(160, 112, 5)
+	for y in 90..111 { for x in 1..159 { put(s, y * 160 + x, M_AREIA, 20.0) } }
+	for y in 30..90 { for x in 1..159 { put(s, y * 160 + x, M_AGUA, 20.0) } }
+	hold_all(s)
+	rift_new(s, 80)
+	for k in 0..1500 {
+		s.tick += 1
+		rifts_step(s)
+		heat_step(s)
+		move_step(s)
+		fall_step(s)
+	}
+	assert len(s.rifts) == 0
+	high := 0
+	for i in s.w..s.n - 2 * s.w {
+		if s.m[i] != M_BASALTO && s.m[i] != M_OBSIDIANA { continue }
+		if i / s.w < 90 { high += 1 }
+		assert i / s.w > 32
+	}
+	assert high > 0
 }

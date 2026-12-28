@@ -68,7 +68,7 @@ soda_po|Barrilha|Na2CO3|quimicos|P|2.5|851|1600|f0f0f2,ffe0c0,-|k=.03 fl=s|Carbo
 vinagre|Vinagre|C2H4O2|quimicos|L|1.01|-2|101|f0ead0,e8dca8,f0ecdc|k=.08 cap=2.4 fl=wo|Ácido acético diluído. Feito por bactérias a partir do álcool.
 leite|Leite|água+gordura+caseína|liquidos|L|1.03|-1|101|f8f6f0,f6f3ea,f0f0ec|k=.08 cap=2.4 fl=wo|Coalha com ácido e com bactérias.
 coalhada|Coalhada|caseína|vida|P|1.1|-|-|f4eed8,-,-|k=.03 ign=400 h=150 rate=2 to=fumaca ash=carvao fl=o rep=27|Leite que azedou.
-sabao|Sabão|C18H35NaO2|quimicos|P|1|230|-|bfe0d0,a8d8c4,-|k=.02 v=4 fl=s rep=34|Rompe a membrana das bactérias.
+sabao|Sabão|C18H35NaO2|quimicos|P|1.06|230|-|bfe0d0,a8d8c4,-|k=.02 v=4 fl=s rep=34|Rompe a membrana das bactérias.
 sulfurico|Ácido sulfúrico|H2SO4|quimicos|L|1.84|10|337|e8e8d0,d8d49a,f0f0e0|k=.08 v=3 fl=acwt|Tira a água do açúcar e deixa só carvão.
 nitrico|Ácido nítrico|HNO3|quimicos|L|1.5|-42|83|f0e8c0,ecd060,d88030|k=.07 fl=acwt|Ataca até cobre e prata.
 fluoridrico|Ácido fluorídrico|HF|quimicos|L|1.15|-35|105|e0f0f0,a8dcd8,e4f4f4|k=.07 fl=acwt|O ácido que dissolve vidro e areia.

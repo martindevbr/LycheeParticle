@@ -252,7 +252,7 @@ fn _touch(s World, i int, j int, id int, o int, r int) {
 				return
 			}
 		}
-		if o == M_AGUA && s.ph[i] != GAS && s.ax[j] > 0 && f & F_RULE != 0 && q.fl[s.ax[j]] & F_STRONG != 0 && _weak(s, i, j) { return }
+		if o == M_AGUA && s.ph[i] != GAS && s.ax[j] > 0 && f & F_RULE != 0 && (q.fl[s.ax[j]] & F_STRONG != 0 || q.loose[s.ax[j]] > 0.0 && q.form[s.ax[j]] == LIQUID) && _weak(s, i, j) { return }
 		if g & F_ACID != 0 {
 			if is_device(id) { _corrode(s, i, j) } else { in_acid(s, i, j) }
 			return

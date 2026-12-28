@@ -3,6 +3,8 @@
 import "../core/world.lych"
 import "fly.lych"
 
+const RAFT = 48             // cells over which a floating heap finds a lower place
+
 fn move_step(s World) {
 	fly_ready(s)
 	if len(s.drawn) != s.bn { s.drawn = make([]int, s.bn, 1) }
@@ -249,6 +251,44 @@ fn _blown(s World, i int, x int, y int, ease float) bool {
 	return false
 }
 
+// What floats has no ground to stand on: a heap of it runs out over the water until it is a skin one grain
+// thick, or as thin as the place allows. Under a heap water passes to where it stands lower.
+fn _adrift(s World, i int, x int, y int) bool {
+	w := s.w
+	side := 1 - (rnd(s) & 1) * 2
+	if s.ph[i + side] != GAS { side = -side }
+	if s.ph[i + side] != GAS { return false }
+	low := i + w
+	for k in 0..60 {
+		if low >= s.n - w || s.ph[low] != POWDER { break }
+		low += w
+	}
+	if s.ph[low] != LIQUID { return false }
+	thick := low - i > w
+	for q in 0..2 {
+		o := i
+		to := 0
+		for k in 1..RAFT {
+			o += side
+			if s.ph[o] != GAS { break }
+			under := s.ph[o + w]
+			if under == GAS || thick && under == LIQUID {
+				to = o
+				break
+			}
+		}
+		if to > 0 {
+			// Over a long way it glides, some cells at a time.
+			far := (to - i) * side
+			if far > 5 { to = i + side * 5 }
+			_go(s, i, to, x, y)
+			return true
+		}
+		side = -side
+	}
+	return false
+}
+
 // Archimedes: a floating heap goes down until the part of it under water weighs as much as the water it took
 // the place of. The level is seen at the nearest water beside its foot.
 fn _too_high(s World, i int) bool {
@@ -291,6 +331,7 @@ fn _powder(s World, i int, x int, y int, g float) {
 		return
 	}
 	if _behind(s, i, d, x, y) { return }
+	if s.mats.dens[s.m[i]] <= 1.01 && s.m[i] != M_AGUA && _adrift(s, i, x, y) { return }
 	if s.ph[d] == RIGID && s.m[d] > M_RAIZ && s.m[d] <= M_CORAL && s.m[i] != M_AGUA && _sift(s, i, x, y) { return }
 	if s.ph[d] == LIQUID && _sinks(s, i, d) {
 		if rnd(s) & 3 != 0 { _go(s, i, d, x, y) }
@@ -503,6 +544,19 @@ fn _drips(s World, i int) bool {
 	return j < s.n - s.w && s.ph[j] == GAS
 }
 
+// The weight of the grains and the water that stand over a cell.
+fn _head(s World, i int) float {
+	n := 0
+	weight := 0.0
+	o := i - s.w
+	while o > 0 && n < 40 && (s.ph[o] == POWDER || s.ph[o] == LIQUID) {
+		n += 1
+		weight += s.mats.dens[s.m[o]]
+		o -= s.w
+	}
+	return weight
+}
+
 fn _liquid(s World, i int, x int, y int, g float) {
 	w := s.w
 	if _blown(s, i, x, y, 0.35) { return }
@@ -530,6 +584,16 @@ fn _liquid(s World, i int, x int, y int, g float) {
 			return
 		}
 	}
+	// Under a floating heap it pushes through the grains to where the water stands lower.
+	if s.ph[i - w] == POWDER || s.ph[i - w] == LIQUID { for q in 0..2 {
+		if q == 1 { side = -side }
+		o := i + side
+		if s.ph[o] != POWDER || s.mats.dens[s.m[o]] >= s.mats.dens[s.m[i]] || s.ph[o + w] != LIQUID && s.ph[o + w] != POWDER { continue }
+		if _head(s, i) > _head(s, o) + 1.0 {
+			_go(s, i, o, x, y)
+			return
+		}
+	} }
 	// Along the surface to a place that is lower; thick liquids go there in small steps.
 	reach := 10 - thick
 	if reach < 1 { reach = 1 }

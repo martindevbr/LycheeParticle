@@ -211,6 +211,12 @@ fn gather(s World, w Work, a int, b Body, room float) {
 fn _firm(s World, i int) float {
 	id := s.m[i]
 	if id == M_AGUA { return 2.0 }
+	// Light grains that only float on a liquid.
+	if s.mats.dens[id] <= 1.05 {
+		low := i
+		for k in 0..30 { if low < s.n - 2 * s.w && s.ph[low] == POWDER { low += s.w } }
+		if s.ph[low] == LIQUID { return 1.0 }
+	}
 	if id == M_TERRA || id == M_HUMUS || id == M_ARGILA { return clampf(5.0 + float(90 - s.ax[i]) * 1.25, 5.0, 30.0) }
 	if i >= s.w && s.ph[i - s.w] == LIQUID { return 14.0 }
 	return 30.0

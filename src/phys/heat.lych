@@ -157,6 +157,11 @@ fn phase_change(s World, i int) {
 				if _wet_near(s, i) { s.m[i] = M_OBSIDIANA }
 			}
 			s.ph[i] = RIGID
+			// Lava that sets with nothing under it is a lump that falls, not a stone in the air.
+			if id == M_BASALTO || id == M_GRANITO {
+				under := i + s.w
+				if s.ph[under] == GAS || s.ph[under] == LIQUID && s.m[under] != id { s.ph[i] = POWDER }
+			}
 			wake(s, i)
 		}
 		else if t > q.bp[id] + 3.0 && rndf(s) < (t - q.bp[id]) * 0.004 { _boil(s, i, id) }
@@ -230,6 +235,7 @@ test "ice melts, water boils, lava becomes rock" {
 	for k in 0..200 { phase_change(s, a) }
 	assert s.ph[a] == GAS
 	b := 30 * 64 + 30
+	put(s, b + 64, M_GRANITO, 20.0)
 	put(s, b, M_BASALTO, 1300.0)
 	assert s.ph[b] == LIQUID
 	for k in 0..6000 { heat_step(s) }

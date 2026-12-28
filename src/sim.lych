@@ -34,6 +34,7 @@ fn sim_step(s World) {
 	if s.eclipse > 0 { s.eclipse -= 1 }
 	weather_step(s)
 	volcano_step(s)
+	rifts_step(s)
 	meteors_step(s)
 	heat_step(s)
 	move_step(s)

@@ -20,6 +20,14 @@ fn burn(s World, i int) {
 		if s.m[j] == M_AR || s.m[j] == M_FOGO || s.m[j] == 8 { air = j }
 	} }
 	if air < 0 && !own { return }
+	// Paper, wood, cotton: what soaks goes out where water touches it, also when it floats.
+	if !own && (s.ph[i] == RIGID || s.ph[i] == POWDER) && q.fl[id] & F_ORGANIC != 0 && q.mp[id] >= NEVER { for k in 0..4 {
+		j := near4(s, i, k)
+		if s.ph[j] != LIQUID || q.fl[s.m[j]] & F_WATERY == 0 { continue }
+		s.t[j] = min(99.0, s.t[j] + 4.0)
+		s.t[i] = min(s.t[i], 95.0)
+		return
+	} }
 	if own || s.o2[chunk_of(s, air)] >= O2_FIRE { _embers(s, i, id) }
 	if rnd(s) % 100 >= q.rate[id] { return }
 	rich := 1.0

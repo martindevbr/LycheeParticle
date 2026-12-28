@@ -300,7 +300,7 @@ fn _table(q Mats) {
 	q.tint[q.by_key["cobre_sulf"]] = 0x2f8fe0
 	q.tint[q.by_key["antibiotico"]] = 0x58b0e8
 	// Not dissolved but afloat in the water, which it makes cloudy until it settles.
-	for line in split("fuligem .2 17191e,cinza .3 8f8c86,amido .35 ece2ca,esporo .05 b8a890,argila .1 a8764e,caulim .12 e6e0d6,talco .1 dfe4e2,cal_hid .08 eceee6,magnesia .08 e8e8e8,guano .15 b8ae90,ferrugem .05 9c4a28,oxido_cromo .05 3c8450,terra .04 6a5038,humus .05 3a2c20,turfa .05 40301f,silte .15 a08c6c,cimento .12 a9a8a4,gesso .05 e4e2dc,bauxita .06 b4643c,leite 1 f2efe6,sangue 1 a01c22,mel 1 d08a20,glicerina 1 e8e8dc,etanol 1 c4dcea,metanol 1 c0d8ea,acetona 1 cfe0e6,sabao .4 cfe6de", ",") {
+	for line in split("fuligem .2 17191e,cinza .3 8f8c86,amido .35 ece2ca,esporo .05 b8a890,argila .1 a8764e,caulim .12 e6e0d6,talco .1 dfe4e2,cal_hid .08 eceee6,magnesia .08 e8e8e8,guano .15 b8ae90,ferrugem .05 9c4a28,oxido_cromo .05 3c8450,terra .04 6a5038,humus .05 3a2c20,turfa .05 40301f,silte .15 a08c6c,cimento .12 a9a8a4,gesso .05 e4e2dc,bauxita .06 b4643c,leite 1 f2efe6,sangue 1 a01c22,mel 1 d08a20,glicerina 1 e8e8dc,etanol 1 c4dcea,metanol 1 c0d8ea,acetona 1 cfe0e6,vinagre 1 e8dca8,citrico 1 e8e070,agua_oxi 1 c4d8ea,agua_sanit 1 d8e8a0,silicato 1 c8d8e0,sabao .8 cfe6de", ",") {
 		p := split(line, " ")
 		i := q.by_key[p[0]] or 0
 		q.loose[i] = parse_float(p[1]) or 0.0
