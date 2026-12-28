@@ -410,3 +410,141 @@ test "the playground is calm: all rests but the wheel, and that lights its lamp"
 	print("${restless} restless, ${lit} lamp cells lit\n")
 	assert restless <= 3 && lit > 0
 }
+
+// Who is tied to whom: the id, the kind of both, the joint and the length that the tie may have.
+struct Bond {
+	id int
+	kind int
+	to int
+	other int
+	joint int
+	long float
+}
+
+fn _by_id(s World, id int) ?Body {
+	for b in s.bodies { if b.id == id { return b } }
+	return none
+}
+
+fn _bonds(s World) []Bond {
+	out := make([]Bond, 0)
+	for b in s.bodies { if b.to != 0 {
+		o := _by_id(s, b.to) or continue
+		long := b.tie
+		if b.joint == J_HINGE { long = 1.0 }                       // its two halves of the pin
+		if b.joint == J_SPRING { long = 13.0 }
+		append(out, Bond{id: b.id, kind: b.kind, to: b.to, other: o.kind, joint: b.joint, long: long})
+	} }
+	return out
+}
+
+// How many ties are longer than they may be, or do not lead to the body they were made with.
+fn _wrong(s World, bonds []Bond, text str) int {
+	bad := 0
+	for k in bonds {
+		b := _by_id(s, k.id) or continue
+		o := _by_id(s, k.to) or continue
+		if b.to != k.to || b.kind != k.kind || o.kind != k.other || b.joint != k.joint {
+			print("${text}: ${body_name(k.kind)} ${k.id} was tied to ${k.to}, now to ${b.to}\n")
+			bad += 1
+		}
+	}
+	n := 0
+	rope := 0.0
+	for b in s.bodies { if b.to != 0 && _by_id(s, b.to) != none { n += 1 } }
+	lines := body_ties(s)
+	if len(lines) != n { bad += 1 }
+	for q in lines {
+		d := sqrt((q[0] - q[2]) * (q[0] - q[2]) + (q[1] - q[3]) * (q[1] - q[3]))
+		if q[4] == float(J_PULLEY) { rope += d }
+		if q[4] == float(J_HINGE) && d > 1.0 || q[4] == float(J_SPRING) && d > 13.2 { bad += 1
+			print("${text}: ${q} is ${d} long\n") }
+	}
+	for k in bonds {
+		if k.joint == J_PULLEY && rope > k.long * 1.1 { bad += 1 }
+		if k.joint != J_ROPE { continue }
+		b := _by_id(s, k.id) or continue
+		o := _by_id(s, k.to) or continue
+		d := sqrt((b.x - o.x) * (b.x - o.x) + (b.y - o.y) * (b.y - o.y))
+		if d > k.long * 1.1 { bad += 1
+			print("${text}: ${body_name(k.kind)} ${k.id} is ${d} from ${k.to}, the tie is ${k.long}\n") }
+	}
+	return bad
+}
+
+test "in the playground every joint keeps its length and its two bodies" {
+	s := lab_make("playground", 512, 288, 1)
+	bonds := _bonds(s)
+	// What is made there: the ball on the rope, the one on the chain, and nothing tied to the wheel.
+	balls := 0
+	for k in bonds {
+		assert k.kind != 11 && k.other != 11 && k.long < 41.0
+		if k.kind == 1 && k.other == ROPE || k.kind == 4 && k.other == CHAIN { balls += 1 }
+	}
+	assert balls == 2 && len(bonds) >= 30
+	for k in 0..600 {
+		sim_step(s)
+		assert _wrong(s, bonds, "tick ${k}") == 0
+	}
+	// Bodies from the middle of the list go: one bursts, a crate and a link of the chain are taken.
+	n := len(s.bodies)
+	for b in s.bodies { if b.pop < 1000.0 {
+		b.t = 900.0
+		b.still = 0
+		break
+	} }
+	_run(s, 20)
+	assert len(s.bodies) < n
+	links := 0
+	k := 0
+	cut := 0
+	while k < len(s.bodies) {
+		b := s.bodies[k]
+		if b.kind == CHAIN { links += 1 }
+		if b.kind == CHAIN && links == 6 && cut == 0 { cut = b.id
+			remove(s.bodies, k)
+			continue }
+		if b.kind == 7 && b.x > 380.0 { remove(s.bodies, k)
+			continue }
+		k += 1
+	}
+	assert cut > 0
+	_run(s, 5)
+	free := 0
+	for b in s.bodies { assert b.to != cut
+		if b.kind == CHAIN && !b.pin && b.to == 0 { free += 1 } }
+	assert free == 1
+	left := filter(bonds, q => q.to != cut && q.id != cut)
+	assert _bonds_left(s, left) == len(left)
+	for q in 0..100 {
+		sim_step(s)
+		assert _wrong(s, left, "after the cut") == 0
+	}
+	text := save_world(s)
+	assert load_world(text) != none
+	o := load_world(text) or return
+	assert len(o.bodies) == len(s.bodies) && _bonds_left(o, left) == len(left) && _wrong(o, left, "loaded") == 0
+	for q in 0..100 {
+		sim_step(o)
+		assert _wrong(o, left, "later") == 0
+	}
+}
+
+fn _bonds_left(s World, bonds []Bond) int {
+	n := 0
+	for k in bonds { if _by_id(s, k.id) != none && _by_id(s, k.to) != none { n += 1 } }
+	return n
+}
+
+test "the end of a rope takes only what it touches, whatever else is there" {
+	for kind in 0..KINDS {
+		if kind == ROPE || kind == CHAIN { continue }
+		s := _room(M_CONCRETO)
+		body_new(s, kind, 40.0, 60.0)
+		box(s, M_ACO, 90, 20, 150, 22, 20.0)
+		old := map(s.bodies, b => b.to)
+		body_new(s, ROPE, 120.0, 22.0)
+		for k, to in old { if s.bodies[k].to != to { print("${body_name(kind)} is tied to a rope 80 cells away\n") }
+			assert s.bodies[k].to == to }
+	}
+}

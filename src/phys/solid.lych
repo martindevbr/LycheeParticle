@@ -45,7 +45,7 @@ fn depth_in(b Body, x float, y float, c float, d float) float {
 // folded onto one.
 fn _in_wheel(b Body, x float, y float) float {
 	r2 := x * x + y * y
-	if r2 > (b.r + 1.0) * (b.r + 1.0) { return -1.0 }
+	if r2 > (b.r + 1.0) * (b.r + 1.0) { return b.r - sqrt(r2) }      // how far away it is: a rope asks
 	u := abs(x)
 	v := abs(y)
 	if v > u * 0.57735 {
