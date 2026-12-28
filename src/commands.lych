@@ -160,6 +160,7 @@ fn _paint(s World, p []str) {
 		}
 	} }
 	if id < 0 { return }
+	s.brush = s.tick + 5
 	if id == M_FOGO { t = 900.0 }
 	if id == M_PLASMA { t = 6000.0 }
 	if p[2] != "-" { t = clampf(_n(p, 2), -272.0, 9000.0) }

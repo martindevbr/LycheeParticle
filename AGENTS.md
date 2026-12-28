@@ -32,7 +32,9 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how water levels, leaks through plants | `_calm`, `_vessels`, `through_plants` in `src/phys/move.lych`; ground water in `weather.lych` |
 | change clouds: their water, wind, shadow and rain | `src/phys/sky.lych`, what reacts inside them `src/phys/brew.lych`; drawn by `heaps()` in `web/shaders.js` |
 | change how trees branch, thicken, prune or heal | `src/life/frame.lych` (the skeleton of nodes); all other plants grow by tips in `src/life/grow.lych` |
-| change what falls when it loses its hold | `src/phys/fall.lych`; trees and stalks in `src/life/topple.lych` |
+| change what falls when it loses its hold | `src/phys/fall.lych` finds it; `src/phys/slab.lych` moves it as a rigid body (weight, turning, friction, bounce, craters, breaking); trees in `src/life/topple.lych` |
+| change how plants give under a weight | `src/life/press.lych`; leaves that part: `_part` in `src/phys/slab.lych`; branches: `limb_bears` in `src/phys/blast.lych`; on the page `weighed` in `web/plants.js` |
+| change what a material is like (friction, bounce, ...) | options in `src/data/materials.lych`; what is left out follows from its kind: `_sheet` in `src/core/mats.lych` |
 | change the crater, lava lake and bursts | `src/phys/volcano.lych` |
 | change the meteor | `src/phys/meteor.lych` |
 | change falling leaves, mist, light shafts | `web/ambient.js`; trunks and bark: `web/trunks.js`, `bark.js` |

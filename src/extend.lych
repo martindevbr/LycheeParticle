@@ -32,6 +32,7 @@ fn extend(s World, side str, cells int) bool {
 	s.vent.x += o.dx
 	s.vent.y += o.dy
 	s.vent.deep += o.dy
+	slabs_end(s)
 	uncover(s)
 	s.body = make([]int, 0)
 	_cells(s, o, nw, nh)
@@ -119,7 +120,10 @@ fn _cells(s World, o _Shift, nw int, nh int) {
 			if len(was) == len(m) { held[i] = was[j] }
 		}
 	}
-	if len(was) == len(m) { s.held = held }     // what falls goes on falling, what hangs goes on hanging
+	if len(was) == len(m) {
+		s.held = held     // what falls goes on falling, what hangs goes on hanging
+		hold_land(s)
+	}
 	for i in 0..n { if s.m[i] == M_AR && s.t[i] < -200.0 { s.t[i] = s.base_temp } }
 }
 

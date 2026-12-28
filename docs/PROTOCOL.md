@@ -54,6 +54,8 @@ rays     [[kind, x, y, vx, vy], ...]    0 neutron 1 gamma 2 alpha 3 beta 4 light
 labels   [[x, y, text], ...]            new formulas to float over the place; the page animates and drops them
 clouds   [[x, y, wide, grey, seed, rains, soot, sour, brown, stir], ...]  stir: how hard it reacts, 0..1;  grey 0 white .. 1.4 storm; they shade the light and rain
 booms    [x, y, power, ...]             explosions since the last picture
+blows    [x, y, speed, mass, metal, ...]   what struck hard since the last picture; metal 0 or 1: sound, dust and shake
+press    [x, y, half, give, ...]        what presses on plants now: middle, half its width, give 0..1; the page bends them aside
 bolts    [x, y, x, y, -1, -1, ...]      new lightning, -1 between two
 news     [text, ...]                    new messages for the log
 stats    null, or every 30 frames: {animals: {key: n}, microbes: {key: n}, plants: n, o2, co2, water, mean temp as t, fissions, births, deaths}

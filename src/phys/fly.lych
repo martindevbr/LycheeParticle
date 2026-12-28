@@ -6,8 +6,8 @@ import "../core/world.lych"
 
 // The pull of the earth for all that falls: 0.18 cells per tick², 648 cells/s², when a cell is some 15 mm wide.
 // Cells and pieces count in 1/256 cell: PULL times the gravity (9.8) for each tick. Bodies: WEIGHT in bodies.lych.
-const PULL = 4.7
-const ARC = 1.4              // throws are given for a weaker pull: so much faster they reach as high as before
+const PULL = 11.75
+const ARC = 2.2              // throws are given for a weaker pull: so much faster they reach as high as before
 
 const WAVE_LONG = 500        // ticks for which waves run on after the last blow
 
@@ -27,8 +27,8 @@ fn fly_ready(s World) {
 fn throw_cell(s World, i int, vx float, vy float) bool {
 	if s.ph[i] != POWDER && s.ph[i] != LIQUID { return false }
 	if s.ph[i - s.w] != GAS && s.ph[i - 1] != GAS && s.ph[i + 1] != GAS { return false }
-	s.vel[i] = int(clampf(vy * ARC, -10.0, 9.0) * 256.0)
-	s.veh[i] = int(clampf(vx * ARC, -9.0, 9.0) * 256.0)
+	s.vel[i] = int(clampf(vy * ARC, -15.0, 13.0) * 256.0)
+	s.veh[i] = int(clampf(vx * ARC, -13.0, 13.0) * 256.0)
 	s.mv[i] = s.tick
 	wake(s, i)
 	return true
@@ -156,7 +156,9 @@ fn waves_step(s World) {
 	s.waving -= 1
 	// Towards the end they fade into the level of the water.
 	keep := 0.99
-	if s.waving < 200 { keep = 0.96 }
+	brake := 0.992
+	if s.waving < 200 { keep = 0.96
+		brake = 0.95 }
 	w := s.wave
 	u := s.wave_v
 	for cy in 0..s.ch {
@@ -171,7 +173,7 @@ fn waves_step(s World) {
 			pull := 0.0
 			if cx > 0 && has_liquid(s, c - 1) { pull += w[c - 1] - w[c] }
 			if cx < s.cw - 1 && has_liquid(s, c + 1) { pull += w[c + 1] - w[c] }
-			u[c] = (u[c] + pull * 0.12) * 0.992
+			u[c] = (u[c] + pull * 0.12) * brake
 		}
 	}
 	for c in 0..s.cn { if u[c] != 0.0 {

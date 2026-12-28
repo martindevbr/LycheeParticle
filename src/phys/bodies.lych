@@ -25,8 +25,9 @@ const AXLE = 18
 const FOOT = 19
 const TUB = 20
 const MAX_BODIES = 160
-const WEIGHT = 0.18         // cells per tick² at 9.8 m/s², as PULL in fly.lych
-const FAST = 14.0
+const WEIGHT = 0.45         // cells per tick² at 9.8 m/s², as PULL in fly.lych
+const SETTLED = 0.18        // the same for what touches something: with more, piles never come to rest
+const FAST = 18.0
 
 fn _line(kind int) []str { return columns(split(data_bodies(), "\n")[clampi(kind, 0, ALL_KINDS - 1)]) }
 
@@ -182,7 +183,7 @@ fn bodies_step(s World) {
 	if len(s.body) != s.n || w.ids != _ids(s) { _cover_all(s) }
 	_look(s)
 	work_begin(s)
-	g := s.gravity / 9.8 * WEIGHT
+	g := s.gravity / 9.8 * SETTLED
 	awake := false
 	for i, b in s.bodies {
 		if !(abs(b.x) + abs(b.y) + abs(b.vx) + abs(b.vy) + abs(b.w) < 1.0e6) {      // also when it is no number
@@ -216,6 +217,8 @@ fn bodies_step(s World) {
 		b.vy = clampf(b.vy, -MOST, MOST)
 		gather(s, w, i, b, 1.0 + min(14.0, abs(b.vx) + abs(b.vy)))
 		_medium(s, b, i, g)
+		// In a free fall it has all its weight.
+		if s.gravity > 0.0 && !w.damp[i] && b.wet == 0.0 && w.nc == w.from[i] && len(b.keys) == 0 && !_tied(s, b) { w.ay[i] = w.ay[i] * WEIGHT / SETTLED }
 		if s.gravity != 0.0 { _dig(s, b, i, g) }
 	}
 	if !awake { return }
@@ -262,6 +265,12 @@ fn bodies_step(s World) {
 const TOUGH = 44.0         // the energy that breaks one cell of hardness 1
 const FEW = 40             // cells that one blow breaks at most
 
+fn _tied(s World, b Body) bool {
+	if b.to != 0 || b.kind == ROPE || b.kind == CHAIN { return true }
+	for o in s.bodies { if o.to == b.id { return true } }
+	return false
+}
+
 // The energy that a body loses when it strikes goes into the ground: brittle and thin things break there, a very
 // hard blow chips stone, plants are crushed. Loose ground is dug by _aside, liquids splash in _medium.
 fn _impacts(s World) {
@@ -271,6 +280,7 @@ fn _impacts(s World) {
 		mass := body_area(b) * b.dens
 		was := w.was_x[i] * w.was_x[i] + w.was_y[i] * w.was_y[i]
 		if w.damp[i] && was > 1.5 { _crush(s, b, mass * was) }
+		if s.gravity > 0.0 && (s.tick + b.id) & 1 == 0 { _snap(s, b, mass, w.was_y[i]) }
 		if was < 2.0 { continue }
 		// What is softer than the ground breaks nothing there.
 		e := 0.5 * mass * (was - b.vx * b.vx - b.vy * b.vy)
@@ -335,6 +345,28 @@ fn _break_at(s World, b Body, x0 int, y0 int, much float, speed float, nx float,
 		} }
 	}
 	return left
+}
+
+// Branches under it that are too thin for its weight and its blow break.
+fn _snap(s World, b Body, mass float, vy float) {
+	if mass * WEIGHT < 6.0 { return }
+	e := body_size(b) + 1.6
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	hits := make([]int, 0)
+	for y in clampi(int(b.y), 1, s.h - 2)..clampi(int(b.y + e), 1, s.h - 2) + 1 {
+		for x in clampi(int(b.x - e), 1, s.w - 2)..clampi(int(b.x + e), 1, s.w - 2) + 1 {
+			i := y * s.w + x
+			if s.ph[i] == RIGID && s.m[i] == M_TRONCO && depth_in(b, float(x) + 0.5, float(y) + 0.5, c, d) > -1.6 { append(hits, i) }
+		}
+	}
+	if len(hits) == 0 { return }
+	load := (mass * WEIGHT + 0.12 * mass * vy * vy) / float(len(hits))
+	for i in hits { if load > s.mats.hard[M_TRONCO] * 7.0 * limb_bears(s, i) {
+		k := s.ax[i] & 4095
+		if k < len(s.plants) { s.plants[k].hit = true }
+		shatter(s, i)
+	} }
 }
 
 // Stalks and leaves in its way give out under a heavy or fast one.
@@ -544,6 +576,21 @@ fn _out(s World, b Body, i int, left []int) {
 			}
 		}
 	}
+	// What lies on it goes up with it.
+	if s.ph[i] == POWDER && float(y) < b.y - body_size(b) * 0.4 && abs(b.vx) + abs(b.vy) < 1.2 {
+		for up in 1..14 {
+			j := i - up * s.w
+			if j < s.w { break }
+			if s.body[j] > 0 || s.ph[j] == POWDER { continue }
+			if s.ph[j] == RIGID && s.m[j] != M_AR { break }
+			if s.ph[j] == LIQUID || _open(s, j) {
+				_trade(s, i, j)
+				if s.ph[i] == LIQUID { break }
+				return
+			}
+		}
+		if s.ph[i] != POWDER && s.ph[i] != LIQUID { return }
+	}
 	if s.ph[i] == POWDER && _aside(s, b, i, x, body_size(b), sqrt(b.vx * b.vx + b.vy * b.vy)) { return }
 	best := -1
 	near := 40
@@ -728,6 +775,7 @@ fn _medium(s World, b Body, k int, g float) {
 					for q in 1..24 {
 						j := i - q * s.w
 						if j < s.w || s.body[j] == b.id || q == 1 && s.ph[j] == GAS { continue }     // the row that it covers in part
+						if len(s.slabbed) == s.n && s.slabbed[j] != 0 { break }      // a piece on the move presses by itself (slab.lych)
 						if s.ph[j] == POWDER || s.ph[j] == RIGID && s.m[j] != M_AR && !is_soft(s.m[j]) && len(s.held) == s.n && s.held[j] == 0 {
 							load += s.mats.dens[s.m[j]]
 							lx += s.mats.dens[s.m[j]] * (float(x) + 0.5 - b.x)
@@ -901,7 +949,7 @@ fn _dig(s World, b Body, k int, g float) {
 	}
 	mud := firm / float(n) < 16.0
 	firm = firm / float(n) * (1.0 + _sunk(s, b, size) * 0.7)
-	load := body_area(b) / (2.0 * size) * max(0.0, b.dens - b.wet) * abs(g) / WEIGHT + 0.6 * b.dens * speed * speed
+	load := body_area(b) / (2.0 * size) * max(0.0, b.dens - b.wet) * abs(g) / SETTLED + 0.6 * b.dens * speed * speed
 	if load > firm * 1.25 { b.sinks = true } else if load < firm { b.sinks = false }
 	if !b.sinks {
 		if float(under) > body_area(b) * 0.12 {

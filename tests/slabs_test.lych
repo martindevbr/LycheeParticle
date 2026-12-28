@@ -1,0 +1,103 @@
+// Painted blocks have weight, turn, rub and strike (phys/slab.lych), whatever their size and whatever is under them.
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/core/world.lych"
+import "../src/phys/fall.lych"
+
+fn _floor(w int, h int, top int, id int) World {
+	s := sim_new(w, h, 5)
+	s.life_on = false
+	for y in top..h - 1 { for x in 1..w - 1 {
+		put(s, y * w + x, id, 20.0)
+		s.ph[y * w + x] = RIGID
+	} }
+	hold_all(s)
+	return s
+}
+
+fn _block(s World, id int, x0 int, y0 int, x1 int, y1 int) {
+	for y in y0..y1 { for x in x0..x1 {
+		put(s, y * s.w + x, id, 20.0)
+		s.ph[y * s.w + x] = RIGID
+	} }
+}
+
+// Number, top, bottom, left and right of the cells of a material.
+fn _box(s World, id int) []int {
+	b := [0, s.h, 0, s.w, 0]
+	for i, m in s.m { if m == id {
+		b[0] += 1
+		b[1] = min(b[1], i / s.w)
+		b[2] = max(b[2], i / s.w)
+		b[3] = min(b[3], i % s.w)
+		b[4] = max(b[4], i % s.w)
+	} }
+	return b
+}
+
+fn _go(s World, n int) { for k in 0..n { sim_step(s) } }
+
+test "a huge arm of steel on a small foot comes down" {
+	s := _floor(480, 208, 170, M_TERRA)
+	_block(s, M_ACO, 60, 150, 72, 170)
+	_block(s, M_ACO, 60, 130, 440, 150)
+	n := _box(s, M_ACO)[0]
+	assert n > 7000
+	t := time_ms()
+	_go(s, 300)
+	b := _box(s, M_ACO)
+	println("arm: ${b}, ${(time_ms() - t) / 300} ms a tick")
+	assert b[0] == n
+	assert b[1] > 138
+}
+
+test "a tall wall that stands well stays, a leaning one falls" {
+	s := _floor(208, 160, 130, M_GRANITO)
+	_block(s, M_ACO, 40, 60, 60, 130)
+	for y in 0..60 { _block(s, M_VIDRO, 120 + y / 2, 129 - y, 126 + y / 2, 130 - y) }
+	_go(s, 200)
+	b := _box(s, M_ACO)
+	assert b[1] == 60 && b[2] == 129 && b[3] == 40
+	assert _box(s, M_VIDRO)[1] > 95
+}
+
+test "steel dents firm earth, throws some out and lies in it" {
+	s := _floor(208, 208, 160, M_TERRA)
+	_block(s, M_ACO, 90, 20, 110, 40)
+	loose := 0
+	deepest := 0
+	for k in 0..160 {
+		sim_step(s)
+		up := 0
+		for y in 100..158 { for x in 1..207 { if s.m[y * 208 + x] == M_TERRA { up += 1 } } }
+		loose = max(loose, up)
+	}
+	b := _box(s, M_ACO)
+	println("dent: ${b}, thrown ${loose}, blows ${len(s.blows) / 5}")
+	assert b[0] == 400 && b[2] > 162 && loose > 5 && len(s.blows) >= 5
+}
+
+test "on a slope it slides or rolls down, rubber holds on longer" {
+	s := _floor(240, 208, 190, M_GRANITO)
+	for x in 1..200 { for y in 80 + x / 2..190 { _block(s, M_GRANITO, x, y, x + 1, y + 1) } }
+	hold_all(s)
+	for y in 0..13 { for x in 0..13 { if (x - 6) * (x - 6) + (y - 6) * (y - 6) <= 40 { _block(s, M_ACO, 40 + x, 60 + y, 41 + x, 61 + y) } } }
+	_go(s, 400)
+	b := _box(s, M_ACO)
+	println("slope: ${b}")
+	assert b[3] > 120
+}
+
+test "each solid falls and rests, none hangs in the air" {
+	for key in ["aco", "ouro", "granito", "basalto", "vidro", "madeira", "borracha", "gelo", "tijolo", "concreto", "ferro", "plastico"] {
+		s := _floor(128, 144, 110, M_TERRA)
+		id := s.mats.by_key[key] or -1
+		if id < 0 { continue }
+		for y in 0..17 { for x in 0..17 { if (x - 8) * (x - 8) + (y - 8) * (y - 8) <= 68 { _block(s, id, 50 + x, 20 + y, 51 + x, 21 + y) } } }
+		n := _box(s, id)[0]
+		_go(s, 200)
+		b := _box(s, id)
+		println("${key}: ${n} ${b} slabs ${len(s.slabs)}")
+		assert b[2] >= 106 && len(s.slabs) == 0
+	}
+}

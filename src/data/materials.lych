@@ -2,11 +2,11 @@
 //   key | name | formula | group | form | density | melts °C | boils °C | colours solid,liquid,gas | options | description
 // form: P powder, R rigid, L liquid, G gas (as it leaves the brush). "-" is "never".
 // options: k conductivity, cap heat capacity, v viscosity 0-9, ign ignition °C, h heat of burning, rate burning speed 1-99,
-//   boom pressure, to what it burns into, ash what may stay, sol what it solidifies as (a device: what it is once melted, else iron), hard strength, rep angle of repose in degrees (18 27 34 37 39 45 63 make a difference),
+//   boom pressure, to what it burns into, ash what may stay, sol what it solidifies as (a device: what it is once melted, else iron), hard strength, fric friction 0-1, jump bounce 0-1 (both follow from the kind when left out), rep angle of repose in degrees (18 27 34 37 39 45 63 make a difference),
 //   dec temperature:product:gas, fl flags: m metal, t toxic, r radioactive, a acid, b base, s soluble, c conductor, o organic, w watery.
 // Numbers of materials follow this order: run tools/ids.lych after a change.
 fn data_materials() str {
-	return "agua|Água|H2O|liquidos|L|1|0|100|cfe8f4,2f8fc4,e6f0f4|k=.08 cap=2.5 fl=w|Congela a 0 °C, ferve a 100 °C e dissolve muita coisa. A base de toda a vida daqui.
+	return "agua|Água|H2O|liquidos|L|1|0|100|cfe8f4,2f8fc4,e6f0f4|k=.08 cap=2.5 fric=.04 jump=.1 fl=w|Congela a 0 °C, ferve a 100 °C e dissolve muita coisa. A base de toda a vida daqui.
 sal|Sal de cozinha|NaCl|quimicos|P|2.16|801|1465|f4f4f6,e8c8b0,f0f0f0|k=.06 fl=s rep=32|Dissolve na água, faz a água conduzir eletricidade e baixa o ponto de congelamento.
 acido|Ácido clorídrico|HCl|quimicos|L|1.1|-30|108|cfe8d0,86cf94,dcecd8|k=.08 cap=2 fl=acwt|Corrói metais soltando hidrogênio. Não ataca ouro nem prata.
 soda|Soda cáustica|NaOH|quimicos|L|1.2|-15|120|e0e4f4,7c9fe0,e6e8f4|k=.08 cap=2 fl=bcwt|Base forte. Neutraliza ácidos e transforma óleo em sabão.
@@ -30,7 +30,7 @@ gesso_duro|Gesso endurecido|CaSO4·2H2O|construcao|R|2.3|-|-|f2f0ec,-,-|k=.02 de
 cimento|Cimento|Ca3SiO5|construcao|P|3.1|1450|2600|a9a8a4,ff8040,-|k=.03 rep=39|Misture com água para fazer concreto.
 concreto|Concreto|CaSiO3·H2O|construcao|R|2.4|1500|2600|97968f,ff8040,-|k=.04 cap=1.3 hard=45|Cimento que reagiu com a água.
 tijolo|Tijolo|SiO2+Al2O3|construcao|R|1.9|1600|2600|a4482f,ff8040,-|k=.02 hard=28|Argila queimada em bloco.
-vidro|Vidro|SiO2|construcao|R|2.5|1400|2230|b9d8de,ffb060,-|k=.03 v=7 hard=6|Transparente e frágil. O ácido fluorídrico o corrói.
+vidro|Vidro|SiO2|construcao|R|2.5|1400|2230|b9d8de,ffb060,-|k=.03 v=7 hard=6 fric=.4|Transparente e frágil. O ácido fluorídrico o corrói.
 quartzo|Quartzo|SiO2|rochas|R|2.65|1710|2230|e6dff0,ffc070,-|k=.05 hard=30 sol=vidro|Cristal de sílica.
 diamante|Diamante|C|rochas|R|3.51|3550|4800|dff4fa,ffffff,-|k=.24 ign=900 h=500 rate=1 to=co2 hard=400|Carbono sob pressão extrema. Conduz calor melhor que qualquer metal.
 rubi|Rubi|Al2O3|rochas|R|4|2044|2977|c4123e,ff6080,-|k=.08 hard=120|Alumina com traços de cromo.
@@ -52,9 +52,9 @@ diesel|Diesel|C12H23|combustiveis|L|.83|-20|300|e0c070,cda83c,e8d8a0|k=.03 v=1 i
 etanol|Etanol|C2H6O|combustiveis|L|.79|-114|78|e6f0f6,b8d4e8,e8f0f4|k=.04 cap=1.6 ign=365 h=420 rate=25 to=co2 fl=t|Álcool que as leveduras fazem do açúcar. Mata micróbios.
 acetona|Acetona|C3H6O|quimicos|L|.78|-95|56|eaf2f4,cfe0e6,eef2f4|k=.03 ign=465 h=420 rate=30 to=co2 fl=t|Solvente. Dissolve plástico.
 cera|Cera|C31H64|combustiveis|R|.93|62|370|efe2c0,f0dca0,f4ecd0|k=.02 v=3 ign=250 h=330 rate=5 to=co2|Vela: derrete, sobe pelo pavio e queima.
-borracha|Borracha|C5H8|construcao|R|1.1|-|-|2c2a2e,-,-|k=.01 ign=320 h=350 rate=3 to=fumaca ash=fuligem hard=60|Isolante elétrico e elástico.
+borracha|Borracha|C5H8|construcao|R|1.1|-|-|2c2a2e,-,-|k=.01 ign=320 h=350 rate=3 to=fumaca ash=fuligem hard=60 fric=.95 jump=.7|Isolante elétrico e elástico.
 plastico|Plástico|C2H4|construcao|R|.94|130|-|e05a7a,d84a6c,-|k=.01 v=7 ign=350 h=380 rate=5 to=fumaca hard=12|Polietileno. Derrete, queima e quase nada o decompõe.
-isopor|Isopor|C8H8|construcao|R|.05|-|-|f6f6f4,-,-|k=.002 ign=350 h=250 rate=20 to=fumaca hard=1|Quase só ar. Ótimo isolante térmico.
+isopor|Isopor|C8H8|construcao|R|.05|-|-|f6f6f4,-,-|k=.002 ign=350 h=250 rate=20 to=fumaca hard=1 jump=.3|Quase só ar. Ótimo isolante térmico.
 polvora|Pólvora|KNO3+C+S|explosivos|P|1.7|-|-|3c3a3a,-,-|k=.03 ign=300 h=700 rate=70 boom=6 to=fumaca rep=34|Traz o próprio oxigênio. Queima em instantes.
 tnt|TNT|C7H5N3O6|explosivos|R|1.65|80|-|c43a30,d8603a,-|k=.02 ign=240 h=900 rate=99 boom=34 to=fumaca hard=12|Explosivo estável. Precisa de calor ou de um choque.
 nitro|Nitroglicerina|C3H5N3O9|explosivos|L|1.6|13|-|f0e8b0,e4d880,-|k=.03 v=1 ign=50 h=900 rate=99 boom=28 to=fumaca fl=t|Explode com calor, fogo ou pancada.

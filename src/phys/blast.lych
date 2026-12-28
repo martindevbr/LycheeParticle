@@ -110,6 +110,7 @@ fn _eject(s World, x int, y int, r int, power float) {
 fn shatter(s World, i int) {
 	id := s.m[i]
 	if s.mats.hard[id] > 50000.0 { return }
+	plant_hit(s, i)
 	if id == M_GRANITO || id == M_BASALTO || id == M_CONCRETO || id == M_CALCARIO || id == M_TIJOLO || id == M_MARMORE || id == M_OBSIDIANA { s.m[i] = M_CASCALHO }
 	else if id == M_FOLHA || id == M_CAULE || id == M_FLOR || id == M_ALGA || id == M_RAIZ || id == M_MUSGO || id == M_CORAL { s.m[i] = M_ORGANICO }
 	else if id == M_TRONCO || id == M_MADEIRA { s.m[i] = M_SERRAGEM }
@@ -171,4 +172,21 @@ test "a blast breaks glass and not steel" {
 	assert s.ph[30 * 96 + 40] != RIGID
 	assert s.ph[21 * 96 + 56] == RIGID
 	assert s.m[0] == M_PAREDE && s.ph[0] == RIGID
+}
+
+const THICK = 7           // cells of wood that bear all that comes
+
+// What a limb bears grows with the square of its thickness, as in any beam: 1 for a trunk and for wood that lies
+// on the ground, little for a twig in the air.
+fn limb_bears(s World, i int) float {
+	w := s.w
+	thick := 1
+	for way in [-w, w] {
+		j := i + way
+		while thick < THICK && j > w && j < s.n - w && s.ph[j] == RIGID && (s.m[j] == M_TRONCO || s.m[j] == M_RAIZ) { thick += 1
+			j += way }
+		if way > 0 && (s.ph[j] == POWDER || s.ph[j] == RIGID && (s.m[j] < M_RAIZ || s.m[j] > M_CORAL)) { return 1.0 }
+	}
+	part := float(thick) / float(THICK)
+	return max(0.03, part * part)
 }

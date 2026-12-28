@@ -60,7 +60,7 @@ fn request(p Page, text str) {
 	page_send(OUT_LIGHT, f.light, len(f.light))
 	page_send(OUT_AUX, f.aux, len(f.aux))
 	if len(f.microbes) > 0 { page_send(OUT_MICROBES, f.microbes, len(f.microbes)) }
-	if p.frames % 30 == 0 && owners_look(s, p.owners) { page_send(OUT_OWNERS, p.owners.out, len(p.owners.out)) }
+	if p.frames % 12 == 0 && owners_look(s, p.owners) { page_send(OUT_OWNERS, p.owners.out, len(p.owners.out)) }
 	i := info(s, p.frames % 30 == 0, a.probe)
 	if a.place != "" { i = i[..len(i) - 1] + ",\"place\":" + a.place + "}" }
 	if a.ghost != "" { i = i[..len(i) - 1] + ",\"ghost\":" + a.ghost + "}" }

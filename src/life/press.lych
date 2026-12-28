@@ -1,0 +1,88 @@
+// Weight on plants. One rule for all of them: what lies on a plant bends it by load / strength, and the
+// strength comes from the material of its cells and how many of them carry. The page draws the bending from
+// World.presses; a leaf that carries more than it can bear tears here.
+import "../core/world.lych"
+import "flora.lych"
+import "plants.lych"
+
+const TURN = 8            // each plant is weighed once in so many ticks
+const BEARS_LEAF = 3.0    // load that a cell bears for each unit of hardness
+const PAD_AIDS = 5.0      // a leaf that swims has the water under it
+
+// How high the weight on a cell reaches, in g/cm³ times cells.
+fn _stack(s World, i int, k int) float {
+	load := 0.0
+	j := i - s.w
+	for n in 0..24 {
+		if j < s.w { break }
+		if len(s.body) == s.n && s.body[j] != 0 {
+			for b in s.bodies { if b.id == s.body[j] { return load + b.dens * max(b.r * 2.0, b.hy * 2.0) } }
+		}
+		p := s.ph[j]
+		if p != POWDER && p != RIGID || s.m[j] == M_AR || owns(s, k, j) || is_plant_part(s.m[j]) && p == RIGID { break }
+		load += s.mats.dens[s.m[j]]
+		j -= s.w
+	}
+	return load
+}
+
+fn is_plant_part(id int) bool { return id >= M_RAIZ && id <= M_CORAL }
+
+// Is this cell part of a thing that can push a plant aside?
+fn _thing(s World, j int) bool {
+	if len(s.body) == s.n && s.body[j] != 0 { return true }
+	return s.ph[j] == RIGID && s.m[j] != M_AR && !is_plant_part(s.m[j]) && (len(s.held) != s.n || s.held[j] != 2)
+}
+
+fn press_step(s World) {
+	keep := make([]Press, 0)
+	for q in s.presses { if s.tick - q.tick <= TURN { append(keep, q) } }
+	s.presses = keep
+	k := s.tick % TURN
+	while k < len(s.plants) {
+		p := s.plants[k]
+		if p.alive { _weigh(s, k, p) }
+		k += TURN
+	}
+}
+
+fn _weigh(s World, k int, p Plant) {
+	w := s.w
+	load := 0.0
+	bears := 0.0
+	mid := 0.0
+	n := 0
+	x0 := w
+	x1 := 0
+	low := 0
+	shape := s.flora[p.sp].shape
+	for i in p.cells {
+		if i < w * 2 || i >= s.n - w || i / w > p.y { continue }
+		o := s.ph[i - w]
+		over := (o == POWDER || o == RIGID) && s.m[i - w] != M_AR && !is_plant_part(s.m[i - w])
+		inside_ := len(s.body) == s.n && (s.body[i] != 0 || s.body[i - w] != 0)
+		side := _thing(s, i - 1) || _thing(s, i + 1)
+		if !over && !inside_ && !side || !owns(s, k, i) { continue }
+		id := s.m[i]
+		much := 0.0
+		if over || inside_ { much = _stack(s, i, k) }
+		can := s.mats.hard[id] * BEARS_LEAF
+		if shape == SH_PAD { can = can * PAD_AIDS }
+		if over && much > can && id != M_TRONCO && id != M_CORAL && !inside_ {
+			if chance(s, min(0.6, much / can * 0.15)) { shatter(s, i) }      // it tears
+			continue
+		}
+		n += 1
+		load += much
+		bears += can
+		x := i % w
+		mid += float(x)
+		x0 = min(x0, x)
+		x1 = max(x1, x)
+		low = max(low, i / w)
+	}
+	if n == 0 { return }
+	give := 0.35 * min(1.0, float(n) / 3.0)       // it only touches: the plant makes room
+	if bears > 0.0 { give = clampf(max(give, load / bears), 0.0, 1.0) }
+	append(s.presses, Press{plant: k, x: mid / float(n) + 0.5, y: float(low), half: float(x1 - x0 + 1) * 0.5, give: give, tick: s.tick})
+}

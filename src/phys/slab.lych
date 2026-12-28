@@ -1,0 +1,909 @@
+// Pieces on the move. A block that nothing carries, or whose middle is not over what carries it, leaves the grid as
+// a rigid body: mass, turning, bounce, friction, all from its cells. At each tick it is drawn into the grid again,
+// so that water, grains, heat and light meet ordinary cells. When it rests it becomes ordinary cells for good.
+// Which pieces begin to move is decided in fall.lych.
+import "../core/world.lych"
+import "blast.lych"
+import "fly.lych"
+
+const MOST_SLABS = 48
+const SWIFT = 16.0        // cells for each tick
+const AIR = 0.0012
+const PRESS = 44.0        // the energy that breaks one cell of hardness 1
+const CORNERS = 28        // contacts that are worked out at one time
+
+fn _loose_earth(s World, i int) bool {
+	id := s.m[i]
+	return s.ph[i] == POWDER || s.ph[i] == RIGID && (id == M_TERRA || id == M_HUMUS || id == M_AREIA || id == M_ARGILA || id == M_ORGANICO)
+}
+
+fn _green(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
+
+fn _flows(s World, i int) bool { return s.ph[i] == GAS || s.ph[i] == LIQUID }
+
+fn in_slab(s World, i int) bool { return len(s.slabbed) == s.n && s.slabbed[i] != 0 }
+
+// Takes the cells out as one body with the speed vy down. False when it is too small or there are too many.
+fn slab_start(s World, cells []int, vy float) bool {
+	if len(cells) < 4 || len(s.slabs) >= MOST_SLABS { return false }
+	if len(s.slabbed) != s.n { s.slabbed = make([]int, s.n) }
+	fly_ready(s)
+	w := s.w
+	s.slab_no += 1
+	b := Slab{num: s.slab_no, wide: w, vy: vy}
+	x0 := w
+	x1 := 0
+	y0 := s.h
+	y1 := 0
+	mx := 0.0
+	my := 0.0
+	for c in cells {
+		x := c % w
+		y := c / w
+		x0 = min(x0, x)
+		x1 = max(x1, x)
+		y0 = min(y0, y)
+		y1 = max(y1, y)
+		q := s.mats.dens[s.m[c]]
+		if s.m[c] == M_AGUA { q = 0.917 }
+		b.mass += q
+		mx += q * (float(x) + 0.5)
+		my += q * (float(y) + 0.5)
+	}
+	b.x = mx / b.mass
+	b.y = my / b.mass
+	b.bw = x1 - x0 + 1
+	b.bh = y1 - y0 + 1
+	b.ox = float(x0) + 0.5 - b.x
+	b.oy = float(y0) + 0.5 - b.y
+	b.box = make([]int, b.bw * b.bh, -1)
+	for k, c in cells {
+		b.box[(c / w - y0) * b.bw + c % w - x0] = k
+		lx := float(c % w) + 0.5 - b.x
+		ly := float(c / w) + 0.5 - b.y
+		append(b.lx, lx)
+		append(b.ly, ly)
+		append(b.m, s.m[c])
+		append(b.t, s.t[c])
+		append(b.ph, s.ph[c])
+		append(b.ax, s.ax[c])
+		append(b.v, s.v[c])
+		append(b.at, c)
+		append(b.src, k)
+		d := lx * lx + ly * ly
+		b.size = max(b.size, d)
+		q := s.mats.dens[s.m[c]]
+		b.turn += q * (d + 0.17)
+		b.slip += s.mats.fric[s.m[c]]
+		b.jump += s.mats.jump[s.m[c]]
+		s.slabbed[c] = b.num
+		s.ph[c] = RIGID
+		if len(s.held) == s.n { s.held[c] = 0 }
+	}
+	b.size = sqrt(b.size) + 0.7
+	b.slip = b.slip / float(len(cells))
+	b.jump = b.jump / float(len(cells))
+	for k, c in cells {
+		x := 0.0
+		y := 0.0
+		if s.slabbed[c + 1] != b.num { x += 0.46 }
+		if s.slabbed[c - 1] != b.num { x -= 0.46 }
+		if s.slabbed[c + w] != b.num { y += 0.46 }
+		if s.slabbed[c - w] != b.num { y -= 0.46 }
+		append(b.ex, b.lx[k] + x)
+		append(b.ey, b.ly[k] + y)
+		if s.slabbed[c + 1] != b.num || s.slabbed[c - 1] != b.num || s.slabbed[c + w] != b.num || s.slabbed[c - w] != b.num { append(b.edge, k) }
+	}
+	// What is tall and thin never comes down upright: a felled trunk.
+	if b.bh > b.bw * 3 && b.bh > 7 && vy < 0.5 { b.w = float(1 - (rnd(s) & 1) * 2) * 0.03 }
+	_mark_moving(s, b)
+	append(s.slabs, b)
+	return true
+}
+
+fn _mark_moving(s World, b Slab) {
+	for c in b.at {
+		s.mv[c] = s.tick
+		s.vel[c] = 1
+		s.veh[c] = 0
+	}
+	k := 0
+	while k < len(b.at) { wake(s, b.at[k])
+		k += 5 }
+	for q in b.edge { if q < len(b.at) { wake(s, b.at[q]) } }
+}
+
+// Heat and wear of the cells since the last tick. False when one of them is gone.
+fn _read(s World, b Slab) bool {
+	for k, j in b.at {
+		q := b.src[k]
+		if s.m[j] != b.m[q] || s.slabbed[j] != b.num || s.ph[j] != RIGID && b.ph[q] == RIGID { return false }
+		b.t[q] = s.t[j]
+		b.ax[q] = s.ax[j]
+		b.v[q] = s.v[j]
+	}
+	return true
+}
+
+// Draws it at its present place. What was there goes to the cells that it left.
+fn _draw(s World, b Slab) {
+	w := s.w
+	c := cos(b.a)
+	d := sin(b.a)
+	hw := 0.0
+	hh := 0.0
+	x0 := 1.0e9
+	x1 := -1.0e9
+	y0 := 1.0e9
+	y1 := -1.0e9
+	for q in 0..4 {
+		hw = b.ox - 0.5
+		hh = b.oy - 0.5
+		if q & 1 == 1 { hw += float(b.bw) }
+		if q > 1 { hh += float(b.bh) }
+		x := b.x + c * hw - d * hh
+		y := b.y + d * hw + c * hh
+		x0 = min(x0, x)
+		x1 = max(x1, x)
+		y0 = min(y0, y)
+		y1 = max(y1, y)
+	}
+	at := make([]int, 0, len(b.at) + 16)
+	src := make([]int, 0, len(b.at) + 16)
+	came := make([]int, 0)
+	for gy in clampi(int(y0) - 1, 1, s.h - 2)..clampi(int(y1) + 2, 1, s.h - 1) {
+		gx0 := clampi(int(x0) - 1, 1, w - 2)
+		px := float(gx0) + 0.5 - b.x
+		py := float(gy) + 0.5 - b.y
+		u := c * px + d * py - b.ox + 0.5
+		v := c * py - d * px - b.oy + 0.5
+		for gx in gx0..clampi(int(x1) + 2, 1, w - 1) {
+			if u >= 0.0 && v >= 0.0 {
+				iu := int(u)
+				iv := int(v)
+				if iu < b.bw && iv < b.bh {
+					q := b.box[iv * b.bw + iu]
+					if q >= 0 {
+						j := gy * w + gx
+						if s.slabbed[j] == b.num || _flows(s, j) {
+							if s.slabbed[j] != b.num { append(came, j) }
+							append(at, j)
+							append(src, q)
+						}
+					}
+				}
+			}
+			u += c
+			v -= d
+		}
+	}
+	for j in at { s.slabbed[j] = 0 - b.num }
+	gone := make([]int, 0)
+	for j in b.at { if s.slabbed[j] == b.num {
+		append(gone, j)
+		s.slabbed[j] = 0
+		s.vel[j] = 0
+		s.ph[j] = GAS
+		s.m[j] = M_AR
+		s.ax[j] = 0
+		s.t[j] = s.base_temp
+		wake(s, j)
+	} }
+	// Liquids first, for these must not get lost: into the wake under water, else up beside it, not into the hull.
+	wake_ := filter(gone, o => s.ph[o - w] == LIQUID && s.slabbed[o - w] == 0)
+	dry := filter(gone, o => !(s.ph[o - w] == LIQUID && s.slabbed[o - w] == 0))
+	for j in came {
+		if s.ph[j] != LIQUID { continue }
+		o := -1
+		if len(wake_) > 0 { o = pop(wake_) }
+		if o < 0 { o = _beside(s, j, clampi(int(x0) - 1, 1, w - 2), clampi(int(x1) + 1, 1, w - 2)) }
+		if o < 0 && len(dry) > 0 { o = pop(dry) }
+		if o >= 0 { _carry(s, j, o) }
+	}
+	for j in came {
+		if s.ph[j] == LIQUID { continue }
+		o := -1
+		if len(dry) > 0 { o = pop(dry) } else if len(wake_) > 0 { o = pop(wake_) }
+		if o >= 0 { _carry(s, j, o) }
+	}
+	b.at = at
+	b.src = src
+	for q, j in at {
+		o := src[q]
+		s.slabbed[j] = b.num
+		s.m[j] = b.m[o]
+		s.t[j] = b.t[o]
+		s.ph[j] = RIGID
+		s.ax[j] = b.ax[o]
+		s.v[j] = b.v[o]
+		if len(s.held) == s.n { s.held[j] = 0 }
+	}
+	_mark_moving(s, b)
+}
+
+fn _carry(s World, j int, o int) {
+	s.m[o] = s.m[j]
+	s.t[o] = s.t[j]
+	s.ph[o] = s.ph[j]
+	s.ax[o] = s.ax[j]
+	s.v[o] = s.v[j]
+	wake(s, o)
+}
+
+// The first free cell over the water at one side of it, -1 for none.
+fn _beside(s World, j int, left int, right int) int {
+	w := s.w
+	side := j % w * 2 < left + right
+	best := -1       // where the water stands lowest
+	for try in 0..2 {
+		for r in 0..24 {
+			x := right + r
+			if side { x = left - r }
+			if x < 1 || x > w - 2 { break }
+			o := j / w * w + x
+			if s.ph[o] != LIQUID && s.ph[o] != GAS || s.slabbed[o] != 0 { continue }
+			while o > 2 * w && s.ph[o] == LIQUID { o -= w }
+			if s.ph[o] == GAS && s.slabbed[o] == 0 && o / w > best / w { best = o }
+		}
+		side = !side
+	}
+	return best
+}
+
+// It becomes ordinary cells again, as many as it had.
+fn _set(s World, b Slab, j int, q int) {
+	s.m[j] = b.m[q]
+	s.t[j] = b.t[q]
+	s.ph[j] = b.ph[q]
+	s.ax[j] = b.ax[q]
+	s.v[j] = b.v[q]
+	s.vel[j] = 0
+	wake(s, j)
+}
+
+fn slab_bake(s World, b Slab) {
+	seen := make([]int, len(b.m))
+	fast := clampi(int(b.vy * 256.0), 0, 3300)
+	for k, j in b.at {
+		q := b.src[k]
+		if s.slabbed[j] != b.num { seen[q] += 1
+			continue }
+		s.slabbed[j] = 0
+		s.vel[j] = 0
+		if fast > 100 { s.vel[j] = fast }
+		if s.m[j] == b.m[q] && s.ph[j] == RIGID { s.ph[j] = b.ph[q] }
+		wake(s, j)
+		seen[q] += 1
+	}
+	// One that is not drawn takes the place of one that is drawn twice.
+	twice := 0
+	for q, n in seen { if n == 0 {
+		while twice < len(b.at) && !(seen[b.src[twice]] > 1 && s.m[b.at[twice]] == b.m[b.src[twice]]) { twice += 1 }
+		if twice == len(b.at) { break }
+		_set(s, b, b.at[twice], q)
+		seen[b.src[twice]] -= 1
+		seen[q] = 1
+		twice += 1
+	} }
+	extra := len(b.at) - len(b.m)
+	for k, j in b.at {      // drawn twice
+		if extra <= 0 { break }
+		q := b.src[k]
+		if seen[q] < 2 || s.m[j] != b.m[q] || !(_flows(s, j - 1) || _flows(s, j + 1) || _flows(s, j - s.w)) { continue }
+		seen[q] -= 1
+		extra -= 1
+		clear(s, j)
+	}
+	for k, j in b.at {      // drawn twice inside: one from the face goes there
+		if extra <= 0 { break }
+		q := b.src[k]
+		if seen[q] < 2 || s.m[j] != b.m[q] { continue }
+		for e, o in b.at {
+			if o == j || s.ph[o] == GAS || s.m[o] != b.m[b.src[e]] || !(_flows(s, o - 1) || _flows(s, o + 1) || _flows(s, o - s.w)) { continue }
+			_set(s, b, j, b.src[e])
+			clear(s, o)
+			seen[q] -= 1
+			extra -= 1
+			break
+		}
+	}
+	at := 0
+	for q, n in seen {      // not drawn at all
+		if n > 0 || extra >= 0 { continue }
+		for try in 0..len(b.at) * 4 {
+			j := near4(s, b.at[at / 4 % len(b.at)], at & 3)
+			at += 1
+			if !_flows(s, j) || j < s.w || j >= s.n - s.w { continue }
+			if s.ph[j] == LIQUID {      // the water makes room
+				o := _beside(s, j, max(1, j % s.w - 1), min(s.w - 2, j % s.w + 1))
+				if o < 0 { continue }
+				_carry(s, j, o)
+			}
+			_set(s, b, j, q)
+			extra += 1
+			seen[q] = 1
+			break
+		}
+		if seen[q] > 0 || len(b.at) == 0 { continue }
+		// Shut in on all sides: to the first open place above it.
+		j := b.at[at / 4 % len(b.at)]
+		while j > 2 * s.w && s.ph[j] != GAS { j -= s.w }
+		if s.ph[j] == GAS { _set(s, b, j, q)
+			extra += 1 }
+	}
+}
+
+// Before the world is saved or made larger.
+fn slabs_end(s World) {
+	for b in s.slabs { slab_bake(s, b) }
+	s.slabs = make([]Slab, 0)
+	if len(s.parted) > 0 { _close(s, true) }
+}
+
+// Leaves and stalks bend out of the way: the cell is kept, and is there again when the thing has gone by.
+fn _part(s World, i int) {
+	append(s.parted, Parted{at: i, m: s.m[i], ax: s.ax[i], v: s.v[i], t: s.t[i]})
+	clear(s, i)
+	wake(s, i)
+}
+
+fn _close(s World, last bool) {
+	if len(s.parted) == 0 { return }
+	w := s.w
+	keep := make([]Parted, 0)
+	for q in s.parted {
+		i := q.at
+		near := s.slabbed[i] != 0 || s.slabbed[i - 1] != 0 || s.slabbed[i + 1] != 0 || s.slabbed[i - w] != 0 || s.slabbed[i + w] != 0
+		if near && !last { append(keep, q)
+			continue }
+		if s.ph[i] == LIQUID {
+			o := _beside(s, i, max(1, i % w - 1), min(w - 2, i % w + 1))
+			if o < 0 { if !last { append(keep, q) }
+				continue }
+			_carry(s, i, o)
+		}
+		if s.ph[i] != GAS {      // something lies there now
+			k := q.ax & 4095      // its plant, see life/grow.lych
+			if k < len(s.plants) { s.plants[k].hit = true }
+			continue
+		}
+		s.m[i] = q.m
+		s.ph[i] = RIGID
+		s.ax[i] = q.ax
+		s.v[i] = q.v
+		s.t[i] = q.t
+		wake(s, i)
+	}
+	s.parted = keep
+}
+
+fn slabs_step(s World) {
+	if len(s.slabs) == 0 && len(s.parted) == 0 { return }
+	if len(s.slabbed) != s.n { s.slabs = make([]Slab, 0)
+		return }
+	k := 0
+	while k < len(s.slabs) {
+		b := s.slabs[k]
+		if _read(s, b) && _go_on(s, b) { k += 1
+			continue }
+		slab_bake(s, b)
+		remove(s.slabs, k)
+	}
+	_close(s, len(s.slabs) == 0)
+}
+
+struct Touch {
+	x float          // from the middle of the slab
+	y float
+	nx float
+	ny float
+	want float
+	pn float
+	pt float
+	other int        // place of another slab, -1
+	ball int         // place of a body, -1
+	mn float
+	mt float
+}
+
+// The air brakes what is broad and light: foam floats down, steel does not feel it.
+fn _air_drag(b Slab, light float) {
+	v := sqrt(b.vx * b.vx + b.vy * b.vy)
+	if v < 0.5 { return }
+	deep := max(1.0, b.mass / light / float(max(1, b.bw)))
+	k := max(0.0, 1.0 - AIR * v / (light * deep))
+	b.vx = b.vx * k
+	b.vy = b.vy * k
+}
+
+// One tick. False when it has come to rest or broke.
+fn _go_on(s World, b Slab) bool {
+	g := s.gravity * PULL / 256.0
+	b.vy += g
+	light := b.mass / float(len(b.m))
+	_air_drag(b, light)
+	_float(s, b, g)
+	b.vx = clampf(b.vx * 0.999, -SWIFT, SWIFT)
+	b.vy = clampf(b.vy * 0.999, -SWIFT, SWIFT)
+	b.w = clampf(b.w * 0.997, -0.45, 0.45)
+	fast := sqrt(b.vx * b.vx + b.vy * b.vy) + abs(b.w) * b.size
+	steps := clampi(int(fast / 0.7) + 1, 2, 30)
+	b.struck = false
+	damp := b.wet > 0 || _water_ahead(s, b)
+	x0 := b.x
+	y0 := b.y
+	a0 := b.a
+	for q in 0..steps {
+		h := 1.0 / float(steps)
+		b.x += b.vx * h
+		b.y += b.vy * h
+		b.a += b.w * h
+		if !_meet(s, b, g) {
+			_draw(s, b)
+			_burst(s, b)
+			return false
+		}
+		// Cell by cell through water, so that a thin hull pushes it and does not jump over it.
+		if damp && abs(b.x - x0) + abs(b.y - y0) + abs(b.a - a0) * b.size > 0.3 {
+			_draw(s, b)
+			x0 = b.x
+			y0 = b.y
+			a0 = b.a
+		}
+	}
+	_draw(s, b)
+	if abs(b.vx) + abs(b.vy) + abs(b.w) * b.size < 0.10 + g * 0.5 { b.still += 1 } else { b.still = max(0, b.still - 3) }
+	b.age += 1
+	if b.still > 14 || b.age > 2400 {
+		_square(b)
+		_draw(s, b)
+		b.vx = 0.0
+		b.vy = 0.0
+		low := s.n
+		for j in b.at { low = min(low, j) }
+		s.rested[low] = len(b.m)
+		return false
+	}
+	return true
+}
+
+// Nearly straight and at rest: straight, cell on cell, so that it lies down as it was.
+fn _square(b Slab) {
+	k := b.a / 1.5707963
+	n := int(k + 1000.5) - 1000
+	if abs(k - float(n)) > 0.03 { return }
+	b.a = float(n) * 1.5707963
+	c := cos(b.a)
+	d := sin(b.a)
+	x := b.x + c * b.ox - d * b.oy
+	y := b.y + d * b.ox + c * b.oy
+	b.x += float(_down(x)) + 0.5 - x
+	b.y += float(_down(y)) + 0.5 - y
+}
+
+fn _water_ahead(s World, b Slab) bool {
+	k := 0
+	while k < len(b.at) {
+		for f in [0.5, 1.0] {
+			x := b.at[k] % s.w + int(b.vx * f)
+			y := b.at[k] / s.w + int(b.vy * f) + 1
+			if inside(s, x, y) && s.ph[y * s.w + x] == LIQUID { return true }
+		}
+		k += 3
+	}
+	return false
+}
+
+fn _wall(s World, x int, y int, num int) bool {
+	if x < 1 || x >= s.w - 1 || y >= s.h - 1 { return true }
+	if y < 1 { return false }
+	i := y * s.w + x
+	return (s.ph[i] == RIGID || s.ph[i] == POWDER) && s.slabbed[i] != num
+}
+
+fn _cross(ax float, ay float, bx float, by float) float { return ax * by - ay * bx }
+
+fn _down(x float) int {
+	if x < 0.0 { return int(x) - 1 }
+	return int(x)
+}
+
+// Contacts at the present place: what gives way goes, the rest pushes back. False when the slab itself breaks.
+// An object in touch falls with 0.4 of the pull of a piece (SETTLED and WEIGHT in bodies.lych): against a piece it
+// counts with so much more mass, or a small stone would push a raft under.
+fn _heft(e Body) float {
+	area := 3.1 * e.r * e.r
+	if e.hx > 0.0 { area = 4.0 * e.hx * e.hy }
+	return (area * e.dens + 1.0) * 2.5
+}
+
+fn _stands(s World, e Body) bool {
+	low := e.r
+	if e.hx > 0.0 { low = e.hx * abs(sin(e.a)) + e.hy * abs(cos(e.a)) }
+	y := int(e.y + low + 0.6)
+	for x in int(e.x - low * 0.7)..int(e.x + low * 0.7) + 1 {
+		if x < 1 || x >= s.w - 1 || y >= s.h { continue }
+		i := y * s.w + x
+		if s.ph[i] == RIGID || s.ph[i] == POWDER { return true }
+	}
+	return false
+}
+
+fn _meet(s World, b Slab, g float) bool {
+	c := cos(b.a)
+	d := sin(b.a)
+	hits := make([]int, 0)
+	for q in b.edge {
+		x := _down(b.x + c * b.ex[q] - d * b.ey[q])
+		y := _down(b.y + d * b.ex[q] + c * b.ey[q])
+		if _wall(s, x, y, b.num) { append(hits, q) }
+	}
+	if len(hits) == 0 { return true }
+	if len(hits) > CORNERS {
+		// The outer ones and some between.
+		few := make([]int, 0)
+		for way in 0..4 {
+			best := hits[0]
+			top := -1.0e9
+			for q in hits {
+				x := c * b.ex[q] - d * b.ey[q]
+				y := d * b.ex[q] + c * b.ey[q]
+				v := x
+				if way == 1 { v = 0.0 - x } else if way == 2 { v = y } else if way == 3 { v = 0.0 - y }
+				if v > top { top = v
+					best = q }
+			}
+			append(few, best)
+		}
+		for k in 0..CORNERS - 4 { append(few, hits[k * len(hits) / (CORNERS - 4)]) }
+		hits_all := hits
+		if !_yield(s, b, hits_all, g, c, d) { return true }
+		hits = few
+	}
+	else if !_yield(s, b, hits, g, c, d) { return true }
+	ts := make([]Touch, 0)
+	out_x := 0.0
+	out_y := 0.0
+	deep := 0.0
+	worst := 0.0
+	wx := 0.0
+	wy := 0.0
+	for q in hits {
+		rx := c * b.ex[q] - d * b.ey[q]
+		ry := d * b.ex[q] + c * b.ey[q]
+		px := b.x + rx
+		py := b.y + ry
+		x := _down(px)
+		y := _down(py)
+		if !_wall(s, x, y, b.num) { continue }
+		nx := 0.0
+		ny := 0.0
+		for j in -3..4 { for i in -3..4 { if (i != 0 || j != 0) && !_wall(s, x + i, y + j, b.num) {
+			l := 1.0 / float(i * i + j * j)
+			nx += float(i) * l
+			ny += float(j) * l
+		} } }
+		l := sqrt(nx * nx + ny * ny)
+		if l < 0.3 {
+			nx = 0.0 - rx
+			ny = 0.0 - ry
+			l = sqrt(nx * nx + ny * ny) + 0.001
+		}
+		nx = nx / l
+		ny = ny / l
+		if abs(nx) < 0.12 { nx = 0.0
+			ny = float_sign(ny) }
+		// How far it is to the open, along the normal.
+		far := 0.0
+		while far < 4.0 && _wall(s, _down(px + nx * far), _down(py + ny * far), b.num) { far += 0.12 }
+		if far > deep { deep = far
+			out_x = nx
+			out_y = ny }
+		o := Touch{x: rx, y: ry, nx: nx, ny: ny, other: -1, ball: -1}
+		i := clampi(y, 0, s.h - 1) * s.w + clampi(x, 0, s.w - 1)
+		if s.slabbed[i] > 0 { for k, e in s.slabs { if e.num == s.slabbed[i] { o.other = k } } }
+		if s.m[i] == M_AR && s.ph[i] == RIGID && len(s.body) == s.n { for k, e in s.bodies { if e.id == s.body[i] && !e.pin {
+			e.still = 0
+			// Pressed onto the ground it cannot give way.
+			if !(ny < -0.5 && _stands(s, e)) { o.ball = k }
+		} } }
+		vn := _closing(s, b, o, true)
+		if vn < worst { worst = vn
+			wx = px
+			wy = py }
+		e := 0.0
+		if vn < -1.2 && s.ph[i] == RIGID {      // the springier of the two throws it back, unless one of them is soft
+			q := max(0.0, s.mats.jump[s.m[i]])
+			if s.m[i] == M_AR { q = 0.15 }      // the body that covers this cell
+			e = max(b.jump, q) * min(1.0, 8.0 * min(b.jump, q))
+		}
+		o.want = min(0.5, far * 0.10) - vn * e
+		if vn > 0.0 { o.want = min(0.5, far * 0.10) }
+		cn := _cross(rx, ry, nx, ny)
+		ct := _cross(rx, ry, 0.0 - ny, nx)
+		o.mn = 1.0 / b.mass + cn * cn / b.turn
+		o.mt = 1.0 / b.mass + ct * ct / b.turn
+		if o.other >= 0 { o.mn += 1.0 / s.slabs[o.other].mass
+			o.mt += 1.0 / s.slabs[o.other].mass }
+		if o.ball >= 0 { m := _heft(s.bodies[o.ball])
+			o.mn += 1.0 / m
+			o.mt += 1.0 / m }
+		append(ts, o)
+	}
+	if len(ts) == 0 { return true }
+	fragile := false
+	if worst < -1.3 {
+		_blow(s, b, wx, wy, 0.0 - worst)
+		fragile = _breaks(s, b, 0.0 - worst)
+	}
+	for round in 0..8 { for o in ts {
+		p := (o.want - _closing(s, b, o, true)) / o.mn
+		was := o.pn
+		o.pn = max(0.0, was + p)
+		_give(s, b, o, o.nx * (o.pn - was), o.ny * (o.pn - was))
+		p = (0.0 - _closing(s, b, o, false)) / o.mt
+		was = o.pt
+		o.pt = clampf(was + p, 0.0 - b.slip * o.pn, b.slip * o.pn)
+		_give(s, b, o, 0.0 - o.ny * (o.pt - was), o.nx * (o.pt - was))
+	} }
+	b.x += out_x * min(0.5, deep * 0.5)
+	b.y += out_y * min(0.5, deep * 0.5)
+	return !fragile
+}
+
+fn float_sign(x float) float {
+	if x < 0.0 { return -1.0 }
+	return 1.0
+}
+
+// Speed at the contact along the normal, or along the ground, against what it touches.
+fn _closing(s World, b Slab, o Touch, normal bool) float {
+	vx := b.vx - b.w * o.y
+	vy := b.vy + b.w * o.x
+	if o.other >= 0 {
+		e := s.slabs[o.other]
+		vx -= e.vx
+		vy -= e.vy
+	}
+	if o.ball >= 0 {
+		vx -= s.bodies[o.ball].vx
+		vy -= s.bodies[o.ball].vy
+	}
+	if normal { return vx * o.nx + vy * o.ny }
+	return vy * o.nx - vx * o.ny
+}
+
+fn _give(s World, b Slab, o Touch, jx float, jy float) {
+	b.vx += jx / b.mass
+	b.vy += jy / b.mass
+	b.w += _cross(o.x, o.y, jx, jy) / b.turn
+	if o.other >= 0 {
+		e := s.slabs[o.other]
+		e.vx -= jx / e.mass
+		e.vy -= jy / e.mass
+	}
+	if o.ball >= 0 {
+		e := s.bodies[o.ball]
+		m := _heft(e)
+		e.vx -= jx / m
+		e.vy -= jy / m
+		e.still = 0
+	}
+}
+
+// What is too weak for the blow or the weight goes out of the way: leaves and stalks break, earth and grains fly to
+// the sides, brittle blocks crack. Each takes some of the speed. False when nothing is left to stand against it.
+fn _yield(s World, b Slab, hits []int, g float, c float, d float) bool {
+	w := s.w
+	speed := b.vx * b.vx + b.vy * b.vy
+	much := 0.5 * b.mass * speed + 0.5 * b.turn * b.w * b.w
+	left := much
+	load := b.mass * g / float(len(hits))
+	each := much / float(len(hits))
+	firm := 0
+	half := abs(c) * float(b.bw) * 0.5 + abs(d) * float(b.bh) * 0.5
+	hard := s.mats.hard[b.m[0]]
+	for q in hits {
+		x := _down(b.x + c * b.ex[q] - d * b.ey[q])
+		y := _down(b.y + d * b.ex[q] + c * b.ey[q])
+		if x < 1 || x >= w - 1 || y < 1 || y >= s.h - 1 { firm += 1
+			continue }
+		i := y * w + x
+		if !_wall(s, x, y, b.num) { continue }
+		id := s.m[i]
+		// Only what lies ahead.
+		rx := float(x) + 0.5 - b.x
+		ry := float(y) + 0.5 - b.y
+		ahead := (b.vx - b.w * ry) * rx + (b.vy + b.w * rx) * ry > 0.0
+		if _green(s, i) {
+			need := s.mats.hard[id] * 0.6
+			if s.mats.hard[id] >= 10.0 { need = s.mats.hard[id] * 7.0 * limb_bears(s, i) }
+			if s.ph[i + w] == LIQUID { need = need * 6.0 }      // a leaf that swims has the water under it
+			if load + each * 0.25 > need {
+				if s.mats.hard[id] < 10.0 && !chance(s, 0.08) {
+					_part(s, i)
+					left -= need * 0.3
+					continue
+				}
+				shatter(s, i)
+				left -= need
+				_aside(s, b, i, half, 0.0)
+				continue
+			}
+			firm += 1
+			continue
+		}
+		if _loose_earth(s, i) {
+			cost := 40.0 + 60.0 * s.mats.dens[id]
+			if s.ph[i] == RIGID { cost = cost * 1.6 }
+			if ahead && left > cost && float(b.dug) < half * 18.0 {
+				s.ph[i] = POWDER
+				if _aside(s, b, i, half, sqrt(speed)) {
+					left -= cost
+					b.dug += 1
+					continue
+				}
+			}
+			firm += 1
+			continue
+		}
+		if s.ph[i] == RIGID && id != M_AR && id != M_PAREDE && s.slabbed[i] == 0 && s.mats.brit[id] && ahead && s.mats.hard[id] < hard * 1.2 {
+			need := s.mats.hard[id] * PRESS
+			if each * 3.0 > need && left > need {
+				shatter(s, i)
+				_aside(s, b, i, half, sqrt(speed))
+				left -= need
+				b.struck = true
+				continue
+			}
+		}
+		firm += 1
+	}
+	if left < much && much > 0.0 {
+		k := sqrt(max(0.0, left) / much)
+		b.vx = b.vx * k
+		b.vy = b.vy * k
+		b.w = b.w * k
+	}
+	return firm > 0
+}
+
+// Puts a grain beside the slab, where it is free, and throws it. False when there is no room.
+fn _aside(s World, b Slab, i int, half float, speed float) bool {
+	w := s.w
+	side := 1
+	if float(i % w) + 0.5 < b.x { side = -1 }
+	for try in 0..2 {
+		for r in 0..30 {
+			x := int(b.x) + side * (int(half) + 1 + r / 2)
+			if x < 2 || x >= w - 2 { break }
+			y := min(s.h - 2, i / w)
+			k := 0
+			while y > 2 && k < 60 && !(_flows(s, y * w + x) && s.slabbed[y * w + x] == 0) { y -= 1
+				k += 1 }
+			o := y * w + x
+			if !_flows(s, o) || s.slabbed[o] != 0 { continue }
+			swap_cells(s, i, o)
+			s.vel[i] = 0
+			wake(s, i)
+			wake(s, o)
+			if speed > 1.0 && rnd(s) % 3 != 0 { throw_cell(s, o, float(side) * speed * (0.08 + rndf(s) * 0.22), 0.0 - speed * (0.10 + rndf(s) * 0.30)) }
+			return true
+		}
+		side = -side
+	}
+	return false
+}
+
+fn _blow(s World, b Slab, x float, y float, v float) {
+	if b.struck && v < 3.0 { return }
+	b.struck = true
+	if len(s.blows) > 120 { return }
+	append(s.blows, x)
+	append(s.blows, y)
+	append(s.blows, v)
+	append(s.blows, b.mass)
+	metal := 0.0
+	if s.mats.fl[b.m[0]] & F_METAL != 0 { metal = 1.0 }
+	append(s.blows, metal)
+}
+
+// Glass and stone that come down too hard. The blow is counted for the height of the fall.
+fn _breaks(s World, b Slab, v float) bool {
+	id := b.m[len(b.m) / 2]
+	if s.mats.boom[id] > 20.0 && s.mats.ign[id] < 60.0 && v > 5.0 { return true }
+	return s.mats.brit[id] && v * v * 0.5 * 9.8 / max(1.0, s.gravity) * 0.4 * s.mats.dens[id] / s.mats.hard[id] > 1.0
+}
+
+fn _burst(s World, b Slab) {
+	for k, j in b.at {
+		id := s.m[j]
+		if s.slabbed[j] != b.num { continue }
+		if s.mats.boom[id] > 20.0 { s.t[j] = max(s.t[j], s.mats.ign[id] + 60.0) }
+		else if s.mats.brit[id] && chance(s, 0.55) {
+			s.slabbed[j] = 0
+			shatter(s, j)
+			b.m[b.src[k]] = s.m[j]
+		}
+	}
+	b.vy = 0.0
+}
+
+// Water, oil or mud around it lifts it, turns it upright and brakes it.
+fn _float(s World, b Slab, g float) {
+	w := s.w
+	wet := 0
+	dens := 0.0
+	level := s.h
+	for q in b.edge {
+		if q >= len(b.at) { continue }
+		j := b.at[q]
+		for o in [j - 1, j + 1, j + w, j - w] { if s.ph[o] == LIQUID && s.slabbed[o] == 0 {
+			wet += 1
+			dens = max(dens, s.mats.dens[s.m[o]])
+			k := o
+			while k > w * 2 && s.ph[k - w] == LIQUID { k -= w }
+			level = min(level, k / w)
+			break
+		} }
+	}
+	if wet < 2 { b.wet = 0
+		return }
+	// It drives out the water of each row between its sides: so a hull floats.
+	n := 0
+	mx := 0.0
+	top := s.h
+	low := 0
+	for j in b.at { top = min(top, j / w)
+		low = max(low, j / w) }
+	top = max(top, level)
+	left := make([]int, low + 1, w)
+	right := make([]int, low + 1)
+	for j in b.at {
+		y := j / w
+		left[y] = min(left[y], j % w)
+		right[y] = max(right[y], j % w)
+	}
+	// The level is that of the water beside it: single jets and what it pushes before it do not count.
+	x0 := w
+	x1 := 0
+	for y in top..low + 1 { x0 = min(x0, left[y])
+		x1 = max(x1, right[y]) }
+	sum := 0
+	found := 0
+	for side in 0..2 {
+		best := -1
+		for q in 2..9 {
+			x := x0 - q
+			if side == 1 { x = x1 + q }
+			if x < 1 || x > w - 2 { break }
+			k := min(low + 1, s.h - 2) * w + x
+			if s.ph[k] != LIQUID { continue }
+			while k > w * 2 && s.ph[k - w] == LIQUID { k -= w }
+			best = max(best, k / w)
+		}
+		if best > 0 { sum += best
+			found += 1 }
+	}
+	if found > 0 { top = max(top, (sum + found - 1) / found) }
+	for y in top..low + 1 { for x in left[y]..right[y] + 1 { if s.ph[y * w + x] != LIQUID || s.slabbed[y * w + x] == b.num {
+		n += 1
+		mx += float(x) + 0.5 - b.x
+	} } }
+	if n == 0 { return }
+	part := float(n) / float(len(b.at))
+	if b.wet == 0 && b.vy > 1.0 { splash(s, clampi(int(b.x), 2, w - 3), level, b.vy * min(1.0, 0.4 + b.mass * 0.02), b.bw / 2 + 1) }
+	b.wet += 1
+	b.vy -= dens * float(n) * g / b.mass
+	b.w -= dens * g * mx / b.turn
+	hold := clampf(dens * float(n) / b.mass, 0.05, 1.5)
+	b.vx = b.vx * (1.0 - min(0.5, hold * (0.05 + 0.04 * abs(b.vx))))
+	b.vy = b.vy * (1.0 - min(0.5, hold * (0.12 + 0.06 * abs(b.vy))))
+	b.w = b.w * (1.0 - min(0.4, max(part, hold) * 0.15))
+	// Nearly upright it rights itself, so that no water runs in over a step of its floor.
+	off := b.a - float(int(b.a / 1.5707963 + 1000.5) - 1000) * 1.5707963
+	if abs(off) < 0.12 {
+		b.a -= off * 0.25
+		b.w = b.w * 0.7
+	}
+}

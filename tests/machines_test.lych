@@ -155,9 +155,9 @@ test "a load presses a raft deeper" {
 	b := s.bodies[0]
 	_move2(s, 500)
 	before := b.wet
-	for y in 71..74 { for x in 86..94 { put(s, y * 192 + x, M_AREIA, 20.0) } }
+	for y in 71..73 { for x in 88..92 { put(s, y * 192 + x, M_GRANITO, 20.0) } }
 	_move2(s, 400)
-	print("crate wet ${before}, with sand ${b.wet}\n")
+	print("crate wet ${before}, with a stone ${b.wet}\n")
 	assert abs(before - 0.65) < 0.08 && b.wet > before + 0.02
 }
 

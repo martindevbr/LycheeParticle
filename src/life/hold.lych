@@ -23,8 +23,16 @@ fn hold_step(s World) {
 	} }
 	_storm(s)
 	seen := 0
+	// Those that were broken or burnt at once, the others in turn.
+	if s.tick % 3 == 0 && len(s.parted) == 0 { for k, p in s.plants {      // not while its leaves are pushed aside
+		if !p.hit || !p.alive || seen > 6000 { continue }
+		p.hit = false
+		seen += len(p.cells)
+		drop_loose(s, k, p)
+	} }
+	seen = 0
 	tries := 0
-	while seen < HOLD_CELLS && tries < n {
+	while seen < HOLD_CELLS && tries < n && len(s.parted) == 0 {
 		s.held_at = (s.held_at + 1) % n
 		tries += 1
 		p := s.plants[s.held_at]

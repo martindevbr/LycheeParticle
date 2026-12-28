@@ -20,6 +20,7 @@ import "life/microbes.lych"
 import "life/animals.lych"
 import "phys/fall.lych"
 import "life/visit.lych"
+import "life/press.lych"
 import "phys/fallout.lych"
 
 const YEAR_DAYS = 8           // two days for each season
@@ -53,6 +54,7 @@ fn sim_step(s World) {
 	if s.life_on {
 		plants_step(s)
 		hold_step(s)
+		press_step(s)
 		organs_step(s)
 		microbes_step(s)
 		animals_step(s)

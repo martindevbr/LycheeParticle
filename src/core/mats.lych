@@ -66,6 +66,8 @@ struct Mats {
 	pot []float       // electrode potential of a metal, 9 for none
 	rep []int         // angle of repose of its grains, degrees
 	brit []bool       // breaks when it falls
+	fric []float      // how it holds on to what it touches, 0..1
+	jump []float      // part of the speed that it gives back in a blow, 0..1
 	kin []int         // bits: 1 rock and ore, 2 metal and devices, 4 masonry; blocks with a bit in common hold on to each other
 	by_key map[str]int
 	by_formula map[str]int
@@ -133,6 +135,8 @@ fn mat_add(q Mats, key str, name str, formula str, group str) int {
 	append(q.pot, 9.0)
 	append(q.rep, 36)
 	append(q.brit, false)
+	append(q.fric, -1.0)
+	append(q.jump, -1.0)
 	append(q.kin, 0)
 	q.by_key[key] = i
 	if formula != "" && !has(q.by_formula, formula) { q.by_formula[formula] = i }
@@ -276,6 +280,7 @@ fn _table(q Mats) {
 	}
 	for i in 1..q.n {
 		q.brit[i] = _breaks(q, i)
+		_sheet(q, i)
 		g := q.group[i]
 		if one_of(g, "rochas minerios elementos") || q.key[i] == "carvao" { q.kin[i] = 1 }
 		if g == "dispositivos" || q.fl[i] & (F_METAL | F_CONDUCT) != 0 { q.kin[i] = q.kin[i] | 2 }
@@ -313,6 +318,26 @@ fn _table(q Mats) {
 	q.by_formula["C"] = 6
 }
 
+// What the table does not say follows from the kind of the material: so a new one needs no rule of its own.
+fn _sheet(q Mats, i int) {
+	f := q.fl[i]
+	metal := f & F_METAL != 0
+	soft := q.hard[i] < 6.0 || q.form[i] == POWDER
+	if q.fric[i] < 0.0 {
+		q.fric[i] = 0.6                                     // stone, wood, pottery
+		if metal { q.fric[i] = 0.38 }
+		else if q.group[i] == "gases" || q.form[i] == LIQUID { q.fric[i] = 0.08 }      // frozen: slippery
+		else if q.hard[i] >= 60.0 && f & F_ORGANIC == 0 { q.fric[i] = 0.35 }           // hard and polished
+		else if q.form[i] == POWDER { q.fric[i] = 0.8 }
+	}
+	if q.jump[i] < 0.0 {
+		q.jump[i] = 0.15
+		if metal { q.jump[i] = min(0.35, 0.12 + q.hard[i] * 0.001) }
+		else if soft { q.jump[i] = 0.02 }
+		else if f & F_ORGANIC != 0 { q.jump[i] = 0.25 }
+	}
+}
+
 // Stone, glass and pottery break in a fall; metal, wood and rubber do not.
 fn _breaks(q Mats, i int) bool {
 	if one_of(q.key[i], "lampada neon_l lampada_uv") { return true }
@@ -333,6 +358,8 @@ fn _option(q Mats, i int, k str, v str) {
 	else if k == "rate" { q.rate[i] = int(x) }
 	else if k == "boom" { q.boom[i] = x }
 	else if k == "hard" { q.hard[i] = x }
+	else if k == "fric" { q.fric[i] = x }
+	else if k == "jump" { q.jump[i] = x }
 	else if k == "rep" { q.rep[i] = int(x) }
 	else if k == "to" { q.to[i] = _ref(q, v) }
 	else if k == "ash" { q.ash[i] = _ref(q, v) }
@@ -447,6 +474,7 @@ fn mat_compound(q Mats, p Pair) int {
 	q.fl[i] = f
 	if p.f == "PH3" { _burnable(q, i, 38.0, 400.0, 40, "agua") }
 	q.desc[i] = equation(c, p)
+	_sheet(q, i)
 	return i
 }
 
@@ -474,4 +502,11 @@ test "materials" {
 	assert i == n && q.formula[i] == "ZnO"
 	assert mat_compound(q, pair_of(q.chem, 12, 8)) == q.by_key["magnesia"]
 	assert mat_compound(q, pair_of(q.chem, 11, 17)) == q.by_key["sal"]
+	// Every material has a whole sheet.
+	for k in 1..q.n {
+		if q.fric[k] <= 0.0 || q.fric[k] > 1.0 || q.jump[k] < 0.0 || q.jump[k] > 1.0 || q.dens[k] <= 0.0 || q.hard[k] <= 0.0 || q.cap[k] <= 0.0 { println(q.key[k]) }
+		assert q.fric[k] > 0.0 && q.fric[k] <= 1.0 && q.jump[k] >= 0.0 && q.jump[k] <= 1.0
+		assert q.dens[k] > 0.0 && q.hard[k] > 0.0 && q.cap[k] > 0.0
+	}
+	assert q.fric[w] < 0.1 && q.jump[q.by_key["borracha"]] > 0.6
 }

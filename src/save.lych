@@ -81,6 +81,7 @@ fn save_world(s World) str {
 	b := Save{version: SAVE_VERSION, w: s.w, h: s.h}
 	b.set = [s.gravity, s.base_temp, s.time, s.wind, s.swing, float(s.season), float(s.weather), float_of(s.run_time), float_of(s.sealed), float(s.tick), float(s.spring), float(s.spring_y), float(s.wells), float(s.vent.x), float(s.vent.y), float(s.vent.wide), float(s.vent.next), float(s.vent.flow), float(s.vent.out), float(s.vent.deep)]
 	for i in s.mats.known..s.mats.n { append(b.made, [s.mats.cat[i], s.mats.an[i]]) }
+	slabs_end(s)
 	uncover(s)
 	i := 0
 	while i < s.n {
@@ -316,9 +317,11 @@ fn _held(s World, b Save) {
 	for k in 0..len(runs) / 2 {
 		n := runs[k * 2]
 		if n < 1 || n > s.n - len(held) { return }
-		for q in 0..n { append(held, runs[k * 2 + 1] & 1) }
+		for q in 0..n { append(held, runs[k * 2 + 1] & 3) }
 	}
-	if len(held) == s.n { s.held = held }
+	if len(held) != s.n { return }
+	s.held = held
+	if !contains(held, LAND) { hold_land(s) }      // saved before the rock was marked
 }
 
 // The number a thing had, when it is a sound one that nothing else has.

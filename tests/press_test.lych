@@ -1,0 +1,120 @@
+// Weight on plants: they give by load and strength, tear when it is too much, and grass makes room.
+import "../src/sim.lych"
+import "../src/life/flora.lych"
+import "../src/life/plants.lych"
+
+fn _pond() World {
+	s := world_new(160, 96, 3)
+	for y in 60..96 { for x in 0..160 { put(s, y * 160 + x, M_TERRA, 20.0) } }
+	return s
+}
+
+fn _sort(s World, shape int) int {
+	for i, f in s.flora { if f.shape == shape { return i } }
+	return 0
+}
+
+fn _grass(s World) int {
+	append(s.plants, Plant{alive: true, sp: _sort(s, SH_GRASS), x: 80, y: 59})
+	k := len(s.plants) - 1
+	p := s.plants[k]
+	for y in 50..60 {
+		i := y * 160 + 80
+		put(s, i, M_FOLHA, 20.0)
+		s.ph[i] = RIGID
+		s.ax[i] = k
+		append(p.cells, i)
+	}
+	return k
+}
+
+test "a light thing bends a blade, a heavy one more" {
+	give := make([]float, 0)
+	for id in [M_ISOPOR, M_MADEIRA] {
+		s := _pond()
+		k := _grass(s)
+		for x in 79..82 { put(s, 49 * 160 + x, id, 20.0)
+			s.ph[49 * 160 + x] = RIGID }
+		for t in 0..TURN { s.tick = t
+			press_step(s) }
+		assert len(s.presses) == 1
+		q := s.presses[0]
+		assert q.plant == k && abs(q.x - 80.5) < 1.1
+		append(give, q.give)
+	}
+	println("give: ${give[0]} ${give[1]}")
+	assert give[0] <= give[1]
+}
+
+test "what stands beside a blade pushes it, and nothing presses a free one" {
+	s := _pond()
+	_grass(s)
+	for t in 0..TURN { s.tick = t
+		press_step(s) }
+	assert len(s.presses) == 0
+	put(s, 54 * 160 + 81, M_ACO, 20.0)
+	s.ph[54 * 160 + 81] = RIGID
+	for t in 0..TURN { s.tick = 20 + t
+		press_step(s) }
+	assert len(s.presses) == 1
+	assert s.presses[0].give > 0.0 && s.presses[0].give < 0.5
+}
+
+test "steel over a leaf tears it" {
+	s := _pond()
+	k := _grass(s)
+	for y in 38..50 { put(s, y * 160 + 80, M_ACO, 20.0)
+		s.ph[y * 160 + 80] = RIGID }
+	for t in 0..400 { s.tick = t
+		press_step(s) }
+	assert !owns(s, k, 50 * 160 + 80)
+}
+
+test "a block that falls through leaves pushes them aside, and they close behind it" {
+	s := world_new(96, 96, 5)
+	hold_all(s)
+	for x in 0..96 { for y in 86..96 { put(s, y * 96 + x, M_TERRA, 20.0) } }
+	append(s.plants, Plant{alive: true, sp: _sort(s, SH_TREE), x: 30, y: 85})
+	p := s.plants[0]
+	for y in 40..60 { for x in 24..64 {
+		i := y * 96 + x
+		put(s, i, M_FOLHA, 20.0)
+		s.ph[i] = RIGID
+		append(p.cells, i)
+	} }
+	for y in 5..13 { for x in 40..48 { put(s, y * 96 + x, M_ACO, 20.0) } }
+	for t in 0..160 { s.tick += 1
+		move_step(s)
+		fall_step(s) }
+	left := 0
+	low := 0
+	for i, m in s.m { if m == M_FOLHA && s.ph[i] == RIGID { left += 1 }
+		if m == M_ACO { low = max(low, i / 96) } }
+	println("leaves ${left} of 800, steel down to ${low}, parted ${len(s.parted)}")
+	assert left > 770 && low > 80 && len(s.parted) == 0
+}
+
+test "a thin branch breaks under a block of steel, a thick one holds it" {
+	for ball in [false, true] { for thick in [2, 10] {
+		s := world_new(96, 96, 5)
+		hold_all(s)
+		for x in 0..96 { for y in 86..96 { put(s, y * 96 + x, M_TERRA, 20.0) } }
+		append(s.plants, Plant{alive: true, sp: _sort(s, SH_TREE), x: 20, y: 85})
+		p := s.plants[0]
+		for y in 40..86 { for x in 14..26 { append(p.cells, y * 96 + x) } }
+		for y in 40..40 + thick { for x in 26..60 { append(p.cells, y * 96 + x) } }
+		for i in p.cells { put(s, i, M_TRONCO, 20.0)
+			s.ph[i] = RIGID }
+		if ball { body_new(s, 1, 46.0, 28.0) }
+		else { for y in 25..33 { for x in 42..50 { put(s, y * 96 + x, M_ACO, 20.0) } } }
+		for t in 0..160 { s.tick += 1
+			move_step(s)
+			if ball { bodies_step(s) }
+			fall_step(s) }
+		low := 0
+		for i, m in s.m { if m == M_ACO { low = max(low, i / 96) } }
+		if ball { low = int(s.bodies[0].y + s.bodies[0].r) }
+		println("branch of ${thick}, ball ${ball}: steel down to ${low}")
+		if thick == 2 { assert low > 80 } else { assert low < 60 }
+	} }
+}

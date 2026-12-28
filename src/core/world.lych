@@ -197,8 +197,18 @@ struct Bio {
 	eat int          // for whom it is food: bits of Fauna.eats
 }
 
+struct Press {
+	plant int
+	x float          // middle of what lies on it or beside it
+	y float          // the row where it touches
+	half float
+	give float       // 0 none .. 1 all that it can bend
+	tick int
+}
+
 struct Plant {
 	alive bool
+	hit bool         // broken or burnt just now: life/hold.lych looks whether the rest still has a hold
 	sp int
 	x int
 	y int
@@ -317,18 +327,52 @@ struct Label {
 	text str
 }
 
-struct Tilt {
-	at []int         // where its cells are now
-	rx []int         // where they began, seen from the pivot: to the falling side, up
-	ry []int
-	id []int
-	px int
-	py int
-	side int
-	a float          // angle in radians, and its speed
-	va float
-	w int            // size of the world for which this holds
-	n int
+// A piece of blocks on its way (phys/slab.lych). Its cells as they were when it let go; places from its middle.
+// A leaf or stalk that something heavy has pushed aside for a moment (phys/slab.lych).
+struct Parted {
+	at int
+	m int
+	ax int
+	v int
+	t float
+}
+
+struct Slab {
+	num int
+	wide int         // width of the world for which `at` holds
+	x float
+	y float
+	a float
+	vx float
+	vy float
+	w float
+	mass float
+	turn float       // moment of inertia
+	size float
+	slip float
+	jump float       // bounce, from its materials
+	m []int
+	t []float
+	ph []int
+	ax []int
+	v []int
+	lx []float
+	ly []float
+	edge []int
+	ex []float       // of those at its face: the point that touches, seen from the middle
+	ey []float
+	box []int        // which cell is at each place of the frame around it, -1 for none
+	bw int
+	bh int
+	ox float
+	oy float
+	at []int         // where it is drawn now, and which of its cells is there
+	src []int
+	still int
+	age int
+	wet int
+	dug int
+	struck bool
 }
 
 // A leaf, petal, seed or fruit in the air (life/drift.lych).
@@ -351,6 +395,7 @@ struct Fell {
 	y float
 	a float          // how far it has turned; negative to the left
 	turn float       // per step
+	vy float         // of its foot, when there is no ground under it
 	dx []int
 	dy []int
 	id []int
@@ -540,7 +585,14 @@ struct World {
 	wave_v []float
 	foam []float
 	waving int       // ticks for which waves still run
-	tilts []Tilt     // pieces that are falling over (phys/fall.lych)
+	slabs []Slab     // pieces on their way (phys/slab.lych)
+	slabbed []int    // number of the slab in a cell, 0 for none
+	slab_no int
+	rested map[int]int   // first cell of a piece that came to rest so, and its size
+	presses []Press  // weight on plants, see life/press.lych
+	parted []Parted  // leaves that come back when the way is free
+	blows []float    // x, y, speed, mass, metal of each hard blow since the last picture
+	brush int        // up to this tick the hand is still painting: nothing lets go
 	germ_way []int   // how each species of microbe moves, from data/microbes.lych
 	germ_home []int  // how many microbes of each species a drop began with; the lake around it sends the lost ones again
 	falls []Fell     // trunks and stalks on their way down (life/topple.lych)
@@ -612,7 +664,7 @@ fn world_new(w int, h int, seed int) World {
 		lb: make([]float, cn), er: make([]float, cn), eg: make([]float, cn), eb: make([]float, cn), open_r: make([]float, cn, 1.0),
 		open_d: make([]float, cn, 1.0), trans: make([]float, cn, 1.0), n_water: make([]int, cn), n_solid: make([]int, cn), n_gas: make([]int, cn, 16), temp: make([]float, cn, 22.0),
 		head: make([]int, cn, -1), next: make([]int, MAX_MICROBES), awake: make([]int, bn, AWAKE), warm: make([]int, bn, 8),
-		mats: mats_new(), flora: flora_new(), fauna: fauna_new(), germs: germs_new(), rules: make(map[int]int), by_id: make(map[int]Animal), said: make(map[str]int), count: make([]int, MAX_MATS),
+		mats: mats_new(), flora: flora_new(), fauna: fauna_new(), germs: germs_new(), rules: make(map[int]int), by_id: make(map[int]Animal), rested: make(map[int]int), said: make(map[str]int), count: make([]int, MAX_MATS),
 		seed: seed * 7919 + 12345, gravity: 9.8, pace: 1.0, base_temp: 22.0, swing: 1.0, time: 0.4, run_time: true, life_on: true, next_id: 1
 	}
 	for i in 0..n { s.v[i] = rnd(s) & 255 }
@@ -839,4 +891,11 @@ test "world" {
 	assert is_air(s, i) && is_water(s, i + 1)
 	heat_circle(s, 21, 20, 4, 500.0, 300.0)
 	assert s.t[i + 1] > 200.0
+}
+
+// A cell of a plant is about to be lost.
+fn plant_hit(s World, i int) {
+	if s.m[i] < M_RAIZ || s.m[i] > M_CORAL || s.ax[i] == 0 { return }
+	k := s.ax[i] % 4096
+	if k < len(s.plants) { s.plants[k].hit = true }
 }

@@ -8,11 +8,14 @@ import "../core/world.lych"
 import "blast.lych"
 import "fly.lych"
 import "move.lych"
+import "slab.lych"
 
 const ROOF = 6           // a roof of pressed earth holds over so many cells
 const SAND_GAP = 2       // in sand only a way holds, not wider or not higher than this, whoever dug it
 const CHAMBER_ROOF = 18  // the roof of a nest that a landscape begins with
 const BIG = 6000         // a piece of so many cells is part of the landscape
+const HUGE = 40000        // cells of the largest piece that is looked after
+const LAND = 2            // in held: rock of the landscape
 
 fn _earth(id int) bool { return id == M_TERRA || id == M_HUMUS || id == M_AREIA || id == M_ARGILA || id == M_ORGANICO }
 
@@ -48,12 +51,53 @@ fn _weight(s World, i int) float {
 fn fall_step(s World) {
 	_roofs(s)
 	if s.gravity < 0.05 { return }
+	slabs_step(s)
+	for b in s.slabs {
+		v := sqrt(b.vx * b.vx + b.vy * b.vy) + abs(b.w) * b.size * 0.5
+		if v < 0.8 { continue }
+		s.marks += 1
+		p := Piece{cells: b.at, x0: s.w, y0: s.h, mass: b.mass}
+		for c in b.at {
+			s.mark[c] = s.marks * 2
+			p.x0 = min(p.x0, c % s.w)
+			p.x1 = max(p.x1, c % s.w)
+			p.y0 = min(p.y0, c / s.w)
+			p.y1 = max(p.y1, c / s.w)
+		}
+		_strike(s, p, s.marks * 2, int(v * 256.0))
+	}
 	_pieces(s, true)
+}
+
+// The rock of a landscape: joined blocks of more than BIG cells. They stay, until a part is cut off that is smaller.
+// What the hand paints is never landscape, however large: it falls.
+fn hold_land(s World) {
+	if len(s.held) != s.n { return }
+	fly_ready(s)
+	seen := make([]int, s.n)
+	for start in s.w..s.n - s.w {
+		if seen[start] != 0 || !is_block(s, start) { continue }
+		seen[start] = 1
+		way := [start]
+		at := 0
+		while at < len(way) {
+			c := way[at]
+			at += 1
+			for q in 0..4 {
+				j := near4(s, c, q)
+				if j < s.w || j >= s.n - s.w || seen[j] != 0 || !is_block(s, j) || !_bound(s, c, j) { continue }
+				seen[j] = 1
+				append(way, j)
+			}
+		}
+		if len(way) > BIG { for c in way { if s.held[c] == 0 { s.held[c] = LAND } } }
+	}
 }
 
 // Everything that has no support now is held from here on.
 fn hold_all(s World) {
 	s.held = make([]int, s.n)
+	hold_land(s)
 	_pieces(s, false)
 	// The pressed roofs of nests and burrows too, but not of a hall.
 	i := s.w
@@ -72,7 +116,6 @@ fn _pieces(s World, move bool) {
 	if len(s.mark) != s.n { s.mark = make([]int, s.n) }
 	fly_ready(s)
 	first := s.marks * 2 + 2       // from here on: marks of this tick; even: a piece, odd: known to stay
-	if move && len(s.tilts) > 0 { _tilts(s) }
 	w := s.w
 	ph := s.ph
 	for b0 in 0..s.bn {
@@ -85,12 +128,12 @@ fn _pieces(s World, move bool) {
 			y := by + 15 - y0
 			if y < 1 || y >= s.h - 1 { continue }
 			for i in y * w + bx..y * w + bx + 16 {
-				if ph[i] != RIGID || s.mark[i] >= first { continue }
+				if ph[i] != RIGID || s.mark[i] >= first || in_slab(s, i) { continue }
 				// Only a block with something light under it can fall, with a liquid over it rise.
 				// One on grains or on a stalk is looked at now and then: these may be too weak for it.
 				if ph[i + w] == RIGID || ph[i + w] == POWDER { if ph[i - w] != LIQUID && !(move && (s.tick + b) & 7 == 0 && (ph[i + w] == POWDER || is_plant_cell(s, i + w))) { continue } }
 				if !often && s.mv[i] < s.tick - 1 { continue }
-				if is_block(s, i) && (!move || s.held[i] == 0) { _piece(s, i, first, move) }
+				if is_block(s, i) && (!move || s.held[i] != 1) { _piece(s, i, first, move) }
 			}
 		}
 	}
@@ -107,7 +150,7 @@ struct Piece {
 	carry []int      // solid cells right under it
 	v int
 	wet bool         // a liquid touches it
-	grip bool        // something solid lies on it
+	grips int        // solid cells that lie on it
 }
 
 fn _piece(s World, start int, first int, move bool) {
@@ -126,16 +169,18 @@ fn _piece(s World, start int, first int, move bool) {
 	s.mark[start] = now
 	at := 0
 	fast := 0
+	most := HUGE
 	while at < len(p.cells) {
 		c := p.cells[at]
 		at += 1
 		x := c % w
 		y := c / w
-		if at > BIG && move {
+		if s.held[c] == LAND { most = BIG }
+		if at > most && move {
 			if len(s.rock) != w { s.rock = make([]int, w) }
 			if foot > 0 { s.rock[foot] = s.tick + 30 }
 		}
-		if s.held[c] == 1 || at > BIG {
+		if s.held[c] == 1 || at > most {
 			_stays(s, p, now)
 			return
 		}
@@ -171,7 +216,7 @@ fn _piece(s World, start int, first int, move bool) {
 			else if s.ph[j] != GAS && !_moving(s, j) {
 				if q == 2 { append(p.carry, j) }
 				// Litter that lies on it does not hold it, deep earth does.
-				if q == 0 && (s.ph[j] == RIGID || (j > 3 * w && s.ph[j - w] == POWDER && s.ph[j - 2 * w] == POWDER)) { p.grip = true }
+				if q == 0 && (s.ph[j] == RIGID || (j > 3 * w && s.ph[j - w] == POWDER && s.ph[j - 2 * w] == POWDER)) { p.grips += 1 }
 			}
 		}
 		// Thin things that lean hang together by their corners.
@@ -190,11 +235,12 @@ fn _piece(s World, start int, first int, move bool) {
 	}
 	p.v = fast
 	if !move {
-		if len(p.carry) == 0 { for c in p.cells { s.held[c] = 1 } }
+		if len(p.carry) == 0 { for c in p.cells { s.held[c] = 1 } }      // also what was land
 		return
 	}
 	if len(p.carry) > 0 { _cargo(s, p, now) }
-	if len(p.carry) > 0 && !p.grip && _gives(s, p, now) { return }
+	if s.tick < s.brush { return }
+	if len(p.carry) > 0 && p.grips == 0 && _gives(s, p, now) { return }
 	if p.wet && _swim(s, p, now) { return }
 	if len(p.carry) > 0 {
 		load := _load(s, p, first, now)
@@ -203,7 +249,8 @@ fn _piece(s World, start int, first int, move bool) {
 			return
 		}
 	}
-	if len(p.carry) == 0 { _drop(s, p, now) } else if !p.grip && !_snap(s, p) { _tip(s, p, now, p.carry) }
+	if len(p.carry) == 0 { if !slab_start(s, p.cells, float(p.v) / 256.0) { _drop(s, p, now) } }
+	else if p.grips > 0 || !_snap(s, p) { _tip(s, p, now, p.carry) }
 }
 
 // Grains in a hollow of the piece lie on the piece itself: they bear nothing and go with it.
@@ -525,7 +572,6 @@ fn _drop(s World, p Piece, now int) {
 	if v > 200 { _strike(s, p, now, v) }
 	if room < n || _room(s, p, now, 1, s.w) == 0 {
 		_hit(s, p, now, v)
-		_stagger(s, p, now)
 	}
 }
 
@@ -710,14 +756,15 @@ fn _swim(s World, p Piece, now int) bool {
 		}
 	}
 	weight := p.mass + load
+	ease := (push - after) * 0.6      // small waves beside it do not move it
 	// It has just come in from the air, or a wave lifts it: slowly to its place.
-	if weight < after {
+	if weight < after - ease {
 		if s.tick & 1 == 0 && weight > after * 0.6 { return true }
 		if _rise(s, p, now) { _speed(s, p, 0) }
 		return true
 	}
 	if resting { return false }
-	if weight <= push { return true }
+	if weight <= push + ease { return true }
 	most := int(256.0 * clampf((weight - push) / weight * 1.6, 0.08, 1.3))
 	v := p.v
 	if v > most { v = v * 3 / 4 } else { v = min(most, v + int(s.gravity * PULL)) }
@@ -788,6 +835,14 @@ fn _tip(s World, p Piece, now int, firm []int) {
 	if mid > float(hi) + 0.5 { side = 1 }
 	if mid < float(lo) - 0.5 { side = -1 }
 	if side == 0 { return }
+	// What it is buried in holds it, up to a point; and so it may have come to rest.
+	out := mid - float(hi) - 0.5
+	if side < 0 { out = float(lo) - 0.5 - mid }
+	if float(p.grips * (hi - lo + 1)) * 12.0 > p.mass * out { return }
+	low := s.n
+	for c in p.cells { low = min(low, c) }
+	if (s.rested[low] or 0) == len(p.cells) { return }
+	if slab_start(s, p.cells, 0.0) { return }
 	foot := firm[0] / w - 1
 	edge := hi
 	if side < 0 { edge = lo }
@@ -799,188 +854,6 @@ fn _tip(s World, p Piece, now int, firm []int) {
 		_shift(s, p, now, side)
 		_speed(s, p, 1)
 		return
-	}
-	_topple(s, p, now, edge, foot, side)
-}
-
-// ---- falling over ----
-
-// What is tall on a small foot does not stay upright when it comes down on it: a felled trunk.
-fn _stagger(s World, p Piece, now int) {
-	w := s.w
-	lo := w
-	hi := 0
-	foot := 0
-	for c in p.cells {
-		if !_own(s, c, now) { return }      // it broke
-		if _own(s, c + w, now) || _fluid(s, c + w) { continue }
-		lo = min(lo, c % w)
-		hi = max(hi, c % w)
-		foot = max(foot, c / w)
-	}
-	if hi < lo || p.y1 - p.y0 < (hi - lo + 1) * 3 || p.y1 - p.y0 < 8 { return }
-	mid := p.mx / p.mass - float(lo + hi) * 0.5
-	side := 1 - (rnd(s) & 1) * 2
-	if mid > 0.3 { side = 1 }
-	if mid < -0.3 { side = -1 }
-	edge := hi
-	if side < 0 { edge = lo }
-	_topple(s, p, now, edge, foot, side)
-}
-
-// Begins to turn over the cell `edge` of the row `foot`.
-fn _topple(s World, p Piece, now int, edge int, foot int, side int) {
-	if len(p.cells) > 1500 || len(s.tilts) > 12 { return }
-	w := s.w
-	t := Tilt{px: edge, py: foot, side: side, w: w, n: s.n}
-	for c in p.cells {
-		// Grains and melt in it do not turn with it, they are in its way.
-		if s.ph[c] != RIGID {
-			s.mark[c] = 0
-			continue
-		}
-		append(t.at, c)
-		append(t.rx, (c % w - edge) * side)
-		append(t.ry, foot - c / w)
-		append(t.id, s.m[c])
-	}
-	// Room to begin with?
-	if len(_turned(s, t, 0.14, now)) == 0 { return }
-	append(s.tilts, t)
-	_speed(s, p, 1)
-}
-
-// Where the cells stand at an angle: three shears, so that no two of them ever share a place.
-// Empty when something solid is in the way.
-fn _turned(s World, t Tilt, a float, now int) []int {
-	k := 1.0
-	q := 1.0
-	if a < 1.56 {
-		q = fast_sin(a)
-		k = fast_sin(a * 0.5) / fast_cos(a * 0.5)
-	}
-	to := make([]int, len(t.at))
-	for i, rx in t.rx {
-		x := rx + _near(k * float(t.ry[i]))
-		y := t.ry[i] - _near(q * float(x))
-		x += _near(k * float(y))
-		xx := t.px + t.side * x
-		yy := t.py - y
-		if xx < 1 || xx >= s.w - 1 || yy < 1 || yy >= s.h - 1 { return make([]int, 0) }
-		j := yy * s.w + xx
-		if !_fluid(s, j) && !_own(s, j, now) { return make([]int, 0) }
-		to[i] = j
-	}
-	return to
-}
-
-fn _near(x float) int {
-	if x < 0.0 { return -int(0.5 - x) }
-	return int(x + 0.5)
-}
-
-fn _tilts(s World) {
-	k := 0
-	while k < len(s.tilts) {
-		if _tilt(s, s.tilts[k]) { k += 1 } else { remove(s.tilts, k) }
-	}
-}
-
-// One tick of turning. False when it is over.
-fn _tilt(s World, t Tilt) bool {
-	if t.w != s.w || t.n != s.n { return false }
-	w := s.w
-	for i, c in t.at { if s.m[c] != t.id[i] || s.ph[c] != RIGID { return false } }
-	s.marks += 1
-	now := s.marks * 2
-	for c in t.at { s.mark[c] = now }
-	below := t.py * w + t.px + w
-	if _fluid(s, below) && _fluid(s, below - t.side) { return false }
-	mass := 0.0
-	mx := 0.0
-	my := 0.0
-	far := 0
-	p := Piece{cells: t.at, x0: w, y0: s.h}
-	for c in t.at {
-		q := _weight(s, c)
-		mass += q
-		mx += q * float((c % w - t.px) * t.side)
-		my += q * float(t.py - c / w)
-		p.x0 = min(p.x0, c % w)
-		p.x1 = max(p.x1, c % w)
-		p.y0 = min(p.y0, c / w)
-		p.y1 = max(p.y1, c / w)
-		far = max(far, abs(c % w - t.px) + t.py - c / w)
-	}
-	p.mass = mass
-	reach := sqrt(mx * mx + my * my) / mass + 1.0
-	lean := max(0.07, mx / mass / reach)
-	t.va = min(0.12, t.va + s.gravity * 0.0102 * 0.75 * lean / reach)
-	a := min(1.5708, t.a + t.va)
-	to := _turned(s, t, a, now)
-	v := int(t.va * float(far) * 256.0)
-	if len(to) == 0 {
-		_strike(s, p, now, v)
-		_hit(s, p, now, min(v, 2100))
-		_wake_piece(s, p)
-		return false
-	}
-	moved := false
-	for i, c in t.at { if to[i] != c { moved = true } }
-	if moved {
-		_place(s, t.at, to, now)
-		t.at = to
-		p.cells = to
-		if v > 200 { _strike(s, p, now, v) }
-	}
-	t.a = a
-	for c in to {
-		s.mark[c] = now + 1
-		s.mv[c] = s.tick
-		s.vel[c] = 1
-	}
-	_wake_piece(s, p)
-	return a < 1.57
-}
-
-// Puts the piece in its new cells; the air or water of these goes to the old ones.
-fn _place(s World, from []int, to []int, now int) {
-	m := make([]int, len(from))
-	t := make([]float, len(from))
-	ax := make([]int, len(from))
-	v := make([]int, len(from))
-	for i, c in from {
-		m[i] = s.m[c]
-		t[i] = s.t[c]
-		ax[i] = s.ax[c]
-		v[i] = s.v[c]
-	}
-	out := make([]int, 0)
-	for j in to { if s.mark[j] != now { append(out, j) } }
-	for j in to { s.mark[j] = now + 1 }
-	at := 0
-	for c in from {
-		if s.mark[c] == now + 1 { continue }
-		g := out[at]
-		at += 1
-		s.m[c] = s.m[g]
-		s.t[c] = s.t[g]
-		s.ph[c] = s.ph[g]
-		s.ax[c] = s.ax[g]
-		s.v[c] = s.v[g]
-		s.vel[c] = 0
-		s.veh[c] = 0
-		wake(s, c)
-	}
-	for i, j in to {
-		s.m[j] = m[i]
-		s.t[j] = t[i]
-		s.ph[j] = RIGID
-		s.ax[j] = ax[i]
-		s.v[j] = v[i]
-		s.held[j] = 0
-		s.mark[j] = now
-		wake(s, j)
 	}
 }
 
@@ -1089,7 +962,7 @@ test "a stone in the air falls as one piece, a held shelf stays" {
 	_bar(s, 26, 10, 20, 16, 24)
 	hold_all(s)
 	_bar(s, 26, 40, 20, 46, 24)
-	_ticks(s, 12)
+	_ticks(s, 7)
 	assert _rows(s, 26)[1] > 24 && _rows(s, 26)[1] < 40
 	_ticks(s, 60)
 	for y in 20..24 { for x in 10..16 { assert s.m[y * 64 + x] == 26 } }
@@ -1200,9 +1073,9 @@ test "over an edge it slips, a crooked tower falls on its side" {
 	_bar(s, M_MADEIRA, 40, 42, 42, 62)
 	_bar(s, M_MADEIRA, 42, 42, 50, 46)
 	_ticks(s, 20)
-	assert len(s.tilts) == 1                 // it leans for a while
+	assert len(s.slabs) == 1                 // it leans for a while
 	_ticks(s, 100)
-	assert _rows(s, M_MADEIRA)[0] > 45 && _count(s, M_MADEIRA) == 72 && len(s.tilts) == 0
+	assert _rows(s, M_MADEIRA)[0] > 45 && _count(s, M_MADEIRA) == 72 && len(s.slabs) == 0
 }
 
 test "a cut trunk falls over and stays whole" {

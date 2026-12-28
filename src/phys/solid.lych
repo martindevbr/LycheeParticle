@@ -81,11 +81,9 @@ fn asleep(b Body) bool { return b.still > SLEEPS }
 
 fn _grip(s World, i int) float {
 	id := s.m[i]
-	if id == M_AGUA { return 0.02 }
 	if s.ph[i] == POWDER { return 0.8 }
-	if id == M_BORRACHA || id == M_ESTEIRA_D || id == M_ESTEIRA_E { return 1.0 }
-	if s.mats.fl[id] & F_METAL != 0 || id == M_VIDRO { return 0.4 }
-	return 0.6
+	if id == M_ESTEIRA_D || id == M_ESTEIRA_E { return 1.0 }
+	return s.mats.fric[id]
 }
 
 fn _new(w Work) Contact {

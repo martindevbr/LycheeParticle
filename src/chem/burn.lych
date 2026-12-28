@@ -54,6 +54,7 @@ fn burn(s World, i int) {
 	if s.ph[i] == GAS { lit = 0.6 }
 	for k in 0..9 { if k != 4 { _kindle(s, i + (k / 3 - 1) * s.w + k % 3 - 1, q.ign[id] + heat, lit) } }
 	boom := q.boom[id]
+	plant_hit(s, i)
 	ash := q.ash[id]
 	to := q.to[id]
 	t := s.t[i] + heat

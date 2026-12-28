@@ -107,6 +107,12 @@ fn _cell(s World, i int, near str) str {
 		if s.ph[i] == GAS { color = q.c_gas[id] }
 		append(lines, "Estado: " + ["pó ou grãos", "líquido", "gás", "sólido"][s.ph[i]])
 		append(lines, "Densidade: ${num(q.dens[id])} g/cm³")
+		if s.ph[i] == RIGID || s.ph[i] == POWDER {
+			breaks := "aguenta pancada"
+			if q.brit[id] { breaks = "quebra na queda" }
+			if q.hard[id] < 50000.0 { append(lines, "Resistência: ${num(q.hard[id])} · ${breaks}") }
+			append(lines, "Atrito: ${percent(q.fric[id])} · Quica: ${percent(q.jump[id])}")
+		}
 		if q.mp[id] < NEVER { append(lines, "Funde a ${num(q.mp[id])} °C") }
 		if q.bp[id] < NEVER { append(lines, "Ferve a ${num(q.bp[id])} °C") }
 		if q.fl[id] & F_BURNS != 0 { append(lines, "Pega fogo a ${num(q.ign[id])} °C") }

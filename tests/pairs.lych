@@ -4,6 +4,7 @@ import "../src/sim.lych"
 import "../src/phys/heat.lych"
 import "../src/phys/move.lych"
 import "../src/phys/fall.lych"
+import "../src/phys/slab.lych"
 import "../src/phys/chunks.lych"
 import "../src/phys/air.lych"
 import "../src/phys/electric.lych"
@@ -50,6 +51,10 @@ fn _clean(s World) {
 	s.news = make([]str, 0)
 	s.labels = make([]Label, 0)
 	s.held = make([]int, s.n)
+	s.slabs = make([]Slab, 0)
+	s.slabbed = make([]int, s.n)
+	s.parted = make([]Parted, 0)
+	s.rested = make(map[int]int)
 }
 
 // Cells that are not gas, without the wall.
@@ -123,6 +128,7 @@ fn run_pairs(part int) {
 		} }
 		solid := _bulk(s)
 		for q in 0..24 { _step(s) }
+		slabs_end(s)      // a turned piece in flight does not show all its cells
 		_sane(s, bad, name)
 		if !_lively(s, a) && !_lively(s, b) && _bulk(s) > 48 { append(bad, "${name}: ${solid} cells became ${_bulk(s)}") }
 		if _inert(s, a, b) {
@@ -135,6 +141,7 @@ fn run_pairs(part int) {
 		}
 		for i in 0..s.n { if s.m[i] != M_PAREDE { s.t[i] = max(s.t[i], 1000.0) } }
 		for q in 0..12 { _step(s) }
+		slabs_end(s)
 		_sane(s, bad, name + " hot")
 		if !_lively(s, a) && !_lively(s, b) && _bulk(s) > 48 { append(bad, "${name}: ${solid} cells became ${_bulk(s)} in the heat") }
 		if len(bad) > 200 { break }
