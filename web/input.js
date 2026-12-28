@@ -34,15 +34,16 @@ const pressed = new Set();
 
 const cell = (x, y) => [S.cam.x + (x - S.box.w / 2) / S.cam.z, S.cam.y + (y - S.box.h / 2) / S.cam.z];
 export const limits = () => { const { w, h } = S.world; return { fit: Math.min(S.box.w / w, S.box.h / h), fill: Math.max(S.box.w / w, S.box.h / h) }; };
+const NEAREST = 260;      // pixels for a cell: from there a protozoan of true size can be seen
 export function keepInside() {
   const { cam, world } = S, { fit } = limits();
-  cam.z = clamp(cam.z, fit * 0.98, 72);
+  cam.z = clamp(cam.z, fit * 0.98, NEAREST);
   const hw = S.box.w / 2 / cam.z, hh = S.box.h / 2 / cam.z;
   cam.x = hw * 2 >= world.w ? world.w / 2 : clamp(cam.x, hw - 40 / cam.z, world.w - hw + 40 / cam.z);
   cam.y = hh * 2 >= world.h ? world.h / 2 : clamp(cam.y, hh - 40 / cam.z, world.h - hh + 90 / cam.z);
 }
 export function zoom(f, x = S.box.w / 2, y = S.box.h / 2) {
-  const [a, b] = cell(x, y); S.cam.z = clamp(S.cam.z * f, limits().fit * 0.98, 72);
+  const [a, b] = cell(x, y); S.cam.z = clamp(S.cam.z * f, limits().fit * 0.98, NEAREST);
   S.cam.x = a - (x - S.box.w / 2) / S.cam.z; S.cam.y = b - (y - S.box.h / 2) / S.cam.z; keepInside(); aim();
 }
 export function fitWorld() { S.cam.z = limits().fit; S.cam.x = S.world.w / 2; S.cam.y = S.world.h / 2; keepInside(); aim(); }

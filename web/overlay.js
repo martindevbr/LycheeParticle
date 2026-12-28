@@ -21,7 +21,7 @@ export function makeOverlay(canvas, plants, under_) {
   let animals = new Map(), labels = [], bolts = [], flash = 0, ambient = [1, 1, 1], sun = [1, 1, 1], clock = 0, painted = 0;
   const TAU = Math.PI * 2;
 
-  function setCatalog(c) { catalog = c; kinds = c.microbes.map(m => ({ shape: shapeOf(m), length: lengthOf(m), real: trueLengthOf(m), color: m.color })); }
+  function setCatalog(c) { catalog = c; kinds = c.microbes.map(m => ({ shape: shapeOf(m), length: lengthOf(m), real: trueLengthOf(m), color: m.color, rgb: [1, 3, 5].map(k => parseInt(m.color.slice(k, k + 2), 16)), glows: m.key === "noctiluca" })); }
 
   function push(f, time) {
     if (before && (f.w !== now.w || f.h !== now.h)) { animals.clear(); labels = []; now = null; }
@@ -133,7 +133,7 @@ export function makeOverlay(canvas, plants, under_) {
     }
 
     turn++; busy = busy < 9 ? count : crowd(cam, W, H);
-    microbes(z, ms, seen, X, Y, ratio, W, H, tool);
+    blooms(z, X, Y, ratio); microbes(z, ms, seen, X, Y, ratio, W, H, tool);
     rays(z, f, X, Y, ratio);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     lightning(time, X, Y, z);
@@ -197,7 +197,7 @@ export function makeOverlay(canvas, plants, under_) {
 
   // Microbes are too small for the naked eye: they show from very near, in scenes about them, or inside
   // the lens, which enlarges its place. Places and headings follow slowly, so that they glide.
-  let own = new Float32Array(0), kindOf = [], spread = 0;
+  let own = new Float32Array(0), kindOf = [];
   let aims = new Float32Array(0), seenOf = null;
   // The list has no ids and changes order when one dies: each microbe is matched with the one of its species
   // that was nearest to its place, so a drawing never jumps to another animal.
@@ -225,8 +225,8 @@ export function makeOverlay(canvas, plants, under_) {
   }
   const SUBJECT = new Set(["petri", "sopa", "gota"]);
   function microbes(z, ms, seen, X, Y, ratio, W, H, tool) {
-    const lens = S.tool === "lens" && tool && tool.lens, slide = SUBJECT.has(S.scene), open = slide ? clamp((z - 4) / 3, 0, 1) : clamp((z - 12) / 6, 0, 1);      // slide: the whole scene is under the microscope
-    if (!lens) spread = 0; if (!open && !lens) return;
+    const lens = S.tool === "lens" && tool && tool.lens || null, slide = SUBJECT.has(S.scene), open = slide ? clamp((z - 4) / 3, 0, 1) : clamp((z - 12) / 6, 0, 1);      // slide: the whole scene is under the microscope
+    if (!open && !lens) return;
     const n = follow(ms), paint = (zoom, X, Y, inside, alpha, large = true) => {
       const least = large ? 15 : 2, full = large ? 11 : 2; let drawn = 0;
       for (let k = 0; k < n && drawn < 900; k++) {
@@ -240,18 +240,36 @@ export function makeOverlay(canvas, plants, under_) {
       g.globalAlpha = 1;
     };
     if (open && slide) { g.setTransform(ratio, 0, 0, ratio, 0, 0); drawField(g, W, H, open * wetness(), S.cam, calm.matches ? 0 : clock); }
-    if (open) paint(z, X, Y, (x, y) => seen(x, y, 3), open, slide);
+    const R = phone() ? 62 : 84, x0 = lens ? X(lens[0]) : 0, y0 = lens ? Y(lens[1]) : 0, under = (x, y) => lens && Math.hypot(X(x) - x0, Y(y) - y0) < R;
+    if (open) paint(z, X, Y, (x, y) => seen(x, y, 3) && !under(x, y), open, slide);
     if (lens) {
-      // A microscope: the nearest microbes, however far apart they are, share the field of view.
-      const R = phone() ? 62 : 84, big = clamp(z * 2.4, 34, 60), [cx, cy] = tool.lens, x0 = X(cx), y0 = Y(cy), far = [];
-      for (let k = 0; k < n; k++) { const d = Math.hypot(own[k * 4] - cx, own[k * 4 + 1] - cy); if (d < 26) far.push(d); }
-      far.sort((a, b) => a - b); const want = R * 0.86 / clamp(far[Math.min(far.length, 13) - 1] || 5, 2, 26); spread = spread ? mix(spread, Math.min(want, big), 1 - Math.exp(-ms / 500)) : want;
-      g.setTransform(ratio, 0, 0, ratio, 0, 0); g.save(); g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.clip(); const m = big / z, k = under_.width / W; if (m > 1) g.drawImage(under_, (x0 - R / m) * k, (y0 - R / m) * k, R * 2 / m * k, R * 2 / m * k, x0 - R, y0 - R, R * 2, R * 2);
-      const lamp = g.createRadialGradient(x0 - R * 0.15, y0 - R * 0.2, 0, x0, y0, R); lamp.addColorStop(0, "rgba(168,226,214,.42)"); lamp.addColorStop(0.7, "rgba(60,130,136,.34)"); lamp.addColorStop(1, "rgba(8,40,52,.55)"); g.fillStyle = lamp; g.fillRect(x0 - R, y0 - R, R * 2, R * 2);
-      const time = calm.matches ? 0 : clock; for (let i = 0; i < 16; i++) { const a = i * 2.4 + time * 0.02, d = R * Math.sqrt((i + 0.5) / 16); g.fillStyle = `rgba(226,246,238,${0.10 + i % 3 * 0.05})`; g.beginPath(); g.arc(x0 + Math.cos(a) * d + Math.sin(time * 0.3 + i) * 4, y0 + Math.sin(a) * d + Math.cos(time * 0.23 + i * 2) * 4, 0.8 + i % 4 * 0.5, 0, TAU); g.fill(); }
-      paint(big, x => x0 + (x - cx) * spread, y => y0 + (y - cy) * spread, (x, y) => Math.hypot(x - cx, y - cy) * spread < R + 30, 1); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.restore();
+      // A glass that enlarges everything under it alike: the ground, the animal and the microbes on it.
+      const big = slide ? clamp(z * 2.4, 34, 160) : clamp(z * 4, 48, 1040), m = big / z, side = R * 2 / m, [cx, cy] = lens;
+      g.setTransform(ratio, 0, 0, ratio, 0, 0); g.save(); g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.clip();
+      if (!glass) glass = document.createElement("canvas"); const e = glass.width = glass.height = Math.ceil(R * 2 * ratio), q = glass.getContext("2d");
+      for (const [from, k] of [[under_, under_.width / W], [g.canvas, ratio]]) q.drawImage(from, (x0 - R / m) * k, (y0 - R / m) * k, side * k, side * k, 0, 0, e, e);
+      g.drawImage(glass, x0 - R, y0 - R, R * 2, R * 2);
+      paint(big, x => x0 + (x - cx) * big, y => y0 + (y - cy) * big, (x, y) => Math.hypot(x - cx, y - cy) * big < R + 40, 1, slide); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.restore();
       const edge = g.createRadialGradient(x0, y0, R * 0.8, x0, y0, R); edge.addColorStop(0, "rgba(234,246,244,0)"); edge.addColorStop(1, "rgba(234,246,244,.28)"); g.fillStyle = edge; g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.fill(); g.strokeStyle = "rgba(234,246,244,.9)"; g.lineWidth = 2; g.stroke();
     }
+  }
+  let glass = null;
+  // A crowd of microbes colours its water, long before one of them can be seen: green soup, red tide, and at night
+  // the blue light of noctiluca. One soft spot for each chunk of 4 x 4 cells.
+  let tint = null, tintOf = null, glows = null;
+  function blooms(z, X, Y, ratio) {
+    const m = now.microbes, w = now.w >> 2, h = now.h >> 2; if (SUBJECT.has(S.scene) || !m || m.length < 60) return;
+    if (tintOf !== m) {
+      tintOf = m; tint ||= document.createElement("canvas"); glows ||= document.createElement("canvas"); const sum = new Float32Array(w * h * 5);
+      for (let k = 0; k < m.length; k += 6) { const x = (m[k + 2] | m[k + 3] << 8) / 32, y = (m[k + 4] | m[k + 5] << 8) / 64, kind = kinds[m[k]], c = ((y >> 2) * w + (x >> 2)) * 5; if (!kind || c < 0 || c >= sum.length || cell(x, y) !== 2) continue; for (let q = 0; q < 3; q++) sum[c + q] += kind.rgb[q]; sum[c + 3]++; if (kind.glows) sum[c + 4]++; }
+      for (const [to, at, most, full] of [[tint, 3, 0.42, 14], [glows, 4, 0.8, 5]]) {
+        to.width = w; to.height = h; const q = to.getContext("2d"), d = q.createImageData(w, h);
+        for (let c = 0; c < w * h; c++) { const o = c * 5, n = sum[o + at], a = clamp((n - 2) / full, 0, 1) * most; if (!a) continue; for (let b = 0; b < 3; b++) d.data[c * 4 + b] = at === 4 ? [70, 150, 255][b] : sum[o + b] / sum[o + 3]; d.data[c * 4 + 3] = a * 255; }
+        q.putImageData(d, 0, 0);
+      }
+    }
+    const put = c => { g.setTransform(ratio, 0, 0, ratio, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(c, X(0), Y(0), w * 4 * z, h * 4 * z); };
+    put(tint); const night = clamp(1 - now.info.day * 1.6, 0, 1); if (night > 0.05) { g.globalCompositeOperation = "lighter"; g.globalAlpha = night; put(glows); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
   }
 
   const RAYS = [["#bfd4ff", 1.3, 1], ["#c084ff", 1.4, 3], ["#ffb45c", 2.4, 1], ["#6fd0ff", 1.2, 2], ["#fff2b0", 1.4, 3]];
