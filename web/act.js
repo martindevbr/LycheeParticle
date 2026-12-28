@@ -14,19 +14,28 @@ export const wave = (glide, ph) => glide === "bound" ? 0.09 * cos(ph / 5 - 0.6) 
 export const NONE = [0, 0, 0, 1, 1];
 
 export function act(a, shape, t, ms, foot) {
-  const w = a.does ||= { eat: 0, lay: 0, show: 0, drink: 0, fear: 0, rest: 0 }, still = a.go < 0.35 && !a.flying && !a.dug, near = 1 - exp(-ms / 280);
-  const now = { eat: a.state === 1 && still, lay: a.state === 3 && still && !DANCE.has(shape), show: a.state === 3 && a.go < 0.6 && !a.dug && DANCE.has(shape), drink: a.state === 6 && still, fear: a.state === 2 && still, rest: a.state === 4 };
+  const w = a.does ||= { eat: 0, lay: 0, show: 0, drink: 0, fear: 0, rest: 0, seek: 0, keen: 0, fight: 0, gasp: 0 }, still = a.go < 0.35 && !a.flying && !a.dug, near = 1 - exp(-ms / 280);
+  const now = { eat: a.state === 1 && still, lay: a.state === 3 && still && !DANCE.has(shape), show: a.state === 3 && a.go < 0.6 && !a.dug && DANCE.has(shape), drink: a.state === 6 && still, fear: a.state === 2 && still, rest: a.state === 4,
+    seek: a.hungry && !a.keen && a.state < 2 && !a.flying && !a.dug, keen: a.keen && !a.hooked && !a.dug, fight: a.hooked, gasp: a.gasps && a.water };      // hungry: it searches; keen: it has smelled food
   let any = 0; for (const k in w) { w[k] += (+now[k] - w[k]) * near; if (w[k] < 0.004) w[k] = 0; any += w[k]; }
-  if (!any || FIXED.has(shape)) return NONE;
+  const fell = a.fell > 0.02 && !a.flying && a.foot != null ? a.fell : 0;
+  if (!any && !fell || FIXED.has(shape)) return NONE;
   const swims = WATER.has(shape) && !FLOOR.has(shape), limb = !swims && !LONG.has(shape), u = a.seed; let tilt = 0, wide = 1, high = 1, dx = 0, dy = 0;
   if (swims) {      // nibbles at the food with the nose down, spawns with the belly low, quivers beside its mate
     tilt += w.eat * (0.3 + 0.1 * sin(t * 2.6)) + w.show * 0.1 * sin(t * 1.7) - w.lay * 0.16; dx += w.eat * 0.035 * max(0, sin(t * 2.6 + 0.8)) ** 3 + w.show * 0.02 * sin(t * 3.4);
     high *= 1 + w.show * 0.05; high *= 1 + w.rest * 0.008 * sin(t * 1.6 + u);
+    // looks for food along the ground in slow sweeps, thinner than one that is fed; quivers when it smells some
+    tilt += w.seek * (0.13 * sin(t * 0.9 + u) + 0.05) + w.keen * 0.05 * sin(t * 7 + u); high *= 1 - w.seek * 0.07; dx += w.keen * 0.012 * sin(t * 9 + u);
+    // on the line the whole body beats, by fits; without air the mouth is held to the surface and pumps
+    const fit = 0.45 + 0.55 * max(0, sin(t * 2.1 + u)); tilt += w.fight * (0.38 * sin(t * 17 + u) * fit); dy += w.fight * 0.05 * sin(t * 23) * fit;
+    tilt -= w.gasp * (0.34 + 0.04 * sin(t * 5)); dx += w.gasp * 0.02 * max(0, sin(t * 5)); high *= 1 + w.gasp * 0.03 * sin(t * 5);
   } else {
     if (limb && !BIRD.has(shape)) tilt += w.eat * (0.06 + 0.035 * sin(t * 2.3 + sin(t * 0.6)));
     tilt += w.drink * (PERCH.has(shape) ? 0 : limb ? 0.13 + 0.02 * sin(t * 3) : 0.03);
     const push = 0.5 + 0.5 * sin(t * 1.4); tilt -= w.lay * (limb ? 0.08 + 0.04 * push : 0.04); wide *= 1 - w.lay * 0.03 * push;      // the tip of the abdomen goes down, and swells for every egg
     const beat = sin(t * 2.4), rise = max(0, sin(t * 0.8 + u)); tilt += w.show * (0.1 * beat * rise - 0.05); high *= 1 + w.show * 0.07 * rise; dx += w.show * 0.02 * beat * rise;
+    if (limb && !BIRD.has(shape)) tilt += w.seek * (0.08 + 0.05 * sin(t * 1.1 + u) + 0.02 * sin(t * 8)); else if (BIRD.has(shape)) tilt += w.seek * 0.12 * max(0, sin(t * 0.9 + u)) ** 4;      // nose to the ground, sniffing
+    dx += w.keen * 0.012 * sin(t * 6 + u); high *= 1 + w.keen * 0.025 * max(0, sin(t * 6 + u)); high *= 1 - fell * 0.16; wide *= 1 + fell * 0.09;      // knees give after a jump
     tilt -= w.fear * 0.03; high *= 1 - w.fear * 0.08; wide *= 1 + w.fear * 0.03; const breath = sin(t * 1.5 + u); high *= 1 + w.rest * 0.014 * breath; wide *= 1 + w.rest * 0.005 * breath;
   }
   if (!swims) { const px = tilt > 0 ? 0.14 : -0.16; dx += px - px * cos(tilt) + foot * sin(tilt); dy += foot * (1 - high) + foot - px * sin(tilt) - foot * cos(tilt); }      // the feet stay where they are

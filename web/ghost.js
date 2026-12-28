@@ -43,17 +43,17 @@ function plant(cells) {
   let n = 9; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
   for (const pass of [0, 1, 2]) for (let i = 0; i < cells.length; i += 4) {
     if (cells[i + 3] !== pass) continue; const x = cells[i] + x0 + 0.5, y = cells[i + 1] + y0 + 0.5; g.fillStyle = hex(cells[i + 2]);
-    if (pass === 0) { g.beginPath(); g.arc(x, y, 0.72, 0, 7); g.fill(); g.fillStyle = "rgba(255,240,210,.16)"; g.beginPath(); g.arc(x - 0.2, y - 0.2, 0.3, 0, 7); g.fill(); }
+    if (pass === 0) { g.beginPath(); g.arc(x, y, 0.72, 0, 7); g.fill(); }
     else if (pass === 1) for (let q = 0; q < 2; q++) { g.fillStyle = hex(cells[i + 2]); const u = x + (rnd() - 0.5) * 0.9, v = y + (rnd() - 0.5) * 0.9, a = rnd() * 6.28; g.beginPath(); g.ellipse(u, v, 0.95, 0.42, a, 0, 7); g.fill(); g.fillStyle = q ? "rgba(255,255,210,.16)" : "rgba(0,30,20,.14)"; g.fill(); }
     else { for (let q = 0; q < 5; q++) { g.beginPath(); g.arc(x + Math.cos(q * 1.257) * 0.5, y + Math.sin(q * 1.257) * 0.5, 0.42, 0, 7); g.fill(); } g.fillStyle = "rgba(255,240,150,.9)"; g.beginPath(); g.arc(x, y, 0.26, 0, 7); g.fill(); }
   }
   return { c, x: x0 * k, y: y0 * k, k };
 }
-function body({ bodies, ties }, paintBodies) {
+export function body({ bodies, ties }, paintBodies) {
   let l = 0, r = 0, t = 0, b = 0; for (const [, x, y, q] of bodies) { l = Math.min(l, x - q); r = Math.max(r, x + q); t = Math.min(t, y - q); b = Math.max(b, y + q); }
   const pad = 2, w = r - l + pad * 2, h = b - t + pad * 2, k = Math.max(6, Math.min(24, 900 / Math.max(w, h))), c = mk(Math.ceil(w * k), Math.ceil(h * k)), g = c.getContext("2d"), X = (pad - l) * k, Y = (pad - t) * k;
   paintBodies(g, bodies, ties, (x, y, sx, sy, a = 0) => { const p = Math.cos(a) * k, q = Math.sin(a) * k; g.setTransform(sx * p, sx * q, -sy * q, sy * p, X + x * k, Y + y * k); });
-  return { c, x: X, y: Y, k };
+  return { c, x: X, y: Y, k, w, h };
 }
 // A fine light line round it, and a red one with a red wash where it cannot stand.
 function framed(p) {

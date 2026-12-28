@@ -5,11 +5,12 @@ import { S, $, all, esc, plain, formula, tell, on, store } from "./state.js";
 import { icon } from "./icons.js";
 import { drawBody, shine, palette as tint } from "./sprites.js";
 import { order } from "./studio.js";
+import { body } from "./ghost.js";
 import { drawMicrobe, shapeOf } from "./micro.js";
 import { openTable, FAMILIES } from "./table.js";
 
 const KINDS = [["matter", "Matéria", "matter"], ["element", "Elementos", "grid"], ["plant", "Plantas", "leaf"], ["animal", "Animais", "paw"], ["microbe", "Micróbios", "germ"], ["body", "Objetos", "ball"]];
-const TABS = [["matter", "Matéria"], ["element", "Elementos"], ["life", "Vida"], ["body", "Objetos"], ["more", "Mais"]], LIFE = ["plant", "animal", "microbe"];
+const TABS = [...KINDS, ["more", "Mundo", "world"]];
 const START = ["agua", "areia", "oleo", "terra", "lava", "sal", "acido", "soda", "fogo"];     // offered first to a new person, if they exist
 const GROUPS = {
   minerios: "Minérios",
@@ -20,7 +21,7 @@ const GROUPS = {
 };
 const groupName = g => GROUPS[plain(g)] || (g ? g[0].toUpperCase() + g.slice(1).replace(/_/g, " ") : "Outros");
 
-let items = [], kind = "matter", living = "animal", tab = "matter", group = "", query = "";
+let items = [], kind = "matter", tab = "matter", group = "", query = "";
 const recent = store.get("recent", []);
 
 export const find = (kind, key) => items.find(i => i.kind === kind && i.key === key);
@@ -38,17 +39,40 @@ export const paints = item => item.kind === "matter" || item.kind === "element";
 
 // ---- pictures ----
 
-const picture = { animal: drawAnimalIcon, microbe: drawMicrobeIcon, plant: drawPlantIcon, body: drawBodyIcon };
+const picture = { matter: drawMatterIcon, animal: drawAnimalIcon, microbe: drawMicrobeIcon, plant: drawPlantIcon, body: drawBodyIcon };
 export function swatch(item) {
   if (picture[item.kind]) return `<canvas class="pic" width="92" height="68" data-kind="${item.kind}" data-key="${esc(item.key)}"></canvas>`;
   if (item.kind === "element") return `<i class="sym fam-${esc(item.fam)}">${esc(item.sym)}</i>`;
-  return `<i class="sw form-${esc(item.form || "X")}" style="--c:${esc(item.color)}"></i>`;
+  return "";
 }
 // A picture is painted when its place in the list comes into view.
 const seen = new IntersectionObserver(list => { for (const { target: c, isIntersecting } of list) { if (!isIntersecting) continue; seen.unobserve(c); if (c.dataset.done) continue; c.dataset.done = 1; const item = find(c.dataset.kind, c.dataset.key); if (item) picture[item.kind](c.getContext("2d"), item); } }, { rootMargin: "240px" });
 export function paintPictures(root) {
   seen.disconnect();      // what the list showed before is gone
   for (const c of all("canvas.pic:not([data-done])", root)) seen.observe(c);
+}
+// Matter as it looks in the world: a heap of grains, a wave, a cloud, a block, or a spark for what does something else.
+function drawMatterIcon(g, m) {
+  let n = [...m.key].reduce((a, k) => a * 31 + k.charCodeAt(0) | 0, 7) >>> 0 || 1; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
+  const c = tint(m.color, m.color), form = m.form, shade = (a, w) => { g.fillStyle = a > 0 ? `rgba(255,255,255,${a})` : `rgba(4,18,22,${-a})`; g.fill(w); };
+  if (form === "P") {
+    const top = x => 60 - 40 * Math.exp(-(((x - 46) / 21) ** 2)); g.fillStyle = c.a; g.beginPath(); g.moveTo(5, 60); for (let x = 5; x <= 87; x++) g.lineTo(x, top(x)); g.lineTo(87, 60); g.fill();
+    for (let k = 0; k < 620; k++) { const x = 5 + rnd() * 82, t = top(x), y = t - 1.5 + rnd() ** 1.3 * (61 - t); g.fillStyle = rnd() < 0.4 ? c.l : rnd() < 0.5 ? c.a : c.d; g.fillRect(x, y, 1.9, 1.9); }
+    for (let k = 0; k < 26; k++) { const x = 38 + rnd() * 16; g.fillStyle = c.a; g.fillRect(x, 2 + rnd() * 18, 1.9, 1.9); }
+  } else if (form === "L") {
+    const wave = (h, w) => { const p = new Path2D(); p.moveTo(8, 58); p.lineTo(8, h); for (let x = 8; x <= 84; x++) p.lineTo(x, h + Math.sin(x * 0.12 + w) * 3.4); p.lineTo(84, 58); p.quadraticCurveTo(84, 64, 76, 64); p.lineTo(16, 64); p.quadraticCurveTo(8, 64, 8, 58); return p; };
+    g.fillStyle = c.d; g.fill(wave(22, 2)); const l = g.createLinearGradient(0, 24, 0, 64); l.addColorStop(0, c.l); l.addColorStop(0.35, c.a); l.addColorStop(1, c.d); g.fillStyle = l; g.fill(wave(28, 0));
+    g.strokeStyle = "rgba(255,255,255,.62)"; g.lineWidth = 1.8; g.beginPath(); for (let x = 9; x <= 83; x++) g.lineTo(x, 28 + Math.sin(x * 0.12) * 3.4); g.stroke();
+    for (const [x, y, r] of [[28, 48, 2.6], [58, 43, 1.8], [66, 53, 3]]) { const b = new Path2D(); b.arc(x, y, r, 0, 7); shade(0.3, b); }
+  } else if (form === "G") {
+    for (const [x, y, r, a] of [[32, 40, 19, 0.5], [58, 38, 21, 0.5], [45, 26, 18, 0.6], [47, 44, 20, 0.55], [68, 26, 9, 0.35], [24, 24, 8, 0.3]]) { const l = g.createRadialGradient(x - r * 0.25, y - r * 0.3, r * 0.1, x, y, r); l.addColorStop(0, c.l); l.addColorStop(0.5, c.a); l.addColorStop(1, "rgba(0,0,0,0)"); g.globalAlpha = a + 0.25; g.fillStyle = l; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.globalAlpha = 1;
+  } else if (form === "R") {
+    const b = new Path2D(); b.roundRect(17, 9, 58, 52, 8); const l = g.createLinearGradient(17, 9, 60, 61); l.addColorStop(0, c.l); l.addColorStop(0.45, c.a); l.addColorStop(1, c.d); g.fillStyle = l; g.fill(b); g.save(); g.clip(b);
+    for (let k = 0; k < 90; k++) { g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,.10)" : "rgba(4,18,22,.13)"; g.beginPath(); g.ellipse(17 + rnd() * 58, 9 + rnd() * 52, 1 + rnd() * 4, 0.8 + rnd() * 1.6, rnd() * 0.6, 0, 7); g.fill(); }
+    g.restore(); g.strokeStyle = "rgba(255,255,255,.3)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(24, 10.5); g.lineTo(68, 10.5); g.stroke();
+  } else {
+    const l = g.createRadialGradient(46, 34, 2, 46, 34, 31); l.addColorStop(0, "#fff"); l.addColorStop(0.22, c.l); l.addColorStop(0.5, c.a); l.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = l; g.beginPath(); g.arc(46, 34, 31, 0, 7); g.fill();
+  }
 }
 function drawAnimalIcon(g, a) {
   const e = 111; order({ s: { key: a.key, shape: a.shape, c1: a.c1, c2: a.c2, size: a.size, group: a.group, birth: a.birth }, e, pose: { ph: 1, go: 0, t: 0.6 } }, p => { if (p) g.drawImage(p.body, 46 - e / 2, 36 - e / 2); });
@@ -57,7 +81,9 @@ function drawMicrobeIcon(g, m) {
   g.fillStyle = "#0f2a30"; g.beginPath(); g.arc(46, 34, 32, 0, 7); g.fill(); g.clip();
   g.translate(46, 34); g.rotate(-0.35); g.scale(50, 50); drawMicrobe(g, shapeOf(m), m.color, 0.6, 1);
 }
-function drawBodyIcon(g, b) { g.setTransform(25, 0, 0, 25, 46, b.n === 5 ? 28 : 34); drawBody(g, b.n); shine(g, b.n); }
+function drawBodyIcon(g, b) {
+  if (b.n > 6 && b.shape && S.paintBodies) { const p = body(JSON.parse(b.shape), S.paintBodies), k = Math.min(80 / p.c.width, 60 / p.c.height); g.imageSmoothingQuality = "high"; g.drawImage(p.c, 46 - p.c.width * k / 2, 34 - p.c.height * k / 2, p.c.width * k, p.c.height * k); return; }
+  g.setTransform(25, 0, 0, 25, 46, b.n === 5 ? 28 : 34); drawBody(g, b.n); shine(g, b.n); }
 function drawPlantIcon(g, p) {
   const name = plain(p.name + " " + p.key), c = tint(p.color, "#f3d7dd"), h = [...p.key].reduce((a, k) => a * 31 + k.charCodeAt(0) | 0, 7) >>> 0;
   const leaf = (x, y, l, w, a, f = c.a) => { g.fillStyle = f; g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * 0.5, -w, l, 0); g.quadraticCurveTo(l * 0.5, w, 0, 0); g.fill(); g.restore(); };
@@ -85,7 +111,7 @@ export function buildPalette(c) {
     ...c.materials.map(m => ({ ...m, kind: "matter", form: form(m) })), ...c.presets.map(m => ({ ...m, kind: "matter", form: "X" })),
     ...c.elements.map(e => ({ ...e, key: e.sym, formula: e.sym, group: e.fam, kind: "element" })),
     ...c.plants.map(p => ({ ...p, kind: "plant" })), ...c.animals.map(a => ({ ...a, color: a.c1, kind: "animal" })),
-    ...c.microbes.map(m => ({ ...m, group: m.role, kind: "microbe" })), ...c.bodies.map((name, n) => ({ kind: "body", key: String(n), n, name, group: "", color: "#c8b8b0", desc: "Boia, afunda e quica conforme o peso e o material." })),
+    ...c.microbes.map(m => ({ ...m, group: m.role, kind: "microbe" })), ...c.bodies.map((name, n) => ({ kind: "body", key: String(n), n, name, group: "", color: "#c8b8b0", facts: (c.body_facts || [])[n], shape: (c.body_shapes || [])[n], desc: "" })),
   ];
   const seen = new Set(c.elements.map(e => e.sym));
   items = items.filter(i => i.kind !== "matter" || !seen.has(i.key));       // elements may be listed as materials too
@@ -94,20 +120,14 @@ export function buildPalette(c) {
   $("#palette").innerHTML = `
     <div class="find">${icon("search")}<input type="search" placeholder="Buscar em tudo" aria-label="Buscar em tudo" autocomplete="off" spellcheck="false"></div>
     <div class="groups" role="group" aria-label="Grupos"></div>
-    <div class="list" tabindex="-1"></div>
-    <div class="about"></div>
-    <div class="paint">
-      <label class="temp"><input type="checkbox"><span>Pintar a</span><input type="number" step="10" min="-273" max="10000" value="20" aria-label="Temperatura do que é pintado, em graus" disabled><span>°C</span></label>
-      <label class="switch"><input type="checkbox" class="fixed"><span>Bloco fixo</span></label>
-    </div>`;
-  $("#tabs").innerHTML = TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="false">${n}</button>`).join("");
+    <div class="list" tabindex="-1"></div>`;
+  $("#tabs").innerHTML = TABS.map(([k, n, i]) => `<button role="tab" data-tab="${k}" aria-selected="false">${icon(i)}<span>${n}</span></button>`).join("");
   $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) openTab(b.dataset.tab); };
-  $("#tabs").onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.stopPropagation(); const k = (TABS.findIndex(t => t[0] === tab) + d + TABS.length) % TABS.length; openTab(TABS[k][0]); $("[aria-selected=true]", $("#tabs")).focus(); } };
+  $("#tabs").onkeydown = e => { const d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (d) { e.stopPropagation(); const k = (TABS.findIndex(t => t[0] === tab) + d + TABS.length) % TABS.length; openTab(TABS[k][0]); $("[aria-selected=true]", $("#tabs")).focus(); } };
   const root = $("#palette"), list = $(".list", root), search = $("input[type=search]", root);
   root.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.kind) { query = search.value = ""; group = ""; kind = living = b.dataset.kind; show(); }
-    else if (b.dataset.group != null) { group = b.dataset.group; show(); }
+    if (b.dataset.group != null) { group = b.dataset.group; show(); }
     else if (b.dataset.key) { hold(find(b.dataset.of, b.dataset.key)); }
     else if (b.dataset.table != null) openTable();
   });
@@ -115,7 +135,7 @@ export function buildPalette(c) {
   list.addEventListener("pointerover", peek); list.addEventListener("focusin", peek); list.addEventListener("pointerleave", () => about(S.item));
   search.addEventListener("input", () => { query = plain(search.value.trim()); show(); });
   search.addEventListener("keydown", e => { if (e.key === "Enter") { const b = $("[data-key]", list); if (b) b.click(); } if (e.key === "Escape") { search.value = query = ""; show(); search.blur(); } });
-  const [own, value] = all(".temp input", root), fixed = $(".fixed", root);
+  const hand = $("#hand"), [own, value] = all(".temp input", hand), fixed = $(".fixed", hand);
   own.onchange = value.oninput = () => { value.disabled = !own.checked; S.temp = own.checked && value.value !== "" ? +value.value : null; };
   fixed.onchange = () => { S.block = fixed.checked; };
   on("hold", () => { mark(); about(S.item); });
@@ -126,11 +146,11 @@ export function openTab(name) {
   tab = name; const more = name === "more";
   all("#tabs button").forEach(b => { b.setAttribute("aria-selected", b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; });
   $("#palette").hidden = more; tell("tab", name);
-  if (!more) { kind = name === "life" ? living : name; show(); }
+  if (!more) { kind = name; show(); }
 }
 
 function tile(i) {
-  return `<button class="item ${picture[i.kind] ? "tall" : ""}" data-of="${i.kind}" data-key="${esc(i.key)}" aria-pressed="${i === S.item}">${swatch(i)}<span>${esc(i.name)}</span></button>`;
+  return `<button class="item" data-of="${i.kind}" data-key="${esc(i.key)}" aria-pressed="${i === S.item}">${swatch(i)}<span>${esc(i.name)}</span></button>`;
 }
 function show() {
   const root = $("#palette"), list = $(".list", root), chips = $(".groups", root);
@@ -142,7 +162,7 @@ function show() {
   } else {
     const mine = items.filter(i => i.kind === kind), groups = [...new Set(mine.map(i => i.group))].filter(Boolean);
     const label = g => kind === "element" ? FAMILIES[g] || g : groupName(g);
-    chips.innerHTML = (tab === "life" ? `<div class="lives">${LIFE.map(k => `<button data-kind="${k}" aria-pressed="${k === kind}">${KINDS.find(q => q[0] === k)[1]}</button>`).join("")}</div>` : "") + (groups.length > 1 ? `<button data-group="" aria-pressed="${!group}">Tudo</button>` + groups.map(g => `<button data-group="${esc(g)}" aria-pressed="${g === group}">${esc(label(g))}</button>`).join("") : "");
+    chips.innerHTML = (groups.length > 1 ? `<button data-group="" aria-pressed="${!group}">Tudo</button>` + groups.map(g => `<button data-group="${esc(g)}" aria-pressed="${g === group}">${esc(label(g))}</button>`).join("") : "");
     const usual = kind === "matter" ? START.map(k => find("matter", k)).filter(Boolean) : [], used = recent.map(([k, key]) => find(k, key)).filter(i => i && i.kind === kind && !usual.includes(i));
     const last = group ? [] : [...used.slice(0, usual.length ? 3 : 9), ...usual];
     list.innerHTML = (kind === "element" ? `<button class="wide" data-table>${icon("grid")}Abrir tabela periódica</button>` : "") + (last.length ? `<h3>À mão</h3><div class="tiles">${last.map(tile).join("")}</div>` : "") +
@@ -153,8 +173,10 @@ function show() {
 }
 function mark() { all(".item", $("#palette")).forEach(b => b.setAttribute("aria-pressed", S.item && b.dataset.key === S.item.key && b.dataset.of === S.item.kind)); }
 function about(i) {
-  const paint = $("#palette .paint"); paint.hidden = !S.item || !paints(S.item);
-  $("#palette .about").innerHTML = i ? `<b>${esc(i.name)}</b>${i.formula ? ` <span>${formula(i.formula)}</span>` : i.size && i.kind === "microbe" ? ` <span>${i.size} µm</span>` : ""}<p>${esc(i.desc)}</p>` : "";
+  $("#hand .paint").hidden = !S.item || !paints(S.item); $("#size").hidden = !!S.item && !paints(S.item) && S.item.kind !== "microbe";
+  const box = $("#held"); if (box.dataset.shown === (i ? i.kind + i.key : "")) return; box.dataset.shown = i ? i.kind + i.key : "";
+  box.innerHTML = i ? `${swatch(i)}<div><b>${esc(i.name)}</b>${i.formula ? ` <small>${formula(i.formula)}</small>` : i.size && i.kind === "microbe" ? ` <small>${i.size} µm</small>` : ""}<p title="${esc(i.desc)}">${esc(i.desc)}</p>${(i.facts || []).length ? `<ul>${i.facts.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>` : `<p class="none">Escolha algo para colocar no mundo.</p>`;
+  const c = $("canvas", box); if (c) picture[i.kind](c.getContext("2d"), i);
 }
 
 export function hold(item, tool = "brush") {
@@ -163,7 +185,6 @@ export function hold(item, tool = "brush") {
   const at = recent.findIndex(([k, key]) => k === item.kind && key === item.key);
   if (at >= 0) recent.splice(at, 1);
   recent.unshift([item.kind, item.key]); recent.length = Math.min(recent.length, 24); store.set("recent", recent);
-  $("#held").innerHTML = `<i style="background:${esc(item.color)}"></i><b>${esc(item.name)}</b><small>${item.formula ? formula(item.formula) : esc(KINDS.find(k => k[0] === item.kind)[1])}</small>`;
   tell("hold", item); tell("tool", tool);
 }
 

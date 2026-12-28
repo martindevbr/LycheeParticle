@@ -12,6 +12,8 @@ import { asks, puts, holds, flip } from "./ghost.js";
 export const TOOLS = {
   brush: ["brush", "Pincel", "b", "", "Pinta o que está escolhido no painel"],
   grab: ["hand", "Pegar", "g", "", "Arrasta bichos e objetos. Um toque aciona chaves e plantas"],
+  food: ["food", "Alimentar", "c", "", "Joga a comida de que os bichos dali gostam. Eles sentem o cheiro e vêm"],
+  rod: ["rod", "Pescar", "a", "", "Leve o anzol até a água e espere. Clique para soltar o peixe"],
   lens: ["lens", "Lupa", "l", "", "Mostra o que há sob o ponteiro. Toque para fixar"],
   move: ["move", "Mover a vista", "h", "", "Arrasta a vista"],
   stir: ["stir", "Mexer", "m", "stir", "Mistura líquidos e pós"],
@@ -91,10 +93,11 @@ function levelAt(x0, W, bedAt) {
 const aim = () => { [pointer.cx, pointer.cy] = cell(pointer.x, pointer.y); };
 
 export function setTool(id) {
+  if (S.tool === "rod" && id !== "rod") send("hook off");
   armed = null; S.tool = id;
-  all("[data-tool]", $("#tools")).forEach(b => b.setAttribute("aria-pressed", b.dataset.tool === id)); all("[data-main]").forEach(b => b.setAttribute("aria-pressed", b.dataset.main === id)); all("#events button").forEach(b => b.setAttribute("aria-pressed", false));
+  all("button[data-tool]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tool === id)); showKit(false); all("#events button").forEach(b => b.setAttribute("aria-pressed", false));
   hint();
-  $("#size").classList.toggle("off", ["grab", "lens", "move"].includes(id));
+  $("#size").classList.toggle("off", ["grab", "lens", "move", "rod"].includes(id));
   if (id !== "lens" && !S.pin) $("#card").hidden = true;
   $("#over").dataset.tool = id;
 }
@@ -111,9 +114,11 @@ export function collect() {
   else if (S.pin) lines.push(`probe ${S.pin[0].toFixed(1)} ${S.pin[1].toFixed(1)}`);
   else if (S.tool === "lens" && pointer.inside) lines.push("probe " + at());
   if (showsGhost()) lines.push(...asks(S.item, pointer.cx, pointer.cy));
+  if (S.tool === "rod" && pointer.inside && !pan && !pinch) lines.push("hook " + at());
   if (!doing || doing === "aim") return lines;
   const here = [pointer.cx, pointer.cy], [dx, dy] = [here[0] - from[0], here[1] - from[1]];
-  if (doing === "paint" || doing === "erase") {
+  if (doing === "food") { if (Math.hypot(dx, dy) < 7) return lines; lines.push(`feed ${3 + r} ${at()}`); }
+  else if (doing === "paint" || doing === "erase") {
     const key = doing === "erase" ? "ar" : S.item.key, t = doing === "erase" || S.temp == null ? "-" : S.temp;
     path.push(here); if (path.length > 12) path = path.filter((_, k) => k % 2 === 0 || k === path.length - 1);
     let a = from; for (const b of path) { if (b === here || Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.7) { lines.push(`paint ${key} ${t} ${doing === "paint" && S.block ? 1 : 0} ${r} ${a.map(v => v.toFixed(1)).join(" ")} ${b.map(v => v.toFixed(1)).join(" ")}`); a = b; } }
@@ -137,6 +142,8 @@ function begin() {
   if (S.tool === "lens") { S.pin = S.pin && Math.hypot(S.pin[0] - from[0], S.pin[1] - from[1]) * S.cam.z < 24 ? null : from; if (!S.pin && phone()) $("#card").hidden = true; }
   else if (S.tool === "grab") { doing = "drag"; send(`grab ${from[0].toFixed(1)} ${from[1].toFixed(1)}`); }
   else if (S.tool === "erase") doing = "erase";
+  else if (S.tool === "food") { doing = "food"; send(`feed ${3 + S.size} ${from[0].toFixed(1)} ${from[1].toFixed(1)}`); }
+  else if (S.tool === "rod") { if (S.info.hook?.[2]) send("hook off"); }
   else if (S.tool === "brush") { if (!S.item) return togglePalette(true); if (paints(S.item)) doing = "paint"; else if (finger && holds(S.item)) doing = "aim"; else { doing = "place"; send(put()); } }      // a finger hides the place: it aims first and puts when it leaves
   else if (S.tool !== "move") doing = "tool";
 }
@@ -147,14 +154,23 @@ function end(cancel) {
   doing = null; path = [];
 }
 
+// The tools at hand are in the dock; all of them, and the great events, open over it.
+const QUICK = ["brush", "grab", "food", "rod", "lens", "erase"];
+function showKit(open) {
+  const b = $("#quick [data-kit]"), far = armed || !QUICK.includes(S.tool); $("#kit").hidden = !open; if (!b) return;
+  b.setAttribute("aria-expanded", open); b.setAttribute("aria-pressed", far); b.innerHTML = icon(armed ? "storm" : far ? TOOLS[S.tool][0] : "more") + `<span>${armed ? EVENTS[armed] : far ? TOOLS[S.tool][1] : "Mais"}</span>`;
+}
 export function buildInput() {
+  $("#quick").innerHTML = QUICK.map(id => { const [i, name, key, , about] = TOOLS[id]; return `<button data-tool="${id}" title="${about} (${key.toUpperCase()})" aria-pressed="false">${icon(i)}<span>${name.split(" ")[0]}</span></button>`; }).join("") + `<button data-kit aria-controls="kit" aria-expanded="false" title="Todas as ferramentas e os acontecimentos"></button>`;
+  $("#quick").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.tool) setTool(b.dataset.tool); else showKit($("#kit").hidden); };
+  addEventListener("pointerdown", e => { if (!e.target.closest?.("#kit, #dock")) showKit(false); }, true);
   $("#tools").innerHTML = Object.entries(TOOLS).map(([id, [i, name, key, , about]]) => `<button data-tool="${id}" title="${about} (${key.toUpperCase()})" aria-pressed="false">${icon(i)}<span>${name}</span></button>`).join("");
   $("#tools").onclick = e => { const b = e.target.closest("button"); if (b) setTool(b.dataset.tool); };
   $("#events").innerHTML = Object.entries(EVENTS).map(([k, n]) => `<button data-event="${k}" aria-pressed="false"><span>${n}</span></button>`).join("");
   $("#events").onclick = e => {
     const k = e.target.closest("button")?.dataset.event; if (!k) return; setTool("brush");
     if (EVERYWHERE.includes(k)) { send(`event ${k} ${S.cam.x.toFixed(1)} ${S.cam.y.toFixed(1)}`); return; }
-    armed = k; $(`#events [data-event=${k}]`).setAttribute("aria-pressed", true); hint();
+    armed = k; $(`#events [data-event=${k}]`).setAttribute("aria-pressed", true); showKit(false); hint();
   };
   $("#size input").oninput = e => setSize(+e.target.value);
   on("tool", setTool); setSize(S.size); setTool("brush");
@@ -190,7 +206,7 @@ export function buildInput() {
   addEventListener("keydown", e => {
     if ($("#sheet").open || e.ctrlKey || e.metaKey || e.altKey) return;
     const typing = e.target.matches?.("input:not([type=range]):not([type=checkbox]), select"), k = e.key.toLowerCase();
-    if (e.key === "Escape") { if (S.pin) { S.pin = null; $("#card").hidden = true; } else if (panelOpen()) openPanel(panelOpen()); else setTool("brush"); return; }
+    if (e.key === "Escape") { if (!$("#kit").hidden) { showKit(false); return; } if (S.pin) { S.pin = null; $("#card").hidden = true; } else if (panelOpen()) openPanel(panelOpen()); else setTool("brush"); return; }
     if (typing) return;
     if (k.startsWith("arrow")) { if (e.target.matches?.("input")) return; pressed.add(k); e.preventDefault(); return; }
     const button = e.target.matches?.("button, input");
@@ -213,7 +229,8 @@ export function placeEdges() {
   const { w, h } = S.world, { cam, box } = S, X = x => (x - cam.x) * cam.z + box.w / 2, Y = y => (y - cam.y) * cam.z + box.h / 2, l = X(0), r = X(w), t = Y(0), b = Y(h), midX = (Math.max(l, 0) + Math.min(r, box.w)) / 2, midY = (Math.max(t, 0) + Math.min(b, box.h)) / 2;
   const at = { left: [l, midY, l > -70], right: [r, midY, r < box.w + 70], up: [midX, t, t > -70], down: [midX, b, b < box.h + 70] };
   for (const [side] of SIDES) {
-    const e = $(`#edges [data-grow=${side}]`), [x, y, seen] = at[side], px = clamp(x, 30, box.w - 30), py = clamp(y, 30, box.h - 30); e.hidden = !canGrow(side) || !seen && !(S.grew?.[0] === side && performance.now() - S.grew[1] < 6000);      // the one just used stays for more if (e.hidden) continue;
+    const e = $(`#edges [data-grow=${side}]`), [x, y, seen] = at[side], px = clamp(x, 30, box.w - 30), py = clamp(y, 30, box.h - 92); e.hidden = !canGrow(side) || !seen && !(S.grew?.[0] === side && performance.now() - S.grew[1] < 6000);      // the one just used stays for more
+    if (e.hidden) continue;
     e.style.transform = `translate(${px - 22 | 0}px,${py - 22 | 0}px)`; e.classList.toggle("near", pointer.inside && Math.hypot(pointer.x - px, pointer.y - py) < 150);
   }
 }

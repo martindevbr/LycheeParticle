@@ -19,18 +19,25 @@
   <div id="legend" class="float" hidden></div>
   <figure id="map" hidden><canvas width="208" height="64" aria-label="Mapa do mundo"></canvas></figure>
   <div id="card" class="float" hidden></div>
+  <div id="kit" class="float" hidden><h3>Ferramentas</h3><div id="tools" class="keys"></div><h3>Acontecimentos</h3><div id="events" class="keys"></div></div>
+  <div id="dock" class="float" role="toolbar" aria-label="Tempo e ferramentas"><div id="mains"></div><div id="pace"></div><div id="quick"></div></div>
   <div id="toast" role="status" aria-live="polite"></div>
 </main>
 
 <aside id="panel" aria-label="Painel">
   <div id="head"><button id="scene" aria-haspopup="dialog" title="Trocar de cena"></button><button id="fold" aria-controls="panel"></button></div>
-  <div id="mains"></div>
-  <div id="pace"></div>
-  <div id="hand"><div id="held"></div><label id="size"><span>Tamanho</span><input type="range" min="1" max="40" step="1"><output></output></label></div>
   <nav id="tabs" role="tablist" aria-label="Conteúdo do painel"></nav>
   <section id="palette" aria-label="O que colocar no mundo"></section>
-  <section id="more" hidden><h3>Ferramentas</h3><div id="tools" class="keys"></div><h3>Acontecimentos</h3><div id="events" class="keys"></div><h3>Tempo</h3><div id="time" class="pick"></div><h3>Mundo</h3><div id="menu" class="keys"></div><p id="rate"></p></section>
+  <section id="more" hidden><h2>Mundo</h2><div id="menu"></div><div id="beat"></div><p id="rate"></p></section>
   <section id="side" hidden></section>
+  <footer id="hand">
+    <div id="held"></div>
+    <label id="size"><span>Tamanho</span><input type="range" min="1" max="40" step="1"><output></output></label>
+    <div class="paint">
+      <label class="temp"><input type="checkbox"><span>Pintar a</span><input type="number" step="10" min="-273" max="10000" value="20" aria-label="Temperatura do que é pintado, em graus" disabled><span>°C</span></label>
+      <label class="switch"><input type="checkbox" class="fixed"><span>Bloco fixo</span></label>
+    </div>
+  </footer>
 </aside>
 <dialog id="sheet"></dialog>
 <div id="loading"><div class="fruit"></div><p>Abrindo o mundo</p></div>

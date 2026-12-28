@@ -25,7 +25,7 @@ function fail(title, text) {
 try { renderer = makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
 if (!renderer && !failed) fail("Este navegador não tem WebGL2", "Atualize o navegador ou ligue a aceleração gráfica nas configurações.");
 const plants = makePlants(); let slender = true, heavy = 0, light_ = 0, tries = 8, mean = 16.7, risen = false;      // near enough to see blades
-overlay = makeOverlay(over, plants, cells);
+overlay = makeOverlay(over, plants, cells); S.paintBodies = overlay.paintBodies;
 cells.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("A placa de vídeo reiniciou", "O contexto gráfico foi perdido."); });
 
 const dress = f => { setOwners(f.owners, f.w, f.h); plants.ambient.indoor = indoors(); const pix = plants.strip(f, S.view === "normal", slender); return { ...f, pix, surface: plants.surface, trunks: plants.trunks, ambient: plants.ambient }; };
@@ -127,7 +127,7 @@ on("photo", () => {
 
 function paint(now) {
   if (slender !== S.cam.z > 3.4) { slender = !slender; renderer.upload(dress(S.frame)); }
-  const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
+  const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens", "rod"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
   const high = plants.step(t); renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene); renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors());
   overlay.draw(S.cam, over.width / S.box.w, clock, t, { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, ghost: showsGhost() ? [pointer.cx, pointer.cy] : null, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null }, link.paused);
 }

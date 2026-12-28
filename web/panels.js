@@ -185,8 +185,8 @@ export function openHelp() {
   const sheet = $("#sheet"), keys = list => list.map(([k, t]) => `<div><dt>${k.split(" ").map(x => `<kbd>${x}</kbd>`).join("")}</dt><dd>${t}</dd></div>`).join(""); sheet.className = "help"; sheet.setAttribute("aria-label", "Ajuda");
   sheet.innerHTML = `<header><h2>Ajuda</h2><button class="close" aria-label="Fechar">${icon("close")}</button></header><div class="scroll"><p>Escolha algo no painel e solte no mundo. Cada célula tem temperatura e composição próprias, e as reações acontecem quando as substâncias se encontram. A lupa mostra os micróbios; bem perto, eles também aparecem. Os sinais de mais nas bordas aumentam o mundo.</p><div class="cols">
     <section><h3>Vista</h3><dl>${keys([["Rolar", "Aproximar e afastar"], ["Arrastar", "Com o botão direito ou do meio, mover"], ["← ↑ ↓ →", "Mover"], ["PgUp PgDn", "Aproximar e afastar"], ["0", "Ver o mundo inteiro"]])}</dl><p class="touch">No toque, use dois dedos para mover e aproximar.</p></section>
-    <section><h3>Tempo</h3><dl>${keys([["Espaço", "Pausar e continuar"], ["S", "Um passo"], ["− +", "Mais devagar e mais rápido"], ["1 a 8", "Velocidade, de 0,1 a 16 vezes"]])}</dl><h3>Paleta</h3><dl>${keys([["/", "Buscar em tudo"], ["P", "Recolher ou abrir o painel"], ["T", "Tabela periódica"], ["I", "Pegar o que está sob o ponteiro"], ["[ ]", "Tamanho do pincel"]])}</dl></section>
-    <section><h3>Ferramentas</h3><dl>${keys([["B", "Pincel"], ["G", "Pegar bichos e objetos, tocar em plantas e chaves"], ["L", "Lupa: clique para fixar"], ["X", "Borracha"], ["H", "Mover a vista"], ["M", "Mexer"], ["V", "Vento"], ["Q", "Aquecer"], ["E", "Esfriar"], ["F", "Faísca"], ["N", "Nêutrons"], ["R", "Laser"], ["W", "Regar"], ["U", "Adubar"]])}</dl></section></div></div>`;
+    <section><h3>Tempo</h3><dl>${keys([["Espaço", "Pausar e continuar"], ["S", "Um passo"], ["− +", "Mais devagar e mais rápido"], ["1 a 8", "Velocidade, de 0,1 a 16 vezes"]])}</dl><h3>Paleta</h3><dl>${keys([["/", "Buscar em tudo"], ["P", "Recolher ou abrir o painel"], ["T", "Tabela periódica"], ["I", "Pegar o que está sob o ponteiro"], ["[ ]", "Tamanho do pincel"], ["Z", "Virar o bicho antes de pôr"]])}</dl></section>
+    <section><h3>Ferramentas</h3><dl>${keys([["B", "Pincel"], ["G", "Pegar bichos e objetos, tocar em plantas e chaves"], ["C", "Alimentar os bichos"], ["A", "Pescar"], ["L", "Lupa: clique para fixar"], ["X", "Borracha"], ["H", "Mover a vista"], ["M", "Mexer"], ["V", "Vento"], ["Q", "Aquecer"], ["E", "Esfriar"], ["F", "Faísca"], ["N", "Nêutrons"], ["R", "Laser"], ["W", "Regar"], ["U", "Adubar"]])}</dl></section></div></div>`;
   sheet.onclick = e => { if (e.target === sheet || e.target.closest(".close")) sheet.close(); }; sheet.ondblclick = null;
   sheet.showModal();
 }
@@ -207,18 +207,17 @@ function setPace(v) { S.info.pace = v; touched.pace = performance.now(); set("pa
 function showPace() { const p = $("#lively"), v = S.info?.pace ?? 1; if (performance.now() - (touched.pace || -9e9) > 600 && document.activeElement !== p || p.value === "") p.value = v; $("output", p.parentNode).textContent = times(v); }
 export function pause(v = !link.paused) { link.paused = v; drawTime(); }
 function drawTime() {
-  const b = $("#mains [data-pause]"); b.textContent = link.paused ? "Continuar" : "Pausar"; document.body.classList.toggle("paused", link.paused);
-  const s = $("#speed"); s.value = SPEEDS.indexOf(link.speed); s.setAttribute("aria-valuetext", times(link.speed)); $("output", s.parentNode).textContent = times(link.speed);
+  const b = $("#mains [data-pause]"); b.innerHTML = icon(link.paused ? "play" : "pause"); b.title = b.ariaLabel = link.paused ? "Continuar (espaço)" : "Pausar (espaço)"; document.body.classList.toggle("paused", link.paused);
+  $("#speed").textContent = times(link.speed); const k = SPEEDS.indexOf(link.speed); $("#pace [data-d='-1']").disabled = k === 0; $("#pace [data-d='1']").disabled = k === SPEEDS.length - 1;
 }
 export function buildPanels() {
   $("#scene").innerHTML = lychee() + `<span></span>` + icon("down"); $("#scene").onclick = openScenes;
   $("#fold").onclick = () => togglePalette(); togglePalette(true);
-  $("#mains").innerHTML = `<button data-main="stir" title="Mexer (M)">Mexer</button><button data-main="lens" title="Lupa (L)">Lupa</button><button data-pause title="Pausar ou continuar (espaço)"></button>`;
-  $("#mains").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.pause != null) pause(); else tell("tool", S.tool === b.dataset.main ? "brush" : b.dataset.main); };
-  $("#time").innerHTML = `<button data-step title="Tecla S">Avançar um passo</button>`;
-  $("#time").onclick = e => { if (e.target.closest("button")) { pause(true); stepOnce(); } };
-  $("#pace").innerHTML = `<label title="Teclas − e +">Velocidade<output></output><input id="speed" type="range" min="0" max="${SPEEDS.length - 1}" step="1"></label><label>Ritmo dos animais<output></output><input id="lively" type="range" min="0.25" max="3" step="0.25"></label><p hidden></p>`;
-  $("#speed").oninput = e => setSpeed(SPEEDS[+e.target.value]); $("#lively").oninput = e => setPace(+e.target.value); showPace();
+  $("#mains").innerHTML = `<button data-pause></button><button data-step title="Avançar um passo (S)" aria-label="Avançar um passo">${icon("step")}</button>`;
+  $("#mains").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.pause != null) pause(); else { pause(true); stepOnce(); } };
+  $("#pace").innerHTML = `<button data-d="-1" title="Mais devagar (−)" aria-label="Mais devagar">${icon("minus")}</button><output id="speed" title="Velocidade"></output><button data-d="1" title="Mais rápido (+)" aria-label="Mais rápido">${icon("plus")}</button><p hidden></p>`;
+  $("#pace").onclick = e => { const b = e.target.closest("button"); if (b) faster(+b.dataset.d); };
+  $("#beat").innerHTML = `<label class="slide"><span>Ritmo dos animais</span><output></output><input id="lively" type="range" min="0.25" max="3" step="0.25"></label>`; $("#lively").oninput = e => setPace(+e.target.value); showPace();
   $("#menu").innerHTML = Object.entries(PANELS).map(([k, p]) => `<button data-panel="${k}">${icon(p.icon)}<span>${p.title}</span></button>`).join("") + `<button data-help>${icon("help")}<span>Ajuda</span></button>`;
   $("#menu").onclick = e => { const b = e.target.closest("button"); if (b?.dataset.panel) openPanel(b.dataset.panel); else if (b) openHelp(); };
   $("#edges").innerHTML = SIDES.map(([k, , name]) => `<button data-grow="${k}" aria-label="${name}" title="${name}" hidden>${icon("plus")}</button>`).join("");
