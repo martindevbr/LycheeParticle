@@ -57,7 +57,10 @@ fn _opacity(s World, i int) float {
 		return 0.01
 	}
 	if p == LIQUID {
-		if id == M_AGUA { return 0.012 }
+		if id == M_AGUA {
+			if s.ax[i] > 0 && s.ax[i] < s.mats.n && s.mats.loose[s.ax[i]] > 0.0 { return 0.05 }      // cloudy
+			return 0.012
+		}
 		if id == M_PETROLEO { return 0.8 }
 		return 0.1
 	}

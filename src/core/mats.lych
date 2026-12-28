@@ -70,6 +70,7 @@ struct Mats {
 	by_key map[str]int
 	by_formula map[str]int
 	chem Chem
+	loose []float     // a fine powder that water takes up: chance that a wet grain goes into it, 0 for what stays
 }
 
 fn hex_color(s str) int {
@@ -125,6 +126,7 @@ fn mat_add(q Mats, key str, name str, formula str, group str) int {
 	append(q.c_gas, 0xb0b0b8)
 	append(q.tint, -1)
 	append(q.wat, "")
+	append(q.loose, 0.0)
 	append(q.cat, 0)
 	append(q.an, 0)
 	append(q.acid, 0.0)
@@ -297,6 +299,16 @@ fn _table(q Mats) {
 	q.an[q.by_key["cal"]] = 8
 	q.tint[q.by_key["cobre_sulf"]] = 0x2f8fe0
 	q.tint[q.by_key["antibiotico"]] = 0x58b0e8
+	// Not dissolved but afloat in the water, which it makes cloudy until it settles.
+	for line in split("fuligem .2 17191e,cinza .3 8f8c86,amido .35 ece2ca,esporo .05 b8a890,argila .1 a8764e,caulim .12 e6e0d6,talco .1 dfe4e2,cal_hid .08 eceee6,magnesia .08 e8e8e8,guano .15 b8ae90,ferrugem .05 9c4a28,oxido_cromo .05 3c8450,terra .04 6a5038,humus .05 3a2c20,turfa .05 40301f,silte .15 a08c6c,cimento .12 a9a8a4,gesso .05 e4e2dc,bauxita .06 b4643c,leite 1 f2efe6,sangue 1 a01c22,mel 1 d08a20,glicerina 1 e8e8dc,etanol 1 c4dcea,metanol 1 c0d8ea,acetona 1 cfe0e6,sabao .4 cfe6de", ",") {
+		p := split(line, " ")
+		i := q.by_key[p[0]] or 0
+		q.loose[i] = parse_float(p[1]) or 0.0
+		q.tint[i] = hex_color(p[2])
+	}
+	q.tint[q.by_key["permanganato"]] = 0x7a2492
+	q.tint[q.by_key["dicromato"]] = 0xe07a24
+	q.tint[q.by_key["cloreto_co"]] = 0xd0587c
 	q.by_formula["H2O"] = w
 	q.by_formula["C"] = 6
 }

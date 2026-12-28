@@ -249,6 +249,21 @@ fn _blown(s World, i int, x int, y int, ease float) bool {
 	return false
 }
 
+// Archimedes: a floating heap goes down until the part of it under water weighs as much as the water it took
+// the place of. The level is seen at the nearest water beside its foot.
+fn _too_high(s World, i int) bool {
+	high := 1
+	while i - high * s.w > 0 && s.ph[i - high * s.w] == POWDER { high += 1 }
+	for k in 1..40 { for o in [i - k, i + k] {
+		if o / s.w != i / s.w || s.ph[o] != LIQUID || s.ph[o - s.w] == POWDER { continue }
+		deep := 1
+		while deep < high && o - deep * s.w > 0 && s.ph[o - deep * s.w] == LIQUID { deep += 1 }
+		if s.ph[o - deep * s.w] == POWDER { continue }      // still under the heap
+		return float(deep) < float(high) * s.mats.dens[s.m[i]] - 0.5
+	} }
+	return false
+}
+
 fn _powder(s World, i int, x int, y int, g float) {
 	w := s.w
 	// Wood cut loose from a tree is a log, and falls as one (phys/fall.lych).
@@ -281,10 +296,26 @@ fn _powder(s World, i int, x int, y int, g float) {
 		if rnd(s) & 3 != 0 { _go(s, i, d, x, y) }
 		return
 	}
+	// The weight of a heap presses its foot into the water: it does not stand on it as on a floor.
+	if s.ph[d] == LIQUID && s.m[i] != M_AGUA && s.ph[i - w] == POWDER && y > 4 && s.ph[i - 3 * w] == POWDER {
+		if rnd(s) & 3 == 0 && _too_high(s, i) {
+			_go(s, i, d, x, y)
+			return
+		}
+	}
 	// A powder lighter than the liquid over it floats up.
 	if s.ph[i - w] == LIQUID && s.mats.dens[s.m[i]] < s.mats.dens[s.m[i - w]] {
 		if rnd(s) & 1 == 0 { _go(s, i, i - w, x, y) }
 		return
+	}
+	// Water seeps sideways through a floating heap, which so dams nothing and widens.
+	if s.m[i] != M_AGUA && y > 3 && s.ph[i - w] == POWDER && s.ph[i - 2 * w] == POWDER && s.mats.dens[s.m[i]] <= 1.01 {
+		o := i + 1 - (rnd(s) & 1) * 2
+		// Only from a high column to a lower one, so that it ends.
+		if s.ph[o] == LIQUID && s.ph[o - 2 * w] != POWDER && s.mats.visc[s.m[o]] < 3 {
+			if rnd(s) & 1 == 0 { _go(s, i, o, x, y) }
+			return
+		}
 	}
 	if s.ph[i + 1] != GAS && s.ph[i - 1] != GAS && s.ph[i + 1] != LIQUID && s.ph[i - 1] != LIQUID { return }
 	if rnd(s) & 3 == 0 { return }
@@ -308,6 +339,12 @@ fn slope_of(s World, i int) int {
 		return 45
 	}
 	else if is_sandy(id) && s.ax[i] > 0 && !under { return 63 }
+	// What floats has no ground to lean on: its heap spreads into a raft.
+	else if s.mats.dens[id] <= 1.01 { for k in 1..9 {
+		o := i + k * s.w
+		if o >= s.n || s.ph[o] == RIGID { break }
+		if s.ph[o] == LIQUID { return 8 }
+	} }
 	return s.mats.rep[id]
 }
 

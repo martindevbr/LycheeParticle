@@ -555,6 +555,15 @@ fn put(s World, i int, id int, t float) {
 // Another material in the same place, with the heat that was there.
 fn turn(s World, i int, id int) { put(s, i, id, s.t[i]) }
 
+// A grain that went into the water leaves no bubble: the water over it comes down, and the room is at the surface.
+fn melt_away(s World, i int) {
+	k := i
+	while k >= s.w * 2 && s.ph[k - s.w] == LIQUID { k -= s.w }
+	if k != i { swap_cells(s, i, k)
+		wake(s, i) }
+	clear(s, k)
+}
+
 fn clear(s World, i int) {
 	s.m[i] = M_AR
 	s.ph[i] = GAS
