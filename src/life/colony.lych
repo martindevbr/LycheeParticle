@@ -124,6 +124,8 @@ fn _settle(s World, n Nest) {
 	d := 0
 	while d < 8 && i + (d + 1) * s.w < s.n - s.w && s.ph[i + (d + 1) * s.w] != POWDER && s.ph[i + (d + 1) * s.w] != LIQUID { d += 1 }
 	if d == 8 { return }
+	// A gallery under it is its own: it goes down only with the earth on both sides.
+	if d > 1 { for q in [-4, 4] { for up in 0..2 { if s.ph[i + q + (up + 1) * s.w] == POWDER { return } } } }
 	while d > -8 && i + d * s.w > 2 * s.w && s.ph[i + d * s.w] == POWDER { d -= 1 }
 	if d != 0 {
 		n.y += float(d)
@@ -134,7 +136,11 @@ fn _settle(s World, n Nest) {
 // Is what holds it still there?
 fn _stands_yet(s World, n Nest) bool {
 	i := cell_at(s, n.x, n.y)
-	if s.ph[i] == LIQUID { return false }
+	if s.ph[i] == LIQUID {      // a puddle of rain does not drown it: its hole is plugged. A flood does.
+		if n.kind <= NEST_TUBE || i < s.w * 6 { return false }
+		for d in 1..5 { if s.ph[i - d * s.w] != LIQUID { return true } }
+		return false
+	}
 	for d in 0..9 {
 		j := i + (d % 3 - 1) + (d / 3 - 1) * s.w
 		if n.kind <= NEST_TUBE { if _trunk(s, j) { return true } } else if s.ph[j] == POWDER || s.ph[j] == RIGID { return true }
@@ -391,10 +397,10 @@ fn colony_life(s World, a Animal, f Fauna) bool {
 		}
 		return true
 	}
-	// Who is far away sets out earlier.
+	// Who is far away sets out earlier, and so do the slow: the young and the old.
 	far := near
 	if len(n.way) == s.cn { far = max(far, float(n.way[chunk_of(s, cell_at(s, a.x, a.y))]) * 4.0) }
-	stay := s.time < 0.25 || s.time > 0.69 || s.time > 0.45 && far > (0.77 - s.time) * DAY_TICKS * 0.13 || bad_weather(s)
+	stay := s.time < 0.25 || s.time > 0.69 || s.time > 0.45 && far > (0.77 - s.time) * DAY_TICKS * 0.12 * by_age(s, a, 0.75, 0.68) || bad_weather(s)
 	// Hatched in the dark near the nest: straight in.
 	if stay && !at_home(a) && near < 16.0 && age01(s, a) < 0.06 { enter(a, n)
 		return true }

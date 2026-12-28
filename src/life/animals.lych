@@ -1,5 +1,6 @@
 // One tick for all animals. See body.lych (needs, death), mind.lych (decisions), feed.lych (food),
 // breed.lych (children), walk.lych (movement), organs.lych (flowers and traps).
+import "shove.lych"
 import "../core/world.lych"
 import "body.lych"
 import "mind.lych"
@@ -37,6 +38,7 @@ fn animals_step(s World) {
 			a.think -= 1
 			if a.think <= 0 { think(s, a, f) }
 			move_animal(s, a, f)
+			shove_step(s, a, f)
 			_arrive(s, a, f)
 		}
 	}

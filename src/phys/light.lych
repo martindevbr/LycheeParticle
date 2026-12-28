@@ -2,6 +2,12 @@
 // crosses; the light of fire, lamps and lava spreads from its chunk.
 import "../core/world.lych"
 
+// The phase of the moon: 0 new, 0.25 first quarter, 0.5 full. It goes round once in a year of eight days.
+fn moon_phase(s World) float {
+	x := float(s.tick) / (DAY_TICKS * 8.0) + 0.42
+	return x - float(int(x))
+}
+
 // Strength of daylight now, 0 at night to 1.
 fn daylight(s World) float {
 	x := (0.5 - abs(s.time - 0.5)) * 4.0 - 0.9

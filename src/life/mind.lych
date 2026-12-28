@@ -18,6 +18,7 @@ import "wits.lych"
 import "memory.lych"
 import "plan.lych"
 import "route.lych"
+import "needs.lych"
 
 fn think(s World, a Animal, f Fauna) {
 	_decide(s, a, f)
@@ -103,7 +104,10 @@ fn _decide(s World, a Animal, f Fauna) {
 		if mode != FLY && f.way != STROKE { a.act = ACT_STILL
 			a.wait = 40 }
 	}
-	if (a.act == ACT_EAT || a.act == ACT_BROOD) && a.wait > 0 { return }
+	if (a.act == ACT_EAT || a.act == ACT_BROOD) && a.wait > 0 {
+		if a.act == ACT_EAT && a.wait < 22 { keeps_watch(s, a, f) }
+		return
+	}
 	if quarrel(s, a, f) { return }
 	if is_ant(f) && tribe_life(s, a, f) { return }
 	if a.act == ACT_COURT {
@@ -119,9 +123,10 @@ fn _decide(s World, a Animal, f Fauna) {
 		return
 	}
 	if f.house > 0 && mode == FLY && colony_life(s, a, f) { return }
-	awake := _awake(s, f) || is_larva(s, a) || worm_up(s, a, f)
+	awake := _awake(s, f) || is_larva(s, a) || worm_up(s, a, f) || rain_wakes(s, a, f)
 	if a.act == ACT_CALL && a.wait > 0 { return }
 	if !awake && a.e > 0.25 && a.thirst < 0.75 && a.fear == 0 {
+		if seeks_bed(s, a, f) { return }
 		_rest(s, a, f)
 		return
 	}
@@ -133,6 +138,7 @@ fn _decide(s World, a Animal, f Fauna) {
 	if a.act == ACT_STILL && _make_room(s, a, f, mode) { return }
 	// On its way to a seat, or sitting on it.
 	if a.act == ACT_LAND && a.wait > 0 { return }
+	if a.preg != 1 && a.load == 0 && a.keen <= s.tick && instinct(s, a, f, mode) { return }
 	if mode == FLY && a.act == ACT_STILL && a.wait > 0 && a.preg != 1 && (a.e > 0.4 || a.wait > f.rest * 2) { return }
 	if a.mother > 0 && age01(s, a) < YOUNG && _with_mother(s, a, f) { return }
 	if a.preg == 1 && a.e > 0.15 && seek_nest(s, a, f) { return }
@@ -180,12 +186,12 @@ fn _decide(s World, a Animal, f Fauna) {
 		if a.state == 1 && a.aim > 0 && a.act == ACT_GO && still_food(s, a, f) && rnd(s) % 20 != 0 { return }
 		if a.trail > 0.0 && f.way == TRAIL && a.e > 0.3 && _on_trail(s, a, f) { return }
 		if join_hunt(s, a, f) {
-			follow(s, a, s.by_id[a.prey])
+			if has(s.by_id, a.prey) { follow(s, a, s.by_id[a.prey]) }
 			return
 		}
 		if seek_food(s, a, f) {
 			// Who lies in wait lets it come near and does not move before.
-			if f.way == WAIT && a.prey > 0 && a.e > 0.2 {
+			if f.way == WAIT && has(s.by_id, a.prey) && a.e > 0.2 {
 				o := s.by_id[a.prey]
 				if abs(o.x - a.x) + abs(o.y - a.y) > f.size * 3.0 + 8.0 {
 					if a.act == ACT_GO { a.wait = 0 }
@@ -198,9 +204,11 @@ fn _decide(s World, a Animal, f Fauna) {
 				}
 			}
 			a.state = 1
+			if a.e < STARVING && s.tick - a.idea_at > 200 { has_idea(s, a, "faminto, arriscando mais para comer") }
 			if a.prey > 0 && a.hunt == 0 { a.hunt = 1 }
 			return
 		}
+		if sniffs_floor(s, a, f) { return }
 		if f.way != WAIT && plan_food(s, a, f) {
 			a.prey = 0
 			a.aim = 0
@@ -427,8 +435,9 @@ fn _awake(s World, f Fauna) bool {
 }
 
 fn _danger(s World, a Animal, f Fauna) bool {
-	see := f.sight * a.sight * 0.6
+	see := sight_of(s, a, f) * 0.6
 	if a.state == 4 { see = see * 0.4 }
+	if flees_fire(s, a, f) { return true }
 	i := cell_at(s, a.x, a.y)
 	// Heat, smoke and poison.
 	bad := harm_at(s, f, a.x, a.y)
@@ -474,8 +483,9 @@ fn _danger(s World, a Animal, f Fauna) bool {
 			// that goes away. The bold and the starving let it come nearer.
 			d = d * (0.75 + 0.5 * a.bold) / (1.0 + 0.6 * fear_of(a, o.sp))
 			if o.vx * dx > 0.02 { d = d * 1.3 } else if o.vx * dx < -0.02 { d = d * 0.88 }
-			if a.e < 0.15 { d = d * 1.35 }
 		}
+		// Hunger lets the danger come nearer.
+		if a.e < STARVING { d = d * 1.35 }
 		if d < near {
 			near = d
 			px = o.x
@@ -659,7 +669,7 @@ fn _seek_water(s World, a Animal, f Fauna) bool {
 
 fn _seek_mate(s World, a Animal, f Fauna, now bool) bool {
 	// Song, light and scent call from further away than the eye sees.
-	see := f.sight * a.sight * 1.6 + 110.0
+	see := sight_of(s, a, f) * 1.6 + 110.0
 	best := 0.0
 	found := 0
 	for o in s.animals {

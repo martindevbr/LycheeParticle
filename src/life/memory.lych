@@ -151,7 +151,7 @@ fn attacked(s World, o Animal, by Animal) {
 
 // A hungry one watches who is fed: that one knows where food is. True when it learned a place.
 fn ask_around(s World, a Animal, f Fauna) bool {
-	see := f.sight * a.sight * 1.5
+	see := sight_of(s, a, f) * 1.5
 	for o in s.animals {
 		if o.sp != a.sp || o.id == a.id || o.e < a.e + 0.12 || o.state == 5 || abs(o.x - a.x) > see || abs(o.y - a.y) > see { continue }
 		k := recall(s, o, MEM_FOOD)

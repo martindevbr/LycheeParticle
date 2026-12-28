@@ -37,7 +37,7 @@ test "frogs, crickets and fleas sit still, then jump in an arc" {
 			// The speed upwards falls by the same weight in each tick.
 			if a.act == ACT_AIR && was == ACT_AIR && vy < 0.0 && a.vy < 0.0 && !wet {
 				air += 1
-				if abs(a.vy - vy - 0.05) > 0.002 { wrong += 1 }
+				if abs(a.vy - vy - pull(s)) > 0.002 { wrong += 1 }
 			}
 			vy = a.vy
 			if a.act == ACT_STILL { still += 1 }
@@ -119,8 +119,9 @@ test "ants keep to one line between the nest and the food" {
 	for t in 0..6000 {
 		pass_tick(s)
 		for a in s.animals {
-			if abs(a.x - 40.0) < 8.0 { ends[a.id] = (ends[a.id] or 0) | 1 }
-			if abs(a.x - 100.0) < 8.0 { ends[a.id] = (ends[a.id] or 0) | 2 }
+			// They may dig their nest elsewhere.
+			if abs(a.x - a.home_x) < 8.0 { ends[a.id] = (ends[a.id] or 0) | 1 }
+			if abs(a.x - a.trail) < 8.0 { ends[a.id] = (ends[a.id] or 0) | 2 }
 		}
 	}
 	both := 0

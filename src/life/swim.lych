@@ -3,6 +3,7 @@ import "../core/world.lych"
 import "species.lych"
 import "body.lych"
 import "limbs.lych"
+import "needs.lych"
 
 fn swim(s World, a Animal, f Fauna, k float) {
 	i := cell_at(s, a.x, a.y)
@@ -35,7 +36,8 @@ fn swim(s World, a Animal, f Fauna, k float) {
 	else if f.way == PULSE { _pulse(s, a, k, t) }
 	else if f.way == JET && a.state != 1 { _push(s, a, f, k, t, 2.4) }
 	else if f.way == HOVER { _steer(a, k * (0.7 + 0.3 * wave(t, 150)), 0.04) }
-	else if a.state == 1 && a.prey > 0 || a.state == 2 { _steer(a, k, 0.09) }
+	else if a.state == 2 { _steer(a, k * kick(s, a), 0.09) }
+	else if a.state == 1 && a.prey > 0 { _steer(a, k, 0.09) }
 	else if f.way == SNAKE {
 		_steer(a, k, 0.05)
 		a.vy += wave(t, 60) * 0.004

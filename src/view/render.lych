@@ -312,9 +312,13 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 		}
 		if t > 520.0 && p != GAS {
 			k := min(1.0, (t - 520.0) / 500.0)
-			c = mix_color(c, glow_color(t), k)
-			class = CLASS_GLOW
-			extra = int(k * 26.0)
+			// A burning plant keeps the shape of its leaves and wood: embers, not a soft blob.
+			if p == RIGID && id >= M_RAIZ && id <= M_CORAL { c = mix_color(c, glow_color(t), k * 0.75) }
+			else {
+				c = mix_color(c, glow_color(t), k)
+				class = CLASS_GLOW
+				extra = int(k * 26.0)
+			}
 		}
 		b := 1.0 + grain * 0.24
 		pix[o] = _to_byte(float(c >> 16 & 255) * b)

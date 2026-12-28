@@ -62,7 +62,7 @@ fn plan_food(s World, a Animal, f Fauna) bool {
 // Looks where it has not looked: away from the places it found empty, straight on, further the hungrier it is.
 fn _search(s World, a Animal, f Fauna) bool {
 	mode := mode_of(s, a)
-	r := f.sight * a.sight
+	r := sight_of(s, a, f)
 	if knows(s, a, MEM_EMPTY) == 0 || abs(a.tx - a.x) + abs(a.ty - a.y) < 6.0 { remember(s, a, MEM_EMPTY, a.x, a.y, 0.7) }
 	if a.idea == SEARCHES && s.tick - a.idea_at < 200 && abs(a.tx - a.x) + abs(a.ty - a.y) > 6.0 {
 		a.state = 0

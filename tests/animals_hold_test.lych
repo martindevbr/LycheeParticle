@@ -55,7 +55,7 @@ test "a climber put into the air falls" {
 		a := s.animals[n]
 		assert !has_hold(s, a, s.fauna[sp])
 		y := a.y
-		for t in 0..20 { sim_step(s) }
+		for t in 0..11 { sim_step(s) }
 		// Half g t squared is ten cells.
 		assert a.y - y > 7.0 && a.y - y < 13.0
 	}

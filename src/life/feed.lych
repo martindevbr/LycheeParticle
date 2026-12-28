@@ -10,6 +10,7 @@ import "wits.lych"
 import "genes.lych"
 import "memory.lych"
 import "plan.lych"
+import "needs.lych"
 
 // How much it likes item k of the menu.
 fn liking(a Animal, f Fauna, k int) float {
@@ -18,6 +19,7 @@ fn liking(a Animal, f Fauna, k int) float {
 	if k == a.avoid - 1 { x -= 1.2 }
 	x += lesson(a, f, k) * 0.45
 	if a.e < 0.3 { x = x * 0.4 + 0.7 }
+	if a.e < STARVING { x = max(x, 0.6) }      // now it takes what it would leave
 	return max(0.05, x)
 }
 
@@ -28,7 +30,8 @@ fn _menu_of(f Fauna, bits int) int {
 
 // Looks around and sets the target. True when something was found.
 fn seek_food(s World, a Animal, f Fauna) bool {
-	see := f.sight * a.sight
+	see := sight_of(s, a, f)
+	if f.house == 0 { see = see * hunger_reach(a) }      // who has a nest stays near it
 	best := 0.0
 	a.prey = 0
 	a.aim = 0
@@ -170,7 +173,7 @@ fn _seek_cells(s World, a Animal, f Fauna, bits int, see float, best float) bool
 	found := false
 	top := best
 	looks := 46
-	if a.e < 0.35 { looks = 90 }
+	if a.e < 0.35 { looks = int(90.0 * hunger_reach(a) * hunger_reach(a)) }      // a wider circle, as closely looked at
 	for q in 0..looks {
 		// More looks near by than far away.
 		r := see * rndf(s)
@@ -334,7 +337,7 @@ fn bite(s World, a Animal, f Fauna, size float) bool {
 	o.fear = 300
 	o.hide = 0
 	if os > 3.0 { dread_at(s, o.x, o.y, 0.35) }
-	if rndf(s) > 0.3 + 0.2 * size / os { o.hp -= 0.15
+	if rndf(s) > (0.3 + 0.2 * size / os) * by_age(s, a, 0.7, 0.75) { o.hp -= 0.15
 		return true }
 	o.hp = -1.0
 	food := min(1.0 - a.e, os / size * 0.9)

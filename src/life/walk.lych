@@ -11,6 +11,7 @@ import "burrow.lych"
 import "webs.lych"
 import "colony.lych"
 import "memory.lych"
+import "needs.lych"
 
 // The longest step an animal of this kind takes on its own, without wind, fall or current.
 fn top_speed(f Fauna) float { return min(2.2, f.speed * 2.4) }
@@ -27,9 +28,12 @@ fn pace_now(s World, a Animal, f Fauna) float {
 		}
 	}
 	else if a.act == ACT_LAND { k = k * 0.7 }
-	else if a.state == 0 { k = k * 0.45 }
+	else if a.state == 0 {
+		k = k * 0.45
+		if f.house == 0 && f.mode != SWIM { k = k * mood_pace(s, a) }      // fishes have their own strokes
+	}
 	if is_larva(s, a) { k = 0.05 }
-	else if age01(s, a) < 0.25 { k = k * 0.8 }
+	else { k = k * by_age(s, a, 0.8, 0.72) }
 	if a.sick > 0 { k = k * 0.6 }
 	if a.e < 0.08 { k = k * 0.6 }
 	return min(k, 2.0)
@@ -202,7 +206,8 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	if a.vx < 0.0 { ledge = -0.8 }
 	// On a twig over the ground it stays on the twig.
 	under := _floor_row(s, f, a.x, int(a.y + foot), 1, 2)
-	propped := under > 0 && float(under) - foot - 0.05 > a.y && !free_cell(s, cell_at(s, a.x, min(a.y + 0.5, float(under) - foot - 0.05)))
+	twig := cell_at(s, a.x, min(a.y + 0.5, float(under) - foot - 0.05))
+	propped := under > 0 && float(under) - foot - 0.05 > a.y && s.ph[twig] == RIGID && !free_cell(s, twig)
 	if propped { a.y += clampf(float(int(min(a.y + 0.5, float(under) - foot - 0.05))) - foot - 0.05 - a.y, -0.4, 0.0) }
 	if !propped && !stands(s, a, f) && (a.vx == 0.0 || !stops(s, f, cell_at(s, a.x + ledge, a.y + foot + 1.0)) || stops(s, f, cell_at(s, a.x, a.y - foot))) {
 		row := under
@@ -223,6 +228,8 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	way := f.way
 	if larva { way = CREEP }
 	if way == JUMP && _jumper(s, a, f, dx, wet) { return }
+	under_foot := footing(s, a, f, foot)
+	k = k * under_foot[0]
 	want := 0.0
 	if a.state != 4 && way != FIXED && (a.act == ACT_GO || a.act == ACT_STRIKE) && abs(dx) > 1.0 {
 		want = clampf(dx * 0.2, -k, k)
@@ -230,14 +237,15 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 		if way == CREEP { want = want * (0.75 + 0.35 * wave(s.tick + a.id * 31, 80)) }
 		if wet { want = want * 0.8 }
 	}
-	ease := 0.16
+	ease := start_ease(f)
 	if way == DASH || a.act == ACT_STRIKE { ease = 0.3 }
+	ease = ease * under_foot[1]
 	a.vx += (want - a.vx) * ease
 	if want == 0.0 && abs(a.vx) < 0.01 { a.vx = 0.0 }
 	if a.vx == 0.0 {
 		if !below && !propped && _off_water(s, a, f, foot) { return }
 		row := _floor_row(s, f, a.x, int(a.y + foot), 3, 1)
-		if row > 0 && !propped { a.y += clampf(float(row) - foot - 0.05 - a.y, -0.4, 0.4) }
+		if row > 0 && !propped { a.y += clampf(float(row) - foot - 0.05 + under_foot[2] - a.y, -0.4, 0.4) }
 		return
 	}
 	side := 1
@@ -286,7 +294,7 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 		_turn_back(s, a, side)
 		return
 	}
-	y := float(row) - foot - 0.05
+	y := float(row) - foot - 0.05 + under_foot[2]
 	rise := y - a.y
 	most := max(0.3, abs(a.vx))
 	if rise < -0.6 { nx = a.x + a.vx * 0.4 }

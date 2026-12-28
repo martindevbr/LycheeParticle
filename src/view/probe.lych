@@ -175,7 +175,7 @@ fn _animal(s World, a Animal) str {
 	if a.sex == 1 { sex = "macho" }
 	mind := _mind(s, a, f)
 	if a.idea != "" && s.tick - a.idea_at < 300 && a.state < 2 { doing = a.idea }
-	lines := ["${sex}, ${doing}", _hunger(a), "Vida: ${percent(a.hp)}", "Idade: ${num(float(a.age) / DAY_TICKS)} de ${num(f.life)} dias"]
+	lines := ["${sex}, ${doing}", _hunger(a), "Vida: ${percent(a.hp)}", "Fase: ${["filhote", "adulto", "idoso"][stage(s, a)]}, ${num(float(a.age) / DAY_TICKS)} de ${num(f.life)} dias"]
 	if a.thirst > 0.4 { append(lines, "Sede: ${percent(a.thirst)}") }
 	if a.gen > 0 { append(lines, "Geração ${a.gen}") }
 	if a.preg > 0 { append(lines, "Grávida") }

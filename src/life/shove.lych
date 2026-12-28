@@ -1,0 +1,76 @@
+// An animal takes up room among loose grains: what falls on it or is heaped against it is pushed aside and slides off
+// its back, and who runs on sand kicks some up behind it. Grains only change places with air or water.
+import "../core/world.lych"
+import "body.lych"
+import "limbs.lych"
+
+const BULK = 4.0      // smaller ones creep between the grains
+
+fn shove_step(s World, a Animal, f Fauna) {
+	if f.size < BULK || f.mode != WALK || a.state == 5 || f.house > 0 || (s.tick + a.id) & 1 != 0 { return }
+	l := length(s, a)
+	half := int(l * 0.32) + 1
+	x0 := int(a.x)
+	y0 := int(a.y - l * 0.16)
+	left := 5
+	for y in y0..int(a.y + l * 0.12) + 1 {
+		for x in x0 - half..x0 + half + 1 {
+			if left == 0 || !inside(s, x, y) || !inside(s, x, y - 2) { continue }
+			i := y * s.w + x
+			if s.ph[i] != POWDER { continue }
+			// Out by the shorter way: to the side, or up on the heap beside it.
+			side := 1
+			if x < x0 || x == x0 && rnd(s) & 1 == 0 { side = -1 }
+			for d in 1..half * 2 + 3 {
+				if !inside(s, x + side * d, y - 2) { break }
+				if abs(float(x + side * d - x0)) <= float(half) { continue }
+				j := i + side * d
+				done := false
+				for up in 0..3 {
+					o := j - up * s.w
+					if !done && (s.ph[o] == GAS || s.ph[o] == LIQUID) {
+						swap_cells(s, i, o)
+						wake(s, i)
+						wake(s, o)
+						done = true
+					}
+				}
+				if done {
+					left -= 1
+					break
+				}
+			}
+		}
+	}
+	// Running feet throw a grain back.
+	if a.state == 2 && rnd(s) % 10 == 0 {
+		i := cell_at(s, a.x, a.y + l * 0.3 + 1.0)
+		o := i - s.w * 2 - a.dir * (half + 1)
+		if s.ph[i] == POWDER && o > s.w && s.ph[i - s.w] != RIGID && s.ph[o] == GAS {
+			swap_cells(s, i, o)
+			wake(s, i)
+			wake(s, o)
+		}
+	}
+}
+
+test "sand that falls on an animal slides off it and none is lost" {
+	s := world_new(96, 64, 3)
+	for x in 1..95 { for y in 40..63 { put(s, y * 96 + x, M_BASALTO, 20.0) } }
+	sp := 0
+	for k, f in s.fauna { if f.key == "lagarto" { sp = k } }
+	a := animal_new(s, sp, 40.0, 36.0)
+	a.size = 1.0
+	a.age = int(s.fauna[sp].life * DAY_TICKS * 0.5)
+	for x in 36..45 { for y in 32..39 { put(s, y * 96 + x, M_AREIA, 20.0) } }
+	n := 0
+	for i in 0..s.n { if s.m[i] == M_AREIA { n += 1 } }
+	for k in 0..200 { s.tick += 1
+		shove_step(s, a, s.fauna[sp]) }
+	m := 0
+	within := 0
+	for i in 0..s.n { if s.m[i] == M_AREIA { m += 1
+		if abs(float(i % 96) - 40.0) < 2.5 && i / 96 >= 35 && i / 96 <= 36 { within += 1 } } }
+	assert m == n
+	assert within == 0
+}

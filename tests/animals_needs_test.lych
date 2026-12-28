@@ -1,0 +1,287 @@
+// Hunger, instincts, the ground under the feet, and the three ages of an animal.
+import "animal_kit.lych"
+import "../src/commands.lych"
+import "../src/life/feed.lych"
+import "../src/life/memory.lych"
+import "../src/life/needs.lych"
+import "../src/life/wits.lych"
+import "../src/phys/sky.lych"
+
+fn _kind(key str) int {
+	for sp, f in fauna_new() { if f.key == key { return sp } }
+	assert false
+	return 0
+}
+
+// Bare earth, with nothing to eat but what the test puts there.
+fn _field(seed int, t float, time float) World {
+	s := sim_new(W, H, seed)
+	s.base_temp = t
+	for x in 1..W - 1 { for y in GROUND..H - 1 {
+		put(s, y * W + x, M_TERRA, t)
+		s.ax[y * W + x] = 30
+	} }
+	for i in 0..s.n { s.t[i] = t }
+	s.time = time
+	s.run_time = false
+	settle(s)
+	s.sealed = true
+	return s
+}
+
+fn _put(s World, key str, x float) Animal {
+	sp := _kind(key)
+	animal_add(s, sp, x, float(GROUND) - s.fauna[sp].size * 0.3 - 0.5)
+	a := s.animals[len(s.animals) - 1]
+	set_stage(s, a, 1)
+	a.size = 1.0
+	a.spd = 1.0
+	a.sight = 1.0
+	a.e = 0.8
+	a.full = true
+	a.thirst = 0.0
+	a.cool = 1000000
+	return a
+}
+
+fn _rain(s World) {
+	append(s.clouds, cloud_new(float(W) * 0.5, 8.0, float(W) * 2.0, 900.0, 1.0))
+	s.clouds[0].rains = true
+}
+
+test "hunger drives it further and makes it bolder" {
+	s := _field(1, 22.0, 0.4)
+	a := _put(s, "porco_india", 60.0)
+	assert hunger_reach(a) == 1.0 && nerve(a) == 1.0
+	a.e = 0.3
+	assert hunger_reach(a) > 1.2 && nerve(a) < 0.8
+	k := liking(a, s.fauna[a.sp], 0)
+	a.avoid = 1
+	assert liking(a, s.fauna[a.sp], 0) < k
+	a.e = 0.1
+	assert hunger_reach(a) > 1.4 && nerve(a) < 0.5
+	assert liking(a, s.fauna[a.sp], 0) >= 0.6      // now it eats what it had learned to leave
+}
+
+test "small animals of the land go under a roof in the rain, a frog comes out into it" {
+	came := 0
+	for seed in 1..6 {
+		s := _field(seed, 22.0, 0.4)
+		for x in 80..100 { for y in GROUND - 9..GROUND - 7 {
+			i := y * W + x
+			put(s, i, M_GRANITO, 22.0)
+			s.ph[i] = RIGID
+		} }
+		for y in GROUND - 7..GROUND { put(s, y * W + 100, M_GRANITO, 22.0)
+			s.ph[y * W + 100] = RIGID }
+		_rain(s)
+		a := _put(s, "esquilo", 64.0)
+		assert rains_on(s, a.x) && !roofed(s, a.x, a.y) && roofed(s, 90.0, a.y)
+		for t in 0..1500 {
+			pass_tick(s)
+			if roofed(s, a.x, a.y) && a.idea == SHELTERS { came += 1
+				break }
+		}
+	}
+	println("under the roof ${came} of 5")
+	assert came >= 3
+	s := _field(9, 22.0, 0.4)
+	b := _put(s, "sapo", 60.0)
+	assert !rain_wakes(s, b, s.fauna[b.sp])
+	_rain(s)
+	assert rain_wakes(s, b, s.fauna[b.sp])
+	for t in 0..60 { pass_tick(s) }
+	assert b.state != 4 && b.idea == RAIN_WALK
+}
+
+test "a lizard lies in the sun when it is cool and in the shade when it is hot" {
+	for hot in 0..2 {
+		good := 0
+		for seed in 1..5 {
+			f := fauna_new()[_kind("lagarto")]
+			t := f.cold + 6.0
+			if hot == 1 { t = f.hot - 3.0 }
+			s := _field(seed, t, 0.5)
+			// Sun on the right half only.
+			for c in 0..s.cn { if c % s.cw * 4 >= 80 { s.sun[c] = 1.0 } else { s.sun[c] = 0.0 } }
+			x := 68.0
+			if hot == 1 { x = 92.0 }
+			a := _put(s, "lagarto", x)
+			for q in 0..2200 {
+				pass_tick(s)
+				lit := s.sun[chunk_of(s, cell_at(s, a.x, a.y))] > 0.5
+				if a.act == ACT_STILL && (hot == 0 && a.idea == BASKS && lit || hot == 1 && a.idea == COOLS && !lit) { good += 1
+					break }
+			}
+		}
+		println("hot ${hot}: ${good} of 4")
+		assert good >= 3
+	}
+}
+
+test "who is hunted lifts its head while it eats" {
+	s := _field(3, 22.0, 0.4)
+	for x in 20..150 { if x % 3 == 0 { grow_now(s, flora_find(s.flora, "grama"), x, GROUND - 1, 1.0) } }
+	a := _put(s, "porco_india", 70.0)
+	a.e = 0.4
+	a.full = false
+	n := 0
+	for t in 0..4000 {
+		pass_tick(s)
+		if a.e > 0.6 { a.e = 0.4
+			a.full = false }
+		if a.idea == GUARDS && a.act == ACT_STILL { n += 1 }
+	}
+	println("on watch ${n} ticks, meals ${a.meals}")
+	assert n > 30 && n < 1600 && a.meals > 2
+}
+
+test "a squirrel buries a seed and remembers the place" {
+	s := _field(4, 22.0, 0.4)
+	a := _put(s, "esquilo", 70.0)
+	a.seeds = flora_find(s.flora, "margarida") + 1
+	for t in 0..400 { pass_tick(s)
+		if a.seeds == 0 { break } }
+	assert a.seeds == 0 && a.idea == BURIES
+	n := 0
+	for i in 0..s.n { if s.m[i] == M_SEMENTE { n += 1
+		assert s.ax[i] == flora_find(s.flora, "margarida") + 1 } }
+	assert n == 1
+	assert knows(s, a, MEM_FOOD) > 0
+}
+
+test "a fish of the day looks for cover before it sleeps" {
+	found := 0
+	for seed in 1..6 {
+		s := tank(seed)
+		s.time = 0.9
+		s.run_time = false
+		settle(s)
+		s.sealed = true
+		animal_add(s, _kind("donzela"), 84.0, 84.0)
+		a := s.animals[len(s.animals) - 1]
+		a.e = 0.9
+		a.full = true
+		a.cool = 1000000
+		for t in 0..900 { pass_tick(s) }
+		assert a.state == 4
+		if a.idea == BEDS { found += 1 }
+	}
+	println("looked for a bed ${found} of 5")
+	assert found >= 3
+}
+
+test "it runs from a fire that it sees" {
+	s := _field(5, 22.0, 0.4)
+	a := _put(s, "porco_india", 70.0)
+	for t in 0..90 {
+		for y in GROUND - 9..GROUND { for x in 80..86 { put(s, y * W + x, M_FOGO, 900.0) } }
+		pass_tick(s)
+		if a.idea == FIRE { break }
+	}
+	assert a.idea == FIRE && a.state == 2 && a.tx < a.x
+}
+
+test "moths come to a lamp at night" {
+	s := _field(6, 22.0, 0.9)
+	sp := -1
+	for k, f in s.fauna { if f.mode == FLY && f.awake == 'N' && f.size < 3.5 && f.house == 0 && sp < 0 { sp = k } }
+	assert sp >= 0
+	animal_add(s, sp, 70.0, float(GROUND - 24))
+	a := s.animals[0]
+	a.e = 0.9
+	a.full = true
+	a.cool = 1000000
+	lamp := (GROUND - 28) / 4 * s.cw + 96 / 4
+	seen := 0
+	for t in 0..2400 {
+		s.lr[lamp] = 1.0
+		s.lg[lamp] = 1.0
+		pass_tick(s)
+		if a.idea == TO_LAMP && abs(a.x - 98.0) < 12.0 { seen += 1 }
+	}
+	println("at the lamp ${seen} ticks")
+	assert seen > 100
+}
+
+// How far it gets on a floor of that sort, and how far it slides when it wants to stop.
+fn _run(id int, ph int, ax int) []float {
+	s := _field(7, 22.0, 0.4)
+	for x in 1..W - 1 { for y in GROUND..GROUND + 6 {
+		i := y * W + x
+		put(s, i, id, 22.0)
+		s.ph[i] = ph
+		s.ax[i] = ax
+	} }
+	a := _put(s, "porco_india", 40.0)
+	f := s.fauna[a.sp]
+	for t in 0..120 {
+		a.state = 2
+		a.act = ACT_GO
+		a.wait = 50
+		a.tx = 160.0
+		move_animal(s, a, f)
+	}
+	far := a.x - 40.0
+	a.state = 0
+	a.tx = a.x
+	from := a.x
+	for t in 0..60 {
+		a.act = ACT_STILL
+		a.wait = 50
+		move_animal(s, a, f)
+	}
+	return [far, a.x - from]
+}
+
+test "mud holds it back, and on ice it slides" {
+	earth := _run(M_TERRA, POWDER, 30)
+	mud := _run(M_TERRA, POWDER, 60)
+	ice := _run(M_AGUA, RIGID, 0)
+	println("earth ${earth} mud ${mud} ice ${ice}")
+	assert mud[0] < earth[0] * 0.8
+	assert ice[1] > earth[1] * 2.0
+}
+
+test "young, grown and old: size, pace, eyes and hunger" {
+	for key in ["porco_india", "lambari", "lagarto"] {
+		s := _field(8, 22.0, 0.4)
+		a := _put(s, key, 60.0)
+		f := s.fauna[a.sp]
+		size := make([]float, 0)
+		pace := make([]float, 0)
+		sight := make([]float, 0)
+		spent := make([]float, 0)
+		for k in 0..3 {
+			set_stage(s, a, k)
+			assert stage(s, a) == k
+			append(size, length(s, a))
+			append(pace, pace_now(s, a, f))
+			append(sight, sight_of(s, a, f))
+			a.e = 0.8
+			for t in 0..200 { live(s, a, f) }
+			append(spent, 0.8 - a.e)
+		}
+		assert size[0] < size[1] * 0.9
+		if key == "porco_india" { assert size[2] < size[1] } else { assert size[2] > size[1] }
+		assert pace[0] < pace[1] && pace[2] < pace[1]
+		assert sight[0] < sight[1] && sight[2] < sight[0]
+		assert spent[0] > spent[1] && spent[2] < spent[1]
+	}
+}
+
+test "the command puts one of the age asked for" {
+	for k in 0..3 {
+		app := app_new()
+		s := _field(9, 22.0, 0.4)
+		app.s = s
+		command(app, "animal porco_india 1 -1 ${k} 60 70")
+		assert len(s.animals) == 1
+		assert stage(s, s.animals[0]) == k && s.animals[0].dir == -1
+	}
+	app := app_new()
+	s := _field(9, 22.0, 0.4)
+	app.s = s
+	command(app, "animal porco_india 1 1 60 70")
+	assert len(s.animals) == 1 && stage(s, s.animals[0]) == 1
+}

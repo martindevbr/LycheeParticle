@@ -1,0 +1,377 @@
+// The instincts between hunger and rest: how far hunger drives an animal, sun and shade for cold blood, a roof
+// in the rain, a look round while it eats, buried seeds, a bed for the fish, moths at a lamp, flight from fire.
+// And the ground under its feet: mud holds, sand and snow give way, ice slides.
+// Turns come from the clock and the id and not from the dice, so that who has nothing to do here costs little.
+import "../core/world.lych"
+import "../core/mats.lych"
+import "bio.lych"
+import "body.lych"
+import "fly.lych"
+import "gallery.lych"
+import "limbs.lych"
+import "memory.lych"
+import "species.lych"
+import "wits.lych"
+
+const HUNGRY = 0.35
+const STARVING = 0.15
+const BASKS = "tomando sol para se aquecer"
+const COOLS = "procurando sombra"
+const SHELTERS = "abrigando-se da chuva"
+const RAIN_WALK = "aproveitando a chuva"
+const GUARDS = "parando de comer para vigiar"
+const BURIES = "enterrando uma semente para depois"
+const BEDS = "procurando abrigo para dormir"
+const RISES = "subindo para comer perto da superfície"
+const SNIFFS = "farejando o fundo atrás de restos"
+const TO_LAMP = "atraída pela luz"
+const FIRE = "fugindo do fogo"
+
+// Its turn in a round of `of` spans of `ticks`: each animal at another time.
+fn _turn_of(s World, a Animal, ticks int, of int) bool { return (s.tick / ticks + a.id * 7) % of == 0 }
+
+// Keeps the time at which it began to have this in mind.
+fn _has_in_mind(s World, a Animal, text str) {
+	if a.idea != text || s.tick - a.idea_at > 280 { has_idea(s, a, text) }
+}
+
+// ---- hunger ----
+
+// How much further it looks for food than one that is fed.
+fn hunger_reach(a Animal) float {
+	if a.e < STARVING { return 1.5 }
+	if a.e < HUNGRY { return 1.25 }
+	return 1.0
+}
+
+// How much of a mild fear is left: who starves goes where others do not dare to go.
+fn nerve(a Animal) float {
+	if a.e < STARVING { return 0.4 }
+	if a.e < HUNGRY { return 0.75 }
+	return 1.0
+}
+
+// ---- fire ----
+
+// Fire in sight, before the heat gets to it: away from it, into water when some is near on that side.
+fn flees_fire(s World, a Animal, f Fauna) bool {
+	mode := mode_of(s, a)
+	if mode == SWIM || mode == BURROW || f.way == FIXED || a.act == ACT_AIR { return false }
+	r := min(26.0, f.sight * 0.6)
+	k := s.tick / 5 + a.id * 3
+	for q in 0..4 {
+		d := r * (0.3 + float((k + q * 3) % 7) * 0.1)
+		x := a.x + d * float(1 - (k + q) % 2 * 2)
+		i := cell_at(s, x, a.y - float((k + q * 5) % 11) + 4.0)
+		if s.m[i] != M_FOGO { continue }
+		way := 1.0
+		if x > a.x { way = -1.0 }
+		if a.x < 24.0 { way = 1.0 }
+		if a.x > float(s.w) - 24.0 { way = -1.0 }
+		a.state = 2
+		a.fear = 160
+		a.hide = 0
+		a.tx = clampf(a.x + way * 60.0, 8.0, float(s.w) - 8.0)
+		a.ty = a.y
+		if mode == FLY { a.ty = max(8.0, a.y - 14.0) }
+		else { for m in a.mem { if m.kind == MEM_WATER && (m.x - a.x) * way > 0.0 && abs(m.x - a.x) < 120.0 { a.tx = m.x } } }
+		remember(s, a, MEM_BAD, x, a.y, 0.6)
+		_has_in_mind(s, a, FIRE)
+		say(s, "fogo" + f.key, "${f.name} viu o fogo e fugiu antes de se queimar.")
+		return true
+	}
+	return false
+}
+
+// ---- weather and warmth ----
+
+fn rains_on(s World, x float) bool {
+	for c in s.clouds { if c.rains && c.water > 1.0 && abs(c.x - x) < c.wide * 0.5 + 4.0 { return true } }
+	return false
+}
+
+// Something over its head: a crown, a rock, a roof.
+fn roofed(s World, x float, y float) bool {
+	i := cell_at(s, x, y - 2.0)
+	for d in 0..34 {
+		if i < s.w { return false }
+		if s.ph[i] == RIGID || s.ph[i] == POWDER { return true }
+		i -= s.w
+	}
+	return false
+}
+
+fn loves_rain(f Fauna) bool { return one_of(f.shape, "frog snail slug salamander") }
+
+fn is_cold_blooded(f Fauna) bool { return one_of(f.shape, "lizard snake turtle croc") && f.mode == WALK }
+
+fn _lies(s World, a Animal, ticks int) {
+	a.state = 0
+	a.aim = 0
+	a.prey = 0
+	a.act = ACT_STILL
+	a.wait = ticks
+	a.tx = a.x
+	a.ty = a.y
+}
+
+fn _goes(s World, a Animal, x float, y float) {
+	a.state = 0
+	a.aim = 0
+	a.prey = 0
+	a.tx = x
+	a.ty = y
+	if a.act == ACT_STILL { a.act = ACT_GO
+		a.wait = 90 }
+}
+
+// Still on the way it chose a moment ago?
+fn _on_its_way(s World, a Animal, text str) bool { return a.idea == text && s.tick - a.idea_at < 260 && a.act == ACT_GO && a.state == 0 && abs(a.tx - a.x) > 2.0 }
+
+fn _dry_step(s World, f Fauna, x float, y float) bool { return x > 9.0 && x < float(s.w) - 9.0 && (f.home == 'B' || s.ph[cell_at(s, x, y + 2.0)] != LIQUID) }
+
+fn _in_rain(s World, a Animal, f Fauna, mode int) bool {
+	if len(s.clouds) == 0 || f.house > 0 || !rains_on(s, a.x) || s.t[cell_at(s, a.x, a.y)] < 1.0 { return false }
+	if loves_rain(f) {
+		if !roofed(s, a.x, a.y) { _has_in_mind(s, a, RAIN_WALK) }
+		return false
+	}
+	small := f.size < 3.5 || one_of(f.shape, "bird parrot owl hummingbird hen bat squirrel mouse")
+	if !small || f.home == 'B' || f.skates { return false }
+	if roofed(s, a.x, a.y) && (a.ground || mode == WALK) {
+		_has_in_mind(s, a, SHELTERS)
+		_lies(s, a, 90)
+		return true
+	}
+	if a.act == ACT_LAND || _on_its_way(s, a, SHELTERS) { return true }
+	r := sight_of(s, a, f)
+	for q in 0..8 {
+		x := a.x + between(s, -r, r)
+		if x < 9.0 || x > float(s.w) - 9.0 { continue }
+		if mode == WALK {
+			if !_dry_step(s, f, x, a.y) || !roofed(s, x, a.y) { continue }
+			_goes(s, a, x, a.y)
+		} else {
+			i := cell_at(s, x, a.y + between(s, -r, r) * 0.5)
+			for d in 0..30 { if i < s.n - 2 * s.w && s.ph[i] == GAS { i += s.w } }
+			y := float(i / s.w)
+			if !seat_fits(s, a, f, i) || !roofed(s, x, y - 1.0) || !clear_way(s, a.x, a.y, x, y - foot_of(s, a) - 1.5, false) { continue }
+			a.state = 0
+			a.prey = 0
+			a.aim = 0
+			seat_on(s, a, i)
+		}
+		_has_in_mind(s, a, SHELTERS)
+		say(s, "chuva" + f.key, "${f.name} foi se abrigar da chuva.")
+		return true
+	}
+	return false
+}
+
+// Cold blood: lies in the sun when it is cool, in the shade when it is hot.
+fn _warms(s World, a Animal, f Fauna) bool {
+	if !is_cold_blooded(f) || s.time < 0.27 || s.time > 0.74 || !_turn_of(s, a, 700, 2) { return false }
+	i := cell_at(s, a.x, a.y)
+	if s.ph[i] == LIQUID { return false }
+	cool := s.t[i] < f.cold + 12.0
+	hot := s.t[i] > f.hot - 7.0
+	if !cool && !hot { return false }
+	text := BASKS
+	if hot { text = COOLS }
+	light := s.sun[chunk_of(s, i)]
+	if cool && light > 0.55 || hot && light < 0.3 {
+		_has_in_mind(s, a, text)
+		_lies(s, a, 100)
+		say(s, "sol" + f.key, "${f.name} regula o calor do corpo com o lugar: deita no sol quando esfria e na sombra quando esquenta.")
+		return true
+	}
+	if _on_its_way(s, a, text) { return true }
+	r := sight_of(s, a, f)
+	for q in 1..9 {
+		x := a.x + r * float(q) * 0.12 * float(1 - (q + a.id) % 2 * 2)
+		if !_dry_step(s, f, x, a.y) { continue }
+		there := s.sun[chunk_of(s, cell_at(s, x, a.y))]
+		if cool && there < 0.6 || hot && there > 0.25 { continue }
+		_goes(s, a, x, a.y)
+		_has_in_mind(s, a, text)
+		return true
+	}
+	return false
+}
+
+// ---- at the table ----
+
+// Those that others hunt lift their heads between two bites; in a band each has to do it less often.
+fn keeps_watch(s World, a Animal, f Fauna) bool {
+	if a.state != 1 || a.prey > 0 || a.act == ACT_LAND || a.e < 0.25 || f.size < 3.0 || f.mode != WALK || len(f.prey) > 0 { return false }
+	of := 7
+	if f.social { of = 14 }
+	if !_turn_of(s, a, 45, of) { return false }
+	a.act = ACT_STILL
+	a.wait = 26 + a.id % 12
+	_has_in_mind(s, a, GUARDS)
+	return true
+}
+
+// A squirrel that has enough puts the seed it carries into the turf and knows the place. What it does not
+// find again may grow: chem/react.lych looks at seeds.
+fn _buries(s World, a Animal, f Fauna) bool {
+	if f.shape != "squirrel" || a.seeds == 0 || a.e < 0.75 || !a.ground || a.act == ACT_AIR { return false }
+	i := cell_at(s, a.x, a.y + foot_of(s, a) + 1.0)
+	if i > s.n - 3 * s.w || s.m[i] != M_TERRA && s.m[i] != M_HUMUS || !is_soil(s, i + s.w) || s.ph[i - s.w] != GAS { return false }
+	put(s, i, M_SEMENTE, s.t[i])
+	s.ax[i] = a.seeds
+	a.seeds = 0
+	remember(s, a, MEM_FOOD, a.x, a.y, 0.8)
+	_lies(s, a, 60)
+	has_idea(s, a, BURIES)
+	say(s, "enterra" + f.key, "${f.name} enterrou uma semente. Se esquecer dela, pode nascer uma planta ali.")
+	return true
+}
+
+// ---- fish and lamps ----
+
+// A small fish does not sleep in the open: first it looks for weeds or stones, for some seconds.
+fn seeks_bed(s World, a Animal, f Fauna) bool {
+	if f.mode != SWIM || f.floor || f.size > 9.0 || f.way == PULSE || f.way == FIXED || a.state == 4 && a.idea != BEDS { return false }
+	since := s.tick - a.idea_at
+	if a.idea == BEDS && since < 4000 {
+		if since > 360 || abs(a.tx - a.x) + abs(a.ty - a.y) < 3.0 { return false }
+		a.state = 0
+		return true
+	}
+	if cover_at(s, a.x, a.y, length(s, a)) > 1 { return false }
+	r := sight_of(s, a, f)
+	most := 0
+	for q in 0..12 {
+		x := a.x + between(s, -r, r)
+		y := a.y + between(s, -r * 0.4, r)
+		if x < 9.0 || x > float(s.w) - 9.0 || y < 4.0 || y > float(s.h) - 5.0 || !wet_cell(s, cell_at(s, x, y)) { continue }
+		n := cover_at(s, x, y, length(s, a))
+		if n <= most || !clear_way(s, a.x, a.y, x, y, true) { continue }
+		most = n
+		a.tx = x
+		a.ty = y
+	}
+	if most == 0 { return false }
+	a.state = 0
+	a.aim = 0
+	a.prey = 0
+	has_idea(s, a, BEDS)
+	say(s, "cama" + f.key, "${f.name} procura plantas e pedras para passar a noite escondido.")
+	return true
+}
+
+// At dawn and dusk plankton and insects are at the surface, and the fish that eat them come up.
+fn _comes_up(s World, a Animal, f Fauna) bool {
+	if f.mode != SWIM || f.floor || f.social || a.e > 0.85 || f.eats & EAT_PLANKTON == 0 && f.jump < 1.0 { return false }
+	if !(s.time > 0.2 && s.time < 0.3 || s.time > 0.7 && s.time < 0.8) { return false }
+	if _on_its_way(s, a, RISES) { return true }
+	i := cell_at(s, a.x + float(a.dir) * 9.0, a.y)
+	for d in 0..90 { if i > 2 * s.w && s.ph[i - s.w] == LIQUID { i -= s.w } else { break } }
+	x := float(i % s.w)
+	y := float(i / s.w) + length(s, a) * 0.6 + 1.0
+	if s.ph[i - s.w] != GAS || y > a.y - 5.0 || x < 12.0 || x > float(s.w) - 12.0 || !clear_way(s, a.x, a.y, x, y, true) { return false }
+	_goes(s, a, x, y)
+	_has_in_mind(s, a, RISES)
+	return true
+}
+
+// What is dead sinks: a hungry swimmer that eats carrion goes down and searches along the floor.
+fn sniffs_floor(s World, a Animal, f Fauna) bool {
+	if f.mode != SWIM || f.floor || f.eats & EAT_MEAT == 0 || a.e > 0.5 { return false }
+	if _on_its_way(s, a, SNIFFS) { return true }
+	i := cell_at(s, a.x + float(a.dir) * 10.0, a.y)
+	if s.ph[i] != LIQUID { return false }
+	deep := 0
+	while deep < 110 && i < s.n - 2 * s.w && s.ph[i + s.w] == LIQUID { i += s.w
+		deep += 1 }
+	if deep < 14 { return false }
+	x := float(i % s.w)
+	y := float(i / s.w) - length(s, a) * 0.6 - 3.0
+	if !clear_way(s, a.x, a.y, x, y, true) { return false }
+	_goes(s, a, x, y)
+	_has_in_mind(s, a, SNIFFS)
+	return true
+}
+
+// Moths and other insects of the night go round a lamp.
+fn _to_lamp(s World, a Animal, f Fauna) bool {
+	if f.mode != FLY || f.awake != 'N' || f.size > 3.5 || f.house > 0 || s.time > 0.24 && s.time < 0.77 || a.e < 0.3 || !_turn_of(s, a, 600, 2) { return false }
+	best := 0.3
+	c := chunk_of(s, cell_at(s, a.x, a.y))
+	best = max(best, s.lr[c] + s.lg[c])
+	found := -1
+	k := s.tick / 7 + a.id
+	for q in 0..8 {
+		x := clampi(c % s.cw + (k * 5 + q * 7) % 25 - 12, 1, s.cw - 2)
+		y := clampi(c / s.cw + (k * 3 + q * 5) % 17 - 8, 1, s.ch - 2)
+		d := y * s.cw + x
+		if s.n_gas[d] < 8 || s.temp[d] > f.hot - 4.0 || s.lr[d] + s.lg[d] <= best { continue }
+		best = s.lr[d] + s.lg[d]
+		found = d
+	}
+	if found < 0 { return a.idea == TO_LAMP && s.tick - a.idea_at < 40 && a.act == ACT_GO }
+	x := float(found % s.cw * 4 + 2) + wave(s.tick + a.id * 40, 170) * 5.0
+	y := float(found / s.cw * 4 + 2) + wave(s.tick + a.id * 40 + 42, 170) * 4.0
+	if !clear_way(s, a.x, a.y, x, y, false) { return false }
+	a.state = 0
+	a.prey = 0
+	a.aim = 0
+	a.act = ACT_GO
+	a.ground = false
+	a.tx = x
+	a.ty = y
+	_has_in_mind(s, a, TO_LAMP)
+	return true
+}
+
+// ---- what mind.lych asks ----
+
+// Before it looks for food. True when it knows what to do.
+fn instinct(s World, a Animal, f Fauna, mode int) bool {
+	if a.act != ACT_GO && a.act != ACT_STILL && a.act != ACT_LAND || is_larva(s, a) || f.way == FIXED || f.weaves > 0 || a.mother > 0 && age01(s, a) < YOUNG { return false }
+	if a.act == ACT_STILL && a.wait > 0 && (a.idea == SHELTERS || a.idea == BASKS || a.idea == COOLS) && a.e > HUNGRY { return true }
+	if a.e > HUNGRY && a.preg != 1 {
+		if (mode == WALK || mode == FLY) && _in_rain(s, a, f, mode) { return true }
+		if mode == WALK && a.state != 1 && _warms(s, a, f) { return true }
+	}
+	if _buries(s, a, f) || keeps_watch(s, a, f) { return true }
+	return a.state != 1 && (_comes_up(s, a, f) || _to_lamp(s, a, f))
+}
+
+// Wet weather wakes those who dry out in the sun.
+fn rain_wakes(s World, a Animal, f Fauna) bool { return loves_rain(f) && len(s.clouds) > 0 && rains_on(s, a.x) }
+
+// ---- the ground ----
+
+// What its feet stand on: [pace, grip, how deep it sinks in cells].
+fn footing(s World, a Animal, f Fauna, foot float) []float {
+	i := cell_at(s, a.x, a.y + foot + 0.9)
+	id := s.m[i]
+	small := f.size < 5.0
+	if s.ph[i] == RIGID && id == M_AGUA { return [1.0, 0.22, 0.0] }
+	if id == M_AGUA && s.ph[i] == POWDER {      // snow
+		if small || f.cold < -5.0 { return [0.92, 0.9, 0.0] }
+		return [0.7, 0.8, 0.4]
+	}
+	if id == M_LODO && s.ph[i] == POWDER || (id == M_TERRA || id == M_HUMUS || id == M_ARGILA) && s.ph[i] == POWDER && s.ax[i] > 55 {
+		if f.home == 'B' || one_of(f.shape, "worm snail slug frog") { return [1.0, 1.0, 0.0] }
+		if small { return [0.8, 0.9, 0.0] }
+		return [0.62, 0.8, 0.4]
+	}
+	if id == M_AREIA && s.ph[i] == POWDER && s.ax[i] < 20 && f.hot < 47.0 && !small { return [0.84, 0.85, 0.3] }
+	return [1.0, 1.0, 0.0]
+}
+
+// A trip begins and ends softly; the heavy take longer to get going and to stop.
+fn start_ease(f Fauna) float { return clampf(0.2 - f.size * 0.006, 0.1, 0.18) }
+
+// No two trips are equally fast.
+fn mood_pace(s World, a Animal) float { return 1.0 + 0.16 * wave(s.tick + a.id * 97, 420 + a.id % 5 * 60) }
+
+// One that flees in the water kicks and glides.
+fn kick(s World, a Animal) float {
+	if (s.tick + a.id * 11) % 30 < 14 { return 1.2 }
+	return 0.75
+}

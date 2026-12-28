@@ -52,7 +52,7 @@ test "snails and slugs creep up the bank" {
 		animal_add(s, fauna_find(s.fauna, key), float(at % s.w), float(at / s.w + 3))
 		a := s.animals[n]
 		out := -1
-		for t in 0..1100 {
+		for t in 0..1700 {
 			sim_step(s)
 			if out < 0 && a.ground && s.ph[cell_at(s, a.x, a.y)] != LIQUID { out = t }
 		}

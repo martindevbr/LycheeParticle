@@ -14,7 +14,10 @@ fn free_cell(s World, i int) bool {
 
 // Does this cell stop its feet? Water does it for those that run on it.
 fn stops(s World, f Fauna, i int) bool {
-	if s.ph[i] == LIQUID { return f.skates }
+	p := s.ph[i]
+	if p == LIQUID { return f.skates }
+	// A grain that is still falling holds nobody.
+	if p == POWDER && i >= s.w && i < s.w * (s.h - 1) && s.ph[i + s.w] == GAS && s.ph[i - s.w] == GAS { return false }
 	return !free_cell(s, i)
 }
 
@@ -51,7 +54,8 @@ fn wave(t int, period int) float { return fast_sin(6.2831853 * float(t % period)
 
 // ---- weight ----
 
-fn pull(s World) float { return 0.05 * s.gravity / 9.8 }
+// The same as for things (WEIGHT in phys/bodies.lych).
+fn pull(s World) float { return 0.18 * s.gravity / 9.8 }
 
 // Jumps so that it comes down dx further at the same height.
 fn leap(s World, a Animal, dx float, high float) {
@@ -60,7 +64,7 @@ fn leap(s World, a Animal, dx float, high float) {
 	// Water holds back.
 	if s.ph[cell_at(s, a.x, a.y)] == LIQUID { up = high * 2.5 }
 	a.vy = -sqrt(2.0 * g * clampf(up, 0.5, 24.0))
-	a.vx = clampf(dx * g / (-2.0 * a.vy), -1.5, 1.5)
+	a.vx = clampf(dx * g / (-2.0 * a.vy), -2.4, 2.4)
 	a.act = ACT_AIR
 	a.wait = 0
 	a.ground = false
@@ -72,7 +76,7 @@ fn leap(s World, a Animal, dx float, high float) {
 fn airborne(s World, a Animal, f Fauna) bool {
 	foot := foot_of(s, a)
 	wet := s.ph[cell_at(s, a.x, a.y)] == LIQUID && !f.skates
-	a.vy = clampf(a.vy + pull(s), -3.0, 3.0)
+	a.vy = clampf(a.vy + pull(s), -3.0, 6.0)
 	if wet {
 		a.vx = a.vx * 0.95
 		a.vy = min(a.vy * 0.93, 0.35)
@@ -86,12 +90,12 @@ fn airborne(s World, a Animal, f Fauna) bool {
 	n := int(max(abs(a.vx), abs(a.vy))) + 1
 	for q in 0..n {
 		nx := a.x + a.vx / float(n)
-		if stops(s, f, cell_at(s, nx, a.y + foot)) || stops(s, f, cell_at(s, nx, a.y)) { if a.vy > -0.05 { a.vx = -a.vx * 0.1 } } else { a.x = nx }
+		if stops(s, f, cell_at(s, nx, a.y + foot)) || stops(s, f, cell_at(s, nx, a.y)) { if a.vy > -0.05 { a.vx = 0.0 } } else { a.x = nx }
 		ny := a.y + a.vy / float(n)
 		if a.vy >= 0.0 {
 			if stops(s, f, cell_at(s, a.x, ny + foot)) {
 				a.y = min(ny, float(int(ny + foot)) - foot - 0.05)
-				if a.vy > 2.6 && length(s, a) > 8.0 { a.hp -= (a.vy - 2.4) * 0.3 }
+				if a.vy > 4.9 && length(s, a) > 8.0 { a.hp -= (a.vy - 4.5) * 0.18 }
 				a.vx = 0.0
 				a.vy = 0.0
 				a.ground = true
@@ -170,7 +174,7 @@ fn seat_on(s World, a Animal, i int) {
 	a.ground = false
 }
 
-fn _seat_fits(s World, a Animal, f Fauna, i int) bool {
+fn seat_fits(s World, a Animal, f Fauna, i int) bool {
 	if s.ph[i] != RIGID && s.ph[i] != POWDER || s.ph[i - s.w] != GAS || s.t[i] > 45.0 || s.m[i] == M_COGUMELO && f.size > 5.0 { return false }
 	// Birds sit on wood and crowns, or walk on the ground, but no blade of grass carries them.
 	if f.size > 5.0 && is_herb(s, i) { return false }
@@ -206,7 +210,7 @@ fn find_seat(s World, a Animal, f Fauna, see float) bool {
 		}
 		ground := s.ph[i] == POWDER || s.ph[i] == RIGID && s.m[i] < M_RAIZ
 		if f.size > 5.0 && ground && q < 18 && f.shape != "owl" { continue }      // rather a branch
-		if !_seat_fits(s, a, f, i) { continue }
+		if !seat_fits(s, a, f, i) { continue }
 		if !clear_way(s, a.x, a.y, x, float(i / s.w) - foot_of(s, a) - 1.5, false) { continue }
 		seat_on(s, a, i)
 		return true

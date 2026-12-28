@@ -94,14 +94,16 @@ fn command(a App, line str) {
 	}
 	else if c == "animal" {
 		for i, f in s.fauna { if f.key == _k(p, 1) {
-			if len(p) == 6 {
-				// One, just there, that looks to the side of the sign: "animal KEY 1 -1 X Y".
+			if len(p) == 6 || len(p) == 7 {
+				// One, just there, that looks to the side of the sign: "animal KEY 1 -1 X Y", with
+				// its age (0 young, 1 grown, 2 old) before the place: "animal KEY 1 -1 2 X Y".
 				n := len(s.animals)
 				animal_add(s, i, x, y)
 				if len(s.animals) > n {
 					o := s.animals[n]
 					if _n(p, 3) < 0.0 { o.dir = -1 } else { o.dir = 1 }
 					o.size = 1.0
+					if len(p) == 7 { set_stage(s, o, clampi(_i(p, 4), 0, 2)) } else { set_stage(s, o, 1) }
 				}
 			}
 			else { for q in 0..clampi(_i(p, 2), 1, 20) { animal_add(s, i, x + between(s, -6.0, 6.0), y + between(s, -3.0, 3.0)) } }

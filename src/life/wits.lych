@@ -8,6 +8,7 @@ import "limbs.lych"
 import "species.lych"
 import "memory.lych"
 import "plan.lych"
+import "needs.lych"
 
 const TRUCE = 3000           // ticks after a quarrel before the next
 const BOUT = 100             // ticks of a quarrel
@@ -56,8 +57,9 @@ fn _shy(f Fauna) bool { return len(f.prey) == 0 || f.size < 7.0 }
 
 fn _worth(s World, a Animal, f Fauna, x float, y float) float {
 	v := harm_at(s, f, x, y)
-	if len(s.dread) == s.cn && _shy(f) { v += s.dread[chunk_of(s, cell_at(s, x, y))] * 0.8 }
-	return v + dread_of(s, a, x, y) * 0.35 * (1.3 - a.bold)
+	mild := nerve(a)
+	if len(s.dread) == s.cn && _shy(f) { v += s.dread[chunk_of(s, cell_at(s, x, y))] * 0.8 * mild }
+	return v + dread_of(s, a, x, y) * 0.35 * (1.3 - a.bold) * mild
 }
 
 // The best place it can get to from here, when that is much better than where it is.
@@ -66,7 +68,7 @@ fn better_place(s World, a Animal, f Fauna) bool {
 	here := _worth(s, a, f, a.x, a.y)
 	best := here - 0.12
 	found := false
-	r := f.sight * a.sight
+	r := sight_of(s, a, f)
 	for q in 0..18 {
 		d := r * (0.35 + float(q % 3) * 0.4)
 		x := a.x + between(s, 0.5, 1.0) * d * float(1 - q % 2 * 2)
@@ -139,7 +141,7 @@ fn to_cover(s World, a Animal, f Fauna, px float, py float) bool {
 	if mode != SWIM && mode != WALK || f.size > 12.0 || a.hide > s.tick { return a.hide > s.tick }
 	if known_shelter(s, a, f, px, py) { return true }
 	most := 0
-	r := f.sight * a.sight
+	r := sight_of(s, a, f)
 	for q in 0..16 {
 		x := a.x + between(s, -r, r)
 		y := a.y

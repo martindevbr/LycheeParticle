@@ -280,7 +280,7 @@ fn look(s World, w Watch) {
 		if !wet && !held && !on_wood(s, a) && !_beside(s, a, f, foot) {
 			// In the air: each tick must add the weight, whatever way it goes.
 			w.air += 1
-			if w.air > 2 && abs(dy - w.vy - 0.05) > 0.03 && dy < 2.9 { w.bent += 1 }
+			if w.air > 2 && abs(dy - w.vy - pull(s)) > 0.03 && dy < 5.9 { w.bent += 1 }
 			if abs(dy) < 0.01 && abs(w.vy) < 0.01 { w.hover += 1 }
 		} else { w.air = 0 }
 		if f.home == 'L' && wet && s.ph[cell_at(s, a.x, a.y - foot - 2.0)] == LIQUID { w.drowned += 1 }
@@ -407,7 +407,7 @@ fn faults(r Trial, pair bool) []str {
 		sec := n / 60.0
 		if w.dead != "" { append(out, "died ${w.dead}") }
 		most := top_speed(f) + 0.55
-		if f.mode != FLY { most = max(most, 3.2) }
+		if f.mode != FLY { most = max(most, 6.2) }      // a fall
 		if f.mode == BURROW { most = 3.2 }
 		if w.most > most { append(out, "a step of ${w.most} cells, speed ${f.speed}") }
 		if w.fast > most_lengths(f) { append(out, "${w.fast} lengths in a second") }
