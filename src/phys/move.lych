@@ -537,6 +537,44 @@ fn through_plants(s World, i int, x int, y int) bool {
 	return false
 }
 
+// Litter, ash and gravel are full of gaps: a puddle on them does not stand there but trickles through to the
+// ground, which drinks it, or to the hollow below. Deep water over them stays.
+fn _percolate(s World, i int, x int, y int) bool {
+	if rnd(s) % 6 != 0 || i < 7 * s.w || s.ph[i - s.w] == LIQUID && s.ph[i - 3 * s.w] == LIQUID && s.ph[max(0, i - 6 * s.w)] == LIQUID { return false }
+	j := i + s.w
+	if !_porous(s, j) { return false }
+	for k in 0..24 {
+		if j >= s.n - 2 * s.w || !_porous(s, j) { break }
+		j += s.w
+	}
+	if j >= s.n - 2 * s.w { return false }
+	if s.ph[j] == GAS {
+		_go(s, i, j, x, y)
+		return true
+	}
+	if s.m[i] != M_AGUA || s.ax[i] != 0 || s.ph[j] == LIQUID { return false }
+	// The wet front goes down through the earth to where there is room for it.
+	for k in 0..10 {
+		id := s.m[j]
+		if !(id == M_TERRA || id == M_HUMUS || is_sandy(id)) || j >= s.n - 2 * s.w { return false }
+		if s.ax[j] <= 40 {
+			s.ax[j] = min(100, s.ax[j] + 50)
+			clear(s, i)
+			wake(s, j)
+			wake(s, i)
+			return true
+		}
+		j += s.w
+	}
+	return false
+}
+
+fn _porous(s World, i int) bool {
+	if s.ph[i] != POWDER { return false }
+	id := s.m[i]
+	return id == M_ORGANICO || id == M_CINZA || id == M_FULIGEM || id == M_CASCALHO || id == M_SERRAGEM || id == M_CARVAO
+}
+
 fn _drips(s World, i int) bool {
 	j := i
 	for k in 0..90 {
@@ -647,6 +685,7 @@ fn _liquid(s World, i int, x int, y int, g float) {
 		return
 	}
 	if through_plants(s, i, x, y) { return }
+	if s.ph[d] == POWDER && thick < 3 && _percolate(s, i, x, y) { return }
 	if _behind(s, i, d, x, y) { return }
 	if s.ph[i - w] == GAS && thick < 6 && s.ph[d] == LIQUID && _slump(s, i, x, y, thick) { return }
 	if s.ph[d] == LIQUID && s.m[d] != s.m[i] && _sinks(s, i, d) && rnd(s) % 3 != 0 {
