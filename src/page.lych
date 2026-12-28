@@ -38,6 +38,8 @@ fn request(p Page, text str) {
 	lines := split(text, "\n")
 	a := p.app
 	a.probe = ""
+	a.place = ""
+	a.ghost = ""
 	for line in lines[1..] { if line != "" { command(a, line) } }
 	s := a.s
 	if a.resized {
@@ -60,6 +62,8 @@ fn request(p Page, text str) {
 	if len(f.microbes) > 0 { page_send(OUT_MICROBES, f.microbes, len(f.microbes)) }
 	if p.frames % 30 == 0 && owners_look(s, p.owners) { page_send(OUT_OWNERS, p.owners.out, len(p.owners.out)) }
 	i := info(s, p.frames % 30 == 0, a.probe)
+	if a.place != "" { i = i[..len(i) - 1] + ",\"place\":" + a.place + "}" }
+	if a.ghost != "" { i = i[..len(i) - 1] + ",\"ghost\":" + a.ghost + "}" }
 	page_send(OUT_INFO, i, len(i))
 	p.frames += 1
 }

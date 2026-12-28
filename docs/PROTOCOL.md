@@ -11,7 +11,7 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
   | class | what | extra |
   |---|---|---|
   | 0 | air: the sky or the background shows; RGB undefined | 0 |
-  | 1 | opaque solid | 1 loose grains (sand, salt, soil, metal powder), 2 rigid metal, 3 coral, 0 the rest |
+  | 1 | opaque solid | 1 loose grains (sand, salt, soil, metal powder), 5 pebbles (gravel), 2 rigid metal, 3 coral, 0 the rest |
   | 2 | liquid, translucent | opacity |
   | 3 | gas or smoke, translucent | opacity |
   | 4 | gives light itself (fire, lava, plasma, lamp): not darkened, blooms | strength |
@@ -53,6 +53,9 @@ news     [text, ...]                    new messages for the log
 stats    null, or every 30 frames: {animals: {key: n}, microbes: {key: n}, plants: n, o2, co2, water, mean temp as t, fissions, births, deaths}
 palms    null, or with stats: [[plant, [x, y, x, y, ...], ...], ...]   plant: the number of `owners`; then one line for each frond, from
          the top of the trunk along its arch to the tip as far as it is there, a point every 3 cells (the middle of a cell is .5)
+place    only after `place`: [x, y, ok], where the thing in hand would stand and whether it can
+ghost    only after `ghost`: a plant {key, cells: [dx, dy, colour, what, ...]}, what 0 wood 1 leaf 2 flower or fruit, dy 0 is its lowest cell;
+         a body {key, bodies, ties}, as above, round 0, 0
 probe    null, or the answer to `probe`: {title, formula, lines: [text, ...], color}
 ```
 
@@ -76,6 +79,10 @@ click X Y                   toggles a switch, touches a plant
 event NAME X Y              raio meteoro terremoto tornado vulcao tsunami eclipse praga
 set NAME VALUE              gravity temp wind weather season time clock(0/1) sealed(0/1) life(0/1)
 view NAME                   normal temp pressao o2 co2 nutrientes ph radiacao luz umidade eletrica toxinas
+plant KEY SEED X Y          comes up whole, as `ghost` showed it
+animal KEY 1 SIDE X Y       just there, looks to the left when SIDE is below 0
+place KIND KEY X Y          where a plant, animal or body would stand, in info.place
+ghost plant KEY SEED ROW    how it will look with its lowest cell in that row, in info.ghost;  ghost body KIND 0 0
 probe X Y                   what is there, in info.probe of this frame
 save / load TEXT
 ```

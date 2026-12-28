@@ -11,6 +11,7 @@ import { act, crumbs, wave } from "./act.js";
 import { buildOf, glideOf } from "./birdbuild.js";
 import { drawMicrobe, drawField, shapeOf, lengthOf, trueLengthOf } from "./micro.js";
 import { drawDetail, wetness } from "./detail.js";
+import { drawGhost } from "./ghost.js";
 
 const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -72,6 +73,19 @@ export function makeOverlay(canvas, plants, under_) {
     return [0, 1, 2].map(k => Math.max(0.2, (ambient[k] * (0.64 + 0.36 * r) + sun[k] * r + l[o + 1 + k] / 255 * 1.45 + 0.165 + flash * 0.3)) * (water ? [0.72, 0.9, 1][k] : 1) * 1.02);
   }
 
+  // Crates, balls, wheels and what ties them; at(x, y, sx, sy, turn) sets the canvas, in cells.
+  function paintBodies(g, things, ties, at) {
+    if (ties.length) { at(0, 0, 1, 1); drawTies(g, ties); }
+    for (const [kind, x, y, r, angle, hx, hy, id] of things) if (kind !== 9 && kind !== 10) {
+      if (kind === 14 || kind === 19) { at(x, y, 1, 1, angle); drawPlate(g, hx, hy); continue; }
+      if (hx) { at(x, y, 1, 1, angle); drawBox(g, kind, hx, hy, angle); continue; }
+      if (kind > 10) { at(x, y, 1, 1, angle); drawWheel(g, kind, r, angle); continue; }
+      const press = calm.matches ? null : plants.contacts.pressed("b" + id), squeeze = () => { if (press) { g.rotate(press[0]); g.scale(press[1], press[2]); g.rotate(-press[0]); } };      // an elastic ball flattens where it strikes
+      at(x, y, r, r); squeeze(); if (kind !== 5) g.rotate(angle); drawBody(g, kind);
+      at(x, y, r, r); squeeze(); shine(g, kind);
+    }
+  }
+
   function draw(cam, ratio, time, seconds, tool, still) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
@@ -90,15 +104,8 @@ export function makeOverlay(canvas, plants, under_) {
     const things = (now.info.bodies || []).map(b => { const o = old.get(b[7]); return o && near2(o[1], b[1]) && near2(o[2], b[2]) ? [b[0], mix(o[1], b[1], part), mix(o[2], b[2], part), b[3], turned(o[4], b[4]), ...b.slice(5)] : b; }), ends = before?.info.ties;
     const lines = (now.info.ties || []).map((t, k) => { const o = ends?.length === now.info.ties.length ? ends[k] : null; return o && [0, 1, 2, 3].every(q => near2(o[q], t[q])) ? [...[0, 1, 2, 3].map(q => mix(o[q], t[q], part)), ...t.slice(4)] : t; });
     const ties = lines.filter(t => t[4] !== 1 && (seen(t[0], t[1], 20) || seen(t[2], t[3], 20)));
-    if (ties.length) { place(0, 0, z, z); drawTies(g, ties); }
-    for (const [kind, x, y, r, angle, hx, hy, id] of things) if (kind !== 9 && kind !== 10 && seen(x, y, r * 3)) {
-      if (kind === 14 || kind === 19) { place(x, y, z, z, angle); drawPlate(g, hx, hy); continue; }
-      if (hx) { place(x, y, z, z, angle); drawBox(g, kind, hx, hy, angle); continue; }
-      if (kind > 10) { place(x, y, z, z, angle); drawWheel(g, kind, r, angle); continue; }
-      const press = calm.matches ? null : plants.contacts.pressed("b" + id), squeeze = () => { if (press) { g.rotate(press[0]); g.scale(press[1], press[2]); g.rotate(-press[0]); } };      // an elastic ball flattens where it strikes
-      place(x, y, r * z, r * z); squeeze(); if (kind !== 5) g.rotate(angle); drawBody(g, kind);
-      place(x, y, r * z, r * z); squeeze(); shine(g, kind);
-    }
+    const scaled = (x, y, sx, sy, turn) => place(x, y, sx * z, sy * z, turn);
+    paintBodies(g, things.filter(b => seen(b[1], b[2], b[3] * 3)), ties, scaled);
 
     const webs = (now.info.webs || []).filter(w => seen((w[0] + w[2]) / 2, (w[1] + w[3]) / 2, 32)), nests = (now.info.nests || []).filter(n => seen(n[0], n[1], 6)), glow = (x, y) => light(x, y, false);
     if (nests.length) { place(0, 0, z, z); const earth = n => { if (n[2] < 4) return n; let y = n[1] - 2 | 0; while (y < n[1] + 7 && !(cell(n[0], y) === 1 && cell(n[0], y + 1) === 1 && cell(n[0] - 1, y + 1) === 1 && cell(n[0] + 1, y + 1) === 1)) y++; return [n[0], y - 0.2, ...n.slice(2)]; }; drawNests(g, nests.map(earth), glow, z, calm.matches ? 0 : seconds); }
@@ -135,6 +142,7 @@ export function makeOverlay(canvas, plants, under_) {
     turn++; busy = busy < 9 ? count : crowd(cam, W, H);
     blooms(z, X, Y, ratio); microbes(z, ms, seen, X, Y, ratio, W, H, tool);
     rays(z, f, X, Y, ratio);
+    if (tool?.ghost) drawGhost(g, scaled, tool.ghost[0], tool.ghost[1], ground);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     lightning(time, X, Y, z);
     floating(time, X, Y);
@@ -311,5 +319,5 @@ export function makeOverlay(canvas, plants, under_) {
     if (tool.x != null) ring(X(tool.x), Y(tool.y), Math.max(4, tool.r * z), "rgba(234,246,244,.75)");
   }
 
-  return { setCatalog, push, draw, get shown() { return now; }, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
+  return { setCatalog, push, draw, paintBodies, get shown() { return now; }, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
 }

@@ -14,6 +14,18 @@ fn _r(x float) str {
 	return str(float(k) / 100.0)
 }
 
+fn body_lines(s World) str {
+	xs := make([]str, 0)
+	for b in s.bodies { append(xs, "[${b.kind},${_r(b.x)},${_r(b.y)},${_r(b.r)},${_r(b.a)},${_r(b.hx)},${_r(b.hy)},${b.id},${b.to}]") }
+	return join(xs, ",")
+}
+
+fn tie_lines(s World) str {
+	xs := make([]str, 0)
+	for t in body_ties(s) { append(xs, "[${_r(t[0])},${_r(t[1])},${_r(t[2])},${_r(t[3])},${int(t[4])},${int(t[5])}]") }
+	return join(xs, ",")
+}
+
 fn info(s World, stats bool, probe_text str) str {
 	out := make([]str, 0)
 	append(out, "{\"w\":${s.w},\"h\":${s.h},\"tick\":${s.tick},\"time\":${s.time},\"day\":${_r(daylight(s))},\"season\":${s.season},\"weather\":${s.weather},\"wind\":${_r(s.wind)},\"gravity\":${_r(s.gravity)},\"temp\":${_r(s.base_temp)},\"sealed\":${s.sealed},\"clock\":${s.run_time},\"swing\":${_r(s.swing)},\"pace\":${_r(s.pace)}")
@@ -32,12 +44,7 @@ fn info(s World, stats bool, probe_text str) str {
 	xs = make([]str, 0)
 	for n in s.nests { append(xs, "[${_r(n.x)},${_r(n.y)},${n.kind},${n.sp},${_r(n.stock)}]") }
 	append(out, ",\"nests\":[${join(xs, ",")}]")
-	xs = make([]str, 0)
-	for b in s.bodies { append(xs, "[${b.kind},${_r(b.x)},${_r(b.y)},${_r(b.r)},${_r(b.a)},${_r(b.hx)},${_r(b.hy)},${b.id},${b.to}]") }
-	append(out, ",\"bodies\":[${join(xs, ",")}]")
-	xs = make([]str, 0)
-	for t in body_ties(s) { append(xs, "[${_r(t[0])},${_r(t[1])},${_r(t[2])},${_r(t[3])},${int(t[4])},${int(t[5])}]") }
-	append(out, ",\"ties\":[${join(xs, ",")}]")
+	append(out, ",\"bodies\":[${body_lines(s)}],\"ties\":[${tie_lines(s)}]")
 	xs = make([]str, 0)
 	for r in s.rays { append(xs, "[${r.kind},${_r(r.x)},${_r(r.y)},${_r(r.vx)},${_r(r.vy)}]") }
 	append(out, ",\"rays\":[${join(xs, ",")}]")

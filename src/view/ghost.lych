@@ -1,0 +1,112 @@
+// What the page shows under the pointer before a thing is put down: the thing itself, as it will be. A plant
+// grows from a seed number of its own, here in a small world apart and later in the real one, so both are the
+// same; a machine is built apart, part by part. Where it will stand is asked again for each picture.
+import "std/json"
+import "../core/world.lych"
+import "../phys/bodies.lych"
+import "../life/body.lych"
+import "../life/grow.lych"
+import "render.lych"
+import "state.lych"
+
+const GHOST_W = 256
+const GHOST_H = 224
+const GHOST_ROW = 199       // the lowest cell of a plant in the small world
+
+// The cell over the ground (or over the bed of the water) where a plant put at x, y takes root; -1 when it cannot.
+fn root_place(s World, sp int, x int, y int) int {
+	if !inside(s, x, y) { return -1 }
+	yy := y
+	while yy < s.h - 2 {
+		i := yy * s.w + x
+		if s.ph[i] != GAS && s.ph[i] != LIQUID && !(s.m[i] >= M_CAULE && s.m[i] <= M_MUSGO) { break }
+		yy += 1
+	}
+	while yy > 2 && s.ph[(yy - 1) * s.w + x] != GAS && s.ph[(yy - 1) * s.w + x] != LIQUID { yy -= 1 }
+	return (yy - 1) * s.w + x
+}
+
+// Grown at once from its seed number. The chance of the world goes on as if nothing had been.
+fn plant_grown(s World, sp int, x int, at int, seed int) int {
+	was := s.seed
+	s.seed = seed
+	k := plant_new(s, sp, x, at)
+	if k >= 0 {
+		s.plants[k].e = 0.9
+		s.plants[k].water = 1.0
+		for q in 0..6000 { if !grow_step(s, k) { break } }
+	}
+	s.seed = was
+	return k
+}
+
+// [x, y, 1 when it can be there]
+fn ghost_place(s World, kind str, key str, x float, y float) str {
+	if !inside(s, int(x), int(y)) { return "[${x},${y},0]" }
+	if kind == "plant" { for sp, f in s.flora { if f.key == key {
+		i := root_place(s, sp, int(x), int(y))
+		ok := 1
+		if i < 0 || is_aquatic(f) && s.ph[i] != LIQUID { ok = 0 }
+		return "[${int(x)},${i / s.w},${ok}]"
+	} } }
+	if kind == "animal" { for sp, f in s.fauna { if f.key == key {
+		a := Animal{sp: sp, x: x, y: y, size: 1.0}
+		put_down(s, a, f)
+		return "[${a.x},${a.y},1]"
+	} } }
+	return "[${x},${y},1]"
+}
+
+// A plant: {"key", "cells": [dx, dy, colour, what, ...]}, what: 0 wood and stalks, 1 leaves, 2 flowers and fruit.
+// A body: {"key", "bodies", "ties"} as in the frame, round 0, 0.
+fn ghost_shape(s World, kind str, key str, seed int, row int) str {
+	w := world_new(GHOST_W, GHOST_H, 7)
+	w.season = s.season
+	w.swing = s.swing
+	mid := GHOST_W / 2
+	if kind == "body" {
+		body_new(w, clampi(parse_int(key) or 0, 0, KINDS - 1), float(mid), 100.0)
+		for b in w.bodies {
+			b.x -= float(mid)
+			b.y -= 100.0
+		}
+		return "{\"key\":\"${key}\",\"bodies\":[${body_lines(w)}],\"ties\":[${tie_lines(w)}]}"
+	}
+	at := clampi(row, 4, GHOST_ROW)
+	out := make([]str, 0)
+	for sp, f in w.flora { if f.key == key {
+		for y in 1..GHOST_H - 1 { for x in 1..GHOST_W - 1 {
+			if y > at { put(w, y * GHOST_W + x, M_TERRA, 20.0) } else if is_aquatic(f) { put(w, y * GHOST_W + x, M_AGUA, 20.0) }
+		} }
+		plant_grown(w, sp, mid, at, seed)
+		for i in 0..w.n {
+			if w.ph[i] != RIGID || !is_plant(w.m[i]) || i / GHOST_W > at + 1 { continue }
+			what := 0
+			if w.m[i] == M_FOLHA || w.m[i] == M_ALGA || w.m[i] == M_MUSGO { what = 1 } else if w.m[i] == M_FLOR || w.m[i] == M_FRUTO { what = 2 }
+			append(out, "${i % GHOST_W - mid},${i / GHOST_W - at},${plant_color(w, i, w.m[i])},${what}")
+		}
+	} }
+	return "{\"key\":\"${key}\",\"cells\":[${join(out, ",")}]}"
+}
+
+test "a plant comes up as its ghost showed it" {
+	s := world_new(256, 224, 3)
+	for y in 200..223 { for x in 1..255 { put(s, y * 256 + x, M_TERRA, 20.0) } }
+	n := 0
+	for sp, f in s.flora {
+		if is_aquatic(f) || n >= 12 { continue }
+		n += 1
+		text := ghost_shape(s, "plant", f.key, 4242 + sp, 199)
+		w := world_new(256, 224, 5)
+		for y in 200..223 { for x in 1..255 { put(w, y * 256 + x, M_TERRA, 20.0) } }
+		at := root_place(w, sp, 128, 40)
+		assert at / 256 == 199
+		seed := w.seed
+		plant_grown(w, sp, 128, 199, 4242 + sp)
+		assert w.seed == seed
+		cells := 0
+		for i in 0..w.n { if w.ph[i] == RIGID && is_plant(w.m[i]) && i / 256 <= 200 { cells += 1 } }
+		assert cells > 1
+		assert len(split(text, ",")) == cells * 4 + 1
+	}
+}

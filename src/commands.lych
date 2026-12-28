@@ -20,6 +20,7 @@ import "life/body.lych"
 import "life/microbes.lych"
 import "life/plants.lych"
 import "life/organs.lych"
+import "view/ghost.lych"
 
 struct App {
 	s World
@@ -29,6 +30,8 @@ struct App {
 	saved str
 	body int           // id of the held thing, -1 none
 	animal int
+	place str          // JSON: where the thing in hand would stand
+	ghost str          // JSON: how it looks
 }
 
 fn app_new() App { return App{s: sim_new(64, 48, 1), view: "normal", body: -1, animal: 0} }
@@ -82,11 +85,26 @@ fn command(a App, line str) {
 	else if c == "tool" { _tool(s, p) }
 	else if c == "plant" {
 		sp := plant_of(s, _k(p, 1))
-		if sp >= 0 { _plant(s, sp, int(x), int(y)) }
+		if sp >= 0 {
+			// With a seed number it comes up whole, as its ghost showed it (view/ghost.lych).
+			i := root_place(s, sp, int(x), int(y))
+			if len(p) == 5 && i >= 0 && !(is_aquatic(s.flora[sp]) && s.ph[i] != LIQUID) { plant_grown(s, sp, int(x), i / s.w, _i(p, 2)) }
+			else { _plant(s, sp, int(x), int(y)) }
+		}
 	}
 	else if c == "animal" {
 		for i, f in s.fauna { if f.key == _k(p, 1) {
-			for q in 0..clampi(_i(p, 2), 1, 20) { animal_add(s, i, x + between(s, -6.0, 6.0), y + between(s, -3.0, 3.0)) }
+			if len(p) == 6 {
+				// One, just there, that looks to the side of the sign: "animal KEY 1 -1 X Y".
+				n := len(s.animals)
+				animal_add(s, i, x, y)
+				if len(s.animals) > n {
+					o := s.animals[n]
+					if _n(p, 3) < 0.0 { o.dir = -1 } else { o.dir = 1 }
+					o.size = 1.0
+				}
+			}
+			else { for q in 0..clampi(_i(p, 2), 1, 20) { animal_add(s, i, x + between(s, -6.0, 6.0), y + between(s, -3.0, 3.0)) } }
 			count_animals(s)
 		} }
 	}
@@ -109,6 +127,8 @@ fn command(a App, line str) {
 	else if c == "set" { _set(s, _k(p, 1), _n(p, 2)) }
 	else if c == "view" { a.view = _k(p, 1) }
 	else if c == "probe" { a.probe = probe(s, int(x), int(y)) }
+	else if c == "place" { a.place = ghost_place(s, _k(p, 1), _k(p, 2), x, y) }
+	else if c == "ghost" { a.ghost = ghost_shape(s, _k(p, 1), _k(p, 2), _i(p, 3), _i(p, 4)) }
 	else if c == "save" { a.saved = save_world(s) }
 	else if c == "load" { if w := load_world(line[min(5, len(line))..]) { _world(a, w) } }
 }

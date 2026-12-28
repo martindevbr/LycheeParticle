@@ -9,7 +9,8 @@ import { makePlants } from "./plants.js";
 import { learn, setOwners } from "./species.js";
 import { buildPalette, hold, find, paints } from "./palette.js";
 import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from "./panels.js";
-import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges } from "./input.js";
+import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges, showsGhost } from "./input.js";
+import { heard } from "./ghost.js";
 
 const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
 let renderer, overlay, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false;
@@ -60,7 +61,7 @@ link.onframe = (f, now) => {
   else if (size || fresh) { fresh = false; firstLook(renderer.bedAt); follow = null; $("#loading").hidden = true; if (size) shapeMap(); }
   newFrame(f.info);
   if (f.info.probe) { card(f.info.probe); }
-  probed(f.info.probe);
+  probed(f.info.probe); heard(f.info, overlay.paintBodies);
   if (frames++ % 20 === 0) drawMap();
   // Buffers that nobody looks at any more go back to the engine, which fills them again: no garbage.
   worn = worn.filter(o => { if (o === overlay.shown || o === plants.reading) return true; link.back(o); return false; });
@@ -128,7 +129,7 @@ function paint(now) {
   if (slender !== S.cam.z > 3.4) { slender = !slender; renderer.upload(dress(S.frame)); }
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
   const high = plants.step(t); renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene); renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors());
-  overlay.draw(S.cam, over.width / S.box.w, clock, t, { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null }, link.paused);
+  overlay.draw(S.cam, over.width / S.box.w, clock, t, { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, ghost: showsGhost() ? [pointer.cx, pointer.cy] : null, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null }, link.paused);
 }
 // The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again
 // after some calm; when that fails it waits twice as long before the next try.

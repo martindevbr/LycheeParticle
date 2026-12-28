@@ -6,6 +6,7 @@ import { link, send, stepOnce } from "./link.js";
 import { command, paints, hold, byName, byKey, togglePalette, focusSearch } from "./palette.js";
 import { openPanel, panelOpen, openHelp, pause, speedKey, faster, SIDES, canGrow } from "./panels.js";
 import { openTable } from "./table.js";
+import { asks, puts, holds, flip } from "./ghost.js";
 
 // id: [icon, name, key, word of `tool`, hint]
 export const TOOLS = {
@@ -29,7 +30,7 @@ const EVERYWHERE = ["eclipse", "terremoto", "tsunami"];
 
 export const pointer = { x: 0, y: 0, cx: 0, cy: 0, inside: false };     // in the page and in cells
 const fingers = new Map();
-let doing = null, path = [], from = null, pan = null, pinch = null, wantPick = false, armed = null, glide = { x: 0, y: 0 };
+let doing = null, path = [], from = null, pan = null, pinch = null, wantPick = false, armed = null, finger = false, glide = { x: 0, y: 0 };
 const pressed = new Set();
 
 const cell = (x, y) => [S.cam.x + (x - S.box.w / 2) / S.cam.z, S.cam.y + (y - S.box.h / 2) / S.cam.z];
@@ -97,7 +98,7 @@ export function setTool(id) {
   if (id !== "lens" && !S.pin) $("#card").hidden = true;
   $("#over").dataset.tool = id;
 }
-function hint() { $("#status span").textContent = armed ? `${EVENTS[armed]}: toque no lugar.` : S.tool === "brush" ? S.item ? `Toque no mundo para ${paints(S.item) ? "pintar com" : "pôr"} ${S.item.name}.` : "" : TOOLS[S.tool][1] + ". " + TOOLS[S.tool][4] + "."; }
+function hint() { $("#status span").textContent = armed ? `${EVENTS[armed]}: toque no lugar.` : S.tool === "brush" ? S.item ? `Toque no mundo para ${paints(S.item) ? "pintar com" : "pôr"} ${S.item.name}.${S.item.kind === "animal" && !phone() ? " Z vira para o outro lado." : ""}` : "" : TOOLS[S.tool][1] + ". " + TOOLS[S.tool][4] + "."; }
 export function setSize(v) { S.size = clamp(Math.round(v), 1, 40); $("#size input").value = S.size; $("#size output").textContent = S.size; }
 export const pick = () => { wantPick = true; };
 
@@ -109,7 +110,8 @@ export function collect() {
   if (wantPick) lines.push("probe " + at());
   else if (S.pin) lines.push(`probe ${S.pin[0].toFixed(1)} ${S.pin[1].toFixed(1)}`);
   else if (S.tool === "lens" && pointer.inside) lines.push("probe " + at());
-  if (!doing) return lines;
+  if (showsGhost()) lines.push(...asks(S.item, pointer.cx, pointer.cy));
+  if (!doing || doing === "aim") return lines;
   const here = [pointer.cx, pointer.cy], [dx, dy] = [here[0] - from[0], here[1] - from[1]];
   if (doing === "paint" || doing === "erase") {
     const key = doing === "erase" ? "ar" : S.item.key, t = doing === "erase" || S.temp == null ? "-" : S.temp;
@@ -126,7 +128,8 @@ export function collect() {
   from = here;
   return lines;
 }
-const put = () => { const n = S.item.kind === "microbe" ? S.size * 2 : 1, j = S.item.kind === "microbe" ? 0 : 0; return command(S.item, pointer.cx + j, pointer.cy, n); };
+const put = () => holds(S.item) ? puts(S.item, pointer.cx, pointer.cy) : command(S.item, pointer.cx, pointer.cy, S.size * 2);
+export const showsGhost = () => S.tool === "brush" && !armed && holds(S.item) && pointer.inside && !pan && !pinch;
 
 function begin() {
   from = [pointer.cx, pointer.cy]; path = [];
@@ -134,12 +137,13 @@ function begin() {
   if (S.tool === "lens") { S.pin = S.pin && Math.hypot(S.pin[0] - from[0], S.pin[1] - from[1]) * S.cam.z < 24 ? null : from; if (!S.pin && phone()) $("#card").hidden = true; }
   else if (S.tool === "grab") { doing = "drag"; send(`grab ${from[0].toFixed(1)} ${from[1].toFixed(1)}`); }
   else if (S.tool === "erase") doing = "erase";
-  else if (S.tool === "brush") { if (!S.item) return togglePalette(true); if (paints(S.item)) doing = "paint"; else { doing = "place"; send(put()); } }
+  else if (S.tool === "brush") { if (!S.item) return togglePalette(true); if (paints(S.item)) doing = "paint"; else if (finger && holds(S.item)) doing = "aim"; else { doing = "place"; send(put()); } }      // a finger hides the place: it aims first and puts when it leaves
   else if (S.tool !== "move") doing = "tool";
 }
 function end(cancel) {
   if (doing === "paint" || doing === "erase") { if (!cancel) send(...collect().filter(l => l.startsWith("paint"))); }
   if (doing === "drag") send("drop");
+  if (doing === "aim" && !cancel) send(put());
   doing = null; path = [];
 }
 
@@ -160,7 +164,7 @@ export function buildInput() {
   c.addEventListener("pointerdown", e => {
     c.focus({ preventScroll: true });
     try { c.setPointerCapture(e.pointerId); } catch { }
-    fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1 || e.pointerType === "mouse") { pointer.x = e.clientX; pointer.y = e.clientY; } pointer.inside = true; aim(); glide = { x: 0, y: 0 };
+    fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1 || e.pointerType === "mouse") { pointer.x = e.clientX; pointer.y = e.clientY; } pointer.inside = true; finger = e.pointerType === "touch"; aim(); glide = { x: 0, y: 0 };
     if (e.pointerType === "touch" && fingers.size === 2) { end(true); pan = null; pinch = spread(); return; }
     if (e.button === 1 || e.button === 2 || S.tool === "move" && !armed) { pan = { x: e.clientX, y: e.clientY, moved: 0, button: e.button }; c.classList.add("panning"); e.preventDefault(); return; }
     if (e.button === 0 && fingers.size === 1) begin();
@@ -196,7 +200,7 @@ export function buildInput() {
     else if (k === "s") { pause(true); stepOnce(); }
     else if (k >= "1" && k <= "8") speedKey(+k);
     else if (k === "+" || k === "=" || k === ".") faster(1); else if (k === "-" || k === ",") faster(-1); else if (k === "pageup") { e.preventDefault(); zoom(1.3); } else if (k === "pagedown") { e.preventDefault(); zoom(1 / 1.3); } else if (k === "0") fitWorld();
-    else if (k === "[") setSize(S.size - (S.size > 10 ? 3 : 1)); else if (k === "]") setSize(S.size + (S.size >= 10 ? 3 : 1));
+    else if (k === "z") flip(); else if (k === "[") setSize(S.size - (S.size > 10 ? 3 : 1)); else if (k === "]") setSize(S.size + (S.size >= 10 ? 3 : 1));
     else if (k === "/") { e.preventDefault(); focusSearch(); } else if (k === "p") togglePalette(); else if (k === "t") openTable(); else if (k === "i") pick(); else if (k === "?") openHelp();
   });
   addEventListener("keyup", e => pressed.delete(e.key.toLowerCase())); addEventListener("blur", () => { pressed.clear(); end(true); fingers.clear(); pan = pinch = null; });
