@@ -145,7 +145,7 @@ export function makeOverlay(canvas, plants, under_) {
   // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
   const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), NIGHT = "18,44,74", ROOM = 36e6; let kept = 0;      // kept: pixels in all the pictures
   function small(a, s, pose, go, size, shade) {
-    const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, steps = e > 64 ? 16 : 10, phase = (pose.ph / TAU % 1) * steps | 0, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = Math.round(pose.fear * 2) / 2, glide = Math.round(pose.glide), bend = e > 64 ? Math.round(pose.bend * 3.4) / 3.4 : Math.round(pose.bend * 2) / 2, kin = SHOAL.has(pose.shape) && e > 64 ? pose.kin : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
+    const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, steps = e > 128 ? 16 : e > 64 ? 12 : 8, phase = (pose.ph / TAU % 1) * steps | 0, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = e > 64 ? Math.round(pose.fear) : 0, glide = Math.round(pose.glide), bend = e > 128 ? Math.round(pose.bend * 3.4) / 3.4 : e > 64 ? Math.round(pose.bend * 2.4) / 2.4 : 0, kin = SHOAL.has(pose.shape) && e > 64 ? [1, 2, 3, 2, 4][pose.kin] : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
     const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear}${glide} ${lamp} ${bend} ${kin}`;
     let p = poses.get(key);
     if (!p && a.pic && spent > ENOUGH) p = a.pic;

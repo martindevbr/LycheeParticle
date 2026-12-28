@@ -22,8 +22,13 @@ export function makeTrunks() {
   function readOwned(f) {
     const { pix, w, h } = f, n = w * h, of = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n); let print = 7;
     for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] === WOOD) { const o = ownerOf(i); if (!o) continue; let g = of.get(o); if (!g) { const p = speciesOf(i); of.set(o, g = p && WOODY.has(p.shape) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p) { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
-    if (print === mark && w === read.w) return; mark = print; read.w = w; cells = []; was = []; axes = []; used = 0; palette = []; version++; const drawn = new Set();
-    for (const g of [...of.values()].filter(g => g.p && g.cells.length > 4).sort((a, b) => b.low - a.low)) { for (const i of g.cells) { cells.push(i); was.push(raw[i]); } tree(g.cells, g.p, pix, w, h, drawn); }
+    if (print === mark && w === read.w) return; mark = print; read.w = w; cells = []; was = []; axes = []; used = 0; palette = []; version++; const drawn = new Set(), near = [1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1];
+    for (const g of [...of.values()].filter(g => g.p && g.cells.length).sort((a, b) => b.low - a.low)) {
+      const left = new Set(g.cells), parts = []; for (const s of g.cells) { if (!left.delete(s)) continue; const q = [s]; for (let k = 0; k < q.length; k++) for (const d of near) if (left.delete(q[k] + d)) q.push(q[k] + d); parts.push(q); }
+      parts.sort((a, b) => b.length - a.length); parts.forEach((q, n) => {      // the largest piece is the trunk; what is loose joins it, or is a short root that breathes above the mud
+        if (q.length < 5 && n && !peg(q, g.p, pix, w, h)) return; for (const i of q) { cells.push(i); was.push(raw[i]); } if (q.length > 4) tree(q, g.p, pix, w, h, drawn); for (const i of q) drawn.add(i);
+      });
+    }
   }
   function read(f) {
     if (owned()) return readOwned(f);
@@ -48,10 +53,19 @@ export function makeTrunks() {
     const drawn = new Set(); for (const [group, p] of groups.sort((a, b) => b[2] - a[2])) { tree(group, p, pix, w, h, drawn); for (const i of group) drawn.add(i); }      // from the ground up: a loose piece joins the wood below it
   }
 
+  const place = (group, p, pix) => { let slot = palette.findIndex(q => q.p === p); if (slot < 0) { if (palette.length < 32) palette.push({ p, color: [0, 1, 2].map(c => group.reduce((v, i) => v + pix[i * 4 + c], 0) / group.length), bark: barkOf(p) }); slot = palette.length - 1; } return slot; };
+  // A small upright stick on the ground.
+  function peg(q, p, pix, w, h) {
+    const low = Math.max(...q), high = Math.min(...q), x = q.reduce((v, i) => v + i % w, 0) / q.length + 0.5, y = low / w | 0, top = high / w | 0; if (low + w >= w * h || pix[(low + w) * 4 + 3] >> 5 !== 1 || pix[(low + w) * 4 + 3] === WOOD) return false;
+    const lean = Math.sin(low * 1.7) * 0.35, tall = y - top + 1.2; strip([[x, y + 1.6], [x + lean * 0.4, y + 1 - tall * 0.5], [x + lean, y + 1 - tall]], [0.42, 0.34, 0.16], place(q, p, pix), 0.3); return true;
+  }
   function tree(group, p, pix, w, h, drawn) {
     const mine = new Map(group.map(i => [i, -1])), near = [w, -w, 1, -1, w + 1, w - 1, 1 - w, -w - 1]; let low = 0, high = h; for (const i of group) { const y = i / w | 0; low = Math.max(low, y); high = Math.min(high, y); }
     // the feet: lowest cells of the wood that stand on something
     let queue = group.filter(i => { const y = i / w | 0; if (mine.has(i + w) || y < low - Math.max(3, (low - high) * 0.3)) return false; const c = i + w < w * h ? pix[(i + w) * 4 + 3] >> 5 : 1; return y > low - 2 || c === 1; });
+    // beside a stout trunk the thin feet are stilt roots: they are followed from the trunk down to the mud
+    const runs = []; for (const i of [...queue].sort((a, b) => a % w - b % w)) { const l = runs[runs.length - 1]; if (l && i % w - l[l.length - 1] % w <= 1 && Math.abs((i / w | 0) - (l[l.length - 1] / w | 0)) < 3) l.push(i); else runs.push([i]); }
+    if (runs.length > 1) { const most = Math.max(...runs.map(l => l.length)); if (most > 2) queue = runs.filter(l => l.length === most)[0]; }
     for (const i of queue) mine.set(i, 0); for (let k = 0; k < queue.length; k++) for (const d of near) { const j = queue[k] + d; if (mine.get(j) === -1) { mine.set(j, mine.get(queue[k]) + 1); queue.push(j); } }
     // each step of the way up in connected pieces; a piece hangs on the one below that it touches most
     const nodes = [], of = new Map(), band = i => mine.get(i) / STEP | 0;
@@ -62,7 +76,7 @@ export function makeTrunks() {
       let best = null, most = 0; for (const [o, c] of below) if (c > most) { most = c; best = o; } node.up = best; nodes.push(node); if (best) best.kids.push(node);
     }
     for (let k = nodes.length - 1; k >= 0; k--) { const o = nodes[k]; if (o.up) o.up.size += o.size; o.far = Math.max(1, ...o.kids.map(c => c.far + 1)); }
-    const color = [0, 1, 2].map(c => group.reduce((v, i) => v + pix[i * 4 + c], 0) / group.length); let slot = palette.findIndex(q => q.p === p); if (slot < 0) { if (palette.length < 32) palette.push({ p, color, bark: barkOf(p) }); slot = palette.length - 1; }
+    const slot = place(group, p, pix);
     const lines = []; let joint = null, close = 82; if (!queue.some(i => mine.get(i) === 0 && i + w < w * h && pix[(i + w) * 4 + 3] >> 5 === 1 && !drawn.has(i + w))) for (const i of queue) { if (mine.get(i)) break; for (let y = -3; y <= 9; y++) for (let x = -8; x <= 8; x++) if (x * x + y * y < close && drawn.has(i + y * w + x)) { close = x * x + y * y; joint = { x: i % w + x + 0.5, y: (i / w | 0) + y + 0.5 }; } }
     const follow = (node, from) => {
       const line = from ? [from] : []; while (node) { line.push(node); const kids = node.kids.sort((a, b) => b.far * b.n ** 0.5 - a.far * a.n ** 0.5); for (const c of kids.slice(1)) if (c.far > 1) follow(c, node); node = kids[0]; }

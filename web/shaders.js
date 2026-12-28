@@ -130,14 +130,14 @@ void main() {
   if (above && p.x > 0.0 && p.x < uSize.x) { color = vec4(c, 1.0); return; }      // the sky goes on over the world
   float vapour = air.r * 255.0;
   if (vapour > 12.0) { float n = fbm((p - vec2(uTime * (0.5 + uWind * 0.8), 0.0)) * vec2(0.020, 0.042)), body = smoothstep(50.0, 210.0, vapour + (n - 0.5) * 220.0) * mix(0.15, 0.85, 1.0 - smoothstep(0.45, 0.85, p.y / uHorizon)); c = mix(c, (vec3(0.80, 0.85, 0.85) + (n - 0.5) * 0.3) * sky * (1.0 - grey * 0.4) + uFlash * 0.5, body); }
-  float hollow = uIndoor > 0.5 ? 0.0 : textureLod(uDepth, uv, 0.0).g;
+  float hollow = uIndoor > 0.5 ? 0.0 : cubic(uDepth, p).g;
   if (hollow > 0.01) {      // galleries: dark earth, a soft light on the walls, small roots from the roof
     float wall = soft(uMask, uv, 2.2).r, up = textureLod(uMask, uv - vec2(0.0, 2.2) / uSize, 1.6).r, down = textureLod(uMask, uv + vec2(0.0, 2.0) / uSize, 1.6).r;
     vec3 hole = vec3(0.112, 0.078, 0.054) * (0.75 + 0.5 * noise(p * 0.7)) + vec3(0.200, 0.138, 0.090) * smoothstep(0.25, 0.85, wall) * (0.55 + 0.6 * down - 0.35 * up);
     float id = floor(p.x * 1.4), along = fract(p.x * 1.4) - 0.5, h = hash(vec2(id, 4.0));
     if (h > 0.5 && under < 34.0 && uZoom > 3.0) { float d = 9.0; for (int k = 1; k <= 5; k++) { vec4 t = texelFetch(uPix, clamp(ivec2(p) - ivec2(0, k), ivec2(0), ivec2(uSize) - 1), 0); if (int(t.a * 255.0 + 0.5) >> 5 == 1) { d = float(k) - 1.0 + fract(p.y); break; } }
       float l = 1.0 + 4.0 * hash(vec2(id, 9.0)), v = d / l; if (v < 1.0) hole = mix(hole, vec3(0.43, 0.32, 0.21), (1.0 - smoothstep(0.03, 0.13 * (1.0 - v * 0.7) + aa, abs(along - 0.22 * sin(p.y * 1.7 + h * 40.0)))) * 0.75); }
-    c = mix(c, hole * (max(light, vec3(0.78)) * 0.75 + lamp * 0.6), smoothstep(0.15, 0.7, hollow));
+    c = mix(c, hole * (max(light, vec3(0.78)) * 0.75 + lamp * 0.6), smoothstep(0.04, 0.85, hollow));
   }
 
   // liquid

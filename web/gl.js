@@ -69,10 +69,10 @@ export function makeRenderer(canvas) {
   const names = Object.keys(tex), fbo = [gl.createFramebuffer(), gl.createFramebuffer()], PARTS = [["uMask", "uSolid", "uLiquid"], ["uGlow", "uSmoke", null]];
   gl.bindVertexArray(gl.createVertexArray());
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  let forms, sizes = {}, w = 0, h = 0, depth, hollow, open, stack, both, bytes, lines, line = null, settle = 3, moved = false, lastTick = 0, raw = false, fresh = false, news = true, count = 0, horizon = 100, level = 100, info = null, water = [0.2, 0.5, 0.7];
+  let forms, sizes = {}, w = 0, h = 0, depth, hollow, shade, open, stack, both, bytes, lines, line = null, settle = 3, moved = false, lastTick = 0, raw = false, fresh = false, news = true, count = 0, horizon = 100, level = 100, info = null, water = [0.2, 0.5, 0.7];
 
   function resize(f) {
-    w = f.w; h = f.h; depth = new Uint8Array(w * h); forms = new Uint8Array(w * h * 4); hollow = new Uint8Array(w * h); open = new Uint8Array(w * h); stack = new Int32Array(w * h); both = new Uint16Array(w * h); bytes = new Uint8Array(both.buffer); lines = new Float32Array(w * 4).fill(h); count = 0;
+    w = f.w; h = f.h; depth = new Uint8Array(w * h); forms = new Uint8Array(w * h * 4); hollow = new Uint8Array(w * h); shade = new Uint8Array(w * h); open = new Uint8Array(w * h); stack = new Int32Array(w * h); both = new Uint16Array(w * h); bytes = new Uint8Array(both.buffer); lines = new Float32Array(w * 4).fill(h); count = 0;
     PARTS.forEach((part, n) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[n]);
       part.forEach((name, k) => {
@@ -138,25 +138,27 @@ export function makeRenderer(canvas) {
     const mean = a => a.reduce((p, q) => p + q, 0) / w; horizon = Math.max(h * 0.25, mean(line.top)); level = Math.max(h * 0.2, line.face.slice().sort()[w * 0.7 | 0]);      // the far land stands on the low parts, not on a mountain
   }
 
-  // Hollows: open cells two or more below the natural line with walls near on both sides and a roof over most of the way, or a
-  // narrow shaft. An open pit, a roof on pillars or a stone in the air are none.
+  // How dark the open cells below the natural line are. The light of the sky falls from row to row and spreads a
+  // little to the sides, as walls let it: a wide pit stays bright, a shaft or the place under a roof fades softly.
   function findHollows(pix) {
-    const NEAR = 30, wall = i => { const c = pix[i * 4 + 3] >> 5; return c === 1 || c === 6; }, face = line.face, roof = new Uint8Array(w).fill(255); hollow.fill(0);
-    let y0 = h; for (let x = 0; x < w; x++) y0 = Math.min(y0, face[x] | 0); y0 = Math.max(0, y0 - NEAR);
-    for (let y = y0; y < h; y++) for (let x = 0; x < w;) {      // one stretch of open cells between two walls at a time
-      const i = y * w + x; if (wall(i)) { roof[x++] = 0; continue; }
-      let b = x; while (b < w && !wall(y * w + b)) b++;
-      const wide = b - x, shut = x > 0 && b < w; let covered = 0; for (let k = x; k < b; k++) { roof[k] = Math.min(255, roof[k] + 1); if (roof[k] <= NEAR) covered++; }
-      for (let k = x; k < b; k++) { const under = y - face[k]; if (shut && wide <= NEAR * 2 && under >= 2 && Math.min(k - x, b - 1 - k) < NEAR && (covered * 2 > wide || wide <= 14 && under > 3) && pix[(y * w + k) * 4 + 3] >> 5 !== 2) hollow[y * w + k] = 255; } x = b;
+    const wall = i => { const c = pix[i * 4 + 3] >> 5; return c === 1 || c === 6; }, face = line.face, REACH = 2; hollow.fill(0); shade.fill(0);
+    let y0 = h; for (let x = 0; x < w; x++) y0 = Math.min(y0, face[x] | 0); y0 = Math.max(1, y0 - 2);
+    let above = new Float32Array(w + 4).fill(1), here = new Float32Array(w + 4).fill(1), soft = new Float32Array(w + 4);
+    for (let y = y0; y < h; y++) {
+      for (let x = 0; x < w; x++) here[x + REACH] = wall(y * w + x) ? 0 : y < face[x] + 1 ? 1 : (above[x] + above[x + 1] + above[x + 2] + above[x + 3] + above[x + 4]) / 5;
+      here[0] = here[1] = here[2]; here[w + 2] = here[w + 3] = here[w + 1];
+      for (let t = 0; t < 2; t++) { soft.set(here); for (let x = 0; x < w; x++) if (!wall(y * w + x)) { const a = soft[x + 1], b = soft[x + 2], c = soft[x + 3]; here[x + 2] = ((x && !wall(y * w + x - 1) ? a : b) + 2 * b + (x < w - 1 && !wall(y * w + x + 1) ? c : b)) / 4; } }      // and sideways, between the walls
+      for (let x = 0; x < w; x++) { const i = y * w + x; if (y > face[x] && !wall(i) && pix[i * 4 + 3] >> 5 !== 2) shade[i] = Math.min(1, (1 - here[x + 2]) * 1.25) * 255; }
+      [above, here] = [here, above];
     }
     // a pocket of any size that no open way joins to the sky is a hollow too, when earth closes it in
     open.fill(0); let n = 0; const go = i => { if (!open[i] && !wall(i)) { open[i] = 1; stack[n++] = i; } }; for (let x = 0; x < w; x++) for (let y = Math.min(h, face[x] - 12) | 0; y >= 0; y--) go(y * w + x);      // what lies well above the natural line is sky
     const spread = () => { while (n) { const i = stack[--n], x = i % w; if (x) go(i - 1); if (x < w - 1) go(i + 1); if (i >= w) go(i - w); if (i + w < w * h) go(i + w); } }; spread();
     for (let s = Math.max(0, y0 - 10) * w; s < w * h; s++) {
       if (open[s] || wall(s)) continue; const from = []; let earth = 0, edge = 0; go(s); while (n) { const i = stack[--n], x = i % w; from.push(i); for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, i - w, i + w]) { if (j < 0 || j >= w * h) continue; if (wall(j)) { edge++; if (pix[j * 4 + 3] === 33 || j / w > face[j % w] - 1) earth++; } else go(j); } }
-      if (earth * 2 >= edge) for (const i of from) if (pix[i * 4 + 3] >> 5 !== 2) hollow[i] = 255;
+      if (earth * 2 >= edge) for (const i of from) if (pix[i * 4 + 3] >> 5 !== 2) shade[i] = 255;
     }
-    for (let y = y0; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (!hollow[i] && wall(i) && (hollow[i - 1] === 255 || hollow[i + 1] === 255 || hollow[i - w] === 255 || hollow[i + w] === 255)) hollow[i] = 254; }      // up to under the edge of the walls
+    for (let y = Math.max(1, y0 - 10); y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; hollow[i] = wall(i) ? Math.max(shade[i - 1], shade[i + 1], shade[i - w], shade[i + w]) : shade[i]; }      // up to under the edge of the walls
   }
 
   function upload(f) {
@@ -221,5 +223,5 @@ export function makeRenderer(canvas) {
     if (done) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sheet.f); if (done === all) gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); else { const n = parts * ACROSS; for (let k = 0; k < n; k++) if (done >> k % parts & 1) { const a = Math.round(W * k / n), b = Math.round(W * (k + 1) / n); gl.blitFramebuffer(a, 0, b, H, a, 0, b, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); } } }
   }
 
-  return { grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, setLand, upload, draw, hollow: (x, y) => hollow && hollow[y * w + x] === 255, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };
+  return { grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, setLand, upload, draw, hollow: (x, y) => hollow && hollow[y * w + x] > 160, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };
 }
