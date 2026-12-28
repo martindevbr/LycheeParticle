@@ -117,6 +117,19 @@ fn dry_way(s World, x0 float, x1 float, y float) bool {
 }
 
 // Is what holds it still there?
+// A nest in the ground lies on the earth, not on the grass: it goes down with the earth, and up when it is buried.
+fn _settle(s World, n Nest) {
+	i := cell_at(s, n.x, n.y)
+	d := 0
+	while d < 8 && i + (d + 1) * s.w < s.n - s.w && s.ph[i + (d + 1) * s.w] != POWDER && s.ph[i + (d + 1) * s.w] != LIQUID { d += 1 }
+	if d == 8 { return }
+	while d > -8 && i + d * s.w > 2 * s.w && s.ph[i + d * s.w] == POWDER { d -= 1 }
+	if d != 0 {
+		n.y += float(d)
+		n.way = make([]int, 0)
+	}
+}
+
 fn _stands_yet(s World, n Nest) bool {
 	i := cell_at(s, n.x, n.y)
 	if s.ph[i] == LIQUID { return false }
@@ -171,6 +184,7 @@ fn nests_step(s World) {
 	while k < len(s.nests) {
 		n := s.nests[k]
 		n.age += 1
+		if n.kind >= NEST_HOLE { _settle(s, n) }
 		// Plants have closed the entrance: the swarm moves.
 		shut := n.kind != NEST_HILL && n.age % 10 == 0 && _map(s, n) < s.cn / 7 && s.time > 0.27 && s.time < 0.66
 		if shut || !_stands_yet(s, n) || n.sp < len(s.pop) && s.pop[n.sp] == 0 && n.age > 20 {
