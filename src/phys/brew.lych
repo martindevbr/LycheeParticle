@@ -1,0 +1,204 @@
+// What happens inside a cloud. Its drops are small vessels: gases of sulphur turn to acid in the light, ammonia
+// and acid make a salt that draws water, lightning binds the nitrogen of the air, and gas that burns waits
+// there for a spark. Two clouds that meet become one, and what they carry reacts.
+import "../core/world.lych"
+import "light.lych"
+import "sky.lych"
+import "blast.lych"
+
+const MOST_WIDE = 210.0
+
+// Takes in one cell of gas. false: this one does nothing in a cloud.
+fn breathe_in(s World, c Cloud, id int) bool {
+	if id == M_SO2 || id == M_H2S {
+		c.fumes = min(c.wide, c.fumes + 1.0)
+		say(s, "nuvem_enxofre", "Gás de enxofre entrou na nuvem: com a luz do sol ele vira ácido.")
+	}
+	else if id == M_NO2 || id == M_HCL {
+		c.sour = min(c.wide, c.sour + 1.0)
+		if id == M_NO2 { c.brown = min(c.wide, c.brown + 1.0) }
+		say(s, "nuvem_acida", "Gases ácidos se dissolveram na nuvem: a chuva dela vai cair ácida.")
+	}
+	else if id == M_NH3 {
+		c.base = min(c.wide, c.base + 1.0)
+		say(s, "nuvem_amonia", "A nuvem absorveu amônia, que neutraliza os ácidos.")
+	}
+	else if id == M_O3 { c.ozone = min(c.wide, c.ozone + 1.0) }
+	else if s.mats.ign[id] < 2000.0 {
+		c.fuel = min(c.wide, c.fuel + 1.0)
+		say(s, "nuvem_gas", "Gás inflamável se juntou na nuvem. Um raio pode acender tudo.")
+	}
+	else { return false }
+	return true
+}
+
+// Winds lift gases from the ground, also the heavy ones, where the sky above them is open.
+fn updraft(s World, c Cloud) {
+	x := int(c.x + (rndf(s) - 0.5) * c.wide)
+	if x < 2 || x > s.w - 3 { return }
+	i := (4 + rnd(s) % (s.h - 8)) * s.w + x
+	if s.ph[i] != GAS || s.m[i] == M_AR || s.m[i] == M_AGUA { return }
+	j := i - s.w * 4
+	for k in 0..16 {
+		if j < s.w { break }
+		if s.ph[j] != GAS { return }
+		j -= s.w * 4
+	}
+	if breathe_in(s, c, s.m[i]) { clear(s, i) }
+}
+
+fn brew(s World, c Cloud) {
+	c.stir = c.stir * 0.996
+	if c.wide < MOST_WIDE { c.wide += c.stir * 0.035 }      // the heat of it lifts wet air: the cloud towers up
+	if c.fumes > 0.001 {      // light does it slowly, ozone at once
+		q := min(c.fumes, c.fumes * (0.0004 + 0.0020 * daylight(s)) + min(c.ozone, 0.05))
+		c.fumes -= q
+		c.stir = min(1.0, c.stir + q * 0.15)
+		c.sour = min(c.wide, c.sour + q)
+		c.ozone = max(0.0, c.ozone - 0.05)
+	}
+	c.ozone = c.ozone * 0.9995
+	c.brown = min(c.brown, c.sour) * 0.9997
+	if c.sour > 0.05 && c.base > 0.05 {
+		q := min(c.sour, c.base) * 0.02
+		c.sour -= q
+		c.base -= q
+		c.salt = min(c.wide, c.salt + q)
+		c.stir = min(1.0, c.stir + q * 0.25)
+		say(s, "nuvem_sal", "Ácido e amônia reagiram na nuvem e viraram um sal, que adubará o chão com a chuva.")
+	}
+	if c.salt > c.wide * 0.10 {      // the salt draws water: the cloud swells, and rains early
+		c.wide = min(MOST_WIDE, c.wide + 0.02)
+		if !c.rains && c.water > c.wide * 0.5 {
+			c.rains = true
+			c.seeded = s.tick + 900
+		}
+	}
+}
+
+// Neighbours that touch: the greater one draws the smaller into itself, with all that is in it.
+fn merge_clouds(s World) {
+	for a in s.clouds { for b in s.clouds {
+		if a.wide < b.wide || a.seed == b.seed || a.wide > MOST_WIDE { continue }
+		if abs(a.x - b.x) > (a.wide + b.wide) * 0.40 { continue }
+		b.x += (a.x - b.x) * 0.002
+		b.y += (a.y - b.y) * 0.002
+		k := 0.10 / max(b.wide, 1.0)
+		b.wide -= 0.10
+		a.wide += 0.04
+		a.water += b.water * k
+		b.water -= b.water * k
+		a.soot += b.soot * k
+		b.soot -= b.soot * k
+		a.sour += b.sour * k
+		b.sour -= b.sour * k
+		a.base += b.base * k
+		b.base -= b.base * k
+		a.fumes += b.fumes * k
+		b.fumes -= b.fumes * k
+		a.salt += b.salt * k
+		b.salt -= b.salt * k
+		a.fuel += b.fuel * k
+		b.fuel -= b.fuel * k
+		a.hot += b.hot * k
+		b.hot -= b.hot * k
+	} }
+}
+
+// A flame or a bolt in a cloud full of gas.
+fn light_up(s World, c Cloud) {
+	if c.fuel < c.wide * 0.08 { return }
+	power := clampf(c.fuel * 0.7, 6.0, 40.0)
+	c.water += c.fuel * 0.5      // what burns leaves water
+	c.soot = min(c.wide, c.soot + c.fuel * 0.1)
+	c.fuel = 0.0
+	c.wide = max(20.0, c.wide * 0.8)
+	say(s, "nuvem_explode", "O gás preso na nuvem pegou fogo e explodiu no céu.")
+	explode(s, clampi(int(c.x), 3, s.w - 4), clampi(int(c.y), 6, s.h / 2), power)
+}
+
+// The heat of a bolt joins nitrogen and oxygen of the air: a little nitric acid comes down with the rain.
+fn bolt_through(s World, x int) {
+	for c in s.clouds {
+		if abs(c.x - float(x)) > c.wide * 0.5 { continue }
+		c.sour = min(c.wide, c.sour + 1.5)
+		c.brown = min(c.wide, c.brown + 0.5)
+		c.stir = min(1.0, c.stir + 0.4)
+		c.ozone = min(c.wide, c.ozone + 1.0)
+		light_up(s, c)
+		return
+	}
+}
+
+fn _one(wide float, water float) World {
+	s := world_new(480, 160, 7)
+	s.time = 0.5
+	s.sky = 1
+	append(s.clouds, cloud_new(200.0, 24.0, wide, water, 1.0))
+	return s
+}
+
+test "sulphur gas turns to acid by day, faster with ozone" {
+	left := make([]float, 0)
+	for kind in 0..3 {
+		s := _one(80.0, 40.0)
+		if kind == 0 { s.time = 0.0 }
+		c := s.clouds[0]
+		c.fumes = 20.0
+		if kind == 2 { c.ozone = 20.0 }
+		for k in 0..300 { brew(s, c) }
+		assert abs(c.fumes + c.sour - 20.0) < 0.1
+		append(left, c.fumes)
+	}
+	println("left at night, by day, with ozone: ${left}")
+	assert left[0] > left[1] && left[1] > left[2]
+}
+
+test "ammonia and acid make a salt, and the cloud rains" {
+	s := _one(80.0, 60.0)
+	c := s.clouds[0]
+	c.sour = 20.0
+	c.base = 20.0
+	for k in 0..400 { brew(s, c) }
+	assert c.sour < 2.0 && c.base < 2.0 && c.salt > 18.0 && c.rains
+}
+
+test "a bolt lights the gas in a cloud and makes acid of plain air" {
+	s := _one(80.0, 40.0)
+	for k in 0..30 { breathe_in(s, s.clouds[0], M_METANO) }
+	bolt_through(s, 200)
+	assert s.clouds[0].fuel == 0.0 && s.clouds[0].sour > 1.0 && len(s.booms) > 0
+	n := _one(80.0, 40.0)
+	bolt_through(n, 200)
+	assert n.clouds[0].sour > 1.0 && len(n.booms) == 0
+}
+
+test "two clouds that meet become one and react" {
+	s := _one(90.0, 40.0)
+	append(s.clouds, cloud_new(240.0, 24.0, 50.0, 30.0, 2.0))
+	s.clouds[0].sour = 15.0
+	s.clouds[1].base = 15.0
+	before := s.clouds[0].water + s.clouds[1].water
+	for k in 0..360 {
+		merge_clouds(s)
+		for c in s.clouds { brew(s, c) }
+	}
+	assert abs(s.clouds[0].water + s.clouds[1].water - before) < 0.1
+	assert s.clouds[1].wide < 16.0 && s.clouds[0].salt > 5.0
+}
+
+test "wind lifts heavy gas from the open ground, but not from a cave" {
+	for roof in 0..2 {
+		s := _one(80.0, 40.0)
+		for x in 160..240 {
+			if roof == 1 { put(s, 100 * s.w + x, M_GRANITO, 20.0) }
+			if roof == 1 { put(s, 101 * s.w + x, M_GRANITO, 20.0) }
+			if roof == 1 { put(s, 102 * s.w + x, M_GRANITO, 20.0) }
+			if roof == 1 { put(s, 103 * s.w + x, M_GRANITO, 20.0) }
+			for y in 130..158 { put(s, y * s.w + x, M_SO2, 20.0) }
+		}
+		for k in 0..500 { updraft(s, s.clouds[0]) }
+		println("roof ${roof}: ${s.clouds[0].fumes}")
+		assert (s.clouds[0].fumes > 5.0) == (roof == 0)
+	}
+}

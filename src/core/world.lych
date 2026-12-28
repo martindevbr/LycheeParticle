@@ -385,7 +385,18 @@ struct Cloud {
 	soot float       // what it took up from below: soot and ash, sour gases, radioactive dust
 	sour float
 	hot float
+	fumes float      // sulphur gas that is not acid yet (brew.lych)
+	base float       // ammonia
+	salt float       // of acid and ammonia
+	fuel float       // gas that burns
+	ozone float
+	brown float      // the part of the acid that came from brown nitrogen gas
+	stir float       // how hard it reacts now, 0 to 1: it boils up and grows
 	seeded int       // it rains at least until this tick
+}
+
+fn cloud_new(x float, y float, wide float, water float, seed float) Cloud {
+	return Cloud{x: x, y: y, wide: wide, water: water, rains: false, seed: seed, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, fumes: 0.0, base: 0.0, salt: 0.0, fuel: 0.0, ozone: 0.0, brown: 0.0, stir: 0.0, seeded: 0}
 }
 
 struct World {

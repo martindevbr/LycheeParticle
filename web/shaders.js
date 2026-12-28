@@ -71,19 +71,20 @@ float grey, dusk;
 uniform vec4 uCloud[9]; uniform vec4 uCloud2[9]; uniform int uClouds;
 // Clouds of the engine: a flat base, towers over it, and puffs that eat into the outline. It is a cloud of drops, so
 // light gets lost on its way in: the shader goes some steps towards the sun and adds up what lies between. Comes
-// back: cover, height over the base, how much light arrives, relief of the puffs. kind6: grey, soot, sour.
-vec3 kind6;
+// back: cover, height over the base, how much light arrives, relief of the puffs. kind6: grey, soot, sour, brown.
+vec4 kind6; float stir6 = 0.0;
 vec4 heaps(vec2 p, vec2 to) {
-  float cover = 0.0, rise = 0.0, way = 0.0, first = 0.0, relief = 0.0; kind6 = vec3(0.0); vec2 roll = vec2(uTime * 0.0007, uTime * 0.0002);
+  float cover = 0.0, rise = 0.0, way = 0.0, first = 0.0, relief = 0.0; kind6 = vec4(0.0); vec2 roll = vec2(uTime * 0.0016, uTime * 0.0005);
   for (int j = 0; j < uGo * 7; j++) {
-    float far = float(j * j) * 0.62 + (j > 0 ? 0.9 : 0.0); vec2 q = p + to * far; float full = -1.0, up = 0.0, wisp = textureLod(uNet, q * vec2(0.0062, 0.0085) + roll, 0.0).g - 0.5;
+    float far = float(j * j) * 0.62 + (j > 0 ? 0.9 : 0.0); vec2 q = p + to * far; float all6 = 0.0, up = 0.0, boil = 0.0; vec4 kinds = vec4(0.0); float wisp = textureLod(uNet, q * vec2(0.0062, 0.0085) + roll, 0.0).g - 0.5;
     for (int k = 0; k < uClouds * uGo; k++) {
       vec4 b = uCloud[k]; vec2 d = (q - b.xy) / b.z; d.x += wisp * 0.16; float u = d.x / 0.56, bell = 1.0 - u * u; if (bell <= 0.0 || abs(d.y) > 0.7) continue;
-      float s = uCloud2[k].y * 0.137, tower = 0.5 + 0.28 * sin(u * 5.3 + s * 40.0) + 0.22 * sin(u * 9.1 + s * 71.0), high = 0.10 - d.y, top = sqrt(bell) * (0.13 + 0.25 * tower * (0.4 + 0.6 * bell)), e = min(min(high * 11.0 + 0.2, (top - high) * 9.0), bell * 5.0 - 0.6);
-      if (e > full) { full = e; up = clamp(high / 0.36, 0.0, 1.0); if (j == 0) kind6 = uCloud2[k].xzw; }
+      float s = uCloud2[k].y * 0.137, tower = 0.5 + 0.28 * sin(u * 5.3 + s * 40.0 + uTime * 0.021) + 0.22 * sin(u * 9.1 + s * 71.0 - uTime * 0.034), high = 0.10 - 0.10 * u * u * u * u - d.y, top = sqrt(bell) * (0.13 + 0.25 * tower * (0.4 + 0.6 * bell)) * (1.0 + 0.45 * floor(b.w * 0.5) / 20.0), e = min(min(high * 11.0 + 0.2, (top - high) * 9.0), bell * 5.5 - 2.0), w6 = exp(e * 3.0);      // clouds that touch melt into each other: all count, the nearest most
+      all6 += w6; up += w6 * clamp(high / 0.36, 0.0, 1.0); kinds += w6 * vec4(uCloud2[k].xzw, mod(b.w, 2.0)); boil += w6 * floor(b.w * 0.5) / 20.0;
     }
-    if (full < -0.95) { if (j == 0) return vec4(0.0); continue; }
-    vec2 q6 = q + vec2(wisp, textureLod(uNet, q.yx * 0.009, 1.0).g - 0.5) * 14.0; float lod = float(j) * 0.4, puff = textureLod(uNet, mat2(0.80, 0.60, -0.60, 0.80) * q6 * 0.0062 - roll, lod).b * 0.62 + textureLod(uNet, q6 * 0.0150 + 0.3, lod).b * 0.38, body = full + (puff - 0.66) * mix(1.8, 5.0, smoothstep(0.0, 0.3, up)) + wisp * 0.9, m = smoothstep(-0.10, 1.15, body);
+    float full = all6 > 0.0 ? log(all6) / 3.0 : -9.0; up /= max(all6, 1e-6); boil /= max(all6, 1e-6); if (j == 0) { kind6 = kinds / max(all6, 1e-6); stir6 = boil; }
+    if (full < -2.5) { if (j == 0) return vec4(0.0); continue; }
+    vec2 q6 = q + vec2(wisp, textureLod(uNet, q.yx * 0.009, 1.0).g - 0.5) * 14.0 + boil * vec2(sin(uTime * 0.9 + q.y * 0.19), cos(uTime * 1.1 + q.x * 0.17)) * 3.0; float lod = float(j) * 0.4, puff = textureLod(uNet, mat2(0.80, 0.60, -0.60, 0.80) * q6 * 0.0062 - roll, lod).b * 0.62 + textureLod(uNet, q6 * 0.0150 + 0.3, lod).b * 0.38, body = full + (puff - 0.66) * mix(1.8, 5.0, smoothstep(0.0, 0.3, up)) + wisp * 0.9, m = smoothstep(-0.10, 1.15, body);
     if (j == 0) { if (m < 0.004) return vec4(0.0); cover = m; rise = up; first = puff; } else { if (j == 1) relief = first - puff; way += m * (0.5 + 0.42 * float(j)); }
   }
   return vec4(cover, rise, exp(-way * 0.135), relief);
@@ -124,7 +125,10 @@ vec3 backdrop(vec2 p, vec2 px) {
       vec3 bright = mix(vec3(0.25, 0.31, 0.45), mix(vec3(1.30, 1.27, 1.20), vec3(1.42, 0.86, 0.56), dusk * 0.85), day), shade6 = mix(vec3(0.045, 0.065, 0.120), mix(vec3(0.46, 0.55, 0.68), vec3(0.42, 0.32, 0.46), dusk * 0.85), day);
       // what the sun reaches, softened by light that wanders inside; the sky lights the top, the ground hardly the base
       float in6 = clamp(heap.z * 0.80 * mix(0.62, 1.0, smoothstep(0.0, 0.35, heap.y)) + 0.30 * heap.y + heap.w * 1.15, 0.0, 1.0); in6 = in6 * (1.0 - 0.45 * storm); vec3 own6 = mix(shade6 * (0.80 + 0.42 * heap.y) * (1.0 + heap.w * 0.5) * (1.0 - 0.42 * storm), bright, in6);
-      own6 *= mix(vec3(1.0), vec3(0.30, 0.28, 0.27), clamp(kind6.y, 0.0, 1.0) * 0.85) * mix(vec3(1.0), vec3(0.98, 0.86, 0.52), clamp(kind6.z, 0.0, 1.0) * 0.8);
+      own6 *= mix(vec3(1.0), vec3(0.30, 0.28, 0.27), clamp(kind6.y, 0.0, 1.0) * 0.85) * mix(vec3(1.0), vec3(0.98, 0.86, 0.52), clamp(kind6.z, 0.0, 1.0) * 0.8) * mix(vec3(1.0), vec3(0.86, 0.58, 0.36), clamp(kind6.w * 1.4, 0.0, 1.0) * 0.8);
+      if (stir6 > 0.02) {      // where gases meet, veins of vapour light up and wander through the heap
+        float vein = textureLod(uNet, p * 0.011 + vec2(uTime * 0.012, -uTime * 0.018), 0.0).g; vein = pow(max(0.0, 1.0 - abs(vein - 0.5) * 4.0), 2.0) * smoothstep(0.30, 0.75, textureLod(uNet, p * 0.006 - uTime * 0.006, 1.0).g) * (0.55 + clamp(heap.w * 3.0, -0.4, 0.6));
+        own6 += mix(vec3(0.42, 0.52, 0.60), vec3(0.72, 0.60, 0.22), clamp(kind6.z + kind6.w, 0.0, 1.0)) * vein * stir6 * (0.25 + 0.75 * day) * heap.x * 0.75; }
       own6 += bright * near6 * thin6 * 1.1;      // drops throw most light straight on: the rim before the sun shines
       c = mix(c, own6 + uFlash * 0.5 * storm, heap.x * 0.985); }
     veil = max(veil, heap.x);
@@ -459,5 +463,6 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
   float out_ = max(max(-p.x, p.x - uSize.x), max(-p.y, p.y - uSize.y));
   c = mix(c, vec3(0.047, 0.122, 0.133), smoothstep(-0.5, 0.5, out_));
   if (uIndoor > 0.5) { float s = px.x / uView.x; c = mix(c, vec3(0.894, 0.965, 0.965) * (0.4 + 0.6 * uDay), 0.26 * smoothstep(0.012, 0.0, min(s, 1.0 - s)) + 0.05 * smoothstep(0.03, 0.0, abs(s - 0.085)) + 0.05 * smoothstep(0.03, 0.0, min(s, 1.0 - s))); }
-  color = vec4(c / uSpan, shines * smoothstep(0.5, -0.5, out_));      // the film curve comes at the end: light.js, FINAL
+  // A colour below nothing, or no number at all, would spread as a black block through every pass of light after this.
+  color = vec4(clamp(c / uSpan, vec3(0.0), vec3(60.0)), shines * smoothstep(0.5, -0.5, out_));      // the film curve comes at the end: light.js, FINAL
 }`;

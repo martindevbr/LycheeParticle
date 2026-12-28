@@ -161,7 +161,7 @@ export async function makeRenderer(canvas) {
       for (let x = 0; x < old.w; x++) if (x + sx >= 0 && x + sx < w) { line.top[x + sx] = old.top[x] + sy; line.face[x + sx] = old.face[x] + sy; }
     }
     for (let x = 0; x < w; x++) { lines[x * 4 + 2] = line.top[x]; lines[x * 4 + 3] = line.face[x]; }
-    const mean = a => a.reduce((p, q) => p + q, 0) / w; horizon = Math.max(h * 0.25, mean(line.top)); level = Math.max(h * 0.2, line.face.slice().sort()[w * 0.7 | 0]);      // the far land stands on the low parts, not on a mountain
+    const mean = a => a.reduce((p, q) => p + q, 0) / w; horizon = Math.max(h * 0.1, mean(line.top)); level = Math.max(h * 0.1, line.face.slice().sort()[w * 0.7 | 0]);      // the far land stands on the low parts, not on a mountain
   }
 
   // How dark the open cells below the natural line are. The light of the sky falls from row to row and spreads a
@@ -183,7 +183,7 @@ export async function makeRenderer(canvas) {
       [above, here] = [here, above];
     }
     // a pocket of any size that no open way joins to the sky is a hollow too, when earth closes it in
-    open.fill(0); let n = 0, turns = 0; const go = i => { if (!open[i] && !wall(i)) { open[i] = 1; stack[n++] = i; } }; for (let x = 0; x < w; x++) { if (x % 64 === 0) yield; for (let y = Math.min(h, face[x] - 12) | 0; y >= 0; y--) go(y * w + x); }      // what lies well above the natural line is sky
+    open.fill(0); let n = 0, turns = 0; const go = i => { if (!open[i] && !wall(i)) { open[i] = 1; stack[n++] = i; } }; for (let x = 0; x < w; x++) { if (x % 64 === 0) yield; for (let y = Math.max(1, Math.min(h, face[x] - 12)) | 0; y >= 0; y--) go(y * w + x); }      // what lies well above the natural line is sky, and the open top of the world always
     const spread = function* () { while (n) { if (++turns % 4096 === 0) yield; const i = stack[--n], x = i % w; if (x) go(i - 1); if (x < w - 1) go(i + 1); if (i >= w) go(i - w); if (i + w < w * h) go(i + w); } }; yield* spread();
     for (let s = Math.max(0, y0 - 10) * w; s < w * h; s++) {
       if (s % 8192 === 0) yield;
@@ -294,7 +294,7 @@ export async function makeRenderer(canvas) {
     if (!raw) drawTubes(cam, zoom, W, H);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, W, H); gl.useProgram(scene.p);
     for (let k = 0; k < names.length; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[names[k]]); gl.uniform1i(scene.at[names[k]], k); }
-    { const list = info.clouds || [], far = new Float32Array(36), more = new Float32Array(36); list.slice(0, 9).forEach((c, k) => { const o = drift.get(c[4]), x = o == null || Math.abs(o - c[0]) > 30 ? c[0] : o + (c[0] - o) * 0.06; drift.set(c[4], x); far.set([x, c[1], c[2], c[2] * 0.42], k * 4); more.set([c[3], c[4], c[6] || 0, c[7] || 0], k * 4); }); if (drift.size > 40) drift.clear(); gl.uniform4fv(scene.at["uCloud[0]"], far); gl.uniform4fv(scene.at["uCloud2[0]"], more); gl.uniform1i(scene.at.uClouds, Math.min(9, list.length)); }
+    { const list = info.clouds || [], far = new Float32Array(36), more = new Float32Array(36); list.slice(0, 9).forEach((c, k) => { const o = drift.get(c[4]), x = o == null || Math.abs(o - c[0]) > 30 ? c[0] : o + (c[0] - o) * 0.06; drift.set(c[4], x); far.set([x, c[1], c[2], Math.min(0.99, c[8] || 0) + 2 * Math.round((c[9] || 0) * 20)], k * 4)      /* two values in one: brown, and how hard it reacts */; more.set([c[3], c[4], c[6] || 0, c[7] || 0], k * 4); }); if (drift.size > 40) drift.clear(); gl.uniform4fv(scene.at["uCloud[0]"], far); gl.uniform4fv(scene.at["uCloud2[0]"], more); gl.uniform1i(scene.at.uClouds, Math.min(9, list.length)); }
     one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", Math.max(-4, Math.min(4, info.wind || 0))); one("uHorizon", horizon); one("uLevel", level);
     gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", reef); one("uDark", place === "abismo" ? 1 : 0); one("uMoss", moss); one("uWet", wetness); one("uHeat", heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
