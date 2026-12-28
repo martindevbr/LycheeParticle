@@ -43,7 +43,7 @@ fn _cut(sp int) str {
 		wood += 1
 		left = max(left, p.x - i % s.w)
 		right = max(right, i % s.w - p.x)
-		if i / s.w < p.y - max(before.high / 2, wide(before) * 2 / 3 + 3) { return "wood high in the air" }
+		if i / s.w < p.y - max(before.high * 2 / 3, wide(before) * 2 / 3 + 3) { return "wood high in the air" }
 	}
 	if wood < before.high / 3 { return "only ${wood} of wood from ${before.high} high" }
 	if max(left, right) < before.high / 3 { return "the trunk does not lie, ${left} and ${right}" }
@@ -66,7 +66,7 @@ fn _drops(sp int) str {
 	s.m[i] = M_FRUTO
 	o := s.organs[organ_new(s, k, "fruto", "maduro", i % s.w, i / s.w, [i])]
 	o.age = int(3.0 * DAY_TICKS)
-	for t in 0..400 {
+	for t in 0..1100 {
 		sim_step(s)
 		if t % 5 != 0 { continue }
 		for c in (i / s.w + 3) * s.w..s.n { if (s.m[c] == M_FRUTO || s.m[c] == M_SEMENTE) && s.ph[c] == POWDER { return "" } }
@@ -78,6 +78,39 @@ fn _drops(sp int) str {
 test "ripe fruit drops" {
 	list := _list(f => _woody(f) && f.c_fruit >= 0)
 	assert _all(list, parallel_map(list, sp => _drops(sp))) == 0
+}
+
+fn _burrow(sp int) str {
+	s := habitat(sp, 3)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	p := s.plants[k]
+	g := ground_of(s)
+	for y in g + 2..g + 9 { for x in p.x - 4..p.x + 5 { clear(s, y * s.w + x) } }
+	for t in 0..900 { sim_step(s) }
+	if !p.alive || len(own_cells(s, k)) < 3 { return "" }
+	i := p.y * s.w + p.x
+	empty := 0
+	for q in 1..5 { if s.ph[i + q * s.w] == GAS { empty += 1 } }
+	if empty > 2 { return "stands over a hollow" }
+	return cell_fault(measure(s, k))
+}
+
+test "a herb over a burrow sinks or falls" {
+	list := _list(f => f.shape == SH_STALK && f.group == "lavoura" || f.shape == SH_GRASS && f.home == 'T')
+	assert _all(list, parallel_map(list, sp => _burrow(sp))) == 0
+}
+
+test "a seed at the bottom of a shaft stays asleep" {
+	s := habitat(0, 3)
+	g := ground_of(s)
+	for y in g..g + 12 { for x in 30..32 { clear(s, y * s.w + x) } }
+	i := (g + 11) * s.w + 30
+	for t in 0..3000 {
+		if t % 200 == 0 { seed_at(s, 0, i) }
+		wake(s, i)
+		sim_step(s)
+	}
+	for p in s.plants { assert p.y < g + 6 }
 }
 
 fn _blast(sp int) str {

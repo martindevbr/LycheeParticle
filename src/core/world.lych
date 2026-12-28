@@ -229,6 +229,20 @@ struct Tilt {
 	n int
 }
 
+// A leaf, petal, seed or fruit in the air (life/drift.lych).
+struct Flake {
+	x float
+	y float
+	vx float
+	vy float
+	kind int
+	color int
+	seed int         // its number; each one swings in its own time
+	sp int           // place in flora
+	age int
+	wet int          // ticks on the water; for fruit: how often it has bounced
+}
+
 // A tree or a stalk that is falling over: its cells around the place where it broke (life/topple.lych).
 struct Fell {
 	x float
@@ -364,18 +378,8 @@ struct World {
 	spring int       // cells of water that ground water keeps here, 0 for none
 	spring_y int     // and the highest row it reaches
 	wells int        // cells still to come
-	// what rests (each made by the module that uses it)
-	quiet []int      // four chunks side by side, chunk row * bw + block column: 0 looked at always, 1 only its water and poisons settle, 2 nothing happens
-	sour []float     // sum of acids and bases of a chunk, and its poisons, at the last look
-	foul []float
-	calm []int       // blocks: 1 when no heat flows there
-	lit []int        // rows of chunks: how long light other than the sun may still be there
-	breeze []int     // blocks: ticks for which the air there is still worked out at every tick; -1 closed ground
-	stir []float
-	hot []float      // materials: a solid under this temperature and a liquid between these two stay what they are
-	thaw []float
-	boils []float
-	drawn []int      // blocks: 1 changed since the last picture
+	flakes []Flake   // leaves, petals and seeds in the air (life/drift.lych)
+	flown int        // how many so far; the page knows each by its number
 }
 
 fn world_new(w int, h int, seed int) World {

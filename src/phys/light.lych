@@ -14,34 +14,20 @@ fn daylight(s World) float {
 
 fn light_step(s World) {
 	if s.tick & 7 == 0 { _sunbeams(s) }
-	if s.tick & 1 == 0 { _lamps(s) }
-}
-
-const GLOWS = 130        // steps after which a row without light is left alone; longer than chunks.lych sleeps
-
-// Rows of chunks where some light starts or is left, and those beside them.
-fn _lamps(s World) {
-	if len(s.lit) != s.ch { s.lit = make([]int, s.ch, GLOWS) }
-	near := 0
-	for cy in 1..s.ch - 1 {
-		here := s.lit[cy]
-		if near == 0 && here == 0 && s.lit[cy + 1] == 0 { continue }
-		near = here
-		if here > 0 { s.lit[cy] = here - 1 }
-		a := _spread(s, s.lr, s.er, cy)
-		b := _spread(s, s.lg, s.eg, cy)
-		c := _spread(s, s.lb, s.eb, cy)
-		if a || b || c {
-			s.lit[cy] = GLOWS
-			near = GLOWS
-		}
+	if s.tick & 1 == 0 {
+		_spread(s, s.lr, s.er)
+		_spread(s, s.lg, s.eg)
+		_spread(s, s.lb, s.eb)
 	}
 }
 
 fn light_all(s World) {
 	_sunbeams(s)
-	s.lit = make([]int, s.ch, GLOWS)
-	for k in 0..12 { _lamps(s) }
+	for k in 0..12 {
+		_spread(s, s.lr, s.er)
+		_spread(s, s.lg, s.eg)
+		_spread(s, s.lb, s.eb)
+	}
 }
 
 fn _sunbeams(s World) {
@@ -70,18 +56,18 @@ fn _sunbeams(s World) {
 	}
 }
 
-// One row; true when there is light in it.
-fn _spread(s World, f []float, start []float, cy int) bool {
+fn _spread(s World, f []float, start []float) {
 	cw := s.cw
-	any := false
-	for c in cy * cw + 1..cy * cw + cw - 1 {
-		near := (f[c - 1] + f[c + 1] + f[c - cw] + f[c + cw]) * 0.25
-		v := start[c]
-		if near > 0.0 { v = max(v, near * (0.72 + 0.26 * s.trans[c])) }
-		if v < 0.002 { v = 0.0 } else { any = true }
-		f[c] = v
+	for cy in 1..s.ch - 1 {
+		for cx in 1..cw - 1 {
+			c := cy * cw + cx
+			near := (f[c - 1] + f[c + 1] + f[c - cw] + f[c + cw]) * 0.25
+			v := near * (0.72 + 0.26 * s.trans[c])
+			if start[c] > v { v = start[c] }
+			if v < 0.002 { v = 0.0 }
+			f[c] = v
+		}
 	}
-	return any
 }
 
 // Light for a leaf: sun by day, lamps always.

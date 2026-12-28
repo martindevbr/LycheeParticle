@@ -1,6 +1,7 @@
 // What is cut off comes down: a trunk or a stalk turns over around the place where it broke and lies
 // there as wood; leaves and small pieces fall as litter, ripe or not the fruit keeps its seeds.
 import "../core/world.lych"
+import "drift.lych"
 
 const PIECE = 7           // a smaller piece just drops
 const FALLS = 12          // at the same time
@@ -40,6 +41,16 @@ fn come_down(s World, cells []int, push float) {
 fn litter(s World, i int) {
 	id := s.m[i]
 	ax := 0
+	if id == M_FOLHA {
+		// Leaves sail off one by one as long as there is room in the air.
+		f := s.flora[min(s.ax[i] / 4096, len(s.flora) - 1)]
+		c := color_of(s, i, mix_color(f.c_leaf, f.c_leaf2, float(s.v[i] & 255) / 255.0))
+		if len(s.flakes) < FLAKES {
+			let_go(s, i, K_LEAF, c)
+			return
+		}
+		paint(s, i, c)
+	}
 	if id == M_TRONCO { s.m[i] = M_MADEIRA }
 	else if id == M_CORAL { s.m[i] = M_OSSO }
 	else if id == M_FRUTO { ax = s.ax[i] / 4096 + 1 }
@@ -91,6 +102,8 @@ fn _turn(s World, f Fell) bool {
 		i := y * s.w + x
 		to[q] = i
 		if f.id[q] != M_TRONCO && f.id[q] != M_CAULE { continue }
+		// The boughs of a wide crown break under it; only the trunk stops the fall.
+		if abs(f.dx[q]) > 8 { continue }
 		wood += 1
 		if (s.ph[i] == RIGID || s.ph[i] == POWDER) && !(s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL) && s.m[i] != M_ORGANICO { hit += 1 }
 	}
@@ -128,6 +141,18 @@ fn is_falling(s World, i int) bool { return s.ax[i] % 4096 == NOBODY }
 fn sweep_step(s World) {
 	y := s.tick % s.h
 	for i in y * s.w..(y + 1) * s.w {
+		if s.m[i] == M_ORGANICO {
+			// Litter turns brown, then to humus.
+			if s.v[i] > 255 && rnd(s) & 15 == 0 { paint(s, i, mix_color(color_of(s, i, 0x5a4028), 0x5a4028, 0.2)) }
+			// No heaps of leaves: what lies deep under others is soon eaten by the soil.
+			if s.v[i] > 255 && s.m[i + s.w] == M_ORGANICO && s.m[i + 2 * s.w] == M_ORGANICO && rnd(s) & 3 == 0 {
+				s.org[chunk_of(s, i)] += 0.03
+				clear(s, i)
+				continue
+			}
+			if rnd(s) % 250 == 0 && is_solid(s, i + s.w) && s.t[i] > 4.0 && s.t[i] < 50.0 { turn(s, i, M_HUMUS) }
+			continue
+		}
 		if s.ph[i] != RIGID || s.m[i] < M_RAIZ || s.m[i] > M_CORAL || s.ax[i] == 0 { continue }
 		k := s.ax[i] % 4096
 		if k == NOBODY { if len(s.falls) == 0 { litter(s, i) } }

@@ -1,0 +1,94 @@
+// Leaves, petals and seeds in the air: a year of every tree that stands bare in winter.
+import "plant_kit.lych"
+import "../src/life/drift.lych"
+
+fn _leaves(s World, k int) int {
+	n := 0
+	for i in own_cells(s, k) { if s.m[i] == M_FOLHA || s.m[i] == M_FLOR || s.m[i] == M_FRUTO { n += 1 } }
+	return n
+}
+
+fn _year(sp int) str {
+	s := habitat(sp, 4)
+	s.swing = 0.5
+	s.run_time = false
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	p := s.plants[k]
+	p.age = 1000
+	full := _leaves(s, k)
+	flew := 0
+	least := full
+	for q in [2, 3, 0] {
+		s.season = q
+		// Autumn in full, of winter and spring as much as is needed.
+		days := [0.6, 0.0, 2.0, 0.7][q]
+		for t in 0..int(days * DAY_TICKS) {
+			if t % 3000 == 0 { water_soil(s) }
+			sim_step(s)
+			if t % 60 != 0 { continue }
+			flew = max(flew, len(s.flakes))
+			if len(s.flakes) > FLAKES { return "too many in the air" }
+		}
+		if !p.alive { return "died in season ${q}" }
+		if cell_fault(measure(s, k)) != "" { for t in 0..90 { sim_step(s) } }      // it has just come loose
+		if cell_fault(measure(s, k)) != "" { return cell_fault(measure(s, k)) }
+		n := _leaves(s, k)
+		if q == 2 && n * 2 > full { return "still ${n} of ${full} leaves after autumn" }
+		if q == 3 && n * 6 > full { return "still ${n} of ${full} leaves in winter" }
+		if q == 0 && n * 2 < full { return "only ${n} of ${full} leaves in spring, e ${p.e}" }
+		least = min(least, n)
+	}
+	if flew < 3 { return "no leaf in the air" }
+	deep := 0
+	for i in 5 * s.w..s.n - 5 * s.w {
+		heap := true
+		for q in 0..5 { heap = heap && s.m[i + q * s.w] == M_ORGANICO }
+		if heap { deep += 1 }
+	}
+	if deep > 0 { return "heaps of litter" }
+	return ""
+}
+
+test "trees shed in autumn and are green again in spring" {
+	fl := flora_new()
+	list := make([]int, 0)
+	for i, f in fl { if is_form(f, P_FALL) { append(list, i) } }
+	bad := 0
+	for i, t in parallel_map(list, sp => _year(sp)) { if t != "" {
+		println("${fl[list[i]].key}: ${t}")
+		bad += 1
+	} }
+	assert len(list) == 15
+	assert bad == 0
+}
+
+test "all that flies comes down" {
+	sp := flora_find(flora_new(), "bordo")
+	s := habitat(sp, 4)
+	s.life_on = true
+	for kind in 0..5 { for q in 0..20 { take_off(s, (20 + kind) * s.w + 30 + q * 3, kind, 0xc03020, sp) } }
+	for t in 0..4000 { drift_step(s) }
+	assert len(s.flakes) == 0
+	seeds := 0
+	for i in 0..s.n { if s.m[i] == M_SEMENTE { seeds += 1 } }
+	assert seeds > 20
+}
+
+test "leaves float on water, and a gust brings many down" {
+	sp := flora_find(flora_new(), "carvalho")
+	s := habitat(sp, 4)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	calm := 0
+	for t in 0..600 { sim_step(s) }
+	calm = len(s.flakes)
+	for t in 0..300 { for c in 0..s.cn { s.vx[c] = 2.0 }
+		sim_step(s) }
+	assert len(s.flakes) > calm + 5
+	assert s.plants[k].alive
+	b := habitat(flora_find(flora_new(), "lotus"), 4)
+	top := water_row(b, 30)
+	take_off(b, (top - 5) * b.w + 30, K_LEAF, 0xc03020, sp)
+	for t in 0..400 { drift_step(b) }
+	assert len(b.flakes) == 1
+	assert abs(int(b.flakes[0].y) - top) <= 1
+}

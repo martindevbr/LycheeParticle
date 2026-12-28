@@ -119,7 +119,8 @@ fn ear(s World, k int, p Plant, f Flora, x int, y int) {
 	else if f.c_fruit >= 0 {
 		cells := make([]int, 0)
 		for q in 1..5 { _fruit_cell(s, k, p, x, y - q, cells)
-			if q & 1 == 0 { _fruit_cell(s, k, p, x + 1, y - q, cells) } }
+			// Slender like wheat; only the great heads of sorghum are two wide.
+			if f.high >= 18 && q & 1 == 0 { _fruit_cell(s, k, p, x + 1, y - q, cells) } }
 		if len(cells) > 0 { organ_new(s, k, "fruto", "verde", x, y - 1, cells) }
 	}
 }

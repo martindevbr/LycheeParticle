@@ -321,7 +321,7 @@ bare:papiro junco
 umbel:papiro
 stiff:iris agave babosa bromelia espada_jorge aloe_tigre abacaxi
 strap:welwitschia
-flat:acacia flamboyant umbuzeiro guapuruvu
+flat:acacia flamboyant umbuzeiro guapuruvu sumauma
 tubes:sarracenia darlingtonia heliamphora
 dome:coral_r coral_cerebro coral_estrela coral_cogumelo coral_bolha esponja_bola alga_bolha anemona anemona_verde
 table:coral_mesa
@@ -332,6 +332,15 @@ cob:milho
 ball:coroa_frade puffball trufa juba_leao orelha_pau
 pads:palma
 candle:xique_xique pitaya
+fall:carvalho faia bordo betula ginkgo choupo salgueiro larico macieira pereira pessegueiro cerejeira ameixeira figueira romazeira
+red:bordo pereira cerejeira
+gold:betula ginkgo choupo salgueiro larico
+wing:bordo ipe ipe_roxo ipe_branco betula pinheiro abeto larico jacaranda mogno cedro guapuruvu
+tuft:dente_leao choupo salgueiro sumauma barriguda taboa algodao_artico
+tall:sumauma castanheira seringueira jequitiba mogno cedro peroba eucalipto
+buttress:sumauma jequitiba figueira_mata mogno
+stilt:mangue_vermelho
+pencil:mangue_preto mangue_branco
 spring:tulipa narciso jacinto iris macieira pereira pessegueiro cerejeira ameixeira azaleia dente_leao jacaranda mirtilo morango
 summer:girassol girassol_anao milho morango dente_leao
 autumn:manaca quaresmeira capim_pampas urze

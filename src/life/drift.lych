@@ -1,0 +1,169 @@
+// What sails through the air: single leaves, petals, seeds with wings or tufts, and fruit that bounces.
+// They are no cells while they fly; where they come down they become a cell again.
+import "../core/world.lych"
+import "flora.lych"
+
+const K_LEAF = 0
+const K_PETAL = 1
+const K_WING = 2          // a seed that spins
+const K_TUFT = 3          // a seed under a parachute
+const K_FRUIT = 5         // 4 is a snowflake of the page
+const FLAKES = 150        // in the air at once
+const AFLOAT = 1500       // ticks that a leaf lies on the water
+
+fn take_off(s World, i int, kind int, color int, sp int) bool {
+	if len(s.flakes) >= FLAKES { return false }
+	append(s.flakes, Flake{x: float(i % s.w) + 0.5, y: float(i / s.w) + 0.5, kind: kind, color: color, seed: s.flown, sp: sp})
+	s.flown = (s.flown + 1) % 1000000
+	return true
+}
+
+// A leaf or petal lets go: its cell is air again. Without room in the air it is gone at once.
+fn let_go(s World, i int, kind int, color int) {
+	sp := s.ax[i] / 4096
+	t := s.t[i]
+	if !take_off(s, i, kind, color, sp) { s.org[chunk_of(s, i)] += 0.02 }
+	clear(s, i)
+	s.t[i] = t
+}
+
+fn drift_step(s World) {
+	k := 0
+	while k < len(s.flakes) {
+		if _sail(s, s.flakes[k]) { k += 1 } else {
+			last := pop(s.flakes)
+			if k < len(s.flakes) { s.flakes[k] = last }
+		}
+	}
+}
+
+// One tick. False when it has come down or is gone.
+fn _sail(s World, f Flake) bool {
+	f.age += 1
+	x := int(f.x)
+	y := int(f.y)
+	if x < 1 || x > s.w - 2 || y < 1 || y > s.h - 2 || f.age > 9000 { return false }
+	i := y * s.w + x
+	c := chunk_of(s, i)
+	if s.m[i] == M_FOGO || s.t[i] > 200.0 { return false }       // burnt
+	if s.ph[i] == LIQUID { return _swim(s, f, i, c) }
+	pull := min(2.0, s.gravity / 9.8)
+	if f.kind == K_FRUIT { return _bounce(s, f, i, pull) }
+	turn := float(f.age) * 0.07 + float(f.seed % 97)
+	fall := _of(f.kind, 0.13, 0.1, 0.12, 0.05)
+	sway := _of(f.kind, 0.22, 0.16, 0.05, 0.06)
+	wind := _of(f.kind, 0.3, 0.35, 0.45, 0.7)
+	f.vx = f.vx * 0.9 + (clampf(s.vx[c], -2.0, 2.0) * wind + sway * fast_sin(turn)) * 0.1
+	f.vy = f.vy * 0.9 + (fall * pull * (1.0 + 0.6 * fast_cos(turn * 2.0)) + clampf(s.vy[c], -1.0, 1.0) * wind * 0.4) * 0.1
+	nx := f.x + f.vx
+	ny := f.y + f.vy
+	j := int(ny) * s.w + int(nx)
+	if j < s.w || j >= s.n - s.w { return false }
+	if _open(s, j) || s.ph[j] == LIQUID {
+		f.x = nx
+		f.y = ny
+		return true
+	}
+	// Against a wall it slides down.
+	if _open(s, int(ny) * s.w + x) {
+		f.y = ny
+		f.vx = 0.0
+		return true
+	}
+	if f.vy < 0.0 { f.vy = 0.0
+		return true }
+	_land(s, f, i)
+	return false
+}
+
+fn _of(kind int, leaf float, petal float, wing float, tuft float) float {
+	if kind == K_LEAF { return leaf }
+	if kind == K_PETAL { return petal }
+	if kind == K_WING { return wing }
+	return tuft
+}
+
+// Leaves and twigs let it pass.
+fn _open(s World, j int) bool { return s.ph[j] == GAS || s.ph[j] == RIGID && s.m[j] > M_RAIZ && s.m[j] <= M_CORAL }
+
+fn _swim(s World, f Flake, i int, c int) bool {
+	if s.ph[i - s.w] == LIQUID { f.y -= 0.2 }      // up to the surface
+	f.vx = f.vx * 0.95 + clampf(s.vx[c], -1.0, 1.0) * 0.004
+	if s.ph[i + 1] == LIQUID && f.vx > 0.0 || s.ph[i - 1] == LIQUID && f.vx < 0.0 { f.x += f.vx }
+	f.vy = 0.0
+	f.wet += 1
+	if f.wet < AFLOAT { return true }
+	s.org[c] += 0.03
+	return false
+}
+
+fn _bounce(s World, f Flake, i int, pull float) bool {
+	f.vy = min(0.9, f.vy + 0.03 * pull)
+	f.vx = f.vx * 0.99
+	j := int(f.y + f.vy) * s.w + int(f.x + f.vx)
+	if j < s.w || j >= s.n - s.w { return false }
+	if _open(s, j) || s.ph[j] == LIQUID {
+		f.x += f.vx
+		f.y += f.vy
+		return true
+	}
+	if _open(s, int(f.y) * s.w + int(f.x + f.vx)) || f.vx == 0.0 {
+		if f.vy > 0.25 && f.wet < 4 {
+			f.wet += 1
+			f.vy = -f.vy * 0.4
+			f.vx = f.vx * 0.7 + (rndf(s) - 0.5) * 0.3
+			return true
+		}
+		// It rolls on a little.
+		f.vy = 0.0
+		f.vx = f.vx * 0.9
+		if abs(f.vx) > 0.02 { f.x += f.vx
+			return true }
+	} else { f.vx = -f.vx * 0.4
+		return true }
+	_land(s, f, i)
+	return false
+}
+
+// Lies down as litter, two cells deep at the most; the rest is food for the soil.
+fn _land(s World, f Flake, i int) {
+	j := i
+	for q in 0..4 { if s.m[j] != M_AR && s.ph[j - s.w] != LIQUID { j -= s.w } }
+	if j < s.w { return }
+	// Not into a trunk or a tuft of grass: beside it.
+	for d in 1..16 {
+		if s.m[j] == M_AR { break }
+		for e in [d, -d] { if i % s.w + e > 1 && i % s.w + e < s.w - 2 && s.m[i + e] == M_AR { j = i + e
+			break } }
+	}
+	if s.m[j] != M_AR {
+		s.org[chunk_of(s, i)] += 0.03
+		return
+	}
+	if f.kind == K_WING || f.kind == K_TUFT || f.kind == K_FRUIT {
+		id := M_SEMENTE
+		if f.kind == K_FRUIT { id = M_FRUTO }
+		put(s, j, id, s.t[j])
+		s.ph[j] = POWDER
+		s.ax[j] = f.sp + 1
+		if f.kind == K_FRUIT { paint(s, j, f.color) }
+		return
+	}
+	deep := 0
+	for q in 1..3 { for d in -5..6 { e := j + q * s.w + d
+		if e < s.n && s.m[e] == M_ORGANICO { deep += 1 } } }
+	if deep >= 12 || rnd(s) & 1 == 0 {
+		s.org[chunk_of(s, i)] += 0.03
+		return
+	}
+	put(s, j, M_ORGANICO, s.t[j])
+	s.ph[j] = POWDER
+	paint(s, j, f.color)
+}
+
+// How a seed of the species travels, -1: it only falls.
+fn seed_kind(f Flora) int {
+	if is_form(f, P_WING) { return K_WING }
+	if is_form(f, P_TUFT) { return K_TUFT }
+	return -1
+}

@@ -40,6 +40,15 @@ const P_COB = 8192        // ears beside the stem
 const P_STRAP = 16384     // a few long leaves that lie down
 const P_PADS = 32768      // flat joints one upon the other
 const P_CANDLE = 65536    // many arms from the foot
+const P_FALL = 131072     // bare in winter
+const P_RED = 262144      // autumn colours, without one of them brown and orange
+const P_GOLD = 524288
+const P_WING = 1048576    // seeds that spin or sail
+const P_TUFT = 2097152
+const P_TALL = 4194304    // a high bare trunk under a wide crown, above the others
+const P_ROOTS = 8388608   // buttresses
+const P_STILT = 16777216  // stands on arches
+const P_PENCIL = 33554432 // roots that come up to breathe
 
 struct Flora {
 	key str
@@ -70,7 +79,7 @@ fn flora_new() []Flora {
 	shapes := ["grass", "stalk", "tree", "conifer", "palm", "bush", "fern", "cactus", "kelp", "mushroom", "moss", "coral", "willow", "umbrella", "rosette", "sundew", "pitcher", "mimosa", "pad"]
 	forms := make(map[str]int)
 	blooms := make(map[str]int)
-	words := ["basal", "pairs", "bare", "stiff", "flat", "tubes", "dome", "table", "barrel", "creep", "head", "ball", "umbel", "cob", "strap", "pads", "candle"]
+	words := ["basal", "pairs", "bare", "stiff", "flat", "tubes", "dome", "table", "barrel", "creep", "head", "ball", "umbel", "cob", "strap", "pads", "candle", "fall", "red", "gold", "wing", "tuft", "tall", "buttress", "stilt", "pencil"]
 	for line in split(data_forms(), "\n") {
 		kv := split(line, ":")
 		for key in split(kv[1], " ") {

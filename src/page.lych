@@ -5,6 +5,7 @@ import "sim.lych"
 import "commands.lych"
 import "view/render.lych"
 import "view/state.lych"
+import "view/owners.lych"
 
 extern "page" "send" fn page_send(kind int, p ptr, n int)
 
@@ -15,16 +16,18 @@ const OUT_MICROBES = 4
 const OUT_INFO = 5
 const OUT_CATALOG = 6
 const OUT_SAVE = 7
+const OUT_OWNERS = 8
 
 struct Page {
 	app App
 	frame Frame
 	frames int
+	owners Owners
 }
 
 fn main() {
 	a := app_new()
-	p := Page{app: a, frame: frame_new(a.s)}
+	p := Page{app: a, frame: frame_new(a.s), owners: Owners{}}
 	c := catalog(a.s)
 	page_send(OUT_CATALOG, c, len(c))
 	js_on("self.engineRequest = back", [], text => request(p, text))
@@ -41,6 +44,7 @@ fn request(p Page, text str) {
 		a.resized = false
 		p.frame = frame_new(s)
 		p.frames = 0
+		p.owners = Owners{}
 	}
 	steps := clampi(parse_int(lines[0]) or 0, 0, 40)
 	for k in 0..steps { sim_step(s) }
@@ -54,6 +58,7 @@ fn request(p Page, text str) {
 	page_send(OUT_LIGHT, f.light, len(f.light))
 	page_send(OUT_AUX, f.aux, len(f.aux))
 	if len(f.microbes) > 0 { page_send(OUT_MICROBES, f.microbes, len(f.microbes)) }
+	if p.frames % 30 == 0 && owners_look(s, p.owners) { page_send(OUT_OWNERS, p.owners.out, len(p.owners.out)) }
 	i := info(s, p.frames % 30 == 0, a.probe)
 	page_send(OUT_INFO, i, len(i))
 	p.frames += 1

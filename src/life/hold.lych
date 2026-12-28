@@ -7,12 +7,15 @@ import "grow.lych"
 import "plants.lych"
 import "organs.lych"
 import "topple.lych"
+import "drift.lych"
 
 const HOLD_CELLS = 500      // cells looked at in each tick, so that all are seen every second or two
 
 fn hold_step(s World) {
 	topple_step(s)
 	sweep_step(s)
+	drift_step(s)
+	if len(s.bodies) > 0 { knocks(s) }
 	n := len(s.plants)
 	if n == 0 { return }
 	for k, p in s.plants { if p.alive && (k + s.tick) % 12 == 0 {
@@ -74,6 +77,7 @@ fn _break(s World, k int, p Plant, u float, force float) {
 fn drop_loose(s World, k int, p Plant) int {
 	sh := s.flora[p.sp].shape
 	if len(p.cells) == 0 { return 0 }
+	if s.flora[p.sp].high < 34 && !is_aquatic(s.flora[p.sp]) && sh != SH_MOSS && !is_wood(s.flora[p.sp]) { _settle(s, k, p) }
 	_mend(s, k, p)
 	now := new_marks(s)       // now: of this plant, now + 1: reached
 	way := make([]int, 0)
@@ -117,6 +121,45 @@ fn drop_loose(s World, k int, p Plant) int {
 	for i in mine { if !held || s.mark[i] == now { append(loose, i) } }
 	_come_loose(s, p, loose)
 	return len(loose)
+}
+
+// Over a hollow a herb does not stay on an arch of its own roots: they let go, and it sinks with the earth.
+fn _settle(s World, k int, p Plant) {
+	i := p.y * s.w + p.x
+	if p.y > s.h - 8 || p.x < 4 || p.x > s.w - 5 { return }
+	empty := 0
+	for q in 1..6 { for d in -1..2 { if s.ph[i + q * s.w + d] == GAS { empty += 1 } } }
+	if empty < 6 { return }
+	for j in p.roots { if owns(s, k, j) && s.ph[j + s.w] == GAS { litter(s, j) } }
+	// Down as far as all of it finds room.
+	for q in 0..6 { if !_down(s, k, p) { return } }
+}
+
+fn _down(s World, k int, p Plant) bool {
+	j := (p.y + 1) * s.w + p.x
+	if s.ph[j] != GAS && !owns(s, k, j) { return false }
+	mine := make([]int, 0)
+	for i in p.cells { if owns(s, k, i) && !contains(mine, i) { append(mine, i) } }
+	if len(mine) > 400 { return false }
+	for i in mine { if s.ph[i + s.w] != GAS && !owns(s, k, i + s.w) {
+		if s.m[i] != M_RAIZ { return false }
+		// A root pushes into the earth, but not through the root of another.
+		if s.ph[i + s.w] == RIGID && s.m[i + s.w] >= M_RAIZ && s.m[i + s.w] <= M_CORAL { return false }
+	} }
+	sort(mine, fn(a int, b int) bool { return a > b })
+	for i in mine {
+		swap_cells(s, i, i + s.w)
+		wake(s, i)
+	}
+	p.y += 1
+	for list in [p.cells, p.leaves, p.roots] { for q, i in list { list[q] = min(s.n - s.w - 1, i + s.w) } }
+	for t in p.tips { t.y += 1.0 }
+	for o in s.organs {
+		if !o.alive || o.plant != k { continue }
+		o.y += 1
+		for q in 0..len(o.cells) { o.cells[q] = o.cells[q] + s.w }
+	}
+	return true
 }
 
 // The earth under the foot has slipped away, but the roots still hold: the neck of the root grows on.

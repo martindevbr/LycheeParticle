@@ -1,0 +1,59 @@
+// Which plant each cell belongs to, for the page (docs/PROTOCOL.md, `owners`). Little endian Uint16: one
+// for each cell, place in World.plants + 1 or 0, then one for each plant, place in the catalog + 1 or 0.
+import "../core/world.lych"
+
+struct Owners {
+	out []byte
+	was []byte
+}
+
+// True when there is something new to send in `out`.
+fn owners_look(s World, o Owners) bool {
+	n := (s.n + len(s.plants)) * 2
+	if len(o.out) != n { o.out = make([]byte, n) }
+	out := o.out
+	count := len(s.plants)
+	alive := make([]bool, count)
+	for k, p in s.plants { alive[k] = p.alive }
+	for i in 0..s.n {
+		v := 0
+		id := s.m[i]
+		if id >= M_RAIZ && id <= M_CORAL && s.ph[i] == RIGID {
+			k := s.ax[i] % 4096
+			if k < count && alive[k] { v = k + 1 }
+		}
+		out[i * 2] = byte(v & 255)
+		out[i * 2 + 1] = byte(v >> 8)
+	}
+	for k, p in s.plants {
+		v := 0
+		if p.alive { v = p.sp + 1 }
+		at := (s.n + k) * 2
+		out[at] = byte(v & 255)
+		out[at + 1] = byte(v >> 8)
+	}
+	if len(o.was) == n {
+		same := true
+		for i in 0..n { if out[i] != o.was[i] { same = false
+			break } }
+		if same { return false }
+	}
+	o.was = out[0..n]
+	return true
+}
+
+test "each cell names its plant, and nothing is sent twice" {
+	s := world_new(64, 48, 1)
+	append(s.plants, Plant{alive: true, sp: 6, x: 9, y: 9})
+	i := 9 * 64 + 9
+	put(s, i, M_FOLHA, 20.0)
+	s.ph[i] = RIGID
+	s.ax[i] = 6 * 4096
+	o := Owners{}
+	assert owners_look(s, o)
+	assert int(o.out[i * 2]) == 1 && int(o.out[i * 2 + 2]) == 0
+	assert int(o.out[s.n * 2]) == 7
+	assert !owners_look(s, o)
+	clear(s, i)
+	assert owners_look(s, o)
+}

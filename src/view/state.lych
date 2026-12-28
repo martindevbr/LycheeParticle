@@ -34,6 +34,10 @@ fn info(s World, stats bool, probe_text str) str {
 	xs = make([]str, 0)
 	for r in s.rays { append(xs, "[${r.kind},${_r(r.x)},${_r(r.y)},${_r(r.vx)},${_r(r.vy)}]") }
 	append(out, ",\"rays\":[${join(xs, ",")}]")
+	// What has just let go in the air, for half a second: x, y, kind (life/drift.lych), colour, number.
+	xs = make([]str, 0)
+	for f in s.flakes { if f.age < 30 { append(xs, "[${_r(f.x)},${_r(f.y)},${f.kind},${f.color},${f.seed}]") } }
+	append(out, ",\"falling\":[${join(xs, ",")}]")
 	xs = make([]str, 0)
 	for l in s.labels { append(xs, "[${l.x},${l.y},${json_quote(l.text)}]") }
 	append(out, ",\"labels\":[${join(xs, ",")}]")

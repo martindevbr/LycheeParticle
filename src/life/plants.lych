@@ -3,6 +3,7 @@ import "grow.lych"
 import "organs.lych"
 import "bio.lych"
 import "topple.lych"
+import "drift.lych"
 import "../phys/light.lych"
 import "../phys/air.lych"
 
@@ -118,7 +119,7 @@ fn _live(s World, k int, p Plant, day float) {
 		for q in 0..steps { grow_step(s, k) }
 		p.e -= 0.006
 	}
-	else if p.done && p.e > 0.62 && rnd(s) % 70 == 0 && !(s.season == 3 && s.swing > 0.2) { _seed(s, k, p, f) }
+	else if p.done && p.e > 0.62 && rnd(s) % (70 + f.high * 3) == 0 && !(s.season == 3 && s.swing > 0.2) { _seed(s, k, p, f) }
 	if p.done && p.e > 0.15 && len(p.cells) > 1 { _regrow(s, k, p, f) }
 	if p.done && (f.c_fruit >= 0 || f.c_flower >= 0) && p.e > 0.4 && len(p.leaves) > 1 {
 		rare := 40
@@ -193,25 +194,69 @@ fn _symptoms(s World, k int, p Plant, f Flora) {
 		fall = p.water < 0.04
 	}
 	else if p.hunger > 0.75 { color = 0xd8d060 }              // no nitrogen: yellow
+	// Now and then a leaf lets go: few in spring, most in autumn, many in a gust.
+	autumn := is_bare_time(s, f)
+	rare := 400
+	if s.season == 0 && s.swing > 0.2 { rare = 1200 }
+	if autumn { rare = 5 }
+	if len(s.flakes) > FLAKES * 2 / 3 { rare = rare * 3 }      // the others wait for their turn
+	c := chunk_at(s, p.x, clampi(p.y - int(p.size) * 3 / 4, 1, s.h - 2))
+	gust := abs(s.vx[c]) + abs(s.vy[c]) - 0.5
+	if gust > 0.0 && !is_aquatic(f) { rare = max(2, int(float(rare) / (1.0 + gust * 60.0))) }
 	for q in 0..n {
 		i := p.leaves[rnd(s) % len(p.leaves)]
 		if !owns(s, k, i) || s.m[i] != M_FOLHA { continue }
 		if color >= 0 {
 			if rnd(s) & 7 == 0 { paint(s, i, mix_color(f.c_leaf, color, 0.55 + 0.4 * rndf(s))) }
 		} else if s.v[i] > 255 && rnd(s) & 3 == 0 { s.v[i] = s.v[i] & 255 }
-		winter := s.season == 3 && f.cold < -5.0 && f.shape == SH_TREE
-		if (fall && rnd(s) & 15 == 0) || (winter && rnd(s) & 31 == 0) || rnd(s) % 9000 == 0 { _shed(s, i, f) }
+		if autumn && rnd(s) & 3 == 0 { paint(s, i, autumn_color(s, i, f)) }
+		if fall && rnd(s) & 15 == 0 || rnd(s) % rare == 0 { _shed(s, i, f) }
 	}
 }
 
 // An old or dry leaf falls and becomes litter.
 fn _shed(s World, i int, f Flora) {
-	c := color_of(s, i, mix_color(f.c_leaf, 0xa87838, 0.5))
-	s.m[i] = M_ORGANICO
-	s.ph[i] = POWDER
-	s.ax[i] = 0
-	paint(s, i, c)
-	wake(s, i)
+	let_go(s, i, K_LEAF, color_of(s, i, mix_color(f.c_leaf, f.c_leaf2, float(s.v[i] & 255) / 255.0)))
+}
+
+// Autumn and winter of a tree that stands bare then.
+fn is_bare_time(s World, f Flora) bool { return s.season >= 2 && s.swing > 0.2 && is_form(f, P_FALL) }
+
+fn autumn_color(s World, i int, f Flora) int {
+	g := (i * 7 + i / s.w * 13) % 3
+	if is_form(f, P_RED) { return [0xc8381c, 0xd8582c, 0xa82c20][g] }
+	if is_form(f, P_GOLD) { return [0xe8b82c, 0xd8a028, 0xf0cc48][g] }
+	return [0xc87c2c, 0xa85c28, 0xd89c38][g]
+}
+
+// Something hits the trunk, or the plant is shaken: some leaves and ripe fruits come off.
+fn shake(s World, k int, n int) {
+	p := s.plants[k]
+	if !p.alive || len(p.leaves) == 0 { return }
+	f := s.flora[p.sp]
+	for q in 0..n {
+		i := p.leaves[rnd(s) % len(p.leaves)]
+		if owns(s, k, i) && s.m[i] == M_FOLHA && !is_aquatic(f) { _shed(s, i, f) }
+	}
+	for o in s.organs { if o.alive && o.plant == k && s.stages[o.stage].name == "maduro" { o.age += int(s.stages[o.stage].days * DAY_TICKS) } }
+}
+
+// Bodies that run into a trunk.
+fn knocks(s World) {
+	for b in s.bodies {
+		if abs(b.vx) + abs(b.vy) < 0.8 || (s.tick + b.id) & 7 != 0 { continue }
+		r := int(b.r) + 2
+		for d in [-r, 0, r] {
+			x := int(b.x) + d
+			y := int(b.y)
+			if !inside(s, x, y) { continue }
+			i := y * s.w + x
+			if s.m[i] == M_TRONCO && s.ph[i] == RIGID && s.ax[i] % OWNER < len(s.plants) {
+				shake(s, s.ax[i] % OWNER, 3 + int(abs(b.vx) * 4.0))
+				break
+			}
+		}
+	}
 }
 
 // Any substance on a leaf or stem, visited by chem/react.lych.
@@ -246,8 +291,10 @@ fn plant_touched(s World, i int, j int) {
 
 // Grazed, burnt or shed leaves come back where they were, next to what is left of the plant.
 fn _regrow(s World, k int, p Plant, f Flora) {
-	if s.season == 3 && f.cold < -5.0 && f.shape == SH_TREE { return }
-	for q in 0..2 + len(p.cells) / 90 {
+	if is_bare_time(s, f) || s.season == 3 && f.cold < -5.0 && f.shape == SH_TREE && s.swing > 0.2 { return }
+	n := 2 + len(p.cells) / 90
+	if s.season == 0 && is_form(f, P_FALL) { n = n * 3 }      // the buds of spring open together
+	for q in 0..n {
 		i := p.cells[rnd(s) % len(p.cells)]
 		if s.m[i] != M_AR && s.m[i] != M_AGUA || i / s.w > p.y { continue }
 		id := M_FOLHA
@@ -342,9 +389,10 @@ fn _seed(s World, k int, p Plant, f Flora) {
 		if s.m[i] != M_AR && !(is_aquatic(f) && s.m[i] == M_AGUA) { continue }
 		id := M_SEMENTE
 		if f.group == "fungo" { id = M_ESPORO }
+		p.e -= 0.25
+		if seed_kind(f) >= 0 && take_off(s, i, seed_kind(f), 0xe8dcc0, p.sp) { return }
 		put(s, i, id, s.t[i])
 		s.ax[i] = p.sp + 1
-		p.e -= 0.25
 		return
 	}
 }
@@ -401,6 +449,7 @@ fn seed_cell(s World, i int) {
 	else if f.home == 'D' { ok = (soil || (below == M_ORGANICO || below == M_MADEIRA) && firm) && s.sun[chunk_of(s, i)] < 0.75 }
 	else if f.home == 'S' { ok = soil || below == M_AREIA }
 	else { ok = soil && s.ax[i + s.w] > 8 }
+	if f.home != 'D' && f.group != "fungo" && f.shape != SH_MOSS && !is_aquatic(f) && !_sky(s, i) { ok = false }
 	if f.home != 'P' && !is_aquatic(f) && s.m[i - s.w] == M_AGUA { ok = false }
 	if ok && t > max(3.0, f.cold + 4.0) && t < f.hot && _room(s, i % s.w, i / s.w, f) {
 		clear(s, i)
@@ -412,6 +461,25 @@ fn seed_cell(s World, i int) {
 	}
 	// A seed does not wait for ever.
 	if rnd(s) % 60 == 0 { turn(s, i, M_ORGANICO) }
+}
+
+// Light from above: not under a roof, and not at the bottom of a shaft.
+fn _sky(s World, i int) bool {
+	for q in 1..30 {
+		j := i - q * s.w
+		if j < s.w { return true }
+		if is_solid(s, j) && (s.ph[j] == POWDER || s.m[j] < M_RAIZ || s.m[j] > M_CORAL) { return false }
+		if q == 4 {
+			left := false
+			right := false
+			for d in 1..5 {
+				if i % s.w - d < 0 || is_ground(s, j - d) { left = true }
+				if i % s.w + d >= s.w || is_ground(s, j + d) { right = true }
+			}
+			if left && right { return false }
+		}
+	}
+	return true
 }
 
 // Solid, not part of a plant, and with more of it below.

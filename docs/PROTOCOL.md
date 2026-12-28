@@ -24,6 +24,7 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
 - `light`, Uint8, `cw * ch * 4` (one texel per 4 × 4 cells; sample it with linear filtering): R how much sunlight arrives (0..255, without the hour of the day: multiply by `info.day`), G B A light of fire and lamps as red, green, blue (255 is 1.6).
 - `aux`, same size: R vapour (clouds high up where it is over ~70), G radioactivity, B wind x (128 is none, 16 per cell and tick), A air pressure (128 is normal).
 - `microbes`, Uint8, 6 bytes each: species, state (1 infected by a virus, 2 to 14 stage of division, 16 joined, 32 eating, 48 holding on, 64 cyst), x low, x high, y low, y high; x is in 1/32 cell, y in 1/64.
+- `owners`, Uint8 buffer to be read as little endian Uint16 (`page.send` kind 8); only there when plants have changed, looked at every 30 frames, so keep the last one and drop it when the size of the world changes. The first `w * h` entries say to which plant each cell belongs: its index + 1, 0 for none (also for a trunk that is falling). After them one entry for each plant: its place in `catalog.plants` + 1, 0 when it is dead.
 - `info`, an object:
 
 ```
@@ -36,6 +37,8 @@ animals  [[id, species, x, y, dir, size, state, sick, age01, act, vy, ground], .
          vy: cells per tick, down is positive; ground: 1 when something holds its feet (wings folded, legs on the ground)
 bodies   [[kind, x, y, r, angle, half length, half height (0 for a ball), id, id of the one it is tied to or 0], ...]
 ties     [[x0, y0, x1, y1, joint, kind of body], ...]   0 rope or chain, 1 hinge (nothing to draw), 2 spring, 3 rope of a pulley
+falling  [[x, y, kind, colour, number], ...]   what has just let go, sent for its first 30 ticks; the page lets it sail, the engine lays
+         down the litter. 0 leaf, 1 petal, 2 winged seed, 3 tuft, 5 ripe fruit (4 is a snowflake of the page); colour 0xRRGGBB; number: its own
 rays     [[kind, x, y, vx, vy], ...]    0 neutron 1 gamma 2 alpha 3 beta 4 light
 labels   [[x, y, text], ...]            new formulas to float over the place; the page animates and drops them
 bolts    [x, y, x, y, -1, -1, ...]      new lightning, -1 between two

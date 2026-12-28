@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        file: [animals_all0, animals_all1, animals_all2, animals_all3, animals_all4, animals_all5, animals_all6, animals_all7, animals_dig, animals_hold, animals_leap, animals_water, animals_ways, bodies, conflict0, conflict1, conflict2, conflict3, conflict4, conflict5, drop, fire, fire_out, fuzz, gadgets, machines, matter, microbes, names, plants, plants_force, plants_herbs0, plants_herbs1, plants_life0, plants_life1, plants_life2, plants_scenes0, plants_scenes1, plants_scenes2, plants_scenes3, reactor, save, save2, scenes0, scenes1, scenes2, sense]
+        file: [animals_all0, animals_all1, animals_all2, animals_all3, animals_all4, animals_all5, animals_all6, animals_all7, animals_dig, animals_hold, animals_leap, animals_water, animals_ways, bodies, conflict0, conflict1, conflict2, conflict3, conflict4, conflict5, drop, fire, fire_out, fuzz, gadgets, machines, matter, microbes, names, plants, plants_force, plants_herbs0, plants_herbs1, plants_leaves, plants_life0, plants_life1, plants_life2, plants_scenes0, plants_scenes1, plants_scenes2, plants_scenes3, reactor, save, save2, scenes0, scenes1, scenes2, sense]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

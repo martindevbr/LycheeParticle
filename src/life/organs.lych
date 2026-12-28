@@ -2,6 +2,7 @@
 import "../data/organs.lych"
 import "../core/world.lych"
 import "../phys/light.lych"
+import "drift.lych"
 
 const ORGAN_EVERY = 6
 const OWNED = 4096       // the same as OWNER of grow.lych
@@ -242,12 +243,9 @@ fn _petal(s World, o Organ) {
 	pop(o.cells)
 	if !_mine(s, o, i) || s.m[i] == M_FRUTO { return }
 	_forget(s, o, [i])
-	c := color_of(s, i, 0xa88a50)
-	s.m[i] = M_ORGANICO
-	s.ph[i] = POWDER
-	s.ax[i] = 0
-	paint(s, i, c)
-	wake(s, i)
+	c := s.flora[s.plants[o.plant].sp].c_flower
+	if c < 0 { c = color_of(s, i, 0xa88a50) }
+	let_go(s, i, K_PETAL, c)
 }
 
 fn _to_fruit(s World, o Organ, f Flora) {
@@ -284,6 +282,18 @@ fn _drop(s World, o Organ, p Plant, with_seed bool) {
 		c := color_of(s, i, 0x8a6a3c)
 		fruit := s.m[i] == M_FRUTO
 		seed := first && (with_seed || fruit && rnd(s) % 3 == 0)      // some seeds come free in the fall
+		kind := -1
+		f := s.flora[p.sp]
+		if seed { kind = seed_kind(f) }
+		else if fruit && first && f.high >= 16 { kind = K_FRUIT }
+		if kind >= 0 {
+			if kind != K_FRUIT { c = 0xe8dcc0 }
+			if take_off(s, i, kind, c, p.sp) {
+				clear(s, i)
+				first = false
+				continue
+			}
+		}
 		if seed { s.m[i] = M_SEMENTE }
 		else if !fruit { s.m[i] = M_ORGANICO }
 		s.ph[i] = POWDER
