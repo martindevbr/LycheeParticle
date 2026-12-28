@@ -19,6 +19,9 @@ export function makeWaves() {
     for (let k = a; k <= b; k++) { const u = (k + 0.5 - x) / R; v[k] += speed * ((1 - u * u) * Math.exp(-u * u / 2) - sum / (b - a + 1)); } alive = true;
   }
 
+  // Beside water that is shown as it is (-50) the line does not swing, or it would come loose from it.
+  const calm = (s, x) => { for (let k = 1; k < 9; k++) if (s[(x - k) * 2] === -50 || s[(x + k) * 2] === -50) return (k - 1) / 8; return 1; };
+
   function step(t, s) {
     owed = Math.min(0.08, owed + Math.max(0, t - last)); last = t; if (!w || s.length !== w * 2) return 0; let top = 0;
     if (alive) for (; owed >= STEP; owed -= STEP) {
@@ -26,7 +29,7 @@ export function makeWaves() {
       for (let x = 0; x < w; x++) { if (s[x * 2] <= 0) continue; const l = x && s[x * 2 - 2] > 0 ? curve[x - 1] : curve[x], r = x < w - 1 && s[x * 2 + 2] > 0 ? curve[x + 1] : curve[x], fourth = l + r - 2 * curve[x]; v[x] = (v[x] + SPEED2 * STEP * (curve[x] + SPREAD * fourth)) * 0.9935 + curve[x] * 0.06; }
       for (let x = 0; x < w; x++) h[x] = Math.max(-MOST, Math.min(MOST, h[x] + v[x] * STEP));
     } else owed = 0;
-    for (let x = 0; x < w; x++) { shown[x * 2] = s[x * 2]; shown[x * 2 + 1] = s[x * 2 + 1] + h[x]; top = Math.max(top, Math.abs(h[x]), Math.abs(v[x]) * 0.02); }
+    for (let x = 0; x < w; x++) { shown[x * 2] = s[x * 2]; shown[x * 2 + 1] = s[x * 2 + 1] + h[x] * calm(s, x); top = Math.max(top, Math.abs(h[x]), Math.abs(v[x]) * 0.02); }
     if (top < 0.004) { h.fill(0); v.fill(0); alive = false; } return top;
   }
   return { push, knock, step, get shown() { return shown; }, get alive() { return alive; } };

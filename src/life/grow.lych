@@ -235,6 +235,7 @@ fn _trunk(s World, k int, p Plant, f Flora, t Tip) bool {
 	if sh == SH_MUSHROOM { id = M_COGUMELO }
 	thick := t.thick * (1.0 - 0.45 * float(at) / float(h))
 	if sh == SH_CACTUS || sh == SH_PALM { thick = t.thick }
+	if sh == SH_CACTUS && t.left <= 1 && thick > 2.5 { thick -= 2.0 }      // the top is round
 	// The foot flares out into the roots.
 	flare := flare_of(f, h)
 	ok := grow_bar(s, k, p, t.x, t.y, thick, id)

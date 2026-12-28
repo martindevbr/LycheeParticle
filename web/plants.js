@@ -141,6 +141,7 @@ export function makePlants() {
       for (let y = Math.max(0, Y - 6); y <= Math.min(h - 1, Y + 6); y++) for (let x = Math.max(0, X - 6); x <= Math.min(w - 1, X + 6); x++) { const j = y * w + x, k = kind(j); if (!(k === 5 && pix[j * 4 + 3] !== FLOWER) && k !== 1) continue; if (blade_[j]) { thin = true; continue; } const e = Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) + (ripe ? y > q.y : y < q.y) * 1.2 + (k === 1) * 1.5 + (k === 5 && who[j] !== b.s) * 0.8; if (e < d) { d = e; best = [x + 0.5, y + 0.5]; } }
       if (!best && thin && !trapped) { let y = Y; while (y < h - 1 && kind(y * w + X) !== 1) y++; best = [q.x + (q.i * 0.618 % 1 - 0.5) * 2, y + 0.4]; }      // among blades: a stem of its own from the ground
       if (!best) { let y = Y; while (y < h - 1 && ![1, 2, 6].includes(kind(y * w + X))) y++; litter.push({ x: q.x, y, c: b.c, what: ripe ? "fruit" : trapped ? "leaf" : "flower", sp, seed: q.i * 0.618 % 1 }); continue; }
+      if (sp?.shape === "cactus") { const l = Math.hypot(q.x - best[0], q.y - best[1]) || 1; q.x = best[0] + (q.x - best[0]) / l * 0.9; q.y = best[1] + (q.y - best[1]) / l * 0.9; }      // it sits on the skin, without a stalk
       blossoms.push({ x: q.x, y: q.y, i: q.i, c: b.c, sp, n: b.n, form: trapped ? sp.shape : ripe ? sun ? "sun" : "ripe" : "", from: best, seed: q.i * 0.618 % 1 });
     }
     for (const i of b.cells) { let from = 0; for (const d of [1, -1, w, -w, w + 1, w - 1, -w - 1, 1 - w]) if (kind(i + d) === 5 && pix[(i + d) * 4 + 3] !== FLOWER) { from = i + d; break; } leafy.push(i, from); }
@@ -239,6 +240,16 @@ export function makePlants() {
       }
       a = b - 1;
     }
+    join(top);
+  }
+  // Two stretches of water that touch meet at one height: round each joint the line is made smooth again, so that
+  // no step is seen there. -50 marks water that is shown as it is.
+  function join(top) {
+    const y = new Float32Array(w), near = new Uint8Array(w); let any = false;
+    for (let x = 0; x < w; x++) y[x] = top[x] < 0 ? NaN : surface[x * 2] > 0 ? surface[x * 2] + surface[x * 2 + 1] : top[x];
+    for (let x = 0; x < w - 1; x++) { const d = Math.abs(y[x + 1] - y[x]); if (d > 0.35 && d < 8) { any = true; const n = 5 + d * 3 | 0; for (let k = Math.max(0, x - n); k <= Math.min(w - 1, x + n + 1); k++) if (surface[k * 2] > 0) near[k] = 1; } }
+    for (let q = 0; any && q < 40; q++) for (let s = 0; s < 2; s++) for (let x = s; x < w; x += 2) { if (!near[x]) continue; const l = x && Math.abs(y[x - 1] - y[x]) < 8 ? y[x - 1] : y[x], r = x < w - 1 && Math.abs(y[x + 1] - y[x]) < 8 ? y[x + 1] : y[x]; y[x] = (l + r + y[x] * 0.5) / 2.5; }
+    for (let x = 0; x < w; x++) if (near[x]) surface[x * 2 + 1] = y[x] - surface[x * 2]; else if (top[x] >= 0 && surface[x * 2] <= 0) surface[x * 2] = -50;
   }
   function drawAir(g, cam, z, left, right, top, bottom, t, light, still) {
     const ms = still ? 0 : Math.min(60, (t - drawn) * 1000); drawn = t;

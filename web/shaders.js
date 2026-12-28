@@ -104,6 +104,34 @@ vec3 backdrop(vec2 p, vec2 px) {
   return c;
 }
 
+// The body of a cactus from the distance to its edge: round at tips and elbows, ribs that run along it and
+// close at the top, tufts of spines on their crests, and spines that stand out from its outline.
+vec4 cactus_(vec2 p, vec3 own, vec2 sunAt, vec3 light, float aa) {
+  ivec2 last = ivec2(uSize) - 1; vec2 k0 = floor(p), out2 = vec2(0.0); float sum = 0.0, near = 9.0; bool in_ = false; vec2 way = vec2(0.0);
+  for (int j = -3; j < 4; j++) for (int i = -3; i < 4; i++) {
+    vec2 k = k0 + vec2(i, j); bool mine = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5) == 7, full = mine || int(texelFetch(uPix, clamp(ivec2(k), ivec2(0), last), 0).a * 255.0 + 0.5) >> 5 == 1;
+    vec2 d = p - clamp(p, k, k + 1.0); float l = length(d);
+    if (i == 0 && j == 0) { if (full && !mine) {      // it goes a little way into the ground, which stays ground
+        if (int(texelFetch(uForm, clamp(ivec2(k) - ivec2(0, 1), ivec2(0), last), 0).r * 255.0 + 0.5) != 7 || fract(p.y) > 0.10 + 0.75 * noise(p * vec2(2.6, 0.7))) return vec4(0.0);
+      } in_ = full; }
+    if (full) { if (mine && l < near) { near = l; way = d; } } else { float w = exp(-2.3 * l); sum += w; out2 -= w * d / max(l, 0.001); }
+  }
+  if (!in_) {      // spines against the light
+    if (near > 0.62) return vec4(0.0); bool side = abs(way.x) > abs(way.y); float along = side ? p.y : p.x, id = floor(along * 1.7), h = hash(vec2(id, side ? sign(way.x) : 7.0)), at = (along * 1.7 - id - 0.5) + (h - 0.5) * 0.5 + (near - 0.1) * (h - 0.4) * 1.6;
+    return vec4(vec3(0.80, 0.74, 0.58) * light, (1.0 - smoothstep(0.03, 0.05 + aa * 1.4, abs(at))) * (1.0 - smoothstep(0.30 + h * 0.25, 0.36 + h * 0.25, near)) * 0.85);
+  }
+  float e = sum > 0.0 ? -log(sum) / 2.3 + 0.44 : 3.2, slope = exp(-max(e, 0.0) * 0.95); vec2 to = out2 / max(sum, 1e-4); to /= max(length(to), 0.2);
+  float ph = pow(max(e, 0.0), 0.78) * 1.30, crest = 0.5 + 0.5 * cos((ph - 0.42) * 6.28318), id = floor(ph + 0.08), along = abs(to.x) > abs(to.y) ? p.y : p.x;
+  float li = dot(to, sunAt) * slope;
+  vec3 c = own * (0.80 + 0.62 * li + 0.30 * crest - 0.22 * slope) * (0.94 + 0.12 * noise(p * vec2(1.7, 0.6)) + 0.06 * noise(p * 6.0));
+  c = mix(c, c * vec3(0.62, 0.74, 0.72), (1.0 - crest) * 0.55);                 // the folds lie in shade
+  c += own * vec3(0.9, 1.0, 0.7) * pow(clamp(li, 0.0, 1.0), 2.0) * 0.45;       // wax that shines
+  float a = (fract(ph + 0.08) - 0.5) / 1.05, step_ = along * 0.95 + id * 0.5, b = (fract(step_) - 0.5) / 0.95, r = length(vec2(a, b)), turn = atan(b, a), show = smoothstep(4.0, 8.0, uZoom) * step(0.16, e);
+  float ray = pow(abs(cos(turn * 3.5 + hash(vec2(id, floor(step_))) * 3.0)), 26.0) * (1.0 - smoothstep(0.26, 0.44, r)), wool = 1.0 - smoothstep(0.06, 0.06 + 0.07 + aa * 0.6, r);
+  c = mix(c, vec3(0.88, 0.82, 0.64), max(ray * 0.75, wool * 0.8) * show);
+  return vec4(c * light, smoothstep(-aa, aa, e - 0.05));
+}
+
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y), p = uCam + (px - uView * 0.5) / uZoom, uv = p / uSize;
   if (uRaw > 0.5) { color = vec4(p.x < 0.0 || p.y < 0.0 || p.x > uSize.x || p.y > uSize.y ? vec3(0.047, 0.122, 0.133) : textureLod(uPix, uv, 0.0).rgb, 1.0); return; }
@@ -117,7 +145,7 @@ void main() {
   // near a flat surface the cells are read a little higher or lower, which gives it slopes and ripples
   vec4 rows = textureLod(uLines, vec2(uv.x, 0.5), 0.0); vec2 flat_ = rows.rg, own_ = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).rg, pw = p; bool still = own_.x > 0.0;
   vec4 deep_ = cubic(uDepth, p); float stir = smoothstep(0.10, 0.60, deep_.b);      // stirred water: gl.js, findChurn
-  if (still) { float dy = abs(flat_.x - own_.x) < 0.6 ? flat_.y : own_.y, a = uWind * 0.03 + 0.07;
+  if (still) { float dy = abs(flat_.x - own_.x) < 5.0 ? flat_.x + flat_.y - own_.x : own_.y, a = uWind * 0.03 + 0.07;
     dy += sin(p.x * 0.55 - uTime * 1.1) * a * 0.7 + sin(p.x * 0.23 + uTime * 0.7) * a + sin(p.x * 1.27 - uTime * 1.6) * a * 0.3; pw.y -= dy * (1.0 - stir) * (1.0 - smoothstep(4.0, 16.0, abs(p.y - own_.x))); }
   vec4 what = cubic(uMask, p), liq = cubic(uLiquid, pw), hot = cubic(uGlow, p);
   if (still) what.a = cubic(uMask, pw).a;
@@ -267,20 +295,20 @@ void main() {
     lit = lit * 0.75 + bulk * 0.6; float edge = 1.0 - smoothstep(0.45, 0.92, inside), veins = smoothstep(7.0, 13.0, uZoom), skin = smoothstep(24.0, 46.0, uZoom); int many = uZoom > 13.0 ? 2 : 1;
 vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec3 v = texelFetch(uForm, clamp(ivec2(floor(at4)) + o, ivec2(0), ivec2(uSize) - 1), 0).gba; if (v.y > 0.0) hang += vec3(v.xy, 1.0) * (o.x == 1 ? fr.x : 1.0 - fr.x) * (o.y == 1 ? fr.y : 1.0 - fr.y); } bool fir = hang.z > 0.01; if (fir) hang /= hang.z; float layer = 1.0, cut = 0.0, way = (hang.x * 255.0 - 128.0) / 80.0;      // boughs of a conifer: they hang outwards in layers
     if (fir) { float dx = way * hang.y * 255.0, row = (p.y - abs(dx) * 0.52 + dx * dx * 0.006) / 4.8 + (dx > 0.0 ? 0.45 : 0.0) + (noise(p * vec2(0.25, 0.12)) - 0.5) * 0.9, f = fract(row); layer = mix(1.45, 0.42, smoothstep(0.0, 1.0, f)) * (0.86 + 0.28 * hash(vec2(floor(row), sign(dx)))); cut = smoothstep(0.0, 0.10, abs(way) - (1.02 - 0.34 * f)); }
-    float best = -1.0, cover = 0.0, bells = 0.0; float stout = 0.0; vec3 leaf = vec3(0.0), sum = vec3(0.0); float n = 0.0;
+    float best = -1.0, cover = 0.0, bells = 0.0, fans = 0.0; float stout = 0.0; vec3 leaf = vec3(0.0), sum = vec3(0.0); float n = 0.0;
     vec3 wet = mix(vec3(1.0), vec3(0.55, 0.85, 0.92), smoothstep(0.0, 30.0, cubic(uDepth, p).r * 255.0) * 0.7);
-    ivec2 last = ivec2(uSize) - 1; bool cactus = int(texelFetch(uForm, clamp(ivec2(p), ivec2(0), last), 0).r * 255.0 + 0.5) == 7; vec2 first = floor(p - 0.5) - 1.0;      // 4 x 4 cells are all that can reach this point
+    ivec2 last = ivec2(uSize) - 1; vec2 first = floor(p - 0.5) - 1.0;      // 4 x 4 cells are all that can reach this point
     for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
       vec2 k = first + vec2(i, j), mid = p - k - 0.5; if (dot(mid, mid) > 3.6) continue; vec4 t = texelFetch(uPix, clamp(ivec2(k), ivec2(0), ivec2(uSize) - 1), 0);
       int v = int(t.a * 255.0 + 0.5); if (v >> 5 != 5) continue;
       sum += t.rgb; n += 1.0; float high = float(v & 31) / 31.0;
       vec2 sway = vec2((sin(uTime * 1.2 + k.x * 0.09 + k.y * 0.05) * 0.5 + wind * 0.2) * (0.2 + high * 1.1) * 0.6, 0.0);
-      if (cactus) { stout += 1.0; continue; }
+      if (int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5) == 7) { stout += 1.0; continue; }
       for (int m = 0; m < many; m++) {
         vec2 h = hash2(k + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.2 + sway; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; if (dot(p - at, p - at) > 1.6) continue; int form = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5);
         float a = fir ? (way > 0.0 ? 0.55 : 2.6) + (h.x - 0.5) * 0.9 : (h.x - 0.5) * 2.4 + (h.y > 0.5 ? 0.6 : 2.5), r = 0.86 + 0.40 * h.y; vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / r;
         if (abs(q.x) >= 1.0) continue; float x2 = 1.0 - q.x * q.x, y = abs(q.y), tilt = 1.0 - 0.28 * q.x;
-        if (form == 4) {      // feathers in fans: those of a block of cells spread from one twig, and droop
+        if (form == 4) { fans += 1.0;      // feathers in fans: those of a block of cells spread from one twig, and droop
           vec2 g3 = floor(k / 3.0), root = (g3 + 0.5) * 3.0 + (hash2(g3 + 7.0) - 0.5) * 1.6 + vec2(0.0, -0.8) + sway, d3 = k + 0.5 - root; a = atan(d3.y + 0.35, d3.x + 0.001) + (h.x - 0.5) * 0.7; q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / (r * 1.12); if (abs(q.x) >= 1.0) continue; x2 = 1.0 - q.x * q.x; y = abs(q.y);
         }
         if (form == 8) { bells += 1.0; r = 0.40 + 0.16 * h.y; q = (p - at - (hash2(floor(k / 2.5)) - 0.5) * 0.5) / r; q.y -= 0.1; a = 0.0; if (dot(q, q) > 1.7) continue; x2 = 1.0; y = length(q * vec2(1.0 + 0.35 * max(0.0, -q.y), 0.86)); }
@@ -306,11 +334,10 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     if (bells > n * 0.5 && n > 0.0) {      // blossom lets the light through: its shade is a deeper tone of its own colour
       vec3 own3 = sum / n; float top3 = max(own3.r, max(own3.g, own3.b)); vec3 deep3 = own3 * mix(vec3(1.0), own3 / max(top3, 0.01), 0.7); float dim = dot(glow_, vec3(0.333)), least = 0.62 * dot(sky * (0.62 + 0.38 * sun) + lamp, vec3(0.333)); if (dim < least) glow_ *= least / max(dim, 0.01); c = mix(c, deep3 * 0.80 * glow_, mass * 0.9); mass = 0.0;
     }
-    if (n > 0.0) c = mix(c, sum / n * (fir ? 0.75 : 0.52) * glow_, mass);
-    if (n > 0.0 && stout > n * 0.5) {      // a cactus: round, with ribs and pale spines in tufts
-      float round2 = smoothstep(0.42 - aa, 0.42 + aa, what.b / max(0.01, what.b + open + what.a)), wave_ = sin(p.x * 4.2 + noise(p * 0.25)), tuft = length(fract(vec2(p.x * 0.669, p.y * 0.55 + floor(p.x * 0.669) * 0.5)) - 0.5);
-      c = mix(c, sum / n * (1.0 + lit * 0.75 - 0.16 * inside + wave_ * 0.16) * (sky * (0.62 + 0.38 * sun) + lamp) + vec3(0.50, 0.46, 0.34) * smoothstep(0.17, 0.03, tuft) * sky * 0.8, round2); cover = 0.0;
-    }
+    // Small feathered leaves are loose: between them one sees more leaves, paler, and the sky; never a dark cloud.
+    if (fans > n * 0.4 && n > 0.0) { float tuft = noise(p * 2.1 + 4.0) * 0.55 + noise(p * 4.7) * 0.45; mass *= smoothstep(0.34, 0.60, tuft + inside * 0.26 - 0.06); c = mix(c, sum / n * (0.62 + 0.34 * tuft) * glow_, mass * 0.92); }
+    else if (n > 0.0) c = mix(c, sum / n * (fir ? 0.75 : 0.52) * glow_, mass);
+    if (stout > 0.0) { vec4 body4 = cactus_(p, sum / max(n, 1.0), sunAt, sky * (0.62 + 0.38 * sun) + lamp, aa); c = mix(c, body4.rgb * wet, body4.a); cover = 0.0; }
     c = mix(c, leaf * glow_ + vec3(0.05, 0.06, 0.02) * max(lit, 0.0) * sky, cover);
   }
 

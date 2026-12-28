@@ -190,11 +190,12 @@ fn cactus_tip(s World, k int, p Plant, f Flora, t Tip) bool {
 		if in_bloom(s, f) { flower(s, k, p, x, int(t.y), 0, "botao") }
 		return true
 	}
-	// One joint for each tip: its middle line, three cells wide.
+	// One flat joint for each tip, an oval: narrow at both ends, three or five cells wide.
 	long := max(3, h / 3)
 	for q in 0..long {
-		for d in [0, -1, 1] {
+		for d in [0, -1, 1, -2, 2] {
 			if (q == 0 || q == long - 1 && long > 3) && d != 0 { continue }
+			if abs(d) == 2 && (long < 5 || q < 2 || q == long - 1) { continue }
 			grow_cell(s, k, p, int(t.x) + d, int(t.y), M_CAULE)
 		}
 		t.x += fast_sin(t.a)
