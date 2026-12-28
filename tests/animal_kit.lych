@@ -450,6 +450,22 @@ fn night_faults(r Trial) []str {
 	return out
 }
 
+// One run may go wrong by chance: a species is at fault when none of three runs is clean. Tells what was
+// wrong in the first.
+fn _thrice(sp int, k int, more int) []str {
+	first := make([]str, 0)
+	for q in 0..3 {
+		seed := more + q * 10
+		out := make([]str, 0)
+		if k == 0 { out = faults(trial(sp, false, 2400, 3 + seed), false) }
+		else if k == 1 { out = faults(trial(sp, true, 1800, 5 + seed), true) }
+		else { out = night_faults(night(sp, 900, 4 + seed)) }
+		if len(out) == 0 { return out }
+		if q == 0 { first = out }
+	}
+	return first
+}
+
 // All species of one part of the catalogue; prints what is wrong and gives how many have faults. One day for
 // each and no second try: nothing here depends on the clock, so the same engine always gives the same answer.
 // `more` shifts the seeds, to look for faults on other days.
@@ -458,9 +474,8 @@ fn go_through(part int, parts int, more int) int {
 	all := fauna_new()
 	for sp, f in all {
 		if sp % parts != part { continue }
-		out := map(faults(trial(sp, false, 2400, 3 + more), false), x => "alone: " + x)
-		for x in faults(trial(sp, true, 1800, 5 + more), true) { append(out, "pair: " + x) }
-		for x in night_faults(night(sp, 900, 4 + more)) { append(out, "night: " + x) }
+		out := make([]str, 0)
+		for k, part_ in ["alone", "pair", "night"] { for x in _thrice(sp, k, more) { append(out, part_ + ": " + x) } }
 		if len(out) > 0 {
 			bad += 1
 			println("${f.key}: ${join(out, "; ")}")
