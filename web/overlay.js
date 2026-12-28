@@ -38,7 +38,7 @@ export function makeOverlay(canvas, plants, under_) {
       const speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, gap / 16);
       if (f.steps !== 0) { if (Math.abs(x - a.x) > 0.01) a.run = Math.sign(x - a.x); a.want = clamp(speed / (0.02 * size + 0.02), 0, 1); a.tilt = clamp((y - a.y) / (Math.abs(x - a.x) + 0.06) * 0.5, -0.5, 0.5) * Math.min(1, speed * 14); }
       if (state === 2 && a.state !== 2 && old) a.bolt = 1;      // the start of a flight: one hard bend
-      Object.assign(a, { hungry: mood & 1, keen: mood & 2, hooked: mood & 4, gasps: mood & 8, x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age, stuck: does === 11, sings: does === 10, inside: does === 12, load: load || 0 });
+      Object.assign(a, { hungry: mood & 1, keen: mood & 2, hooked: mood & 4, gasps: mood & 8, angry: mood & 16, hides: mood & 32, x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age, stuck: does === 11, sings: does === 10, inside: does === 12, load: load || 0 });
       const s = catalog.animals[sp] || { shape: "bug" };
       a.shape = s.birth === "m" && age < 0.15 && state !== 5 ? youngShape(s.shape, under(x, y)) : s.shape; stance(a, s, a.shape, cell);
       if (!a.hang && !a.flying && !a.water && (a.state === 4 && s.group === "ar" || size < 5 && s.group !== "solo" && !(a.want > 0.05) && cell(x, y + size * 0.3 + 1.5) === 5)) { if (!a.seat || a.seat.x !== a.x || a.seat.n !== plants.list) a.seat = { x: a.x, n: plants.list, at: plants.list ? perch(plants.list, a) : null }; if (a.seat.at) a.foot = a.seat.at[1]; } else a.seat = null;

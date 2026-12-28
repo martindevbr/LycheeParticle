@@ -43,6 +43,7 @@ webs     [[x0, y0, x1, y1, kind, age, hurt], ...]   from hold to hold; kind 0 or
 nests    [[x, y, kind, species, stock], ...]   one for each species; 1 combs under a branch, 2 paper ball under a branch, 3 hollow trunk with a
          wax tube, 4 hole in the ground, 5 hill of ants; x, y: the entrance; stock: honey up to 20, crumbs up to 40
          mood: 1 hungry + 2 after food or bait that was given + 4 on the hook + 8 without air in the water
+         + 16 threatens or fights + 32 hides
 hook     null, or [x, y, id of the fish on it or 0, pull 0..1]
 bodies   [[kind, x, y, r, angle, half length, half height (0 for a ball), id, id of the one it is tied to or 0], ...]
 ties     [[x0, y0, x1, y1, joint, kind of body], ...]   0 rope or chain, 1 hinge (nothing to draw), 2 spring, 3 rope of a pulley

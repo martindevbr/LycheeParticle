@@ -1,0 +1,112 @@
+// Bad places are left and not entered, the small ones hide, males fight for their place, bands drive a hunter off.
+import "animal_kit.lych"
+import "../src/life/wits.lych"
+import "../src/phys/fall.lych"
+
+fn _calm(s World, sp int) {
+	f := s.fauna[sp]
+	s.base_temp = clampf(22.0, f.cold + 4.0, f.hot - 4.0)
+	for i in 0..s.n { s.t[i] = s.base_temp }
+	s.time = noon_of(f)
+	s.run_time = false
+	settle(s)
+	s.sealed = true
+}
+
+fn _kind(key str) int {
+	for sp, f in fauna_new() { if f.key == key { return sp } }
+	assert false
+	return 0
+}
+
+fn _fed(s World, sp int, x float, y float) Animal {
+	a := place(s, sp, x)
+	if y > 0.0 { a.y = y
+		a.ty = y }
+	a.e = 0.95
+	a.full = true
+	a.thirst = 0.0
+	a.cool = 100000
+	return a
+}
+
+test "fishes leave poisoned water and stay out of it" {
+	s := tank(4)
+	sp := _kind("lambari")
+	_calm(s, sp)
+	for k in 0..8 { _fed(s, sp, 40.0 + float(k) * 3.0, 50.0) }
+	inside := 0
+	for t in 0..900 {
+		for c in 0..s.cn { if c % s.cw < 18 { s.tox[c] = 0.5 } else { s.tox[c] = 0.0 } }
+		for a in s.animals { a.hp = 1.0 }
+		pass_tick(s)
+		if t >= 500 { for a in s.animals { if a.x < 70.0 { inside += 1 } } }
+	}
+	println("in the poison ${inside} of ${400 * 8}")
+	assert inside < 320
+}
+
+test "a place where one was killed is shunned, and forgotten in time" {
+	s := tank(4)
+	dread_at(s, 60.0, 40.0, 0.6)
+	c := chunk_of(s, 40 * s.w + 60)
+	assert s.dread[c] > 0.5
+	for t in 1..6000 {
+		s.tick = t * 2
+		dread_step(s)
+	}
+	assert s.dread[c] < 0.1
+}
+
+test "two males fight for the place and one of them leaves" {
+	seen := 0
+	for seed in 1..5 {
+		s := tank(seed)
+		sp := _kind("palhaco")
+		_calm(s, sp)
+		a := _fed(s, sp, 70.0, 50.0)
+		b := _fed(s, sp, 74.0, 50.0)
+		a.sex = 1
+		b.sex = 1
+		b.size = a.size
+		a.age = int(s.fauna[sp].life * 7200.0 * 0.4)
+		b.age = a.age
+		fought := false
+		far := 0.0
+		for t in 0..500 {
+			pass_tick(s)
+			if a.rival > 0 && b.rival > 0 { fought = true }
+			if fought && a.rival == 0 { far = max(far, abs(a.x - b.x)) }
+		}
+		if fought && far > 20.0 { seen += 1 }
+		assert a.hp > 0.3 && b.hp > 0.3
+	}
+	println("fights seen ${seen} of 4")
+	assert seen >= 2
+}
+
+test "a small fish hides among plants and stones" {
+	n := 0
+	for seed in 1..6 {
+		s := tank(seed)
+		sp := _kind("palhaco")
+		_calm(s, sp)
+		hold_all(s)
+		// A cleft between two slabs.
+		for y in [44, 45, 53, 54] { for x in 84..100 {
+			put(s, y * s.w + x, M_GRANITO, 20.0)
+			s.held[y * s.w + x] = 1
+		} }
+		a := _fed(s, sp, 78.0, 48.0)
+		a.sex = 0
+		h := a.home_x
+		for t in 0..30 {
+			if to_cover(s, a, s.fauna[sp], 60.0, 48.0) { n += 1
+				break }
+		}
+		if a.hide > 0 { assert cover_at(s, a.tx, a.ty, 5.0) >= 3 && a.tx > 60.0 }
+		assert h == a.home_x
+	}
+	println("hid ${n} of 5")
+	assert n >= 3
+}

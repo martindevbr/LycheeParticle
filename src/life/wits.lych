@@ -1,0 +1,381 @@
+// What an animal knows of its place and of the others: where it is bad to be and where it is safe, who is
+// stronger, who hunts at its side. mind.lych asks here before it decides.
+import "../chem/stain.lych"
+import "../core/world.lych"
+import "body.lych"
+import "feed.lych"
+import "limbs.lych"
+import "species.lych"
+
+const TRUCE = 3000           // ticks after a quarrel before the next
+const BOUT = 100             // ticks of a quarrel
+const MOB = 2.4              // so many times heavier must a band be than the hunter it turns on
+
+// ---- places ----
+
+fn dread_ready(s World) { if len(s.dread) != s.cn { s.dread = make([]float, s.cn) } }
+
+// Somebody died or was hurt here: the place is shunned for a while.
+fn dread_at(s World, x float, y float, much float) {
+	dread_ready(s)
+	cx := clampi(int(x) >> 2, 0, s.cw - 1)
+	cy := clampi(int(y) >> 2, 0, s.ch - 1)
+	for yy in max(0, cy - 2)..min(s.ch, cy + 3) { for xx in max(0, cx - 3)..min(s.cw, cx + 4) {
+		k := 1.0 - (abs(float(xx - cx)) * 0.2 + abs(float(yy - cy)) * 0.25)
+		if k > 0.0 { s.dread[yy * s.cw + xx] = min(1.0, s.dread[yy * s.cw + xx] + much * k) }
+	} }
+}
+
+fn dread_step(s World) {
+	if s.tick % 120 != 0 || len(s.dread) != s.cn { return }
+	for c, x in s.dread { if x > 0.0 { if x < 0.02 { s.dread[c] = 0.0 } else { s.dread[c] = x * 0.95 } } }
+}
+
+// How bad a place is for its body, as far as it can feel it: heat, smoke, poison, foul or salt water, no air.
+// 0 is good, from 0.5 on it hurts. Rays are not felt.
+fn harm_at(s World, f Fauna, x float, y float) float {
+	i := cell_at(s, x, y)
+	c := chunk_of(s, i)
+	bad := s.tox[c] * 1.25
+	t := s.t[i]
+	if t > f.hot { bad += (t - f.hot) * 0.045 }
+	if t < f.cold { bad += min(0.45, (f.cold - t) * 0.03) }
+	if s.m[i] == M_FUMACA || s.m[i] == M_FOGO { bad += 0.6 }
+	if f.mode == SWIM {
+		bad += max(0.0, 0.45 - s.o2[c]) * 1.6 + max(0.0, abs(s.ph_c[c] - 7.2) - 1.5) * 0.4
+		if len(s.silt) == s.cn { bad += max(0.0, s.silt[c] - 0.2) * 2.0 + water_harm(s, c, f.key) * 40.0 }
+	}
+	else if s.co2[c] > 4.0 { bad += (s.co2[c] - 4.0) * 0.2 }
+	return bad
+}
+
+// Who hunts big things does not mind that somebody died.
+fn _shy(f Fauna) bool { return len(f.prey) == 0 || f.size < 7.0 }
+
+fn _worth(s World, a Animal, f Fauna, x float, y float) float {
+	v := harm_at(s, f, x, y)
+	if len(s.dread) == s.cn && _shy(f) { v += s.dread[chunk_of(s, cell_at(s, x, y))] * 0.8 }
+	return v
+}
+
+// The best place it can get to from here, when that is much better than where it is.
+fn better_place(s World, a Animal, f Fauna) bool {
+	mode := mode_of(s, a)
+	here := _worth(s, a, f, a.x, a.y)
+	best := here - 0.12
+	found := false
+	r := f.sight * a.sight
+	for q in 0..18 {
+		d := r * (0.35 + float(q % 3) * 0.4)
+		x := a.x + between(s, 0.5, 1.0) * d * float(1 - q % 2 * 2)
+		y := a.y
+		if mode != WALK { y += between(s, -0.7, 0.7) * d }
+		if x < 8.0 || x > float(s.w) - 8.0 || y < 4.0 || y > float(s.h) - 5.0 { continue }
+		if mode == WALK {
+			if s.ph[cell_at(s, x, y)] == LIQUID && f.home != 'B' && f.home != 'W' { continue }
+		}
+		else if !clear_way(s, a.x, a.y, x, y, mode == SWIM) { continue }
+		v := _worth(s, a, f, x, y) + d * 0.0008
+		if v >= best { continue }
+		best = v
+		a.tx = x
+		a.ty = y
+		found = true
+	}
+	return found
+}
+
+// It was going somewhere: not into a place that is worse than this one, unless hunger is stronger.
+fn look_ahead(s World, a Animal, f Fauna) {
+	mode := mode_of(s, a)
+	if a.state != 0 && a.state != 1 && a.state != 6 || a.act != ACT_GO && a.act != ACT_STILL || mode == BURROW || f.way == FIXED || f.house > 0 || f.weaves > 0 || hooked_now(s, a) { return }
+	dx := a.tx - a.x
+	dy := a.ty - a.y
+	d := sqrt(dx * dx + dy * dy)
+	here := _worth(s, a, f, a.x, a.y)
+	if d < 5.0 && here < 0.3 { return }
+	bear := here + 0.15
+	if a.state == 1 { bear += max(0.0, 0.5 - a.e) }
+	if a.state == 6 { bear += max(0.0, a.thirst - 0.5) }
+	bear = max(bear, 0.3)
+	reach := min(d, 26.0) / max(1.0, d)
+	ahead := max(_worth(s, a, f, a.x + dx * reach * 0.5, a.y + dy * reach * 0.5), _worth(s, a, f, a.x + dx * reach, a.y + dy * reach))
+	if ahead <= bear && here < 0.4 { return }
+	a.aim = 0
+	a.prey = 0
+	a.state = 0
+	if better_place(s, a, f) {
+		if a.act == ACT_STILL { a.act = ACT_GO }
+		a.think = 24
+		if ahead > bear { say(s, "evita" + f.key, "${f.name} percebeu um lugar ruim e deu meia-volta.") }
+		return
+	}
+	// Nowhere better: it stays this side of it.
+	if ahead > bear {
+		a.tx = clampf(a.x - dx / max(1.0, d) * 14.0, 8.0, float(s.w) - 8.0)
+		a.ty = a.y
+		a.think = 20
+	}
+}
+
+fn hooked_now(s World, a Animal) bool { return s.hook.on && s.hook.fish == a.id }
+
+// How well a place hides a body of that size: plants and stones around it, 0 to 8.
+fn cover_at(s World, x float, y float, size float) int {
+	r := size * 0.6 + 2.0
+	n := 0
+	for p in [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]] {
+		q := cell_at(s, x + p[0] * r, y + p[1] * r)
+		if s.ph[q] == RIGID && s.m[q] != M_PAREDE { n += 1 }
+	}
+	return n
+}
+
+// A small one runs for cover: among plants, behind a stone, never past the hunter.
+fn to_cover(s World, a Animal, f Fauna, px float, py float) bool {
+	mode := mode_of(s, a)
+	if mode != SWIM && mode != WALK || f.size > 12.0 || a.hide > s.tick { return a.hide > s.tick }
+	most := 0
+	r := f.sight * a.sight
+	for q in 0..16 {
+		x := a.x + between(s, -r, r)
+		y := a.y
+		if mode == SWIM { y += between(s, -r, r) * 0.7 }
+		else if f.climbs { y -= between(s, 0.0, r * 0.4) }
+		if x < 8.0 || x > float(s.w) - 8.0 || y < 4.0 || y > float(s.h) - 5.0 { continue }
+		// The hunter must have further to go than it has.
+		if abs(x - a.x) + abs(y - a.y) > (abs(x - px) + abs(y - py)) * 0.8 { continue }
+		if mode == SWIM && (!wet_cell(s, cell_at(s, x, y)) || !clear_way(s, a.x, a.y, x, y, true)) { continue }
+		if mode == WALK && s.ph[cell_at(s, x, y)] == LIQUID { continue }
+		n := cover_at(s, x, y, length(s, a))
+		if n < 3 || n <= most || harm_at(s, f, x, y) > 0.3 { continue }
+		most = n
+		a.tx = x
+		a.ty = y
+	}
+	if most == 0 { return false }
+	a.hide = s.tick + 360
+	say(s, "abrigo" + f.key, "${f.name} viu perigo e correu para se esconder.")
+	return true
+}
+
+fn is_hidden(s World, a Animal) bool { return a.hide > s.tick && abs(a.x - a.tx) + abs(a.y - a.ty) < 4.0 }
+
+// ---- the others ----
+
+// The band turns on the hunter when together they are much heavier than it: birds, cattle, wild pigs.
+fn mob(s World, a Animal, f Fauna, o Animal) bool {
+	mode := mode_of(s, a)
+	if !f.social || f.size < 4.0 || mode != WALK && mode != FLY || f.house > 0 || a.hp < 0.5 || a.e < 0.3 || age01(s, a) < YOUNG { return false }
+	if s.fauna[o.sp].mode == SWIM || abs(o.y - a.y) > f.size * 2.0 + 10.0 { return false }
+	weight := 0.0
+	n := 0
+	for b in s.animals { if b.sp == a.sp && b.state != 5 && b.state != 4 && age01(s, b) >= YOUNG && abs(b.x - o.x) < 45.0 && abs(b.y - o.y) < 30.0 {
+		weight += length(s, b)
+		n += 1
+	} }
+	if n < 3 || weight < length(s, o) * MOB { return false }
+	a.state = 0
+	a.prey = 0
+	a.aim = 0
+	a.angry = s.tick + 50
+	a.act = ACT_GO
+	a.tx = o.x
+	a.ty = o.y
+	a.think = 12
+	if abs(o.x - a.x) + abs(o.y - a.y) < f.size + length(s, o) * 0.6 + 6.0 {
+		drive_off(s, o, a.x)
+		if rnd(s) & 3 == 0 { o.hp -= 0.03 }
+		say(s, "bando" + f.key, "O bando de ${lower(f.name)} se juntou e expulsou ${lower(s.fauna[o.sp].name)}.")
+	}
+	return true
+}
+
+fn drive_off(s World, o Animal, from float) {
+	k := 1.0
+	if o.x < from { k = -1.0 }
+	o.state = 2
+	o.fear = 280
+	o.hunt = -400
+	o.prey = 0
+	o.aim = 0
+	o.angry = 0
+	if o.act != ACT_AIR && o.act != ACT_STUCK { o.act = ACT_GO
+		o.wait = 0 }
+	o.tx = clampf(o.x + k * 60.0, 8.0, float(s.w) - 8.0)
+	o.ty = o.y
+	o.think = 40
+}
+
+// What counts in a fight: size, health, food, and whose place it is.
+fn strength(s World, a Animal) float {
+	k := length(s, a) * a.hp * (0.6 + 0.4 * a.e)
+	if abs(a.x - a.home_x) < 30.0 { k = k * 1.15 }
+	if a.sick > 0 { k = k * 0.7 }
+	return k
+}
+
+// Two males of a kind that lives alone, or any two in the season of mating: they size each other up. The much
+// weaker one goes at once, equals fight.
+fn quarrel(s World, a Animal, f Fauna) bool {
+	if a.rival > 0 {
+		if !has(s.by_id, a.rival) || a.angry <= s.tick {
+			a.rival = 0
+			return false
+		}
+		return _bout(s, a, f, s.by_id[a.rival])
+	}
+	if !_touchy(s, a, f) { return false }
+	near := f.size * 2.2 + 3.0
+	for o in s.animals {
+		if o.sp != a.sp || o.id == a.id || abs(o.x - a.x) > near || abs(o.y - a.y) > f.size + 3.0 || !_touchy(s, o, f) || o.rival > 0 { continue }
+		a.truce = s.tick + TRUCE
+		o.truce = s.tick + TRUCE
+		mine := strength(s, a)
+		his := strength(s, o)
+		if mine > his * 1.3 || his > mine * 1.3 {
+			weak := a
+			strong := o
+			if mine > his { weak = o
+				strong = a }
+			strong.angry = s.tick + 40
+			drive_off(s, weak, strong.x)
+			say(s, "cede" + f.key, "${f.name}: o menor mediu o rival e preferiu ir embora.")
+			return weak.id == a.id
+		}
+		for p in [a, o] {
+			p.angry = s.tick + BOUT
+			p.state = 0
+			p.prey = 0
+			p.aim = 0
+			p.act = ACT_GO
+		}
+		a.rival = o.id
+		o.rival = a.id
+		say(s, "briga" + f.key, "Dois machos de ${lower(f.name)} disputam o território.")
+		return _bout(s, a, f, o)
+	}
+	return false
+}
+
+fn _touchy(s World, a Animal, f Fauna) bool {
+	if a.sex != 1 || f.both || f.size < 3.5 || f.house > 0 || f.weaves > 0 || f.way == FIXED || f.way == PULSE || a.truce > s.tick { return false }
+	if f.mode != WALK && f.mode != SWIM || f.social && (f.season > 3 || f.season != s.season) { return false }
+	if a.state > 1 || a.act != ACT_GO && a.act != ACT_STILL || a.e < 0.35 || a.hp < 0.5 || a.fear > 0 || a.sick > 0 { return false }
+	return age01(s, a) > YOUNG
+}
+
+// Face to face, with a push now and then; at the end the weaker one leaves.
+fn _bout(s World, a Animal, f Fauna, o Animal) bool {
+	a.state = 0
+	a.think = 8
+	side := 1.0
+	if a.x < o.x || a.x == o.x && a.id < o.id { side = -1.0 }
+	gap := (length(s, a) + length(s, o)) * 0.42
+	if (s.tick / 24 + a.id) % 3 == 0 { gap = gap * 0.5 }      // the push
+	a.tx = clampf(o.x + side * gap, 6.0, float(s.w) - 6.0)
+	a.ty = o.y
+	a.act = ACT_GO
+	a.e -= 0.0008
+	if a.angry - s.tick > 14 { return true }
+	loser := a
+	winner := o
+	if strength(s, a) * between(s, 0.8, 1.2) > strength(s, o) { loser = o
+		winner = a }
+	a.rival = 0
+	o.rival = 0
+	winner.angry = 0
+	winner.home_x = winner.x
+	if loser.hp > 0.35 { loser.hp -= 0.08 }
+	drive_off(s, loser, winner.x)
+	loser.home_x = loser.tx
+	return true
+}
+
+// Herds on land: who has come away from the others goes back to them.
+fn with_herd(s World, a Animal, f Fauna) bool {
+	if !f.social || f.size < 4.0 || f.house > 0 || mode_of(s, a) != WALK || a.act != ACT_GO { return false }
+	mx := 0.0
+	n := 0
+	for o in s.animals {
+		if o.sp != a.sp || o.id == a.id || o.state == 5 || abs(o.x - a.x) > f.sight * 3.5 || abs(o.y - a.y) > 40.0 { continue }
+		mx += o.x
+		n += 1
+		if n > 12 { break }
+	}
+	if n < 2 { return false }
+	mx = mx / float(n)
+	if abs(mx - a.x) < f.size * (2.0 + float(n) * 0.5) { return false }
+	x := mx + between(s, -1.0, 1.0) * f.size * 2.0
+	if s.ph[cell_at(s, x, a.y)] == LIQUID && f.home != 'B' && f.home != 'W' { return false }
+	a.tx = clampf(x, 8.0, float(s.w) - 8.0)
+	a.ty = a.y
+	a.home_x = a.tx
+	return true
+}
+
+// Flocks: who is on the wing goes the way the others of its kind go.
+fn with_flock(s World, a Animal, f Fauna) bool {
+	if !f.social || f.size < 3.0 || f.house > 0 { return false }
+	for o in s.animals {
+		if o.sp != a.sp || o.id >= a.id || o.ground || o.state > 1 || o.act != ACT_GO || abs(o.x - a.x) > f.sight * 2.5 || abs(o.y - a.y) > f.sight * 1.5 { continue }
+		x := o.tx - float(o.dir) * f.size * between(s, 0.8, 2.0)
+		y := o.ty + float(a.id % 5 - 2) * f.size * 0.6
+		if x < 12.0 || x > float(s.w) - 12.0 || y < 8.0 || !clear_way(s, a.x, a.y, x, y, false) { continue }
+		a.tx = x
+		a.ty = y
+		return true
+	}
+	return false
+}
+
+// A small fish alone joins the school of another kind of its size.
+fn other_school(s World, a Animal, f Fauna) bool {
+	if len(f.prey) > 0 && f.size > 9.0 { return false }
+	mx := 0.0
+	my := 0.0
+	n := 0
+	for o in s.animals {
+		g := s.fauna[o.sp]
+		if o.sp == a.sp || o.state > 1 || !g.social || g.mode != SWIM || g.floor || g.size > f.size * 1.6 || g.size < f.size * 0.6 || abs(o.x - a.x) > f.sight * 2.0 || abs(o.y - a.y) > f.sight * 1.5 { continue }
+		if index_in(g.prey, a.sp) >= 0 || index_in(f.prey, o.sp) >= 0 { continue }
+		mx += o.x + float(o.dir) * f.sight * 0.5
+		my += o.y
+		n += 1
+		if n > 12 { break }
+	}
+	if n < 3 { return false }
+	x := clampf(mx / float(n) + between(s, -f.size, f.size) * 1.5, 12.0, float(s.w) - 12.0)
+	y := my / float(n) + between(s, -f.size, f.size)
+	if !clear_way(s, a.x, a.y, x, y, true) { return false }
+	a.tx = x
+	a.ty = y
+	return true
+}
+
+// A pack: one joins the hunt of its mates, and comes from the side where nobody is.
+fn join_hunt(s World, a Animal, f Fauna) bool {
+	if !f.social || len(f.prey) == 0 || a.prey > 0 || a.hunt < 0 || f.house > 0 { return false }
+	for o in s.animals {
+		if o.sp != a.sp || o.id == a.id || o.prey == 0 || o.state != 1 || abs(o.x - a.x) > f.sight * 2.0 || abs(o.y - a.y) > f.sight || !has(s.by_id, o.prey) { continue }
+		q := s.by_id[o.prey]
+		if q.hp <= 0.0 || abs(q.x - a.x) > f.sight * 1.4 || s.fauna[q.sp].size < f.size * 0.6 { continue }
+		a.prey = q.id
+		a.state = 1
+		a.hunt = 1
+		say(s, "matilha" + f.key, "${f.name}: o grupo caça junto e cerca a presa.")
+		return true
+	}
+	return false
+}
+
+fn round_it(s World, a Animal, f Fauna, o Animal) {
+	if !f.social || f.mode == FLY || abs(o.x - a.x) < f.size * 1.5 + 4.0 { return }
+	for b in s.animals {
+		if b.sp != a.sp || b.id == a.id || b.prey != o.id || (b.x < o.x) != (a.x < o.x) || abs(b.x - o.x) >= abs(a.x - o.x) { continue }
+		k := 1.0
+		if a.x > o.x { k = -1.0 }
+		a.tx = clampf(o.x + k * (f.size * 2.0 + 5.0), 8.0, float(s.w) - 8.0)
+		return
+	}
+}

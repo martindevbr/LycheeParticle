@@ -17,6 +17,7 @@ import "plants.lych"
 import "../phys/chunks.lych"
 import "../phys/light.lych"
 import "../phys/air.lych"
+import "wits.lych"
 
 fn animals_step(s World) {
 	n := 0
@@ -24,7 +25,11 @@ fn animals_step(s World) {
 	for k in 0..most {
 		a := s.animals[k]
 		f := s.fauna[a.sp]
-		if a.hp > 0.0 && !live(s, a, f) { carcass(s, a, f, 1.0) }
+		if a.hp > 0.0 && !live(s, a, f) {
+			// Dead before its time: the others stay away from there.
+			if age01(s, a) < 0.9 && a.e > 0.05 && f.size > 3.0 { dread_at(s, a.x, a.y, 0.3) }
+			carcass(s, a, f, 1.0)
+		}
 		if a.hp > 0.0 {
 			a.think -= 1
 			if a.think <= 0 { think(s, a, f) }
@@ -42,6 +47,7 @@ fn animals_step(s World) {
 	while len(s.animals) > n { pop(s.animals) }
 	if s.hook.on || len(s.baits) > 0 { baits_step(s) }
 	if s.tick % 30 == 0 { count_animals(s) }
+	dread_step(s)
 	mend_halls(s)
 	if len(s.webs) > 0 { webs_step(s) }
 	if s.tick == 1 { first_nests(s) }

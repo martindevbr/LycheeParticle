@@ -6,6 +6,7 @@ import "body.lych"
 import "organs.lych"
 import "limbs.lych"
 import "bait.lych"
+import "wits.lych"
 
 // How much it likes item k of the menu.
 fn liking(a Animal, f Fauna, k int) float {
@@ -38,6 +39,7 @@ fn seek_food(s World, a Animal, f Fauna) bool {
 			if dx > see || dx < -see || dy > see || dy < -see || o.id == a.id { continue }
 			k := index_in(f.prey, o.sp)
 			if k < 0 { continue }
+			if o.hide > s.tick && abs(dx) + abs(dy) > f.size * 1.5 + 5.0 { continue }      // well hidden
 			// A fish gets an insect only from just above the water.
 			dry := f.mode == SWIM && s.ph[cell_at(s, o.x, o.y)] != LIQUID
 			top := 0.0
@@ -318,6 +320,8 @@ fn bite(s World, a Animal, f Fauna, size float) bool {
 	// Big prey fights back, a mother most of all.
 	if os > size * 1.3 && rnd(s) % 5 == 0 { a.hp -= 0.12 }
 	o.fear = 300
+	o.hide = 0
+	if os > 3.0 { dread_at(s, o.x, o.y, 0.35) }
 	if rndf(s) > 0.3 + 0.2 * size / os { o.hp -= 0.15
 		return true }
 	o.hp = -1.0

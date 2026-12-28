@@ -86,6 +86,10 @@ struct Animal {
 	turned int       // tick of its last turn, and how many short ones before it
 	turns int
 	keen int         // tick up to which it is after food that was given to it
+	hide int         // tick up to which it stays in its hiding place (tx, ty)
+	angry int        // tick up to which it threatens or fights
+	rival int        // id of the one it fights with
+	truce int        // tick up to which it fights with nobody
 }
 
 struct Web {
@@ -485,6 +489,7 @@ struct World {
 	silt []float     // part of its cells with something afloat, and with salt
 	brine []float
 	staining int     // steps for which it still runs
+	dread []float    // chunks: how much the animals shun this place, 0 to 1 (life/wits.lych)
 }
 
 fn world_new(w int, h int, seed int) World {

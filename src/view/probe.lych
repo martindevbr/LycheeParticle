@@ -159,6 +159,9 @@ fn _animal(s World, a Animal) str {
 	f := s.fauna[a.sp]
 	doing := ["andando", "procurando comida", "fugindo", "namorando", "dormindo", "dentro do ovo", "procurando água"][a.state]
 	if a.state == 1 && a.prey > 0 && has(s.by_id, a.prey) { doing = "caçando ${lower(s.fauna[s.by_id[a.prey].sp].name)}" }
+	if a.hide > s.tick { doing = "escondido" }
+	if a.angry > s.tick { doing = "ameaçando" }
+	if a.rival > 0 { doing = "brigando por território" }
 	if is_larva(s, a) && a.state != 5 { doing = "larva"
 		if a.state == 4 { doing = "em metamorfose" } }
 	sex := "fêmea"

@@ -13,15 +13,18 @@ import "webs.lych"
 import "colony.lych"
 import "burrow.lych"
 import "fly.lych"
+import "wits.lych"
 
 fn think(s World, a Animal, f Fauna) {
 	_decide(s, a, f)
+	if a.rival == 0 { look_ahead(s, a, f) }
 	_steady(s, a, f)
 }
 
 // Who has just turned round does not turn again for a mere whim: it goes on, or stops for a while first.
 fn _steady(s World, a Animal, f Fauna) {
 	since := s.tick - a.turned
+	if a.rival > 0 || a.angry > s.tick { return }
 	if since >= 220 || a.turned == 0 || a.state > 1 || a.prey > 0 || a.act != ACT_GO || a.load > 0 { return }
 	// To food it may turn once, and from the edge of the world always.
 	if a.state == 1 && (a.turns == 0 || f.way == CREEP) || a.x < 26.0 || a.x > float(s.w) - 26.0 || f.social && f.mode == SWIM { return }
@@ -74,6 +77,18 @@ fn _decide(s World, a Animal, f Fauna) {
 			a.wait = 0 }
 		return
 	}
+	if a.hide > s.tick {
+		// In its hiding place it does not move until all is quiet.
+		a.state = 0
+		if is_hidden(s, a) && a.e > 0.15 {
+			a.tx = a.x
+			a.ty = a.y
+			if mode == WALK { a.act = ACT_STILL
+				a.wait = 20 }
+			return
+		}
+		a.hide = 0
+	}
 	if a.state == 2 {
 		// Safe again: stops and looks round.
 		a.state = 0
@@ -81,6 +96,7 @@ fn _decide(s World, a Animal, f Fauna) {
 			a.wait = 40 }
 	}
 	if (a.act == ACT_EAT || a.act == ACT_BROOD) && a.wait > 0 { return }
+	if quarrel(s, a, f) { return }
 	if a.act == ACT_COURT {
 		if a.wait > 0 { return }
 		a.act = ACT_GO
@@ -153,6 +169,10 @@ fn _decide(s World, a Animal, f Fauna) {
 		}
 		if a.state == 1 && a.aim > 0 && a.act == ACT_GO && still_food(s, a, f) && rnd(s) % 20 != 0 { return }
 		if a.trail > 0.0 && f.way == TRAIL && a.e > 0.3 && _on_trail(s, a, f) { return }
+		if join_hunt(s, a, f) {
+			follow(s, a, s.by_id[a.prey])
+			return
+		}
 		if seek_food(s, a, f) {
 			// Who lies in wait lets it come near and does not move before.
 			if f.way == WAIT && a.prey > 0 && a.e > 0.2 {
@@ -177,7 +197,8 @@ fn _decide(s World, a Animal, f Fauna) {
 	a.aim = 0
 	if a.hunt > 0 { a.hunt = 0 }
 	if f.way == TRAIL && _on_trail(s, a, f) { return }
-	if f.social && mode == SWIM && !f.floor && _with_group(s, a, f) { return }
+	if f.social && mode == SWIM && !f.floor && (_with_group(s, a, f) || other_school(s, a, f)) { return }
+	if mode == WALK && with_herd(s, a, f) { return }
 	_wander(s, a, f, mode)
 }
 
@@ -238,6 +259,7 @@ fn follow(s World, a Animal, o Animal) {
 	a.state = 1
 	a.tx = clampf(o.x, 8.0, float(s.w) - 8.0)
 	a.ty = o.y
+	round_it(s, a, s.fauna[a.sp], o)
 }
 
 // A fish cannot leave the water, a land animal does not go in, nobody follows into the earth.
@@ -395,6 +417,13 @@ fn _danger(s World, a Animal, f Fauna) bool {
 	if a.state == 4 { see = see * 0.4 }
 	i := cell_at(s, a.x, a.y)
 	// Heat, smoke and poison.
+	bad := harm_at(s, f, a.x, a.y)
+	if bad > 0.5 && f.way != FIXED && f.mode != BURROW && better_place(s, a, f) {
+		a.state = 2
+		a.fear = 120
+		say(s, "fuga" + f.key, "${f.name} está saindo de um lugar que faz mal.")
+		return true
+	}
 	if s.t[i] > f.hot + 12.0 || s.m[i] == M_FUMACA || s.tox[chunk_of(s, i)] > 0.4 || f.mode == SWIM && len(s.silt) == s.cn && s.silt[chunk_of(s, i)] > 0.45 {
 		a.state = 2
 		a.fear = 120
@@ -407,6 +436,7 @@ fn _danger(s World, a Animal, f Fauna) bool {
 	near := see
 	px := 0.0
 	py := 0.0
+	who := 0
 	for o in s.animals {
 		dx := o.x - a.x
 		if dx > near || dx < -near || o.state == 5 || o.state == 4 { continue }
@@ -424,14 +454,25 @@ fn _danger(s World, a Animal, f Fauna) bool {
 			near = d
 			px = o.x
 			py = o.y
+			who = o.id
 		}
 	}
 	if near >= see {
 		if a.fear > 200 && a.state == 2 { return true }
 		return false
 	}
+	if has(s.by_id, who) && mob(s, a, f, s.by_id[who]) { return true }
+	// In its hiding place it sits tight until the hunter is upon it.
+	if is_hidden(s, a) && near > length(s, a) + 4.0 {
+		a.state = 2
+		a.tx = a.x
+		a.ty = a.y
+		a.fear = 200
+		return true
+	}
 	a.state = 2
 	a.fear = 260
+	a.rival = 0
 	k := 1.0
 	if px > a.x { k = -1.0 }
 	if a.x < 20.0 && k < 0.0 { k = 1.0 }
@@ -451,6 +492,8 @@ fn _danger(s World, a Animal, f Fauna) bool {
 	if f.mode == BURROW { a.ty = a.y + 8.0 }
 	school := f.social && f.mode == SWIM && !f.floor
 	if school { _dodge(a, px, py) }
+	else { a.hide = 0
+		to_cover(s, a, f, px, py) }
 	// The herd hears the alarm.
 	if f.social { for o in s.animals { if o.sp == a.sp && o.state != 5 && o.fear == 0 && abs(o.x - a.x) < 35.0 && abs(o.y - a.y) < 25.0 {
 		o.fear = 240
@@ -702,6 +745,7 @@ fn _keep_apart(s World, a Animal, f Fauna) bool {
 	for o in s.animals {
 		if o.id == a.id || (o.sp == a.sp && swims) || o.state == 5 || s.fauna[o.sp].mode != f.mode { continue }
 		room := (f.size + s.fauna[o.sp].size) * 0.6
+		if s.fauna[o.sp].size > f.size * 1.8 && len(s.fauna[o.sp].prey) > 0 { room = room * 1.8 }      // not near the big hunters
 		dx := a.x - o.x
 		dy := a.y - o.y
 		if abs(dx) > room || abs(dy) > room * 0.7 { continue }
@@ -851,6 +895,7 @@ fn _next_flower(s World, a Animal, f Fauna) bool {
 fn _open_air(s World, a Animal, f Fauna) {
 	r := f.sight
 	a.act = ACT_GO
+	if a.state == 0 && !a.ground && a.e > 0.4 && with_flock(s, a, f) { return }
 	if a.ground && a.state != 2 { a.vx = 0.0 }
 	for q in 0..14 {
 		x := a.x + between(s, -r * 0.4, r) * float(a.dir)
