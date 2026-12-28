@@ -60,7 +60,7 @@ export function makeAmbient() {
       if (c === 2) { o.rest = REST + 9; } else if (o.v > 0 && (c === 1 || c === 6)) { o.y = (Y + 0.4 | 0) - 0.4; if (o.v < 9) o.on = 1; else o.v *= -0.4; } else o.y = Y; return;
     } if (o.on) { o.rest += o.kind === FLAKE ? dt * 5 : dt; if (o.on === 2) { const y = face(s, o.x); if (y == null) { o.on = 0; return; } o.y = y; const x = o.x + wind * 0.35 * dt; if (face(s, x) != null) o.x = x; } else if (at(o.x, o.y + 0.5) === 0) o.on = 0; return; }
     const p = o.age * (o.kind === WING ? 9 : 2.1 + hash(o.seed) * 0.8) + o.seed, push = (wind + gust(o.x, t, wind)) * (o.kind === TUFT ? 2.6 : o.kind === FLAKE ? 1.6 : 1.9);
-    const vx = push + (o.kind === LEAF ? cos(p) * 2.6 : o.kind === PETAL ? cos(p) * 1.7 : o.kind === TUFT ? cos(p * 0.4) * 0.8 : cos(p * 0.5) * 0.6), vy = o.kind === LEAF ? 3.4 - abs(cos(p)) * 2 : o.kind === PETAL ? 2.1 - abs(cos(p)) : o.kind === WING ? 2.6 : o.kind === TUFT ? 0.45 + sin(p * 0.3) * 0.7 : 3.6 + hash(o.seed) * 2;
+    const vx = push + (o.kind === LEAF ? cos(p) * 8 : o.kind === PETAL ? cos(p) * 3 : o.kind === TUFT ? cos(p * 0.4) * 0.8 : cos(p * 0.5) * 0.6), vy = o.kind === LEAF ? 21 - abs(cos(p)) * 12 : o.kind === PETAL ? 11 - abs(cos(p)) * 5.5 : o.kind === WING ? 11 : o.kind === TUFT ? 0.9 + sin(p * 0.3) * 0.8 : 6 + hash(o.seed) * 3;
     const X = o.x + vx * dt, Y = o.y + vy * dt, wall = c => c === 1 || c === 6; if (!wall(at(X, o.y))) o.x = X; if (o.x < 0.5 || o.x > w - 0.5) { o.rest = REST + 9; return; }
     const c = at(o.x, Y), y = face(s, o.x); if (y != null && Y >= y && Y < y + 3) { o.on = 2; o.y = y; } else if (wall(c)) { o.on = 1; o.y = (Y | 0) - 0.02; } else if (c === 2 || c === 4) o.rest = REST + 9; else o.y = Y;
   }
