@@ -125,13 +125,19 @@ void main() {
   // A coral stands half before water and half before rock: one colour for the whole of it, by the water around it.
   float dip = wet; if (own.a > 0.0 && inside) dip = max(wet, smoothstep(0.04, 0.16, max(textureLod(uMask, p / uSize, 4.0).a, textureLod(uMask, (p - vec2(0.0, 12.0)) / uSize, 3.0).a)) * step(0.5, texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).x)); if (dip > wet) { float l5 = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).x; under = max(0.0, p.y - l5); if (under <= 0.0) dip = wet; }
   own.rgb = mix(own.rgb, own.rgb * vec3(0.62, 0.90, 1.06) + vec3(0.0, 0.03, 0.07) * own.a, dip * (0.35 + 0.45 * smoothstep(0.0, 90.0, under)) * (1.0 - 0.45 * uSea));
-  // what drifts in clear water: specks that sink, and here and there a string of bubbles
-  if (uFx > 0.5 && wet > 0.5 && uIndoor < 0.5) for (int n = 0; n < 2; n++) {
-    float f = float(n), cell_ = 26.0 - f * 9.0; vec2 q = vec2(k.x, -k.y) + vec2(uCam.x, uCam.y) * uZoom * (0.75 + f * 0.25) + vec2(sin(uTime * 0.23 + f) * 5.0, -uTime * (2.2 + f)); vec2 id = floor(q / cell_); float r = grain(id + f * 31.0); vec2 s = floor(fract(q / cell_) * cell_), spot = floor(vec2(grain(id + 3.0), grain(id + 7.0)) * (cell_ - 2.0));
-    if (r > 0.45 && s == spot) c += vec3(0.20, 0.34, 0.34) * (0.35 + 0.65 * fract(r * 37.0)) * (0.55 + 0.45 * uDay) * smoothstep(3.0, 14.0, under);
-    vec2 b = vec2(k.x, -k.y) + uCam * uZoom + vec2(0.0, uTime * (26.0 + f * 8.0)); float lane = floor(b.x / 90.0), ok = step(0.86, grain(vec2(lane, 5.0 + f))); b.x += floor(sin(b.y * 0.045 + lane) * 2.5); vec2 e = vec2(mod(b.x, 90.0) - 20.0 - 50.0 * grain(vec2(lane, 2.0)), mod(b.y, 23.0) - 11.0 + 8.0 * grain(vec2(lane, floor(b.y / 23.0)))); float l = length(floor(e) + 0.5), size = 1.0 + 1.7 * grain(vec2(floor(b.y / 23.0), lane));
-    if (ok > 0.5 && l < size && under > 4.0) c = mix(c, vec3(0.62, 0.92, 0.96), l > size - 1.1 ? 0.42 : 0.10);
-  }
+  // What drifts in clear water: specks that sink, and here and there a string of bubbles. Both have their place in the
+  // world, so they stay there when the view moves or comes nearer. The shape is measured from the middle of each.
+  if (uFx > 0.5 && wet > 0.5 && uIndoor < 0.5) { vec2 w6 = uCam + (vec2(floor(gl_FragCoord.x / uDot) + 0.5, uView.y - floor(gl_FragCoord.y / uDot) - 0.5) - uView * 0.5) / uZoom;
+  for (int n = 0; n < 2; n++) {
+    float f = float(n), cell_ = 8.0 - f * 2.5; vec2 q = w6 + vec2(sin(uTime * 0.23 + f) * 1.4, -uTime * (0.6 + f * 0.3)), id = floor(q / cell_), spot = (id + 0.1 + 0.8 * vec2(grain(id + 3.0), grain(id + 7.0))) * cell_, o = abs(q - spot) * uZoom; float r = grain(id + f * 31.0);
+    if (r > 0.45 && max(o.x, o.y) < 0.5) c += vec3(0.20, 0.34, 0.34) * (0.35 + 0.65 * fract(r * 37.0)) * (0.55 + 0.45 * uDay) * smoothstep(3.0, 14.0, under) * smoothstep(0.8, 2.4, uZoom);
+    float lane = floor(w6.x / 27.0 + f * 0.5); if (grain(vec2(lane, 5.0 + f)) < 0.84) continue; float rise = 5.0 + f * 1.5, row = floor((w6.y + uTime * rise) / 6.5);
+    for (int j = -1; j < 2; j++) {
+      float m = mod(row + float(j), 256.0), h = grain(vec2(m, lane + 11.0)), g = grain(vec2(m, lane + 47.0)); if (h < 0.3) continue;
+      vec2 mid = vec2((lane - f * 0.5 + 0.2 + 0.6 * grain(vec2(lane, 2.0))) * 27.0 + sin(uTime * 1.7 + g * 40.0) * 0.8, (row + float(j) + 0.5 + 0.5 * (g - 0.5)) * 6.5 - uTime * rise), e = floor((w6 - uCam) * uZoom + 0.01) - floor((mid - uCam) * uZoom); float big = floor((0.24 + 0.40 * g) * uZoom + 0.5), l = length(e), corner = -max(1.0, floor(big * 0.5));      // the middle is a dot: every ring is even
+      if (l < big + 0.35 && under > 4.0) c = mix(c, vec3(0.70, 0.94, 0.98), big < 1.5 ? (l < 0.5 ? 0.55 : 0.28) : max(abs(e.x - corner), abs(e.y - corner)) < max(0.5, big * 0.16) ? 0.85 : l > big - 0.42 - big * 0.02 ? 0.42 : 0.12);
+    }
+  } }
   c = c * (1.0 - own.a) + own.rgb;
   // light that came the long way round (glow.js), on what it meets and a little in the air
   if (uFx > 0.5) { vec3 come = textureLod(uGlowing, at, 0.0).rgb; c += (c * 6.0 + 0.10) * come / (1.0 + 0.8 * max(come.r, max(come.g, come.b))) * (1.0 - t.a) * (1.0 - 0.55 * uDay * (1.0 - uIndoor)); }

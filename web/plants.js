@@ -258,6 +258,9 @@ export function makePlants() {
     for (const b of air) {
       b.y -= ms * (0.009 + b.r * 0.022) * Math.min(1, b.age + 0.3); b.age = Math.min(1, b.age + ms / 200); if (b.x < left - 1 || b.x > right + 1 || b.y < top - 1 || b.y > bottom + 1) continue;
       const w1 = sin(t * 9 + b.seed), x = b.x + sin(b.y * 0.55 + b.seed * 3) * 0.45, y = b.y, rx = b.r * b.age * (1 + w1 * 0.09), ry = b.r * b.age * (1 - w1 * 0.09), l = light(x, y, true), k = Math.min(1, 0.35 + (l[0] + l[1] + l[2]) / 3 * 0.7);
+      const m = g.getTransform(), dots = m.a * rx; if (dots < 2.4) {      // few large dots make no ring: a small square with a bright corner
+        const s = Math.max(1, Math.round(dots * 1.7)), px = Math.round(m.a * x + m.e - s / 2), py = Math.round(m.d * y + m.f - s / 2); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(150,214,226,${0.75 * k})`; if (s > 2) { g.fillRect(px + 1, py, s - 2, s); g.fillRect(px, py + 1, s, s - 2); } else g.fillRect(px, py, s, s); if (s > 1) { g.fillStyle = `rgba(236,252,253,${k})`; g.fillRect(px + (s > 2 ? 1 : 0), py + (s > 2 ? 1 : 0), 1, 1); } g.setTransform(m); continue;
+      }
       if (b.r * z < 1.4) { g.fillStyle = `rgba(214,244,246,${0.6 * k})`; g.beginPath(); g.arc(x, y, b.r, 0, TAU); g.fill(); continue; }
       const f = g.createRadialGradient(x - rx * 0.2, y - ry * 0.25, 0, x, y, rx); f.addColorStop(0, `rgba(220,248,250,${0.10 * k})`); f.addColorStop(0.68, `rgba(190,236,240,${0.16 * k})`); f.addColorStop(0.9, `rgba(232,252,252,${0.72 * k})`); f.addColorStop(1, `rgba(232,252,252,${0.25 * k})`);
       g.fillStyle = f; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill();
