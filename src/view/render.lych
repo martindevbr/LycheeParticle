@@ -132,6 +132,43 @@ fn _clouded(s World, i int, c int) int {
 	return mix_color(c, dye, min(0.9, 1.0 - clear_ * clear_ * clear_))
 }
 
+// Rubble of many kinds is one mass to the eye: each grain takes on much of the colour of those round it.
+fn _blended(s World, i int, c int) int {
+	w := s.w
+	if i < 3 * w || i >= s.n - 3 * w { return c }
+	id := s.m[i]
+	if s.m[i - 1] == id && s.m[i + 1] == id && s.m[i - w] == id && s.m[i + w] == id { return c }
+	r := 0
+	g := 0
+	b := 0
+	n := 0
+	for d in [-1, 1, -w, w, -2, 2, -2 * w, 2 * w, -w - 1, w + 1, -w + 1, w - 1] {
+		j := i + d
+		if s.ph[j] != POWDER { continue }
+		o := s.mats.c_solid[s.m[j]]
+		r += o >> 16 & 255
+		g += o >> 8 & 255
+		b += o & 255
+		n += 1
+	}
+	if n < 3 { return c }
+	return mix_color(c, (r / n) << 16 | (g / n) << 8 | b / n, 0.72)
+}
+
+// Water or air shut in between grains is not seen as such: the colour of the wet or shaded grains round it. -1: no pore.
+fn _pore(s World, i int) int {
+	w := s.w
+	if i < 3 * w || i >= s.n - 3 * w || s.ph[i + w] != POWDER { return -1 }
+	n := 0
+	at := i + w
+	for d in [-1, 1, -w, -w - 1, w + 1, -w + 1, w - 1] { if s.ph[i + d] == POWDER { n += 1
+		at = i + d } }
+	if n < 4 || s.ph[i - w] != POWDER && s.ph[i - 2 * w] != POWDER && n < 5 { return -1 }
+	c := _blended(s, at, s.mats.c_solid[s.m[at]])
+	if s.ph[i] == LIQUID { return mix_color(c, 0x14202a, 0.30) }
+	return mix_color(c, 0x100c0a, 0.16)
+}
+
 fn clear_list(a []int) { while len(a) > 0 { pop(a) } }
 
 fn _block_of(s World, i int) int { return min(i / s.w >> 4, s.bh - 1) * s.bw + min(i % s.w >> 4, s.bw - 1) }
@@ -151,6 +188,16 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 		o := i * 4
 		id := m[i]
 		t := s.t[i]
+		if (id == M_AR || id == M_AGUA && s.ph[i] == LIQUID) && t < 500.0 {
+			c := _pore(s, i)
+			if c >= 0 {
+				pix[o] = byte(c >> 16 & 255)
+				pix[o + 1] = byte(c >> 8 & 255)
+				pix[o + 2] = byte(c & 255)
+				pix[o + 3] = byte(CLASS_SOLID << 5 | 1)
+				continue
+			}
+		}
 		if id == M_AR {
 			if t > 700.0 {      // air that glows
 				c := glow_color(t)
@@ -166,6 +213,7 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 		c := 0
 		class := CLASS_SOLID
 		extra := 0
+		rubble := false
 		if p == GAS {
 			class = CLASS_GAS
 			c = q.c_gas[id]
@@ -213,12 +261,14 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 			if p == POWDER {
 				extra = 1
 				if id == M_CASCALHO { extra = 5 }
+				rubble = true
 			} else if q.fl[id] & F_METAL != 0 { extra = 2 }
 			c = color_of(s, i, -1)
 			if c < 0 {
 				c = q.c_solid[id]
 				if is_plant(id) { c = plant_color(s, i, id) }
 			}
+			if rubble && t < 500.0 { c = _blended(s, i, c) }
 			if id == M_CORAL && p == RIGID { extra = 3 }
 			if is_plant(id) && p == RIGID && id != M_RAIZ && id != M_CORAL {
 				class = CLASS_LEAF
