@@ -9,7 +9,7 @@ fn ambient(s World, y int) float {
 	day := sin_day(s) * 5.0
 	cold := float_of(s.season == 3) * 14.0 + float_of(s.season == 2) * 5.0 + float_of(s.season == 0) * 3.0
 	high := (1.0 - float(y) / float(s.h)) * 10.0
-	return s.base_temp + day - cold * s.swing - high + 4.0
+	return s.base_temp - s.haze * 9.0 + day - cold * s.swing - high + 4.0
 }
 
 fn float_of(b bool) float {

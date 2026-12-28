@@ -450,6 +450,8 @@ fn _danger(s World, a Animal, f Fauna) bool {
 		// One that is full or after something else can come closer.
 		d := abs(dx) + abs(dy)
 		if o.e > 0.72 && o.prey != a.id { d = d * 2.5 }
+		// A jumping spider creeps up so slowly that it is hardly seen before it leaps.
+		else if g.way == JUMP && g.shape == "spider" && o.act != ACT_AIR { d = d * 5.0 }
 		if d < near {
 			near = d
 			px = o.x

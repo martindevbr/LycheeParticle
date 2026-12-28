@@ -90,6 +90,11 @@ struct Animal {
 	angry int        // tick up to which it threatens or fights
 	rival int        // id of the one it fights with
 	truce int        // tick up to which it fights with nobody
+	dose float       // of rays, adds up (life/genes.lych)
+	hot float        // radioactive dust in its body
+	coat int         // gene: 0 as all, 1 white, 2 dark, 3 golden
+	tough float      // gene: how well it bears rays
+	sire []float     // of the father: coat, tough, dose
 }
 
 struct Web {
@@ -181,6 +186,8 @@ struct Plant {
 	metal float
 	hunger float     // lack of nutrients, 0..1
 	done bool        // full size
+	dose float       // of rays
+	odd int          // colour of its leaves + 1 when a gene is broken
 }
 
 struct Ray {
@@ -489,6 +496,10 @@ struct World {
 	silt []float     // part of its cells with something afloat, and with salt
 	brine []float
 	staining int     // steps for which it still runs
+	fallout []float  // radioactive dust of a chunk (phys/fallout.lych)
+	dusty int        // ticks for which it is still looked after
+	haze float       // smoke high up, 0 to 1
+	mutants int
 	dread []float    // chunks: how much the animals shun this place, 0 to 1 (life/wits.lych)
 }
 
@@ -503,7 +514,7 @@ fn world_new(w int, h int, seed int) World {
 		m: make([]int, n), t: make([]float, n, 22.0), ph: make([]int, n, GAS), ax: make([]int, n), v: make([]int, n), el: make([]int, n, -99), mv: make([]int, n, -1),
 		p: make([]float, cn), vx: make([]float, cn), vy: make([]float, cn), o2: make([]float, cn, 1.0), co2: make([]float, cn, 1.0),
 		hum: make([]float, cn, 0.2), nut: make([]float, cn), org: make([]float, cn), abx: make([]float, cn), tox: make([]float, cn),
-		rad: make([]float, cn), ph_c: make([]float, cn, 7.0), sun: make([]float, cn, 1.0), lr: make([]float, cn), lg: make([]float, cn),
+		rad: make([]float, cn), fallout: make([]float, cn), ph_c: make([]float, cn, 7.0), sun: make([]float, cn, 1.0), lr: make([]float, cn), lg: make([]float, cn),
 		lb: make([]float, cn), er: make([]float, cn), eg: make([]float, cn), eb: make([]float, cn), open_r: make([]float, cn, 1.0),
 		open_d: make([]float, cn, 1.0), trans: make([]float, cn, 1.0), n_water: make([]int, cn), n_solid: make([]int, cn), n_gas: make([]int, cn, 16), temp: make([]float, cn, 22.0),
 		head: make([]int, cn, -1), next: make([]int, MAX_MICROBES), awake: make([]int, bn, AWAKE), warm: make([]int, bn, 8),

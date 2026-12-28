@@ -1,0 +1,77 @@
+// What rays do to living things. A dose adds up and heals slowly: first sickness, then no more young, then
+// death. Mammals bear least, insects a hundred times more. Broken genes go to the young: most changes harm, few
+// help, and who bears the rays a little better leaves more young, so a line can get used to them.
+import "../core/world.lych"
+import "body.lych"
+import "species.lych"
+
+const COAT_NONE = 0
+const COAT_WHITE = 1
+const COAT_DARK = 2
+const COAT_GOLD = 3
+const SICK = 0.3            // dose from which it is ill
+const DEADLY = 0.8
+
+// 1 for a mammal, much less for those that bear more.
+fn frail(a Animal, f Fauna) float {
+	k := 0.6
+	if f.birth == 'v' && f.size > 5.0 { k = 1.0 }
+	else if f.mode == SWIM { k = 0.5 }
+	else if f.size < 4.5 { k = 0.04 }
+	return k * (1.0 - a.tough * 0.6)
+}
+
+// Every 8 ticks. Returns how much it hurts.
+fn irradiate(s World, a Animal, f Fauna, c int) float {
+	k := frail(a, f)
+	got := s.rad[c] * 0.0016 + a.hot * 0.0007
+	if s.fallout[c] > 0.02 { a.hot = min(1.0, a.hot + s.fallout[c] * 0.0004) }      // breathed in, or on the skin
+	a.hot = a.hot * 0.9997
+	if got == 0.0 && a.dose == 0.0 { return 0.0 }
+	a.dose = clampf(a.dose + got * k - 0.0001, 0.0, 2.0)
+	if a.dose < SICK { return 0.0 }
+	a.e = max(0.0, a.e - 0.0003)
+	say(s, "dose" + f.key, "${f.name} está com a doença da radiação: a dose se acumula no corpo e não é sentida na hora.")
+	if a.dose < DEADLY { return 0.0004 }
+	return (a.dose - DEADLY) * 0.01 + 0.001
+}
+
+// What the food brings along: the higher in the chain, the more.
+fn eat_hot(a Animal, much float) { a.hot = min(1.0, a.hot + much) }
+
+fn is_barren(a Animal) bool { return a.dose > 0.45 }
+
+fn sire_of(father Animal) []float { return [float(father.coat), father.tough, father.dose] }
+
+// The young of parents with a dose. False: it does not live to hatch.
+fn inherit(s World, c Animal, m Animal, f Fauna, x float, y float) bool {
+	coat := m.coat
+	tough := m.tough
+	dose := m.dose + s.rad[chunk_of(s, cell_at(s, x, y))] * 0.15 * frail(m, f)
+	if len(m.sire) >= 3 {
+		if rnd(s) & 1 == 0 { coat = int(m.sire[0]) }
+		tough = (tough + m.sire[1]) * 0.5
+		dose += m.sire[2]
+	}
+	c.coat = coat
+	c.tough = clampf(tough + between(s, -0.03, 0.03) * (1.0 + dose * 8.0), 0.0, 1.0)
+	c.hot = m.hot * 0.4
+	if rndf(s) > 0.0006 + dose * 0.55 { return true }
+	// One gene is broken.
+	s.mutants += 1
+	q := rnd(s) % 10
+	if q < 3 {
+		say(s, "aborto" + f.key, "A radiação quebrou o DNA: parte dos filhotes de ${lower(f.name)} não vingou.")
+		return false
+	}
+	if q < 5 { c.coat = 1 + rnd(s) % 3
+		say(s, "cor" + f.key, "Mutação: nasceu ${lower(f.name)} de cor diferente.") }
+	else if q < 7 { c.size = clampf(c.size * between(s, 0.55, 0.8), 0.5, 1.8)
+		say(s, "anao" + f.key, "Mutação: um filhote de ${lower(f.name)} nasceu anão.") }
+	else if q < 8 { c.spd = clampf(c.spd * 0.6, 0.5, 1.8)
+		c.hp = 0.6 }
+	else if q < 9 { c.sight = clampf(c.sight * 0.6, 0.5, 1.8) }
+	else { c.tough = min(1.0, c.tough + 0.35)
+		say(s, "resiste" + f.key, "Mutação rara: um filhote de ${lower(f.name)} aguenta mais radiação que os pais.") }
+	return true
+}

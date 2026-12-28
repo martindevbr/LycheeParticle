@@ -1,0 +1,127 @@
+// Doses, sickness and what goes to the young; dust in the food; a burning core; the veil of smoke.
+import "animal_kit.lych"
+import "../src/commands.lych"
+import "../src/save.lych"
+import "../src/life/breed.lych"
+import "../src/life/genes.lych"
+import "../src/phys/fallout.lych"
+
+fn _sp(s World, key str) int {
+	for sp, f in s.fauna { if f.key == key { return sp } }
+	assert false
+	return 0
+}
+
+fn _put(s World, key str, x float) Animal {
+	a := place(s, _sp(s, key), x)
+	a.e = 0.95
+	a.full = true
+	a.thirst = 0.0
+	return a
+}
+
+test "a mammal falls ill where an ant does not, and dies long before it" {
+	s := meadow(3)
+	m := _put(s, "rato", 60.0)
+	b := _put(s, "formiga", 60.0)
+	ill := 0
+	dead := 0
+	for t in 0..5000 {
+		for c in 0..s.cn { s.rad[c] = 1.5 }
+		for a in [m, b] { a.e = 0.9
+			a.thirst = 0.0
+			a.age = 5000 }
+		c := chunk_of(s, cell_at(s, 60.0, m.y))
+		for a in [m, b] {
+			hurt := irradiate(s, a, s.fauna[a.sp], c)
+			if a.id == m.id {
+				if a.dose > SICK && ill == 0 { ill = t }
+				a.hp -= hurt
+				if a.hp <= 0.0 && dead == 0 { dead = t }
+			}
+		}
+	}
+	println("ill after ${ill * 8} ticks, dead after ${dead * 8}, ant ${b.dose}")
+	assert ill > 50 && dead > ill * 2 && b.dose < SICK
+}
+
+test "young of parents with a dose are often changed, others hardly ever" {
+	for dose in [0.0, 0.4] {
+		s := meadow(5)
+		m := _put(s, "rato", 60.0)
+		m.dose = dose
+		m.sire = [0.0, 0.0, dose]
+		bad := 0
+		for k in 0..1000 {
+			c := Animal{sp: m.sp, x: 60.0, y: m.y, size: 1.0, spd: 1.0, sight: 1.0, hp: 1.0}
+			before := s.mutants
+			inherit(s, c, m, s.fauna[m.sp], m.x, m.y)
+			if s.mutants > before { bad += 1 }
+		}
+		println("dose ${dose}: ${bad} of 1000")
+		if dose == 0.0 { assert bad < 8 } else { assert bad > 250 }
+	}
+}
+
+test "dust in the grass goes to the mouse and from it to the owl" {
+	s := meadow(3)
+	a := _put(s, "rato", 60.0)
+	o := _put(s, "rato", 62.0)
+	eat_hot(a, 0.6)
+	eat_hot(o, a.hot * 0.6)
+	assert o.hot > 0.3
+	was := o.dose
+	for k in 0..400 { irradiate(s, o, s.fauna[o.sp], 0) }
+	assert o.dose > was
+}
+
+test "a burning fuel rod soils the air, a cold one in the open does not" {
+	got := [0.0, 0.0]
+	for q in 0..2 {
+		s := sim_new(96, 64, 4)
+		s.life_on = false
+		for y in 50..63 { for x in 1..95 { put(s, y * 96 + x, M_GRANITO, 20.0) } }
+		for k in 0..500 {
+			for x in 46..50 { put(s, 49 * 96 + x, M_UO2, [20.0, 1200.0][q]) }
+			sim_step(s)
+		}
+		for x in s.fallout { got[q] += x }
+	}
+	println("dust ${got[0]} cold, ${got[1]} burning")
+	assert got[0] < 0.01 && got[1] > 0.3
+}
+
+test "much smoke dims the sun and cools the land, and it clears up again" {
+	s := sim_new(96, 64, 4)
+	s.time = 0.5
+	light := daylight(s)
+	warm := ambient(s, 40)
+	for t in 1..2400 {
+		s.tick = t
+		s.count[M_FUMACA] = s.n / 40
+		fallout_step(s)
+	}
+	assert daylight(s) < light * 0.75 && ambient(s, 40) < warm - 3.0
+	s.count[M_FUMACA] = 0
+	for t in 2400..60000 {
+		s.tick = t
+		fallout_step(s)
+	}
+	assert daylight(s) > light * 0.97
+}
+
+test "doses, coats and dust are kept in a saved world" {
+	s := scene_make("campo", 2)
+	a := s.animals[0]
+	a.dose = 0.4
+	a.hot = 0.2
+	a.coat = 2
+	a.tough = 0.3
+	fallout_at(s, 30 * s.w + 30, 0.7)
+	text := save_world(s)
+	assert load_world(text) != none
+	o := load_world(text) or return
+	b := o.animals[0]
+	assert abs(b.dose - 0.4) < 0.02 && abs(b.hot - 0.2) < 0.02 && b.coat == 2 && abs(b.tough - 0.3) < 0.02
+	assert o.fallout[chunk_of(o, 30 * o.w + 30)] > 0.6
+}

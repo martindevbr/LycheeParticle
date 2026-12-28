@@ -5,6 +5,7 @@ import "../core/world.lych"
 import "../phys/light.lych"
 import "bio.lych"
 import "breed.lych"
+import "genes.lych"
 
 const STARVE = 0.00007         // hunger per tick at rest: two days without food, less for the small
 const YOUNG = 0.25             // part of life until adult
@@ -185,7 +186,7 @@ fn _feel(s World, a Animal, f Fauna) bool {
 		if s.org[c] > 0.02 || s.head[c] >= 0 { a.e += 0.002 }
 		if a.e > 0.9 { a.full = true }
 	}
-	hurt += s.tox[c] * 0.006 + max(0.0, s.rad[c] - 0.4) * 0.006
+	hurt += s.tox[c] * 0.006 + irradiate(s, a, f, c)
 	if mode == SWIM { hurt += max(0.0, abs(s.ph_c[c] - 7.2) - 2.2) * 0.006 + water_harm(s, c, f.key) }
 	// What it stands in.
 	id := s.m[i]

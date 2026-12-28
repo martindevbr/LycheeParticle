@@ -89,7 +89,7 @@ fn save_world(s World) str {
 		append(b.fields, xs)
 	}
 	late := make([][]int, 0)
-	for f in [s.tox, s.rad] {
+	for f in [s.tox, s.rad, s.fallout] {
 		xs := make([]int, 0)
 		for x in f { append(xs, _cents(x)) }
 		append(late, xs)
@@ -114,13 +114,15 @@ fn save_world(s World) str {
 	for k, p in s.plants { if p.alive {
 		tips := make([]float, 0)
 		for q in p.tips { for x in [q.x, q.y, q.a, float(q.left), q.thick, float(q.order)] { append(tips, x) } }
-		append(b.plants, SavedPlant{more: [p.tone, p.grown, p.fruits], tips: tips, k: k, sp: p.sp, x: p.x, y: p.y, v: [p.e, p.water, p.size, p.salt, p.metal, p.hunger], age: p.age, done: p.done})
+		append(b.plants, SavedPlant{more: [p.tone, p.grown, p.fruits], tips: tips, k: k, sp: p.sp, x: p.x, y: p.y, v: [p.e, p.water, p.size, p.salt, p.metal, p.hunger, p.dose, float(p.odd)], age: p.age, done: p.done})
 	} }
 	for o in s.organs { if o.alive { append(b.organs, SavedOrgan{plant: o.plant, stage: o.stage, age: o.age, x: o.x, y: o.y, cells: o.cells, prey: o.prey, meals: o.meals, pollen: o.pollen}) } }
 	for a in s.animals {
+		sire := a.sire
+		if len(sire) < 3 { sire = [0.0, 0.0, 0.0] }
 		rest := [a.drunk, a.home_x, a.tx, a.ty]
 		append(rest, a.father...)
-		append(b.animals, SavedAnimal{more: [a.id, a.mother, a.prey, a.preg, a.seeds, a.fear, a.meals, a.dir], rest: rest, sp: a.sp, v: [a.x, a.y, a.e, a.hp, a.size, a.spd, a.sight, a.thirst, a.metal], n: [a.age, a.cool, a.sick, a.state, a.taste, a.sex, a.gen, a.avoid, a.germ, int(float_of(a.immune))]})
+		append(b.animals, SavedAnimal{more: [a.id, a.mother, a.prey, a.preg, a.seeds, a.fear, a.meals, a.dir], rest: rest, sp: a.sp, v: [a.x, a.y, a.e, a.hp, a.size, a.spd, a.sight, a.thirst, a.metal, a.dose, a.hot, float(a.coat), a.tough, sire[0], sire[1], sire[2]], n: [a.age, a.cool, a.sick, a.state, a.taste, a.sex, a.gen, a.avoid, a.germ, int(float_of(a.immune))]})
 	}
 	living := filter(s.microbes, m => inside(s, int(m.x), int(m.y)))       // those outside die with the next tick
 	for m in living { for x in [float(m.sp), min(m.x, float(s.w) - 1.01), min(m.y, float(s.h) - 1.01), m.e, m.heat, m.res] { append(b.microbes, float(_cents(x)) / 100.0) } }
@@ -196,7 +198,8 @@ fn load_world(text str) ?World {
 	}
 	into := [s.o2, s.co2, s.hum, s.nut, s.org, s.abx]
 	for q, f in b.fields { if q < 6 && len(f) == s.cn { for c, x in f { into[q][c] = clampf(float(x) / 100.0, 0.0, 100.0) } } }
-	if late := b.late { for q, f in late { if q < 2 && len(f) == s.cn { for c, x in f { [s.tox, s.rad][q][c] = clampf(float(x) / 100.0, 0.0, 3.0) } } } }
+	if late := b.late { for q, f in late { if q < 3 && len(f) == s.cn { for c, x in f { [s.tox, s.rad, s.fallout][q][c] = clampf(float(x) / 100.0, 0.0, 3.0) } } } }
+	s.dusty = 600
 	_held(s, b)
 	_life(s, b)
 	_homes(s, b)
@@ -324,6 +327,10 @@ fn _life(s World, b Save) {
 			o.fruits = clampi(m[2], 0, 100)
 			o.done = p.done
 		} }
+		if len(p.v) >= 8 {
+			o.dose = clampf(p.v[6], 0.0, 1.5)
+			o.odd = int(clampf(p.v[7], 0.0, 16777216.0))
+		}
 		v := p.tips or []
 		k := 0
 		while k + 5 < len(v) && len(o.tips) < 60 {
@@ -359,6 +366,13 @@ fn _life(s World, b Save) {
 		o.sight = clampf(a.v[6], 0.5, 1.8)
 		o.thirst = clampf(a.v[7], 0.0, 1.0)
 		o.metal = clampf(a.v[8], 0.0, 1.0)
+		if len(a.v) >= 16 {
+			o.dose = clampf(a.v[9], 0.0, 2.0)
+			o.hot = clampf(a.v[10], 0.0, 1.0)
+			o.coat = int(clampf(a.v[11], 0.0, 3.0))
+			o.tough = clampf(a.v[12], 0.0, 1.0)
+			o.sire = [clampf(a.v[13], 0.0, 3.0), clampf(a.v[14], 0.0, 1.0), clampf(a.v[15], 0.0, 2.0)]
+		}
 		o.age = clampi(a.n[0], 0, 100000000)
 		o.cool = clampi(a.n[1], 0, 1000000)
 		o.sick = clampi(a.n[2], 0, 10000)

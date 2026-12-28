@@ -1,9 +1,11 @@
 // Explosions and lightning: heat, pressure, broken walls and thrown cells.
 import "../core/world.lych"
 import "fly.lych"
+import "fallout.lych"
 
 fn explode(s World, x int, y int, power float) {
 	r := int(clampf(sqrt(power) * 3.0, 3.0, 56.0))
+	dirty := 0
 	for yy in max(1, y - r)..min(s.h - 1, y + r + 1) {
 		for xx in max(1, x - r)..min(s.w - 1, x + r + 1) {
 			d2 := (xx - x) * (xx - x) + (yy - y) * (yy - y)
@@ -11,6 +13,7 @@ fn explode(s World, x int, y int, power float) {
 			i := yy * s.w + xx
 			f := power * 9.0 / (float(d2) * 0.35 + 3.0)
 			s.t[i] = min(4000.0, s.t[i] + min(900.0, f * 14.0))
+			if s.mats.fl[s.m[i]] & F_RADIO != 0 { dirty += 1 }
 			if s.ph[i] == RIGID && s.mats.hard[s.m[i]] < f { shatter(s, i) }
 			if (xx & 7) == 0 && (yy & 7) == 0 {
 				wake_xy(s, xx, yy)
@@ -18,6 +21,7 @@ fn explode(s World, x int, y int, power float) {
 			}
 		}
 	}
+	blown_out(s, x, y, dirty)
 	fly_ready(s)
 	_eject(s, x, y, r, power)
 	cx := x >> 2

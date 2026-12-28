@@ -17,6 +17,14 @@ fn plant_new(s World, sp int, x int, y int) int {
 	f := s.flora[sp]
 	size := min(float(f.low) + float(f.high - f.low) * rndf(s), float(max(y - 7, 3)))      // not out of the world
 	p := Plant{alive: true, sp: sp, x: x, y: y, e: 0.5, water: 0.6, size: size, tone: rnd(s) & 255}
+	// A seed that lay in the rays: dwarfs, giants, leaves without green.
+	rays := s.rad[chunk_at(s, clampi(x, 1, s.w - 2), clampi(y, 1, s.h - 2))]
+	if rays > 0.01 && rndf(s) < min(0.6, rays * 0.5) {
+		s.mutants += 1
+		if rnd(s) & 1 == 0 { p.size = max(3.0, p.size * between(s, 0.35, 0.7)) } else { p.size = min(float(max(y - 7, 3)), p.size * between(s, 1.1, 1.35)) }
+		p.odd = 1 + [0xf0ecc8, 0xd8d44a, 0x8a3a58, 0xe8a8b0][rnd(s) & 3]
+		say(s, "mudou" + f.key, "Mutação: ${lower(f.name)} brotou com folhas e tamanho diferentes.")
+	}
 	if k < 0 {
 		append(s.plants, p)
 		k = len(s.plants) - 1

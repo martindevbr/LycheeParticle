@@ -119,6 +119,8 @@ fn _drop(s World, x int, y int) {
 	if s.m[i] != M_AR { return }
 	t := ambient(s, y)
 	put(s, i, M_AGUA, max(t, 2.0))
+	// Through much smoke the rain comes down sour.
+	if s.haze > 0.15 && rndf(s) < s.haze * 0.5 { s.ax[i] = M_VINAGRE }
 	if t < -1.0 {
 		s.t[i] = t
 		s.ph[i] = POWDER

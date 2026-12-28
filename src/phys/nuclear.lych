@@ -3,6 +3,7 @@
 import "../core/world.lych"
 import "blast.lych"
 import "solid.lych"
+import "fallout.lych"
 
 // Uranium oxide is thinner fuel than the metal: a rod alone dies out, rods in water without
 // cadmium between them run.
@@ -48,9 +49,19 @@ fn decay_cell(s World, i int) {
 	id := s.m[i]
 	c := chunk_of(s, i)
 	s.rad[c] = min(3.0, s.rad[c] + 0.0004)
+	// Hot enough to burn or melt it gives dust to the air; what lies open in water is slowly washed out.
+	if s.t[i] > 700.0 && rnd(s) & 3 == 0 {
+		up := near4(s, i, rnd(s))
+		if s.ph[up] == GAS {
+			fallout_at(s, up, 0.03)
+			say(s, "derrete", "O combustível nuclear queima ao ar livre e solta poeira radioativa.")
+		}
+	}
+	else if id == M_LIXO_RAD && rnd(s) & 15 == 0 && s.ph[near4(s, i, rnd(s))] == LIQUID { fallout_at(s, i, 0.004) }
 	if id == M_LIXO_RAD {
 		if chance(s, 0.004) {
 			_ray_from(s, i, BETA)
+			if rnd(s) & 1 == 0 { _ray_from(s, i, GAMMA) }
 			s.t[i] = min(500.0, s.t[i] + 12.0)
 			if rnd(s) % 400 == 0 { turn(s, i, 56) }
 		}
@@ -122,9 +133,9 @@ fn _move(s World, r Ray) bool {
 		if !inside(s, x, y) { return false }
 		i := y * s.w + x
 		id := s.m[i]
-		if id == M_AR { continue }
 		c := chunk_at(s, x, y)
-		if s.rad[c] < 3.0 { s.rad[c] += 0.004 }
+		if s.rad[c] < 3.0 && r.kind != PHOTON { s.rad[c] += 0.004 }
+		if id == M_AR { continue }
 		if r.kind == NEUTRON {
 			if !_neutron(s, r, i, id) { return false }
 			continue
@@ -133,6 +144,8 @@ fn _move(s World, r Ray) bool {
 		if r.kind == GAMMA && rndf(s) < dens * 0.012 || r.kind == BETA && rndf(s) < dens * 0.2 || r.kind == ALPHA && dens > 0.1 {
 			s.t[i] = s.t[i] + 4.0
 			if r.kind == ALPHA && rnd(s) % 60 == 0 { release(s, i, 2, 40.0) }
+			// Rays tear water apart: that gas made the hall of a reactor burst.
+			else if id == M_AGUA && s.ph[i] == LIQUID && rnd(s) % 160 == 0 { release(s, i, 1, s.t[i]) }
 			return false
 		}
 		if r.kind == PHOTON {

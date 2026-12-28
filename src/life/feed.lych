@@ -7,6 +7,7 @@ import "organs.lych"
 import "limbs.lych"
 import "bait.lych"
 import "wits.lych"
+import "genes.lych"
 
 // How much it likes item k of the menu.
 fn liking(a Animal, f Fauna, k int) float {
@@ -277,6 +278,10 @@ fn _swallow(s World, a Animal, f Fauna, i int, size float) {
 		// Seeds go along in the belly and come out somewhere else.
 		if s.ph[i] == RIGID { a.seeds = s.ax[i] / 4096 + 1 } else if s.ax[i] > 0 { a.seeds = s.ax[i] }
 	}
+	c := chunk_of(s, i)
+	taken := s.fallout[c]
+	if owner := _root_of(s, i) { taken += s.fallout[owner] * 0.6 }
+	if taken > 0.0 { eat_hot(a, taken * 0.08) }
 	bad := b.animal
 	if id == M_CARNE && s.ax[i] > 0 { a.metal = min(1.0, a.metal + 0.08) }
 	if s.ph[i] == RIGID && id == M_COGUMELO {
@@ -329,6 +334,8 @@ fn bite(s World, a Animal, f Fauna, size float) bool {
 	a.e = min(1.0, a.e + food)
 	a.thirst = max(0.0, a.thirst - 0.3)
 	a.metal = min(1.0, a.metal + o.metal * 0.5 * min(1.0, os / size))
+	eat_hot(a, o.hot * 0.6 * min(1.0, os / size))
+	if a.hot > 0.4 { say(s, "cadeia" + f.key, "${f.name} acumulou césio ao comer presas contaminadas: a radiação sobe pela cadeia alimentar.") }
 	if o.sick > 0 && !a.immune && rnd(s) & 3 == 0 { a.sick = 2000
 		a.germ = o.germ }
 	left := 1.0 - food * size / max(1.0, os)
@@ -340,4 +347,12 @@ fn bite(s World, a Animal, f Fauna, size float) bool {
 	a.hunt = 0
 	say(s, "caca" + f.key + g.key, "${f.name} capturou ${lower(g.name)}.")
 	return true
+}
+
+// The chunk where the plant stands to which this cell belongs: its roots bring up what lies in the soil.
+fn _root_of(s World, i int) ?int {
+	if s.ph[i] != RIGID || s.m[i] < M_RAIZ || s.m[i] > M_CORAL { return none }
+	k := s.ax[i] % 4096
+	if k >= len(s.plants) || !s.plants[k].alive { return none }
+	return chunk_of(s, clampi((s.plants[k].y + 2) * s.w + s.plants[k].x, 0, s.n - 1))
 }

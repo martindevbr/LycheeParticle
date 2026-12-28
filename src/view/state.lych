@@ -43,7 +43,7 @@ fn info(s World, stats bool, probe_text str) str {
 		if s.fauna[a.sp].mode == SWIM && s.o2[chunk_of(s, cell_at(s, a.x, a.y))] < 0.4 { mood += 8 }
 		if a.angry > s.tick { mood += 16 }
 		if a.hide > s.tick { mood += 32 }
-		append(xs, "[${a.id},${a.sp},${_r(a.x)},${_r(a.y)},${a.dir},${_r(length(s, a))},${a.state},${sick},${_r(age01(s, a))},${a.act},${_r(a.vy)},${ground},${a.load},${mood}]")
+		append(xs, "[${a.id},${a.sp},${_r(a.x)},${_r(a.y)},${a.dir},${_r(length(s, a))},${a.state},${sick},${_r(age01(s, a))},${a.act},${_r(a.vy)},${ground},${a.load},${mood},${a.coat}]")
 	}
 	append(out, ",\"animals\":[${join(xs, ",")}]")
 	if s.hook.on { append(out, ",\"hook\":[${_r(s.hook.x)},${_r(s.hook.y)},${s.hook.fish},${_r(s.hook.pull)}]") }

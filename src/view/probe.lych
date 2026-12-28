@@ -123,6 +123,7 @@ fn _cell(s World, i int, near str) str {
 	append(lines, "O₂ ${percent(s.o2[c])} · CO₂ ${percent(s.co2[c])} do normal")
 	if s.n_water[c] > 4 { append(lines, "pH ${num(s.ph_c[c])} · nutrientes ${num(s.nut[c])}") }
 	if s.rad[c] > 0.05 { append(lines, "Radiação: ${num(s.rad[c])}") }
+	if s.fallout[c] > 0.02 { append(lines, "Poeira radioativa: ${percent(min(1.0, s.fallout[c]))}") }
 	if s.abx[c] > 0.02 { append(lines, "Antibiótico: ${num(s.abx[c])}") }
 	if near != "" { append(lines, near) }
 	return json_encode(Probe{title: title, formula: formula, lines: lines, color: hex(color), key: key})
@@ -135,6 +136,8 @@ fn _plant_info(s World, i int) str {
 	if p.hunger > 0.4 { append(lines, "Faltam nutrientes") }
 	if p.salt > 0.3 { append(lines, "Sofrendo com sal") }
 	if p.metal > 0.3 { append(lines, "Contaminada por metal pesado") }
+	if p.dose > 0.1 { append(lines, "Dose de radiação: ${percent(min(1.0, p.dose))}") }
+	if p.odd > 0 { append(lines, "Mutante") }
 	x := i % s.w
 	y := i / s.w
 	for o in s.organs {
@@ -176,6 +179,11 @@ fn _animal(s World, a Animal) str {
 	if a.sick > 0 { append(lines, "Doente: ${lower(s.germs[max(0, a.germ - 1)].name)}") }
 	if a.immune { append(lines, "Imune") }
 	if a.metal > 0.1 { append(lines, "Metal no corpo: ${percent(a.metal)}") }
+	if a.dose > 0.05 { append(lines, "Dose de radiação: ${percent(min(1.0, a.dose))}") }
+	if a.dose > 0.45 { append(lines, "Estéril") }
+	if a.hot > 0.05 { append(lines, "Césio no corpo: ${percent(a.hot)}") }
+	if a.coat > 0 { append(lines, "Mutação: ${["", "branco", "escuro", "dourado"][a.coat]}") }
+	if a.tough > 0.2 { append(lines, "Resiste à radiação: ${percent(a.tough)}") }
 	append(lines, f.desc)
 	return json_encode(Probe{title: f.name, formula: "", lines: lines, color: hex(f.c1), key: f.key})
 }

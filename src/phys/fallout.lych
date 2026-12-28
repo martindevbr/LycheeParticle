@@ -1,0 +1,132 @@
+// Radioactive dust: what a burning or bursting core throws out. It goes with the wind, comes down with the
+// rain, spreads in water, stays in the soil, and is taken up by who eats there. World.fallout holds it for
+// each chunk; as long as it lies there it feeds World.rad, the rays. And the veil of smoke high up that takes
+// the sun away (World.haze).
+import "../core/world.lych"
+import "nuclear.lych"
+
+const FEW = 0.0005
+const AGE = 0.0125          // for 8 ticks: a dust of strength 1 is half as strong after 600 ticks
+
+fn fallout_at(s World, i int, much float) {
+	c := chunk_of(s, i)
+	s.fallout[c] = min(3.0, s.fallout[c] + much)
+	s.dusty = max(s.dusty, 600)
+}
+
+// Of all that was thrown out most dies away soon, the rest stays for very long (the law of Way and Wigner:
+// what is lost goes with the power 1.8 of what is there).
+fn faded(x float) float { return x - AGE * x * sqrt(x * sqrt(x) * sqrt(sqrt(x))) }
+
+fn fallout_step(s World) {
+	_veil(s)
+	if s.dusty <= 0 || s.tick & 7 != 0 { return }
+	s.dusty -= 8
+	cw := s.cw
+	f := s.fallout
+	rain := s.weather >= 2
+	turn := s.tick >> 3 & 1
+	for cy0 in 1..s.ch - 1 {
+		cy := s.ch - 1 - cy0
+		// At the edge the wind takes it out of the world.
+		if !s.sealed && s.n_gas[cy * cw] >= 10 { f[cy * cw] = f[cy * cw] * 0.6 }
+		if !s.sealed && s.n_gas[cy * cw + cw - 1] >= 10 { f[cy * cw + cw - 1] = f[cy * cw + cw - 1] * 0.6 }
+		for cx0 in 1..cw - 1 {
+			cx := cx0
+			if turn == 1 { cx = cw - 1 - cx0 }
+			c := cy * cw + cx
+			x := f[c]
+			if x == 0.0 { continue }
+			x = faded(x)
+			if x < FEW { x = 0.0 } else { s.dusty = max(s.dusty, 600) }
+			f[c] = x
+			if x == 0.0 { continue }
+			// Its rays, against which walls help little here: it lies in the open.
+			if s.rad[c] < x { s.rad[c] += (x - s.rad[c]) * 0.25 }
+			if s.n_gas[c] >= 10 {
+				// Wind, and down: fast in the rain.
+				down := 0.08
+				if rain || s.hum[c] > 1.6 { down = 0.3
+					say(s, "chuva_rad", "A chuva está trazendo a poeira radioativa para o chão.") }
+				_go(s, c, c + cw, x * down)
+				v := clampf(s.vx[c] * 0.12 + s.wind * 0.04, -0.3, 0.3)
+				if v > 0.0 { _go(s, c, c + 1, x * v) } else { _go(s, c, c - 1, -x * v) }
+				u := clampf(-s.vy[c] * 0.12, 0.0, 0.3)
+				_go(s, c, c - cw, x * u)
+				_go(s, c, c + 1 - (cx + s.tick / 8 & 1) * 2, x * 0.03)
+			}
+			else if s.n_water[c] >= 6 {
+				for d in [1, -1, -cw, cw] { if s.n_water[c + d] >= 6 && f[c + d] < x { _go(s, c, c + d, (x - f[c + d]) * 0.06) } }
+				_go(s, c, c + cw, x * 0.02)
+			}
+			// In the earth it goes down only very slowly.
+			else if s.n_gas[c + cw] < 8 && rnd(s) & 15 == 0 { _go(s, c, c + cw, x * 0.02) }
+		}
+	}
+}
+
+fn _go(s World, a int, b int, q float) {
+	if b < s.cw || b >= s.cn - s.cw || q <= 0.0 { return }
+	k := min(q, 3.0 - s.fallout[b])
+	s.fallout[a] -= k
+	s.fallout[b] += k
+}
+
+// Much smoke darkens the sky for days, cools the land and makes the rain sour.
+fn _veil(s World) {
+	if s.tick % 60 != 0 { return }
+	smoke := 0
+	if M_FUMACA < len(s.count) { smoke = s.count[M_FUMACA] + s.count[M_GAS_VULC] }
+	s.haze = clampf(s.haze * 0.988 + max(0.0, float(smoke) / float(s.n) - 0.003) * 1.2, 0.0, 1.0)
+	if s.haze < 0.002 { s.haze = 0.0 }
+	if s.haze > 0.3 { say(s, "veu", "A fumaça subiu e cobriu o céu: menos sol, dias mais frios e chuva ácida.") }
+}
+
+// What the radioactive cells in the way of a blast add to its cloud.
+fn blown_out(s World, x int, y int, n int) {
+	if n == 0 { return }
+	much := min(2.5, 0.25 + float(n) * 0.02)
+	for yy in -4..3 { for xx in -3..4 {
+		cx := (x >> 2) + xx
+		cy := (y >> 2) + yy
+		if cx < 1 || cy < 1 || cx >= s.cw - 1 || cy >= s.ch - 1 { continue }
+		fallout_at(s, cy * 4 * s.w + cx * 4, much / (1.0 + float(xx * xx + yy * yy) * 0.25))
+	} }
+	say(s, "nuvem_rad", "A explosão espalhou material radioativo: a nuvem vai para onde o vento sopra.")
+}
+
+test "dust falls, dies away fast at first and then slowly" {
+	x := 1.0
+	at := make([]float, 0)
+	for k in 0..2000 {
+		x = faded(x)
+		if k == 75 || k == 750 || k == 1500 { append(at, x) }
+	}
+	assert at[0] < 0.62 && at[0] > 0.3
+	assert at[1] < at[0] * 0.4 && at[1] > 0.02
+	assert at[2] > at[1] * 0.4
+}
+
+test "a cloud drifts with the wind and ends on the ground" {
+	s := world_new(128, 64, 2)
+	for y in 50..64 { for x in 0..128 { put(s, y * 128 + x, M_GRANITO, 20.0) } }
+	for c in 0..s.cn { if s.n_gas[c] == 0 { s.n_gas[c] = 16 } }
+	for cy in 13..16 { for cx in 0..32 { s.n_gas[cy * 32 + cx] = 0
+		s.n_solid[cy * 32 + cx] = 16 } }
+	s.wind = 0.6
+	fallout_at(s, 12 * 128 + 24, 2.5)
+	for k in 0..1600 {
+		s.tick += 1
+		fallout_step(s)
+	}
+	sum := 0.0
+	mid := 0.0
+	low := 0.0
+	for c, q in s.fallout {
+		sum += q
+		mid += q * float(c % 32)
+		if c / 32 >= 9 { low += q }
+	}
+	println("left ${sum}, middle ${mid / sum}, low ${low / sum}")
+	assert sum > 0.05 && mid / sum > 7.0 && low / sum > 0.8
+}

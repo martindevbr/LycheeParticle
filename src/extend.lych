@@ -195,6 +195,7 @@ fn _chunks(s World, o _Shift) {
 	s.abx = _field(s.abx, s, o, 0.0)
 	s.tox = _field(s.tox, s, o, 0.0)
 	s.rad = _field(s.rad, s, o, 0.0)
+	s.fallout = _field(s.fallout, s, o, 0.0)
 	s.ph_c = _field(s.ph_c, s, o, 7.0)
 	s.temp = _field(s.temp, s, o, s.base_temp)
 	s.sun = make([]float, s.cn, 1.0)

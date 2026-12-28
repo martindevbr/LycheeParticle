@@ -9,6 +9,7 @@ fn daylight(s World) float {
 	if s.weather == 2 || s.weather == 3 { k = k * 0.65 }
 	if s.weather == 4 { k = k * 0.45 }
 	if s.eclipse > 0 { k = k * 0.06 }
+	k = k * (1.0 - s.haze * 0.75)
 	return k
 }
 

@@ -1,6 +1,7 @@
 // Courtship, eggs, pregnancy, birth and the genes that children get.
 import "../core/world.lych"
 import "body.lych"
+import "genes.lych"
 
 // The land carries many ants and few elephants.
 fn most_of(s World, f Fauna) int { return clampi(int(300.0 / f.size * float(s.w) / 1000.0), 3, 24) }
@@ -14,6 +15,7 @@ fn full(s World) bool {
 // Who lives only for days has young in all seasons, or its kind would be gone before the next spring.
 fn can_breed(s World, a Animal, f Fauna) bool {
 	if a.sp < len(s.heirs) && !room_for(s, f, s.heirs[a.sp]) { return false }
+	if is_barren(a) { return false }
 	return a.e > 0.6 && a.thirst < 0.7 && a.cool == 0 && a.preg == 0 && a.sick == 0 && a.hp > 0.7 && age01(s, a) > YOUNG && (f.season == 9 || f.season == s.season || f.life < 6.0 || _long_season(s, f))
 }
 
@@ -37,6 +39,7 @@ fn mate(s World, a Animal, b Animal, f Fauna) {
 	a.cool = rest + rnd(s) % 600
 	b.cool = rest + rnd(s) % 600
 	mother.father = [father.size, father.spd, father.sight, float(father.taste)]
+	mother.sire = sire_of(father)
 	mother.e -= 0.2
 	if a.sp < len(s.heirs) { s.heirs[a.sp] += f.litter }
 	if f.birth == 'v' { mother.preg = int(min(1.0, f.life * 0.04) * DAY_TICKS) }
@@ -58,7 +61,7 @@ fn _gene(s World, a float, b float, k float) float {
 fn children(s World, m Animal, f Fauna, x float, y float) {
 	if len(m.father) < 4 { return }
 	n := max(1, f.litter / 2 + rnd(s) % (f.litter / 2 + 1))
-	k := 1.0 + s.rad[chunk_of(s, cell_at(s, m.x, m.y))] * 5.0
+	k := 1.0 + min(1.0, m.dose + s.rad[chunk_of(s, cell_at(s, m.x, m.y))] * 0.3) * 4.0
 	for q in 0..n {
 		if len(s.animals) >= MAX_ANIMALS { return }
 		c := animal_new(s, m.sp, x + between(s, -1.5, 1.5), y)
@@ -77,6 +80,7 @@ fn children(s World, m Animal, f Fauna, x float, y float) {
 		c.mother = m.id
 		c.metal = m.metal * 0.3
 		c.e = 0.6
+		if !inherit(s, c, m, f, m.x, m.y) { continue }
 		if f.birth != 'v' { c.state = 5 } else { c.age = int(f.life * DAY_TICKS * EGG) }
 		append(s.animals, c)
 		s.by_id[c.id] = c

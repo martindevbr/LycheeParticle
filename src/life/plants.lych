@@ -62,7 +62,7 @@ fn _live(s World, k int, p Plant, day float) {
 		light += l * min(1.5, s.co2[c]) * clampf(s.o2[c] * 4.0, 0.0, 1.0)
 		warm += s.t[i]
 		if len(s.brine) == s.cn { bad += max(0.0, s.brine[c] - 0.45) * 2.0 }
-		bad += s.tox[c] + s.rad[c] * 0.5 + max(0.0, abs(s.ph_c[c] - 7.0) - 2.5)
+		bad += s.tox[c] + max(0.0, abs(s.ph_c[c] - 7.0) - 2.5)
 		seen += 1
 		gain := l * float(len(from)) * 0.00025
 		if gain > 0.0 && s.co2[c] > 0.05 {
@@ -106,10 +106,25 @@ fn _live(s World, k int, p Plant, day float) {
 	if p.water < 0.05 { stress += 0.006 }
 	stress += max(0.0, p.salt - 0.3) * 0.02 + p.metal * 0.012
 	p.salt = p.salt * 0.9985
+	// Rays: conifers bear least, moss and grass most. First it stops growing, then its leaves turn rusty.
+	rays := s.rad[rc]
+	if len(p.leaves) > 0 { rays = max(rays, s.rad[chunk_of(s, p.leaves[p.age % len(p.leaves)])]) }
+	frail_ := 0.5
+	if contains(f.key, "pinheiro") || contains(f.key, "araucaria") || contains(f.key, "abeto") || contains(f.key, "cipreste") { frail_ = 1.4 }
+	if f.shape == SH_MOSS || f.shape == SH_GRASS { frail_ = 0.2 }
+	if fungus { frail_ = 0.02 }
+	p.dose = clampf(p.dose + rays * frail_ * 0.012 - 0.0006, 0.0, 1.5)
+	if p.dose > 0.5 {
+		stress += (p.dose - 0.4) * 0.022
+		say(s, "floresta_ruiva", "As plantas estão ficando ruivas: a radiação matou as folhas, como na Floresta Vermelha de Chernobyl.")
+	}
 	gain := light * 0.02 * food * min(1.0, p.water * 4.0)
 	if fungus {
 		gain = min(0.012, s.org[rc] * 0.02 + 0.004)
 		s.org[rc] = s.org[rc] * 0.995
+		// Black moulds and some mushrooms live on the rays themselves.
+		if s.rad[rc] > 0.1 { gain += min(0.006, s.rad[rc] * 0.01)
+			say(s, "fungo_rad", "Fungos com melanina aproveitam a radiação como energia, como os achados dentro do reator de Chernobyl.") }
 	}
 	if f.shape == SH_CORAL { gain = light * 0.03 }     // fed by the algae inside
 	p.e = min(1.0, p.e + gain - 0.0013 - stress)
@@ -118,7 +133,7 @@ fn _live(s World, k int, p Plant, day float) {
 		plant_die(s, k)
 		return
 	}
-	if !p.done && p.e > 0.3 {
+	if !p.done && p.e > 0.3 && !(p.dose > 0.35 && rnd(s) & 3 != 0) {
 		steps := 1 + int(p.size) / 18
 		for q in 0..steps { grow_step(s, k) }
 		p.e -= 0.006
@@ -193,12 +208,15 @@ fn _symptoms(s World, k int, p Plant, f Flora) {
 	if old { color = 0xb8a060
 		fall = rnd(s) & 3 == 0 }
 	else if p.salt > 0.35 { color = 0x9a6a34 }                     // burnt edges
+	else if p.dose > 0.45 { color = 0xb0562a
+		fall = p.dose > 0.9 }
 	else if p.metal > 0.3 { color = 0x7a4a6a }                // purple brown
 	else if p.water < 0.12 {
 		color = 0xb0a060
 		fall = p.water < 0.04
 	}
 	else if p.hunger > 0.75 { color = 0xd8d060 }              // no nitrogen: yellow
+	else if p.odd > 0 { color = p.odd - 1 }
 	// Now and then a leaf lets go: few in spring, most in autumn, many in a gust.
 	autumn := is_bare_time(s, f)
 	rare := 400
