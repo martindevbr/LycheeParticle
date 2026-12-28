@@ -10,12 +10,13 @@ import { makeCorals } from "./corals.js";
 import { makeTrunks } from "./trunks.js";
 import { makeFirs } from "./firs.js";
 import { makePalms } from "./palms.js";
+import { makeWillows } from "./willows.js";
 import { makeContacts } from "./contact.js";
 
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.createPattern(leafSkin(), "repeat"); p.setTransform(new DOMMatrix().scale(1 / 240)); skins.set(g, p); } return skins.get(g); };
 export function makePlants() {
-  const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), contacts = makeContacts();
+  const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), willows = makeWillows(), contacts = makeContacts();
   const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), FLOWER = 191;      // leaf, extra 31
   let blossoms = [], leafy = [], blade_ = new Uint8Array(0), dust = [], litter = [], lastPix = null, who = new Int16Array(0), list = [], turf = [], hide = [], old = new Map(), count = 0, drawn = 0, w = 0, h = 0, out = null;
 
@@ -175,14 +176,14 @@ export function makePlants() {
       near = blades; if (blades) readNow(f); else { work = null; list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } readAt = count + 10;
     } else if (work) { if (go(2)) readAt = count + 10; } else if (blades && count >= readAt) begin(f);
     count++;
-    palms.hear(f); if (count % 10 === 1) corals.read(f); if (trunks.step(f, count % 24 === 3 || count < 3)) { firs.read(f, trunks.axes); palms.read(f); }
+    palms.hear(f); if (count % 10 === 1) corals.read(f); if (trunks.step(f, count % 24 === 3 || count < 3)) { firs.read(f, trunks.axes); palms.read(f); willows.read(f); }
     if (!out || out.length !== f.pix.length) out = new Uint8Array(f.pix.length); out.set(f.pix);
     const all = new Uint32Array(out.buffer), raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4);
     for (const i of hide) { if (raw[i] >>> 29 !== 5) continue; let to = 0; for (let k = 0; k < 10; k++) { const v = raw[i + ASIDE[k]] || 0; if (v >>> 29 === 2) { to = v; break; } }
       if (!to) { let a = 0, b = 0; for (let d = 1; d < 6; d++) { if (!a && raw[i - d] >>> 29 === 1) a = raw[i - d]; if (!b && raw[i + d] >>> 29 === 1) b = raw[i + d]; } if (a && b) to = a; } all[i] = to; }      // a stem in front of a wall leaves the wall
     for (const i of dust) if (raw[i] >>> 29 === 1) all[i] = raw[i - 1] >>> 29 === 2 ? raw[i - 1] : raw[i + 1] >>> 29 === 2 ? raw[i + 1] : 0;
     for (let k = 0; k < leafy.length; k += 2) { const i = leafy[k], v = raw[leafy[k + 1]]; if (raw[i] >>> 29 === 5) all[i] = leafy[k + 1] && v >>> 29 === 5 ? v : 0; }
-    corals.strip(all, raw); firs.strip(all, raw); palms.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); ambient.push(f, out, surface, drops); contacts.push(f, out, surface, ambient.landed);
+    corals.strip(all, raw); firs.strip(all, raw); palms.strip(all, raw); willows.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); ambient.push(f, out, surface, drops); contacts.push(f, out, surface, ambient.landed);
     return out;
   }
 
@@ -369,7 +370,7 @@ export function makePlants() {
   // camera rests. Bubbles go straight to the canvas.
   const layer = document.createElement("canvas"), own = layer.getContext("2d"); let seenAt = "", turns = 0, shownLayer = null;
   function draw(g, cam, W, H, ratio, t, light, wind, still) {
-    const at = [cam.x, cam.y, cam.z, g.canvas.width, g.canvas.height].join(), many = list.length + turf.length / 4 + blossoms.length / 2 + corals.size * 3 + (firs.size + palms.size) * 4 > 60;
+    const at = [cam.x, cam.y, cam.z, g.canvas.width, g.canvas.height].join(), many = list.length + turf.length / 4 + blossoms.length / 2 + corals.size * 3 + (firs.size + palms.size + willows.size) * 4 > 60;
     shownLayer = many ? layer : null;
     if (!many) paintAll(g, cam, W, H, ratio, t, light, wind, still);
     else {
@@ -381,11 +382,12 @@ export function makePlants() {
     ambient.draw(g, { left: cam.x - W / 2 / z, right: cam.x + W / 2 / z, top: cam.y - H / 2 / z, bottom: cam.y + H / 2 / z, z }, t, light, still, contacts.surface.length ? contacts.surface : surface, turf);
   }
   function paintAll(g, cam, W, H, ratio, t, light, breeze, still) {
-    if (!list.length && !turf.length && !blossoms.length && !litter.length && !corals.size && !firs.size && !palms.size) return;
+    if (!list.length && !turf.length && !blossoms.length && !litter.length && !corals.size && !firs.size && !palms.size && !willows.size) return;
     const z = cam.z, left = cam.x - W / 2 / z, right = cam.x + W / 2 / z, top = cam.y - H / 2 / z, bottom = cam.y + H / 2 / z;
     g.setTransform(ratio * z, 0, 0, ratio * z, ratio * (W / 2 - cam.x * z), ratio * (H / 2 - cam.y * z)); g.lineCap = "round";
     corals.draw(g, z, ratio, { left, right, top, bottom }, t, light, still);
     if (palms.size) palms.draw(g, { left, right, top, bottom }, z, ratio, t, light, still ? 0 : breeze, hour);
+    if (willows.size) willows.draw(g, { left, right, top, bottom }, z, ratio, t, light, still ? 0 : breeze, hour);
     if (firs.size) firs.draw(g, { left, right, top, bottom }, z, ratio, t, light, still ? 0 : breeze, hour);
     lawn(g, z, left, right, t, light, breeze);
     for (const p of list) {
@@ -433,5 +435,5 @@ export function makePlants() {
     }
   }
   const clampLean = v => Math.max(-0.5, Math.min(0.5, v));
-  return { layer: () => shownLayer, strip, draw, corals, trunks, firs, palms, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
+  return { layer: () => shownLayer, strip, draw, corals, trunks, firs, palms, willows, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
 }
