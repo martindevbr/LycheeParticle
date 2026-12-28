@@ -20,7 +20,7 @@ O motor é escrito em [Lychee](https://github.com/martindevbr/lychee) e compilad
 
 - **Plantas** fazem fotossíntese com a luz que de fato chega à folha, bebem pela raiz e mostram na cor o que lhes falta. Cada flor, fruto e armadilha tem idade própria: botão, aberta, polinizada, murcha.
 - **A dioneia** só fecha com dois toques, digere a mosca por dias e reabre. Cada armadilha aguenta poucas refeições.
-- **Animais** têm fome, sede, medo e gostos. Um bicho que passa mal com uma comida aprende a evitá-la.
+- **Animais** têm fome, sede, medo e gostos. Um bicho que passa mal com uma comida aprende a evitá-la. Lagartos tomam sol, insetos e pássaros se abrigam da chuva, esquilos enterram sementes, e filhote, adulto e idoso têm tamanho, passo e fome diferentes.
 - **Procriação**: a fêmea procura o parceiro na estação certa, carrega os ovos e os põe no lugar da espécie: a borboleta na folha, o sapo e a libélula na água, o peixe no fundo.
 - **Caça**: peixes saltam para pegar insetos que voam baixo sobre a água.
 - **Debaixo da terra**, toupeiras, paquinhas, cupins e formigas abrem galerias, e minhocas transformam restos em terra preta.

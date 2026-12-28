@@ -705,6 +705,14 @@ Este arquivo lista o que do mundo real pode ser simulado no LycheeParticle: `[x]
 - [x] Aprender com os companheiros e com a mãe `src/life/memory.lych`
 - [x] Contornar obstáculos por um caminho planejado (A*) `src/life/route.lych`
 - [x] Prever para onde a presa vai e cortar o caminho `src/life/plan.lych`
+- [x] Três idades (filhote, adulto, idoso) com tamanho, passo, visão, fome e força próprios `src/life/body.lych`
+- [x] Fome em degraus: o faminto procura mais longe e se arrisca `src/life/needs.lych`
+- [x] Répteis tomam sol e procuram sombra, bichos pequenos se abrigam da chuva `src/life/needs.lych`
+- [x] Quem é caçado para de comer para vigiar, esquilo enterra sementes `src/life/needs.lych`
+- [x] Peixe procura abrigo para dormir e sobe para comer ao amanhecer e ao entardecer `src/life/needs.lych`
+- [x] Lama e neve seguram o passo, gelo escorrega `src/life/needs.lych` `src/life/walk.lych`
+- [x] Areia que cai num animal escorrega das costas dele `src/life/shove.lych`
+- [x] Correnteza leva grãos soltos do leito, raízes seguram o solo `src/phys/move.lych`
 - [x] Lupa mostra o que o animal pensa e lembra `src/view/probe.lych` `web/overlay.js`
 - [x] Animais são arremessados e feridos por explosões, raios e tornados `src/phys/blast.lych` `src/phys/weather.lych`
 - [x] Veneno e radiação ferem, e álcool faz o animal andar sem rumo `src/life/body.lych` `src/life/walk.lych`

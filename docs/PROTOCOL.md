@@ -29,7 +29,7 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
 
 ```
 w, h (cells), tick, time (0 midnight .. 0.5 noon), day (daylight 0..1), season 0..3 (spring summer autumn winter),
-weather 0 natural 1 clear 2 rain 3 snow 4 storm, wind, gravity, temp (base °C), sealed, clock, swing (how much the seasons matter here, 0..1)
+moon (phase 0 new .. 0.5 full .. 1), weather 0 natural 1 clear 2 rain 3 snow 4 storm, wind, gravity, temp (base °C), sealed, clock, swing (how much the seasons matter here, 0..1)
 animals  [[id, species, x, y, dir, size, state, sick, age01, act, vy, ground, load, mood, coat], ...]   x, y: middle; size: length in cells now;
          state 0 wander 1 eat 2 flee 3 mate 4 sleep 5 egg 6 drink; age01 < 0.15 is young, larva where the species has birth "m"
          act: 0 goes, 1 stands or sits still, 2 crouches before a jump, 3 in the air by its weight alone (jump, fall, leap of a fish),
@@ -59,6 +59,7 @@ news     [text, ...]                    new messages for the log
 stats    null, or every 30 frames: {animals: {key: n}, microbes: {key: n}, plants: n, o2, co2, water, mean temp as t, fissions, births, deaths}
 palms    null, or with stats: [[plant, [x, y, x, y, ...], ...], ...]   plant: the number of `owners`; then one line for each frond, from
          the top of the trunk along its arch to the tip as far as it is there, a point every 3 cells (the middle of a cell is .5)
+wilt     only with stats: [[x, y, how much], ...]   the plants that droop for want of water, by their foot, 1..100
 place    only after `place`: [x, y, ok], where the thing in hand would stand and whether it can
 ghost    only after `ghost`: a plant {key, cells: [dx, dy, colour, what, ...]}, what 0 wood 1 leaf 2 flower or fruit, dy 0 is its lowest cell;
          a body {key, bodies, ties}, as above, round 0, 0
@@ -90,7 +91,7 @@ event NAME X Y              raio meteoro terremoto tornado vulcao tsunami eclips
 set NAME VALUE              gravity temp wind weather season time clock(0/1) sealed(0/1) life(0/1)
 view NAME                   normal temp pressao o2 co2 nutrientes ph radiacao luz umidade eletrica toxinas
 plant KEY SEED X Y          comes up whole, as `ghost` showed it
-animal KEY 1 SIDE X Y       just there, looks to the left when SIDE is below 0
+animal KEY 1 SIDE [AGE] X Y just there, looks to the left when SIDE is below 0; AGE: 0 young, 1 grown (default), 2 old
 place KIND KEY X Y          where a plant, animal or body would stand, in info.place
 ghost plant KEY SEED ROW    how it will look with its lowest cell in that row, in info.ghost;  ghost body KIND 0 0
 probe X Y                   what is there, in info.probe of this frame
