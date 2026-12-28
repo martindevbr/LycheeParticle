@@ -19,7 +19,7 @@ test "ants carry food to their hill, each one its crumb" {
 				a.e = 0.55
 				a.thirst = 0.0
 			}
-			append(s.nests, Nest{sp: s.animals[len(s.animals) - 1].sp, kind: NEST_HILL, x: 24.5, y: float(GROUND) - 0.5})
+			append(s.nests, Nest{sp: s.animals[len(s.animals) - 1].sp, kind: NEST_HILL, x: 24.5, y: float(GROUND) - 0.5, id: 1, hands: 8})
 			brought := 0
 			carried := make(map[int]int)
 			wrong := 0
@@ -45,7 +45,7 @@ test "ants carry food to their hill, each one its crumb" {
 			}
 			println("${f.key} ${seed}: brought ${brought}, by ${len(carried)} ants, away from home ${wrong} of ${loaded}, stock ${s.nests[0].stock}")
 			assert brought >= 3 && len(carried) >= 2 && wrong * 20 < loaded
-			assert s.nests[0].stock >= 3.0
+			assert s.nests[0].stock + float(s.nests[0].hands - 8) * 4.0 >= 3.0      // the store, and what was spent on new workers
 		}
 	}
 	assert n >= 3

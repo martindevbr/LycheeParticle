@@ -122,7 +122,7 @@ fn save_world(s World) str {
 		if len(sire) < 3 { sire = [0.0, 0.0, 0.0] }
 		rest := [a.drunk, a.home_x, a.tx, a.ty]
 		append(rest, a.father...)
-		append(b.animals, SavedAnimal{more: [a.id, a.mother, a.prey, a.preg, a.seeds, a.fear, a.meals, a.dir], rest: rest, sp: a.sp, v: [a.x, a.y, a.e, a.hp, a.size, a.spd, a.sight, a.thirst, a.metal, a.dose, a.hot, float(a.coat), a.tough, sire[0], sire[1], sire[2]], n: [a.age, a.cool, a.sick, a.state, a.taste, a.sex, a.gen, a.avoid, a.germ, int(float_of(a.immune))]})
+		append(b.animals, SavedAnimal{more: [a.id, a.mother, a.prey, a.preg, a.seeds, a.fear, a.meals, a.dir], rest: rest, sp: a.sp, v: [a.x, a.y, a.e, a.hp, a.size, a.spd, a.sight, a.thirst, a.metal, a.dose, a.hot, float(a.coat), a.tough, sire[0], sire[1], sire[2], float(a.clan)], n: [a.age, a.cool, a.sick, a.state, a.taste, a.sex, a.gen, a.avoid, a.germ, int(float_of(a.immune))]})
 	}
 	living := filter(s.microbes, m => inside(s, int(m.x), int(m.y)))       // those outside die with the next tick
 	for m in living { for x in [float(m.sp), min(m.x, float(s.w) - 1.01), min(m.y, float(s.h) - 1.01), m.e, m.heat, m.res] { append(b.microbes, float(_cents(x)) / 100.0) } }
@@ -137,7 +137,7 @@ fn save_world(s World) str {
 	for w in s.webs { append(webs, [w.x0, w.y0, w.x1, w.y1, float(w.kind), float(w.age), w.hurt, float(w.owner), float_of(w.on), float(w.off)]) }
 	b.webs = webs
 	nests := make([][]float, 0)
-	for n in s.nests { append(nests, [float(n.sp), float(n.kind), n.x, n.y, n.stock, float(n.age)]) }
+	for n in s.nests { append(nests, [float(n.sp), float(n.kind), n.x, n.y, n.stock, float(n.age), float(n.id), float(n.deep), n.off]) }
 	b.nests = nests
 	cover_again(s)
 	return json_encode(b)
@@ -251,7 +251,13 @@ fn _homes(s World, b Save) {
 	for v in (b.nests or []) {
 		if len(v) < 6 || v[0] < 0.0 || v[0] >= float(len(s.fauna)) || v[1] < 1.0 || v[1] > 5.0 || len(s.nests) >= 60 { continue }
 		if v[2] < 1.0 || v[2] > float(s.w - 2) || v[3] < 1.0 || v[3] > float(s.h - 2) { continue }
-		append(s.nests, Nest{sp: int(v[0]), kind: int(v[1]), x: v[2], y: v[3], stock: clampf(v[4], 0.0, 1.0e6), age: int(clampf(v[5], 0.0, 1.0e10))})
+		append(s.nests, Nest{sp: int(v[0]), kind: int(v[1]), x: v[2], y: v[3], stock: clampf(v[4], 0.0, 1.0e6), age: int(clampf(v[5], 0.0, 1.0e10)), id: len(s.nests) + 1, hands: 1})
+		if len(v) >= 9 {
+			n := s.nests[len(s.nests) - 1]
+			n.id = int(clampf(v[6], 1.0, 1.0e9))
+			n.deep = int(clampf(v[7], 0.0, 200.0))
+			n.off = clampf(v[8], -14.0, 14.0)
+		}
 	}
 }
 
@@ -373,6 +379,7 @@ fn _life(s World, b Save) {
 			o.tough = clampf(a.v[12], 0.0, 1.0)
 			o.sire = [clampf(a.v[13], 0.0, 3.0), clampf(a.v[14], 0.0, 1.0), clampf(a.v[15], 0.0, 2.0)]
 		}
+		if len(a.v) >= 17 { o.clan = int(clampf(a.v[16], 0.0, 1.0e9)) }
 		o.age = clampi(a.n[0], 0, 100000000)
 		o.cool = clampi(a.n[1], 0, 1000000)
 		o.sick = clampi(a.n[2], 0, 10000)

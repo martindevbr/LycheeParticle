@@ -17,6 +17,12 @@ fn nest_at(s World, sp int) int {
 	return -1
 }
 
+// The nest of a tribe of ants. -1: gone.
+fn clan_nest(s World, id int) int {
+	if id > 0 { for k, n in s.nests { if n.id == id { return k } } }
+	return -1
+}
+
 fn at_home(a Animal) bool { return a.act == ACT_HOME }
 
 fn _trunk(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] == M_TRONCO }
@@ -96,8 +102,8 @@ fn _follow_way(s World, a Animal, n Nest) {
 
 // The hill of this ant, when it can walk there.
 fn nest_near(s World, a Animal) int {
-	k := nest_at(s, a.sp)
-	if k < 0 || abs(s.nests[k].x - a.x) > 160.0 { return -1 }
+	k := clan_nest(s, a.clan)
+	if k < 0 || abs(s.nests[k].x - a.x) > 320.0 { return -1 }
 	return k
 }
 
@@ -240,6 +246,11 @@ fn _best_sites(s World, all []int, under bool) []int {
 	return best
 }
 
+fn _apart(kind int) float {
+	if kind == NEST_HILL { return 32.0 }
+	return 16.0
+}
+
 fn _hole(s World, a Animal, f Fauna, kind int) int {
 	far := 90.0
 	if kind == NEST_HILL { far = 40.0 }
@@ -252,7 +263,7 @@ fn _hole(s World, a Animal, f Fauna, kind int) int {
 		if s.ph[i] != GAS { continue }
 		// The eye goes down to the ground.
 		for d in 0..90 { if i < s.n - 9 * s.w && airy(s, i + s.w) { i += s.w } }
-		if !_site(s, kind, i) || _taken(s, i, 16.0) { continue }
+		if !_site(s, kind, i) || _taken(s, i, _apart(kind)) { continue }
 		if kind == NEST_HILL { if !dry_way(s, a.x, float(i % s.w), a.y) { continue } }
 		else {
 			if s.tick > 1 && maps == 3 { return -1 }
@@ -279,10 +290,26 @@ fn _found(s World, a Animal, f Fauna) int {
 		i = _hole(s, a, f, kind)
 	}
 	if i < 0 { return -1 }
-	append(s.nests, Nest{sp: a.sp, kind: kind, x: float(i % s.w) + 0.5, y: float(i / s.w) + 0.5})
+	id := 1
+	for n in s.nests { id = max(id, n.id + 1) }
+	for o in s.animals { id = max(id, o.clan + 1) }
+	append(s.nests, Nest{sp: a.sp, kind: kind, x: float(i % s.w) + 0.5, y: float(i / s.w) + 0.5, id: id, hands: 1})
 	if s.tick == 1 { _begin_at_home(s, s.nests[len(s.nests) - 1]) }
 	say(s, "colonia" + f.key, "${f.name}: a colônia fundou um ninho.")
 	return len(s.nests) - 1
+}
+
+// A hill for this ant, apart from the others. -1: no place.
+fn found_hill(s World, a Animal, f Fauna) int { return _found(s, a, f) }
+
+// A cell for a hill near it; in a flood one that lies higher than the ant's old one.
+fn hill_place(s World, a Animal, f Fauna, high bool) int {
+	best := -1
+	for q in 0..5 {
+		i := _hole(s, a, f, NEST_HILL)
+		if i >= 0 && (best < 0 || high && i / s.w < best / s.w) { best = i }
+	}
+	return best
 }
 
 // The bees of a new landscape begin at home, not scattered over the land.
@@ -293,7 +320,7 @@ fn _begin_at_home(s World, n Nest) {
 		b.x = n.x
 		b.y = n.y
 		b.wait = rnd(s) % 300
-		_enter(b, n)
+		enter(b, n)
 	}
 }
 
@@ -318,8 +345,9 @@ fn nests_step(s World) {
 		if n.kind >= NEST_HOLE { _settle(s, n) }
 		// Plants have closed the entrance: the swarm moves.
 		shut := n.kind != NEST_HILL && n.age % 10 == 0 && _map(s, n) < s.cn / 7 && s.time > 0.27 && s.time < 0.66
-		if shut || !_stands_yet(s, n) || n.sp < len(s.pop) && s.pop[n.sp] == 0 && n.age > 20 {
-			for a in s.animals { if a.sp == n.sp && a.act == ACT_HOME { leave(a) } }
+		under := n.kind == NEST_HILL && n.hands > 0 && s.ph[cell_at(s, n.x, n.y)] == LIQUID      // the tribe moves (life/tribe.lych)
+		if shut || !under && !_stands_yet(s, n) || n.sp < len(s.pop) && s.pop[n.sp] == 0 && n.age > 20 || n.kind == NEST_HILL && n.hands == 0 && n.age > 20 {
+			for a in s.animals { if a.sp == n.sp && (a.clan == 0 || a.clan == n.id) && a.act == ACT_HOME { leave(a) } }
 			s.nests[k] = s.nests[len(s.nests) - 1]
 			pop(s.nests)
 			continue
@@ -338,6 +366,7 @@ fn leave(a Animal) {
 
 // The nest of this animal; it founds one when there is none. -1: no place for one.
 fn home_nest(s World, a Animal, f Fauna) int {
+	if f.house == NEST_HILL { return clan_nest(s, a.clan) }
 	k := nest_at(s, a.sp)
 	if k >= 0 { return k }
 	if is_larva(s, a) || rnd(s) % 12 != 0 { return -1 }
@@ -355,7 +384,7 @@ fn colony_life(s World, a Animal, f Fauna) bool {
 	if is_larva(s, a) {
 		// The brood stays in its cells and is fed there.
 		if near > 12.0 { return false }
-		_enter(a, n)
+		enter(a, n)
 		if n.stock > 0.02 && a.e < 0.8 {
 			a.e += 0.03
 			n.stock -= 0.02
@@ -367,7 +396,7 @@ fn colony_life(s World, a Animal, f Fauna) bool {
 	if len(n.way) == s.cn { far = max(far, float(n.way[chunk_of(s, cell_at(s, a.x, a.y))]) * 4.0) }
 	stay := s.time < 0.25 || s.time > 0.69 || s.time > 0.45 && far > (0.77 - s.time) * DAY_TICKS * 0.13 || bad_weather(s)
 	// Hatched in the dark near the nest: straight in.
-	if stay && !at_home(a) && near < 16.0 && age01(s, a) < 0.06 { _enter(a, n)
+	if stay && !at_home(a) && near < 16.0 && age01(s, a) < 0.06 { enter(a, n)
 		return true }
 	if at_home(a) {
 		a.state = 4
@@ -393,7 +422,7 @@ fn colony_life(s World, a Animal, f Fauna) bool {
 	return true
 }
 
-fn _enter(a Animal, n Nest) {
+fn enter(a Animal, n Nest) {
 	a.act = ACT_HOME
 	a.state = 4
 	a.tx = n.x
@@ -415,7 +444,7 @@ fn _fly_home(s World, a Animal, f Fauna, n Nest, near float) {
 			a.aim = cell_at(s, n.x, n.y)
 			lay(s, a, f)
 		}
-		_enter(a, n)
+		enter(a, n)
 		a.wait = 180 + rnd(s) % 240
 		return
 	}
@@ -492,5 +521,5 @@ fn home_move(s World, a Animal) {
 	a.vy = clampf(a.ty - a.y, -0.3, 0.3)
 	a.x += a.vx
 	a.y += a.vy
-	if nest_at(s, a.sp) < 0 { leave(a) }
+	if a.clan > 0 && clan_nest(s, a.clan) < 0 || nest_at(s, a.sp) < 0 { leave(a) }
 }

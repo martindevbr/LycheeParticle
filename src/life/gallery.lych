@@ -177,6 +177,33 @@ fn _room(s World, x float, y float, r int) {
 	for q in -2..3 { dig(s, at + q, int(y), 1) }
 }
 
+// The workers take the shaft one row further down, with chambers at the side, and put the crumbs round the mouth.
+fn nest_deeper(s World, n Nest, most int) {
+	if n.deep >= most || s.dug >= s.n / MOST_DUG { return }
+	y := int(n.y) + 1 + n.deep
+	x := int(n.x + n.off)
+	if y >= s.h - 6 || x < 6 || x > s.w - 7 { return }
+	i := y * s.w + x
+	if !is_soil(s, i) && s.ph[i] != GAS {
+		// A stone or a root: goes round it.
+		n.off = clampf(n.off + between(s, -2.0, 2.0), -14.0, 14.0)
+		return
+	}
+	from := s.dug
+	way := 1
+	if n.deep < 6 { way = 0 }
+	dig(s, x, y, way)
+	if n.deep > SHALLOW + 2 && n.deep % 7 == 0 { _room(s, float(x), float(y), 1) }
+	n.deep += 1
+	if n.deep > 5 { n.off = clampf(n.off + between(s, -0.9, 0.9), -14.0, 14.0) }
+	s.dug_from += s.dug - from       // apart from what the moles may dig in a day
+	for q in 0..s.dug - from {
+		side := 4 + rnd(s) % 4
+		if q & 1 == 0 { side = -side }
+		if q % 2 == 0 || s.tick > 1 { heap(s, int(n.x) + side, 1) }
+	}
+}
+
 // Where roots died or a wall gave way under the turf, loose earth fills the hall again from its floor up.
 // Looks at one row each tick.
 fn mend_halls(s World) {

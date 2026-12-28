@@ -1,4 +1,5 @@
 // What is at a place, in words, for the magnifying glass of the page.
+import "../life/colony.lych"
 import "std/json"
 import "../core/world.lych"
 import "../phys/solid.lych"
@@ -183,6 +184,12 @@ fn _animal(s World, a Animal) str {
 	if a.dose > 0.45 { append(lines, "Estéril") }
 	if a.hot > 0.05 { append(lines, "Césio no corpo: ${percent(a.hot)}") }
 	if a.coat > 0 { append(lines, "Mutação: ${["", "branco", "escuro", "dourado"][a.coat]}") }
+	k := clan_nest(s, a.clan)
+	if k >= 0 {
+		n := s.nests[k]
+		append(lines, "Colônia ${n.id}: ${n.hands} operárias, estoque ${int(n.stock)}")
+		if n.war > s.tick { append(lines, "Em guerra com a colônia ${n.foe}") }
+	}
 	if a.tough > 0.2 { append(lines, "Resiste à radiação: ${percent(a.tough)}") }
 	append(lines, f.desc)
 	return json_encode(Probe{title: f.name, formula: "", lines: lines, color: hex(f.c1), key: f.key})

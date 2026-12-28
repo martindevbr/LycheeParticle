@@ -11,6 +11,7 @@ import "gallery.lych"
 import "breed.lych"
 import "webs.lych"
 import "colony.lych"
+import "tribe.lych"
 import "organs.lych"
 import "bait.lych"
 import "plants.lych"
@@ -50,8 +51,10 @@ fn animals_step(s World) {
 	dread_step(s)
 	mend_halls(s)
 	if len(s.webs) > 0 { webs_step(s) }
-	if s.tick == 1 { first_nests(s) }
-	if len(s.nests) > 0 { nests_step(s) }
+	if s.tick == 1 { first_nests(s)
+		first_tribes(s) }
+	if len(s.nests) > 0 { tribes_step(s)
+		nests_step(s) }
 }
 
 fn count_animals(s World) {

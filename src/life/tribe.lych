@@ -1,0 +1,342 @@
+// The tribes of ants and termites. Each hill is one tribe with its own workers: they dig it deeper, fill its
+// store, raise new workers from it, keep others off their ground, march on a weaker hill and plunder it, stay
+// in when it rains or freezes, and move to drier land when the water comes.
+import "../core/world.lych"
+import "species.lych"
+import "body.lych"
+import "limbs.lych"
+import "gallery.lych"
+import "colony.lych"
+
+const TRIBES = 3          // hills of one species in a world
+const WORKERS = 9         // a tribe raises no more than this from its store
+const WAR = 2600          // ticks a war lasts at most
+const PEACE = 5000        // ticks after it without another
+const COST = 4.0          // store that one new worker takes
+
+fn is_ant(f Fauna) bool { return f.shape == "ant" }
+
+fn _hill_of(f Fauna) bool { return f.house == NEST_HILL }
+
+// Ants of another hill are enemies; army ants, that have none, are everybody's.
+fn are_foes(s World, a Animal, o Animal) bool {
+	if a.id == o.id || o.hp <= 0.0 || o.state == 5 || o.act == ACT_HOME || !is_ant(s.fauna[o.sp]) { return false }
+	if a.clan == o.clan { return false }
+	if a.clan == 0 && _hill_of(s.fauna[a.sp]) || o.clan == 0 && _hill_of(s.fauna[o.sp]) { return false }
+	return true
+}
+
+// The hill it belongs to. One without a hill joins the nearest of its kind, or founds one. -1: none.
+fn tribe_of(s World, a Animal, f Fauna) int {
+	if !_hill_of(f) { return -1 }
+	k := clan_nest(s, a.clan)
+	if k >= 0 { return k }
+	a.clan = 0
+	near := 1.0e9
+	best := -1
+	many := 0
+	for q, n in s.nests {
+		if n.sp != a.sp { continue }
+		many += 1
+		d := abs(n.x - a.x)
+		if d < near { near = d
+			best = q }
+	}
+	if best >= 0 && (near < 70.0 || many >= TRIBES) {
+		a.clan = s.nests[best].id
+		return best
+	}
+	if is_larva(s, a) || s.tick > 1 && rnd(s) % 12 != 0 { return -1 }
+	k = found_hill(s, a, f)
+	if k >= 0 { a.clan = s.nests[k].id }
+	else if best >= 0 { a.clan = s.nests[best].id
+		k = best }
+	return k
+}
+
+// The landscape begins with the hills of those that live in it, dug some way down.
+fn first_tribes(s World) {
+	for a in s.animals {
+		f := s.fauna[a.sp]
+		if !_hill_of(f) || a.state == 5 { continue }
+		k := tribe_of(s, a, f)
+		if k < 0 || s.nests[k].deep > 0 { continue }
+		s.nests[k].stock = max(5.0, s.nests[k].stock)
+		for q in 0..14 { nest_deeper(s, s.nests[k], 24) }
+	}
+	_count(s)
+}
+
+fn _count(s World) {
+	for n in s.nests { n.hands = 0 }
+	for a in s.animals {
+		if a.clan == 0 || a.hp <= 0.0 || a.state == 5 { continue }
+		k := clan_nest(s, a.clan)
+		if k >= 0 { s.nests[k].hands += 1 }
+	}
+}
+
+// Once a second: digging, new workers, a second hill, the end of a war, flight from the water.
+fn tribes_step(s World) {
+	if s.tick % 60 != 7 { return }
+	_count(s)
+	for k in 0..len(s.nests) {
+		n := s.nests[k]
+		if n.kind != NEST_HILL || n.hands == 0 { continue }
+		f := s.fauna[n.sp]
+		by := -1        // a worker close to the hill
+		out := -1       // and one far from it
+		for q, a in s.animals {
+			if a.clan != n.id || a.hp <= 0.0 || is_larva(s, a) || a.state == 5 { continue }
+			d := abs(a.x - n.x)
+			if d < 26.0 && abs(a.y - n.y) < 40.0 { by = q } else if d > 45.0 && a.act != ACT_HOME { out = q }
+		}
+		warm := s.t[cell_at(s, n.x, n.y)] > f.cold
+		if _flood(s, n) && by >= 0 {
+			a := s.animals[by]
+			i := hill_place(s, a, f, true)
+			if i >= 0 {
+				n.x = float(i % s.w) + 0.5
+				n.y = float(i / s.w) + 0.5
+				n.off = 0.0
+				n.deep = 0
+				n.stock = n.stock * 0.5
+				n.way = make([]int, 0)
+				say(s, "mudanca" + f.key, "${f.name}: a água chegou perto e a colônia mudou de formigueiro.")
+			}
+			continue
+		}
+		if by >= 0 && warm { nest_deeper(s, n, min(46, 16 + n.hands * 3)) }
+		if warm && n.stock >= COST + 1.0 && n.hands < WORKERS && s.tick / 60 % 8 == k % 8 && len(s.animals) < s.n / 300 {
+			n.stock -= COST
+			c := animal_new(s, n.sp, n.x, n.y)
+			c.clan = n.id
+			c.age = int(f.life * DAY_TICKS * 0.14)
+			c.e = 0.7
+			c.home_x = n.x
+			append(s.animals, c)
+			say(s, "operaria" + f.key, "${f.name}: com o estoque cheio, o formigueiro criou novas operárias.")
+		}
+		// A rich and full hill sends out a young queen.
+		if warm && out >= 0 && n.stock > 9.0 && n.hands >= WORKERS && _hills(s, n.sp) < TRIBES {
+			a := s.animals[out]
+			q := found_hill(s, a, f)
+			if q >= 0 {
+				n.stock -= 5.0
+				a.clan = s.nests[q].id
+				s.nests[q].stock = 4.0
+				say(s, "rainha" + f.key, "${f.name}: uma jovem rainha saiu e fundou outra colônia.")
+			}
+		}
+		if n.war > 0 {
+			j := clan_nest(s, n.foe)
+			if j < 0 || n.war < s.tick || n.hands * 2 <= n.began {
+				if j >= 0 { _peace(s, s.nests[j]) }
+				_peace(s, n)
+			}
+		}
+	}
+}
+
+fn _hills(s World, sp int) int {
+	many := 0
+	for n in s.nests { if n.sp == sp { many += 1 } }
+	return many
+}
+
+fn _peace(s World, n Nest) {
+	n.war = 0
+	n.foe = 0
+	n.calm = s.tick + PEACE
+}
+
+// Water at the foot of the hill.
+fn _flood(s World, n Nest) bool {
+	i := cell_at(s, n.x, n.y)
+	for d in -7..8 { for y in 0..2 {
+		j := i + d + y * s.w
+		if j > 0 && j < s.n && s.ph[j] == LIQUID { return true }
+	} }
+	return false
+}
+
+fn _declare(s World, k int, o Animal) {
+	n := s.nests[k]
+	j := clan_nest(s, o.clan)
+	if j < 0 || n.war > 0 || s.nests[j].war > 0 || n.calm > s.tick || s.nests[j].calm > s.tick { return }
+	m := s.nests[j]
+	n.war = s.tick + WAR
+	m.war = s.tick + WAR
+	n.foe = m.id
+	m.foe = n.id
+	n.began = n.hands
+	m.began = m.hands
+	one := s.fauna[n.sp].name
+	two := s.fauna[m.sp].name
+	if n.sp == m.sp { say(s, "guerra" + one, "Duas colônias de ${lower(one)} entraram em guerra pelo território.") }
+	else { say(s, "guerra" + one + two, "Guerra entre formigueiros: ${lower(one)} contra ${lower(two)}.") }
+}
+
+// Is it no time to be out?
+fn _stay_in(s World, a Animal, f Fauna) bool {
+	return s.weather == 2 || s.weather == 4 || s.t[cell_at(s, a.x, a.y)] < f.cold + 2.0
+}
+
+// In the hill: rests, eats from the store, and comes out when it is dry and warm. True while it stays.
+fn hill_life(s World, a Animal, f Fauna) bool {
+	k := clan_nest(s, a.clan)
+	if k < 0 {
+		leave(a)
+		return false
+	}
+	n := s.nests[k]
+	a.state = 4
+	a.tx = n.x
+	a.ty = n.y
+	if a.e < 0.9 && n.stock > 0.05 {
+		a.e = min(1.0, a.e + 0.05)
+		n.stock -= 0.05
+	}
+	a.thirst = max(0.0, a.thirst - 0.03)
+	war := n.war > s.tick
+	if a.e > 0.2 && !war && (_stay_in(s, a, f) || a.wait > 0) { return true }
+	leave(a)
+	return false
+}
+
+// What the tribe asks of it now. True when that decides what it does.
+fn tribe_life(s World, a Animal, f Fauna) bool {
+	if is_larva(s, a) || a.act == ACT_AIR || a.preg == 1 { return false }
+	k := tribe_of(s, a, f)
+	if a.clan == 0 && _hill_of(f) { return false }
+	// Down in the shaft it is at home: it sees to the brood there and comes up by the mouth.
+	if k >= 0 && mode_of(s, a) == WALK && a.y > s.nests[k].y + 4.0 && abs(a.x - s.nests[k].x) < 24.0 && in_gallery(s, cell_at(s, a.x, a.y)) {
+		enter(a, s.nests[k])
+		a.wait = 60 + rnd(s) % 120
+		return true
+	}
+	foe := -1
+	near := 1.0e9
+	mine := 1
+	theirs := 0
+	ally := -1
+	for q, o in s.animals {
+		dx := abs(o.x - a.x)
+		if dx > 34.0 || !is_ant(s.fauna[o.sp]) { continue }
+		dy := abs(o.y - a.y)
+		if dy > 20.0 { continue }
+		if are_foes(s, a, o) {
+			if dx < 16.0 { theirs += 1 }
+			if dx < 14.0 && dy < 8.0 && dx + dy < near { near = dx + dy
+				foe = q }
+		}
+		else if o.id != a.id && o.clan == a.clan && o.hp > 0.0 && o.act != ACT_HOME {
+			if dx < 16.0 { mine += 1 }
+			if o.angry > s.tick && o.rival > 0 { ally = q }
+		}
+	}
+	at_hill := k >= 0 && abs(a.x - s.nests[k].x) < 26.0
+	if foe >= 0 {
+		o := s.animals[foe]
+		if k >= 0 { _declare(s, k, o) }
+		// Far from home and outnumbered: back to the hill.
+		if k >= 0 && !at_hill && theirs > mine * 2 {
+			a.angry = 0
+			a.rival = 0
+			_walk(a, s.nests[k].x)
+			a.think = 24
+			return true
+		}
+		_fight(s, a, f, o)
+		return true
+	}
+	a.rival = 0
+	if ally >= 0 && a.e > 0.2 {
+		// The scent of alarm calls those near by.
+		a.angry = s.tick + 30
+		_walk(a, s.animals[ally].x)
+		return true
+	}
+	if k < 0 { return false }
+	n := s.nests[k]
+	if a.load == 0 && n.war > s.tick && _march(s, a, f, n) { return true }
+	if a.load == 0 && a.e < 0.45 && n.stock > 0.5 && at_hill {
+		if abs(a.x - n.x) < 5.0 {
+			a.e = min(1.0, a.e + 0.25)
+			n.stock -= 0.25
+		} else { _walk(a, n.x) }
+		return true
+	}
+	if mode_of(s, a) == WALK && _stay_in(s, a, f) && n.war <= s.tick && abs(a.x - n.x) < 90.0 && dry_way(s, a.x, n.x, a.y) {
+		if abs(a.x - n.x) < 3.0 && abs(a.y - n.y) < 8.0 {
+			if a.load > 0 { n.stock = min(40.0, n.stock + 1.0) }
+			a.load = 0
+			enter(a, n)
+			a.wait = 200 + rnd(s) % 200
+			say(s, "abrigo" + f.key, "${f.name}: com chuva ou frio, as operárias se recolhem ao formigueiro.")
+		} else { _walk(a, n.x) }
+		return true
+	}
+	return false
+}
+
+fn _walk(a Animal, x float) {
+	a.state = 0
+	a.prey = 0
+	a.aim = 0
+	a.act = ACT_GO
+	a.wait = 0
+	a.tx = x
+	a.ty = a.y
+	a.think = 12
+}
+
+// Jaw to jaw. Many together win against a few, and at the own hill each fights harder.
+fn _fight(s World, a Animal, f Fauna, o Animal) {
+	_walk(a, o.x)
+	a.ty = o.y
+	a.think = 8
+	a.angry = s.tick + 30
+	a.rival = o.id
+	a.load = 0
+	reach := (length(s, a) + length(s, o)) * 0.5 + 1.2
+	if abs(a.x - o.x) > reach || abs(a.y - o.y) > reach + 1.5 { return }
+	hit := 0.07 * between(s, 0.4, 1.6) * length(s, a) / max(0.4, length(s, o))
+	k := clan_nest(s, a.clan)
+	if k >= 0 && abs(a.x - s.nests[k].x) < 26.0 { hit = hit * 1.3 }
+	o.hp -= hit
+	o.angry = s.tick + 30
+	o.think = min(o.think, 2)
+	if o.hp <= 0.0 {
+		carcass(s, o, s.fauna[o.sp], 1.0)
+		o.hp = -1.0
+		a.rival = 0
+	}
+}
+
+// The stronger side goes to the other hill in a column and carries its store away; the weaker one waits at home.
+fn _march(s World, a Animal, f Fauna, n Nest) bool {
+	j := clan_nest(s, n.foe)
+	if j < 0 || a.e < 0.3 { return false }
+	m := s.nests[j]
+	if n.hands < m.hands || n.hands == m.hands && n.id > m.id {
+		if abs(a.x - n.x) < 16.0 { return false }
+		_walk(a, n.x + float(a.id % 9 - 4))
+		return abs(a.x - n.x) < 120.0
+	}
+	if a.id % 4 == 0 || !dry_way(s, a.x, m.x, a.y) { return false }       // some look after the brood
+	if abs(a.x - m.x) < 4.0 {
+		if m.stock < 1.0 {
+			_peace(s, m)
+			_peace(s, n)
+			return false
+		}
+		m.stock -= 1.0
+		a.load = M_ORGANICO
+		a.home_x = n.x
+		say(s, "saque" + f.key, "${f.name}: as vencedoras saquearam o estoque do formigueiro rival.")
+		return false
+	}
+	_walk(a, m.x)
+	return true
+}

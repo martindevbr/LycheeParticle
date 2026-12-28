@@ -95,6 +95,7 @@ struct Animal {
 	coat int         // gene: 0 as all, 1 white, 2 dark, 3 golden
 	tough float      // gene: how well it bears rays
 	sire []float     // of the father: coat, tough, dose
+	clan int         // ants: id of the hill it belongs to, 0 none
 }
 
 struct Web {
@@ -118,6 +119,14 @@ struct Nest {
 	stock float      // honey, or crumbs
 	age int          // seconds
 	way []int        // for each chunk: how far to the nest through the air, -1 no way
+	id int           // the tribe that lives in it (life/tribe.lych)
+	hands int        // workers now
+	deep int         // rows its shaft goes down so far
+	off float        // how far the shaft has come to the side
+	foe int          // id of the tribe it is at war with
+	war int          // tick the war ends, 0 none
+	calm int         // tick up to which it begins no other
+	began int        // workers when the war began
 }
 
 struct Tip {

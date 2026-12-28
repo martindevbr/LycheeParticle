@@ -13,7 +13,9 @@ test "the turf is not hollow" {
 			sim_step(s)
 			if t % 600 == 599 { assert widest_hollow(s, SHALLOW) <= HALL + 1 }
 		}
-		// The digging of a whole day may fall into its first hours: at most one percent of the earth.
-		assert (s.dug - dug) * 100 <= soil
+		// The digging of a whole day may fall into its first hours: at most one percent of the earth. The hills of
+		// the ants, dug once by their founders, are counted apart: with them it is two percent.
+		assert (s.dug - s.dug_from) * 100 <= soil
+		assert (s.dug - dug) * 50 <= soil
 	}
 }

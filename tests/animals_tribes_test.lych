@@ -1,0 +1,126 @@
+// Tribes of ants: hills of their own, digging, workers from the store, wars, plunder and shelter.
+import "animal_kit.lych"
+import "../src/life/tribe.lych"
+import "../src/life/colony.lych"
+import "../src/life/species.lych"
+import "../src/save.lych"
+
+fn _field(seed int) World {
+	s := world_new(256, 128, seed)
+	for y in 60..127 { for x in 1..255 { put(s, y * 256 + x, M_TERRA, 22.0) } }
+	s.sealed = true
+	s.run_time = false
+	s.time = 0.42
+	settle(s)
+	return s
+}
+
+fn _tribe(s World, key str, x int, n int) Nest {
+	sp := fauna_find(s.fauna, key)
+	nest := Nest{sp: sp, kind: NEST_HILL, x: float(x) + 0.5, y: 59.5, id: len(s.nests) + 1, hands: n, stock: 3.0}
+	append(s.nests, nest)
+	for q in 0..n {
+		a := animal_new(s, sp, float(x + q * 2 - n), 59.0)
+		a.age = int(s.fauna[sp].life * DAY_TICKS * 0.25)
+		a.thirst = 0.0
+		a.sex = 0
+		append(s.animals, a)
+		a.clan = nest.id
+		a.home_x = nest.x
+		a.e = 0.8
+	}
+	return nest
+}
+
+fn _members(s World, id int) int {
+	n := 0
+	for a in s.animals { if a.clan == id && a.hp > 0.0 && a.state != 5 { n += 1 } }
+	return n
+}
+
+test "ants dig their hill deeper and throw the earth up beside it" {
+	s := _field(3)
+	n := _tribe(s, "formiga", 128, 6)
+	for t in 0..3000 { pass_tick(s) }
+	open := 0
+	for i in 61 * 256..s.n - 256 { if s.ph[i] == GAS { open += 1 } }
+	above := 0
+	for i in 40 * 256..60 * 256 { if s.ph[i] == POWDER { above += 1 } }
+	println("deep ${n.deep}, open ${open}, thrown up ${above}")
+	assert n.deep > 15 && open > 20 && above > 8
+}
+
+test "a full store becomes workers" {
+	s := _field(4)
+	n := _tribe(s, "formiga", 128, 4)
+	n.stock = 20.0
+	for t in 0..2400 { pass_tick(s) }
+	println("workers ${_members(s, n.id)}, store ${n.stock}")
+	assert _members(s, n.id) > 5 && n.stock < 14.0
+}
+
+test "two hills go to war, the larger one wins, and one hill does not fight itself" {
+	won := 0
+	wars := 0
+	for seed in 5..11 {
+		s := _field(seed)
+		big := _tribe(s, "formiga", 118, 9)
+		small := _tribe(s, "formiga", 140, 4)
+		small.stock = 9.0
+		had := big.stock
+		war := false
+		for t in 0..4000 { pass_tick(s)
+			if big.war > 0 { war = true } }
+		if war { wars += 1 }
+		x := _members(s, 1)
+		y := _members(s, 2)
+		println("seed ${seed}: war ${war}, ${x} of 9 and ${y} of 4 left, stores ${big.stock} ${small.stock}")
+		if x > y { won += 1 }
+	}
+	assert wars >= 5 && won >= 5
+	s := _field(12)
+	_tribe(s, "formiga", 128, 9)
+	for t in 0..1500 { pass_tick(s)
+		for a in s.animals { assert a.rival == 0 } }
+}
+
+test "in the rain they go in and come out again" {
+	s := _field(6)
+	_tribe(s, "formiga", 128, 6)
+	s.weather = 2
+	for t in 0..1500 { pass_tick(s)
+		s.weather = 2 }
+	inside := 0
+	for a in s.animals { if a.act == ACT_HOME { inside += 1 } }
+	s.weather = 0
+	for t in 0..1500 { pass_tick(s)
+		s.weather = 0 }
+	still := 0
+	for a in s.animals { if a.act == ACT_HOME { still += 1 } }
+	println("inside ${inside} in the rain, ${still} after it")
+	assert inside >= 4 && still <= 2
+}
+
+test "water at the hill drives the colony to another place" {
+	s := _field(7)
+	n := _tribe(s, "formiga", 128, 6)
+	x := n.x
+	for t in 0..1200 {
+		pass_tick(s)
+		if t < 300 { for q in 3..6 { i := 58 * 256 + int(x) + q
+			if s.ph[i] == GAS { put(s, i, M_AGUA, 20.0) } } }
+	}
+	println("hill from ${x} to ${n.x}, ${_members(s, 1)} workers")
+	assert abs(n.x - x) > 7.0 && _members(s, 1) >= 3
+}
+
+test "tribes are saved" {
+	s := _field(8)
+	n := _tribe(s, "formiga", 128, 5)
+	for t in 0..700 { pass_tick(s) }
+	text := save_world(s)
+	assert load_world(text) != none
+	o := load_world(text) or return
+	assert o.nests[0].id == n.id && o.nests[0].deep == n.deep
+	assert _members(o, n.id) == _members(s, n.id)
+}

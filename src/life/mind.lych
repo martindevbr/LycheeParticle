@@ -11,6 +11,7 @@ import "limbs.lych"
 import "gallery.lych"
 import "webs.lych"
 import "colony.lych"
+import "tribe.lych"
 import "burrow.lych"
 import "fly.lych"
 import "wits.lych"
@@ -57,6 +58,7 @@ fn _decide(s World, a Animal, f Fauna) {
 	if a.e > 0.9 { a.full = true }
 	if a.e < 0.62 { a.full = false }
 	if f.house > 0 && f.mode == FLY && (at_home(a) || is_larva(s, a)) && colony_life(s, a, f) { return }
+	if f.house == NEST_HILL && at_home(a) && hill_life(s, a, f) { return }
 	if is_larva(s, a) && age01(s, a) > 0.12 {
 		a.state = 4                       // chrysalis
 		if f.birth == 'm' && age01(s, a) < 0.121 { say(s, "pupa" + f.key, "A larva de ${lower(f.name)} parou de comer e está se transformando.") }
@@ -97,6 +99,7 @@ fn _decide(s World, a Animal, f Fauna) {
 	}
 	if (a.act == ACT_EAT || a.act == ACT_BROOD) && a.wait > 0 { return }
 	if quarrel(s, a, f) { return }
+	if is_ant(f) && tribe_life(s, a, f) { return }
 	if a.act == ACT_COURT {
 		if a.wait > 0 { return }
 		a.act = ACT_GO
@@ -276,7 +279,7 @@ fn _can_follow(s World, a Animal, f Fauna, o Animal) bool {
 // Ants go in lines between their nest and what one of them has found; they learn the place from each other.
 fn _on_trail(s World, a Animal, f Fauna) bool {
 	if a.trail == 0.0 {
-		for o in s.animals { if o.sp == a.sp && o.trail > 0.0 && abs(o.x - a.x) < 14.0 && abs(o.y - a.y) < 10.0 {
+		for o in s.animals { if o.sp == a.sp && o.clan == a.clan && o.trail > 0.0 && abs(o.x - a.x) < 14.0 && abs(o.y - a.y) < 10.0 {
 			a.trail = o.trail
 			a.home_x = o.home_x
 			break
