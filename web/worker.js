@@ -7,6 +7,7 @@ const text = new TextDecoder();
 const KINDS = { 1: "pix", 2: "light", 3: "aux", 4: "microbes", 8: "owners" };
 let memory = null;      // (ptr, n) => view of the engine's memory
 let frame = {};
+let pool = [];          // buffers that the page has given back
 let pending = [];
 let errors = "";
 let over = false;
@@ -19,7 +20,8 @@ function fail(message) {
 
 // The engine calls this. The bytes are copied at once: its memory may move or be reused.
 function send(kind, ptr, n) {
-  const part = memory(Number(ptr), Number(n)).slice();
+  const from = memory(Number(ptr), Number(n)), k = pool.findIndex(b => b.byteLength === from.length);
+  let part; if (k < 0) part = from.slice(); else { part = new Uint8Array(pool[k]); pool.splice(k, 1); part.set(from); }
   kind = Number(kind);
   if (KINDS[kind]) { frame[KINDS[kind]] = part; return; }
   if (kind === 5) return sendFrame(JSON.parse(text.decode(part)));
@@ -37,6 +39,7 @@ function sendFrame(info) {
 }
 
 function request(m) {
+  if (m.buffers) pool = pool.concat(m.buffers).slice(-9);
   try { self.engineRequest(m.steps + "\n" + (m.commands || "")); }
   catch (e) { fail(errors + (e && e.stack || e)); }
 }

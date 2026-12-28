@@ -3,7 +3,8 @@
 // is the line of docs/PROTOCOL.md that puts it at a place.
 import { S, $, all, esc, plain, formula, tell, on, store } from "./state.js";
 import { icon } from "./icons.js";
-import { drawAnimal, drawBody, shine, palette as tint } from "./sprites.js";
+import { drawBody, shine, palette as tint } from "./sprites.js";
+import { order } from "./studio.js";
 import { drawMicrobe, shapeOf } from "./micro.js";
 import { openTable, FAMILIES } from "./table.js";
 
@@ -43,11 +44,14 @@ export function swatch(item) {
   if (item.kind === "element") return `<i class="sym fam-${esc(item.fam)}">${esc(item.sym)}</i>`;
   return `<i class="sw form-${esc(item.form || "X")}" style="--c:${esc(item.color)}"></i>`;
 }
+// A picture is painted when its place in the list comes into view.
+const seen = new IntersectionObserver(list => { for (const { target: c, isIntersecting } of list) { if (!isIntersecting) continue; seen.unobserve(c); if (c.dataset.done) continue; c.dataset.done = 1; const item = find(c.dataset.kind, c.dataset.key); if (item) picture[item.kind](c.getContext("2d"), item); } }, { rootMargin: "240px" });
 export function paintPictures(root) {
-  for (const c of all("canvas.pic:not([data-done])", root)) { c.dataset.done = 1; const item = find(c.dataset.kind, c.dataset.key); if (item) picture[item.kind](c.getContext("2d"), item); }
+  seen.disconnect();      // what the list showed before is gone
+  for (const c of all("canvas.pic:not([data-done])", root)) seen.observe(c);
 }
 function drawAnimalIcon(g, a) {
-  const s = 74; g.setTransform(s, 0, 0, s, 46, 36); drawAnimal(g, a, { ph: 1, go: 0, t: 0.6 });
+  const e = 111; order({ s: { key: a.key, shape: a.shape, c1: a.c1, c2: a.c2, size: a.size, group: a.group, birth: a.birth }, e, pose: { ph: 1, go: 0, t: 0.6 } }, p => { if (p) g.drawImage(p.body, 46 - e / 2, 36 - e / 2); });
 }
 function drawMicrobeIcon(g, m) {
   g.fillStyle = "#0f2a30"; g.beginPath(); g.arc(46, 34, 32, 0, 7); g.fill(); g.clip();

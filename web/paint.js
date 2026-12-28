@@ -3,7 +3,7 @@
 // large; wave() draws it in slices that bend, as a fish swims.
 
 export const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
-export const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+export const mk = (w, h) => { if (typeof document === "undefined") return new OffscreenCanvas(w, h); const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 export const rgb = c => typeof c === "string" ? [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)) : c;
 export const blend = (a, b, f) => { a = rgb(a); b = rgb(b); return a.map((v, k) => v + (b[k] - v) * f); };
 export const css = (c, a = 1) => { c = rgb(c); return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`; };

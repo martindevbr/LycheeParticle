@@ -139,10 +139,10 @@ export function setView(name) {
 
 // ---- notes of what was found ----
 
-const notes = store.get("notes", { found: {}, facts: [] }), log = []; let dirty = false, told = 0;
+const notes = store.get("notes", { found: {}, facts: [] }), log = []; let dirty = false;
 function note(info) {
   for (const [, , text] of info.labels || []) { if (!notes.found[text]) log.unshift({ at: hourOf(info.time), text: "Primeira vez: " + text }); notes.found[text] = (notes.found[text] || 0) + 1; dirty = true; }
-  for (const text of info.news || []) { log.unshift({ at: hourOf(info.time), text }); if (!notes.facts.includes(text) && performance.now() - told > 9000) { told = performance.now(); toast(text); } if (!notes.facts.includes(text)) notes.facts.push(text); if (notes.facts.length > 500) notes.facts.shift(); dirty = true; }
+  for (const text of info.news || []) { log.unshift({ at: hourOf(info.time), text }); if (!notes.facts.includes(text)) notes.facts.push(text); if (notes.facts.length > 500) notes.facts.shift(); dirty = true; }
   if (log.length > 120) log.length = 120;
 }
 setInterval(() => { if (!dirty) return; dirty = false; store.set("notes", notes); if (open === "notes") PANELS.notes.draw($("#side .body")); }, 1000);
@@ -159,7 +159,7 @@ export function saved(text) {
 export function load(text, name = "Mundo") { send("load " + text.trim()); S.scene = ""; $("#scene span").textContent = name; tell("scene"); toast("Mundo aberto."); }
 $("#open").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) load(await f.text(), f.name.replace(/\.\w+$/, "")); };
 let mapOf = () => null; export const useMap = f => { mapOf = f; };
-function thumb() { const m = mapOf(); if (!m) return ""; const c = document.createElement("canvas"); c.width = 176; c.height = 88; const s = Math.max(176 / m.width, 88 / m.height); const g = c.getContext("2d"); g.drawImage(m, (176 - m.width * s) / 2, (88 - m.height * s) / 2, m.width * s, m.height * s); return c.toDataURL("image/jpeg", 0.8); }
+function thumb() { const m = mapOf(); if (!m) return ""; const c = document.createElement("canvas"); c.width = 176; c.height = 88; const s = Math.max(176 / m.width, 88 / m.height); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(m, (176 - m.width * s) / 2, (88 - m.height * s) / 2, m.width * s, m.height * s); return c.toDataURL("image/jpeg", 0.8); }
 
 // ---- scenes and help ----
 
@@ -235,5 +235,5 @@ export function newFrame(info) {
   if (stats && !link.paused || !$("#status b").textContent) { const kinds = new Set(info.animals.filter(a => a[7] !== 5).map(a => a[1])).size, n = info.animals.length, p = stats?.plants || 0;
     $("#status b").textContent = [n ? `${num(n)} ${n === 1 ? "animal" : "animais"}${kinds > 1 ? ` de ${kinds} espécies` : ""}` : "", p ? `${num(p)} ${p === 1 ? "planta" : "plantas"}` : ""].filter(Boolean).join(", ") + (n || p ? ". " : "") + `${num(info.temp)} °C, ${hourOf(info.time)}, ${(SEASONS[info.season] || "").toLowerCase()}`; }
   showPace(); if (open === "env" || open === "size") PANELS[open].update($("#side .body"));
-  if (seenAt && performance.now() > seenAt && S.scene) { seenAt = 0; const pics = store.get("pics", {}); if (S.view === "normal") { pics[S.scene] = thumb(); store.set("pics", pics); } }
+  if (seenAt && performance.now() > seenAt && S.scene) { seenAt = 0; const pics = store.get("pics", {}); if (S.view === "normal" && !SCENES.includes(S.scene)) { pics[S.scene] = thumb(); store.set("pics", pics); } }
 }

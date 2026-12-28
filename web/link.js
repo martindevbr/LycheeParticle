@@ -3,8 +3,9 @@
 // chosen speed; when the engine cannot keep up it does fewer, so that the page stays quick.
 
 export const link = {
-  speed: 1, paused: false, ready: false, stepMs: 0, fps: 0, real: 0,
+  speed: 0.25, paused: false, ready: false, stepMs: 0, fps: 0, real: 0,
   onframe: null, oncatalog: null, onsave: null, onerror: null,
+  back: f => { for (const b of [f.pix, f.light, f.aux]) if (b.byteLength && spare.length < 9) spare.push(b.buffer); },      // buffers of a frame that is no longer used
   collect: () => [],       // the lines of what is held down now, from input.js
 };
 // A request costs `base` ms (making and moving the picture) and link.stepMs for each step: both are
@@ -17,6 +18,7 @@ function learn(n, t) {
   if (spread > 0.15) base += (Math.max(2, Math.min(m.t, m.t - (m.nt - m.n * m.t) / spread * m.n)) - base) * f;
   if (m.n > 0.2) link.stepMs = Math.max(0.05, (m.t - base) / m.n);
 }
+let spare = [];
 let worker, open = false, waiting = false, list = [], owed = 0, last = 0, single = 0, asked = 0, sent = 0, done = 0, since = 0;
 
 export function start(file) {
@@ -54,5 +56,6 @@ export function tick(now) {
   const lines = list.concat(link.collect());
   if (!steps && !lines.length && link.ready) return;
   list = []; waiting = true; asked = now; sent = steps;
-  worker.postMessage({ type: "frame", steps, commands: lines.join("\n") });
+  const buffers = spare; spare = [];
+  worker.postMessage({ type: "frame", steps, commands: lines.join("\n"), buffers }, buffers);
 }
