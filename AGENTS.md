@@ -7,6 +7,7 @@ lychee test FILE.lych          tests of that file and of what it imports (a seco
 lychee run build.lych serve    builds dist/ and serves http://localhost:8080
 lychee run tools/report.lych savana 2      populations, air and time per tick over 2 days
 lychee run tools/snapshot.lych savana 300 out.ppm      a picture without the page
+lychee run tools/stress.lych "water rain"      the time per tick of the hardest cases, all of them without a name
 ```
 
 Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
@@ -28,6 +29,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how water levels, leaks through plants | `_calm`, `_vessels`, `through_plants` in `src/phys/move.lych`; ground water in `weather.lych` |
 | change what falls when it loses its hold | `src/phys/fall.lych`; trees and stalks in `src/life/topple.lych` |
 | change the crater, lava lake and bursts | `src/phys/volcano.lych` |
+| change the meteor | `src/phys/meteor.lych` |
 | change falling leaves, mist, light shafts | `web/ambient.js`; trunks and bark: `web/trunks.js`, `bark.js` |
 | change falling leaves, petals, seeds and fruit | `src/life/drift.lych`; who sheds and when is in `src/life/plants.lych` |
 | tell the page which plant a cell belongs to | `src/view/owners.lych` |
@@ -42,6 +44,10 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change what a substance does to living things | `data_bio` in `src/life/bio.lych` |
 | add a command of the page | `src/commands.lych`, `docs/PROTOCOL.md` |
 | change colours or what the page gets | `src/view/render.lych`, `state.lych`, `probe.lych` |
+| change how an acid thins out in water | `_dilute`, `_neutral`, `_weak` in `src/chem/react.lych` |
+| change how animal portraits are painted | `web/portrait.js`; `studio.js` hands them to workers (`painter.js`) |
+| change how stirred water and drops look | `findChurn` in `web/gl.js`, the liquid part of `web/shaders.js`; drops: `web/spray.js` |
+| change what is seen where things meet (splash, dust, sparks, squeezed balls) | `web/contact.js`; the swinging surface: `web/waves.js` |
 | add an animal shape | `web/sprites.js`, `docs/PROTOCOL.md` |
 | place, turn, tint and cache the animals | `web/overlay.js`; what they stand on: `web/stance.js`; whole-body actions (eat, drink, lay, sleep): `web/act.js` |
 | paint fur, scales, light, eyes of land animals | `web/landkit.js`; of water animals: `web/fishkit.js`; grain of the skin: `web/grain.js` |

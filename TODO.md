@@ -1045,7 +1045,8 @@ Este arquivo lista o que do mundo real pode ser simulado no LycheeParticle: `[x]
 - [~] Ferramenta de linha de comando mede o tempo por passo de uma cena, falta comparar versões `tools/report.lych`
 - [x] Desenho por WebGL ou WebGPU `web/gl.js` `web/shaders.js`
 - [ ] Envio à página só das regiões que mudaram
-- [ ] Reaproveitamento de buffers sem alocar a cada quadro
+- [x] Reaproveitamento de buffers sem alocar a cada quadro `web/link.js` `web/worker.js`
+- [x] Retratos dos animais pintados fora da página, em Web Workers `web/studio.js` `web/painter.js`
 - [~] Mundo vazio em três tamanhos e menos pixels em placa lenta, falta escolher sozinho `web/app.js` `web/panels.js`
 - [ ] Índice espacial para animais e órgãos
 

@@ -60,7 +60,7 @@ probe    null, or the answer to `probe`: {title, formula, lines: [text, ...], co
 
 ## To the engine
 
-`worker.postMessage({type: "frame", steps, commands: "line\nline"})` runs the commands, then `steps` ticks (60 a second is normal speed; 0 while paused), then answers with a frame. Ask for the next one only after the answer. Coordinates are cells, may be fractions.
+`worker.postMessage({type: "frame", steps, commands: "line\nline"})` runs the commands, then `steps` ticks (60 a second is normal speed; 0 while paused), then answers with a frame. Ask for the next one only after the answer. It may carry `buffers`, a list of `ArrayBuffer`s of earlier frames that the page no longer reads (transferred): the worker fills them again instead of making new ones. Coordinates are cells, may be fractions.
 
 ```
 scene KEY SEED              a landscape; the size of the world may change
