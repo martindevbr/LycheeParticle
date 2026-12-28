@@ -1,0 +1,31 @@
+// Is it still the same world? Prints a number for each scene after some ticks: run it before and after a change
+// that should alter nothing, and compare.
+//   lychee run tools/same.lych 200            all scenes
+//   lychee run tools/same.lych 200 recife     one of them
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/scene/labs.lych"
+
+fn _more(h int, x int) int { return ((h ^ (x & 0xffffffff)) * 16777619) & 0xffffffff }
+
+fn world_sum(s World) int {
+	h := 2166136261
+	for i in 0..s.n { h = _more(_more(_more(h, s.m[i]), s.ph[i]), int(s.t[i] * 1000.0)) }
+	for a in s.animals { h = _more(_more(_more(h, a.sp), int(a.x * 1000.0)), int(a.y * 1000.0)) }
+	for b in s.bodies { h = _more(_more(_more(h, b.kind), int(b.x * 1000.0)), int(b.a * 1000.0)) }
+	return _more(h, s.seed)
+}
+
+fn main() {
+	a := args()
+	ticks := 200
+	if len(a) > 0 { ticks = parse_int(a[0]) or 200 }
+	for line in split(data_scenes() + "\n" + data_labs(), "\n") {
+		key := split(line, "|")[0]
+		if key == "" || len(a) > 1 && a[1] != key { continue }
+		s := scene_make(key, 1)
+		first := world_sum(s)
+		for k in 0..ticks { sim_step(s) }
+		println(key, first, world_sum(s))
+	}
+}
