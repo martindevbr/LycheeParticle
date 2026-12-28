@@ -5,6 +5,7 @@ import "../phys/light.lych"
 import "body.lych"
 import "breed.lych"
 import "feed.lych"
+import "bait.lych"
 import "nest.lych"
 import "limbs.lych"
 import "gallery.lych"
@@ -47,7 +48,7 @@ fn _steady(s World, a Animal, f Fauna) {
 fn _decide(s World, a Animal, f Fauna) {
 	a.think = 10 + rnd(s) % 10
 	if a.aim == SLIP && mode_of(s, a) == FLY { a.aim = 0 }
-	if a.act == ACT_STUCK { return }
+	if a.act == ACT_STUCK || hooked(s, a) { return }
 	if a.state == 5 || a.act == ACT_AIR || a.act == ACT_STRIKE || a.act == ACT_HOVER && a.prey > 0 && f.mode == SWIM { return }
 	if a.hunt < 0 { a.hunt = min(0, a.hunt + 15) }
 	if a.e > 0.9 { a.full = true }
@@ -117,6 +118,14 @@ fn _decide(s World, a Animal, f Fauna) {
 	if can_breed(s, a, f) && _seek_mate(s, a, f, false) { return }
 	if f.weaves > 0 && a.preg != 1 && web_life(s, a, f, true) { return }
 	if f.weaves > 0 && a.sex == 0 && a.e > 0.2 && a.act != ACT_EAT && spin(s, a, f) { return }
+	if (a.act == ACT_GO || a.act == ACT_STILL) && !(a.state == 1 && a.prey > 0 && a.hunt > 0) {
+		if a.keen > s.tick && a.state == 1 && a.aim > 0 && still_food(s, a, f) {
+			a.keen = s.tick + 60
+			return
+		}
+		if to_hook(s, a, f) || to_bait(s, a, f) { return }
+	}
+	if mode == SWIM && !f.floor && _gasps(s, a, f) { return }
 	if !a.full && a.e < 0.9 {
 		if f.lures && _lure(s, a, f) { return }
 		// One who is chasing goes on, but not for ever.
@@ -170,6 +179,21 @@ fn _decide(s World, a Animal, f Fauna) {
 	if f.way == TRAIL && _on_trail(s, a, f) { return }
 	if f.social && mode == SWIM && !f.floor && _with_group(s, a, f) { return }
 	_wander(s, a, f, mode)
+}
+
+// Without air in the water a fish comes up and takes it from the skin of the surface.
+fn _gasps(s World, a Animal, f Fauna) bool {
+	if s.o2[chunk_of(s, cell_at(s, a.x, a.y))] > 0.4 { return false }
+	i := cell_at(s, a.x, a.y)
+	if s.ph[i] != LIQUID { return false }
+	for d in 0..200 { if i > 2 * s.w && s.ph[i - s.w] == LIQUID { i -= s.w } else { break } }
+	if s.ph[i - s.w] != GAS { return false }
+	a.state = 0
+	a.aim = 0
+	a.tx = a.x + float(a.dir) * 3.0
+	a.ty = float(i / s.w) + length(s, a) * 0.22
+	if a.act == ACT_STILL { a.act = ACT_GO }
+	return true
 }
 
 // Hangs still with its light on: prey near by comes to look, and is taken when it is before the mouth.

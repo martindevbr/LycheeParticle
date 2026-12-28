@@ -12,6 +12,7 @@ import "breed.lych"
 import "webs.lych"
 import "colony.lych"
 import "organs.lych"
+import "bait.lych"
 import "plants.lych"
 import "../phys/chunks.lych"
 import "../phys/light.lych"
@@ -39,6 +40,7 @@ fn animals_step(s World) {
 		} else if has(s.by_id, a.id) { delete(s.by_id, a.id) }
 	}
 	while len(s.animals) > n { pop(s.animals) }
+	if s.hook.on || len(s.baits) > 0 { baits_step(s) }
 	if s.tick % 30 == 0 { count_animals(s) }
 	mend_halls(s)
 	if len(s.webs) > 0 { webs_step(s) }

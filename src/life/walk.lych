@@ -2,6 +2,7 @@
 // climbing and jumping; fly.lych, swim.lych and burrow.lych the others. Ways and rhythms: data/gaits.lych.
 import "../core/world.lych"
 import "body.lych"
+import "bait.lych"
 import "species.lych"
 import "limbs.lych"
 import "fly.lych"
@@ -36,6 +37,7 @@ fn pace_now(s World, a Animal, f Fauna) float {
 fn move_animal(s World, a Animal, f Fauna) {
 	if a.state == 5 { return }
 	if a.wait > 0 { a.wait -= 1 }
+	if hooked(s, a) { return }
 	if a.act == ACT_STUCK { struggle(s, a)
 		return }
 	if a.act == ACT_HOME { home_move(s, a)

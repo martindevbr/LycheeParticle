@@ -1,0 +1,307 @@
+// What a person gives to the animals: food that they smell from afar and come for, and a hook on a line. A fish
+// that is hungry enough comes to the hook, looks at it, nibbles, bites; then it pulls until it is let go.
+import "../core/world.lych"
+import "bio.lych"
+import "species.lych"
+import "limbs.lych"
+import "body.lych"
+import "feed.lych"
+
+const SMELLS = 170.0         // cells from which food that was thrown in is noticed
+const LASTS = 3600           // ticks until nobody cares any more
+const SEES_HOOK = 120.0
+
+// What it would eat of the thing in cell i: its menu, and for hunters any piece of meat.
+fn diet(s World, a Animal, f Fauna) int {
+	if is_larva(s, a) { return EAT_LEAF | EAT_ALGA | EAT_ORGANIC }
+	if len(f.prey) > 0 { return f.eats | EAT_MEAT }
+	if f.mode == SWIM && f.eats & EAT_PLANKTON != 0 { return f.eats | EAT_ORGANIC }
+	return f.eats
+}
+
+// Throws a handful of what the animals around like best.
+fn feed_at(s World, x int, y int, many int) {
+	if !inside(s, x, y) { return }
+	bio_setup(s)
+	wet := s.ph[y * s.w + x] == LIQUID
+	bits := [EAT_LEAF, EAT_SEED, EAT_FRUIT, EAT_FLOWER, EAT_MEAT, EAT_ORGANIC]
+	food := [M_ORGANICO, M_SEMENTE, M_FRUTO, M_FRUTO, M_CARNE, M_ORGANICO]
+	votes := make([]float, len(bits))
+	for a in s.animals {
+		f := s.fauna[a.sp]
+		d := abs(a.x - float(x)) + abs(a.y - float(y))
+		if d > SMELLS || a.state == 5 || (f.mode == SWIM) != wet { continue }
+		eats := diet(s, a, f)
+		for k, b in bits { if eats & b != 0 { votes[k] += 1.0 / (30.0 + d) } }
+	}
+	total := 0.0
+	for v in votes { total += v }
+	put_n := 0
+	for q in 0..many * 5 {
+		if put_n >= many { break }
+		i := cell_at(s, float(x) + between(s, -4.0, 4.0), float(y) + between(s, -3.0, 3.0))
+		if s.m[i] != M_AR && !is_water(s, i) { continue }
+		id := M_FRUTO
+		if wet { id = M_RACAO }
+		if total > 0.0 {
+			at := rndf(s) * total
+			for k, v in votes {
+				at -= v
+				if at <= 0.0 {
+					id = food[k]
+					break
+				}
+			}
+			if wet && id != M_CARNE { id = M_RACAO }
+		}
+		put(s, i, id, s.t[i])
+		s.ph[i] = POWDER
+		s.ax[i] = 0
+		wake(s, i)
+		put_n += 1
+	}
+	for b in s.baits { if abs(b.x - float(x)) + abs(b.y - float(y)) < 14.0 {
+		b.left = LASTS
+		return
+	} }
+	if len(s.baits) >= 12 { remove(s.baits, 0) }
+	append(s.baits, Bait{x: float(x), y: float(y), left: LASTS})
+}
+
+fn _is_food(s World, i int) bool {
+	id := s.m[i]
+	return s.ph[i] == POWDER && (id == M_RACAO || id == M_CARNE || id == M_FRUTO || id == M_SEMENTE || id == M_ORGANICO)
+}
+
+// The food sinks, falls and is eaten: where is most of it now?
+fn baits_step(s World) {
+	if s.hook.on { _hook(s, s.hook) }
+	if len(s.baits) == 0 || s.tick & 7 != 0 { return }
+	left := make([]Bait, 0)
+	for b in s.baits {
+		b.left -= 8
+		n := 0
+		sx := 0.0
+		sy := 0.0
+		for y in max(1, int(b.y) - 14)..min(s.h - 1, int(b.y) + 34) { for x in max(1, int(b.x) - 18)..min(s.w - 1, int(b.x) + 19) {
+			if !_is_food(s, y * s.w + x) { continue }
+			n += 1
+			sx += float(x)
+			sy += float(y)
+		} }
+		if n == 0 { continue }
+		b.x = sx / float(n)
+		b.y = sy / float(n)
+		if b.left > 0 { append(left, b) }
+	}
+	s.baits = left
+}
+
+// Goes for food that was given. True when it has a place to go to.
+fn to_bait(s World, a Animal, f Fauna) bool {
+	if len(s.baits) == 0 || a.e > 0.97 || f.way == FIXED { return false }
+	best := SMELLS
+	at := -1
+	for k, b in s.baits {
+		d := abs(b.x - a.x) + abs(b.y - a.y)
+		if d < best {
+			best = d
+			at = k
+		}
+	}
+	if at < 0 { return false }
+	b := s.baits[at]
+	eats := diet(s, a, f)
+	// One crumb of it that it likes and can get at, the nearest of some.
+	near := 1.0e9
+	cell := 0
+	for q in 0..60 {
+		i := cell_at(s, b.x + between(s, -13.0, 13.0), b.y + between(s, -8.0, 8.0))
+		for d in 0..12 { if !_is_food(s, i) && i < s.n - 2 * s.w && (s.ph[i] == GAS || s.ph[i] == LIQUID) { i += s.w } else { break } }
+		if !_is_food(s, i) || s.bio[s.m[i]].eat & eats == 0 { continue }
+		under := s.ph[i - s.w] == LIQUID || s.ph[i + 1] == LIQUID || s.ph[i - 1] == LIQUID
+		if (f.mode == SWIM) != under && f.home != 'B' && !f.dives { continue }
+		d := abs(float(i % s.w) - a.x) + abs(float(i / s.w) - a.y)
+		if d < near {
+			near = d
+			cell = i
+		}
+	}
+	if cell == 0 || !to_cell(s, a, f, cell) { return false }
+	a.state = 1
+	a.prey = 0
+	a.keen = s.tick + 60
+	if a.act == ACT_STILL { a.act = ACT_GO }
+	return true
+}
+
+// ---- the hook ----
+
+fn hook_at(s World, x float, y float) {
+	h := s.hook
+	if !h.on {
+		h.on = true
+		h.x = x
+		h.y = y
+		h.fish = 0
+		h.rest = 60
+	}
+	h.tx = x
+	h.ty = y
+}
+
+fn hook_off(s World) {
+	_let_go(s, s.hook)
+	s.hook.on = false
+}
+
+fn _let_go(s World, h Hook) {
+	if h.fish > 0 && has(s.by_id, h.fish) {
+		a := s.by_id[h.fish]
+		a.state = 0
+		a.act = ACT_GO
+		a.think = 1
+		a.fear = 200
+		a.vy = 0.0
+	}
+	h.fish = 0
+	h.rest = 300
+}
+
+fn hooked(s World, a Animal) bool { return s.hook.on && s.hook.fish == a.id }
+
+fn _bites(s World, a Animal, f Fauna) bool { return f.mode == SWIM && !f.floor && f.way != FIXED && f.way != PULSE && a.state != 5 && a.act != ACT_HOME && age01(s, a) > EGG && (len(f.prey) > 0 || f.eats & (EAT_ORGANIC | EAT_MEAT | EAT_PLANKTON) != 0) }
+
+// A fish that wants the bait circles it, comes, draws back and comes again.
+fn to_hook(s World, a Animal, f Fauna) bool {
+	h := s.hook
+	if !h.on || h.fish > 0 || h.rest > 0 || a.e > 0.96 || !_bites(s, a, f) { return false }
+	if s.ph[cell_at(s, h.x, h.y)] != LIQUID { return false }
+	d := abs(h.x - a.x) + abs(h.y - a.y)
+	if d > SEES_HOOK { return false }
+	size := length(s, a)
+	a.state = 0
+	a.prey = 0
+	a.aim = 0
+	a.keen = s.tick + 60
+	if a.act == ACT_STILL { a.act = ACT_GO }
+	a.tx = h.x
+	a.ty = h.y
+	// Shy ones first look at it from a little way off.
+	if d < size * 1.6 + 6.0 && rnd(s) % 3 == 0 {
+		a.tx = h.x - float(a.dir) * (size + 5.0)
+		a.ty = h.y + between(s, -4.0, 4.0)
+	}
+	return true
+}
+
+fn _hook(s World, h Hook) {
+	// The line runs out and in no faster than a hand can turn a reel.
+	dx := h.tx - h.x
+	dy := h.ty - h.y
+	d := sqrt(dx * dx + dy * dy) + 0.001
+	most := 2.4
+	if h.fish > 0 && has(s.by_id, h.fish) { most = clampf(9.0 / length(s, s.by_id[h.fish]), 0.35, 1.6) }
+	step := min(1.0, most / d)
+	h.x += dx * step
+	h.y += dy * step
+	h.pull = h.pull * 0.9
+	if h.rest > 0 { h.rest -= 1 }
+	if h.fish > 0 {
+		if !has(s.by_id, h.fish) || s.by_id[h.fish].hp <= 0.0 {
+			h.fish = 0
+			h.rest = 60
+			return
+		}
+		a := s.by_id[h.fish]
+		size := length(s, a)
+		wet := s.ph[cell_at(s, a.x, a.y)] == LIQUID
+		// It fights by fits: runs to one side, then rests on the line.
+		k := fast_sin(float(s.tick) * 0.045 + float(a.id))
+		if wet && k > 0.2 {
+			h.x += float(a.dir) * 0.12 * size * 0.12 * k
+			h.y += 0.04 * k
+			h.pull = min(1.0, h.pull + 0.16)
+			a.e = max(0.05, a.e - 0.00002)
+			if rnd(s) % 1500 == 0 {
+				say(s, "escapou${s.tick}", "O peixe se soltou do anzol.")
+				_let_go(s, h)
+				return
+			}
+		}
+		if wet && rnd(s) % 90 == 0 { a.dir = -a.dir }
+		a.x = clampf(h.x - float(a.dir) * size * 0.42, 3.0, float(s.w) - 4.0)
+		a.y = clampf(h.y + size * 0.05, 2.0, float(s.h) - 3.0)
+		a.vx = 0.0
+		a.vy = 0.0
+		a.state = 2
+		return
+	}
+	if h.rest > 0 || s.tick % 12 != 0 || s.ph[cell_at(s, h.x, h.y)] != LIQUID { return }
+	for a in s.animals {
+		f := s.fauna[a.sp]
+		size := length(s, a)
+		if abs(a.x + float(a.dir) * size * 0.4 - h.x) > size * 0.25 + 2.0 || abs(a.y - h.y) > size * 0.3 + 2.5 { continue }
+		if a.e > 0.96 || !_bites(s, a, f) { continue }
+		h.pull = 0.5                     // a nibble
+		if rnd(s) % 3 != 0 { continue }
+		h.fish = a.id
+		h.pull = 1.0
+		a.aim = 0
+		a.prey = 0
+		a.act = ACT_GO
+		say(s, "fisgou" + f.key, "${f.name} mordeu a isca.")
+		return
+	}
+}
+
+fn _tank(seed int) World {
+	s := world_new(256, 96, seed)
+	bio_setup(s)
+	s.time = 0.4
+	for y in 20..95 { for x in 1..255 { put(s, y * 256 + x, M_AGUA, 24.0) } }
+	return s
+}
+
+test "food goes to the menu of who is there" {
+	s := _tank(3)
+	animal_add(s, fauna_find(s.fauna, "lambari"), 60.0, 50.0)
+	feed_at(s, 80, 40, 10)
+	n := 0
+	for i in 0..s.n { if _is_food(s, i) { n += 1 } }
+	assert n == 10
+	assert len(s.baits) == 1
+	a := s.animals[0]
+	a.e = 0.8
+	a.age = 40000
+	assert to_bait(s, a, s.fauna[a.sp])
+	assert a.state == 1 && a.aim > 0
+}
+
+test "the hook takes a fish and lets it go" {
+	s := _tank(4)
+	animal_add(s, fauna_find(s.fauna, "lambari"), 100.0, 50.0)
+	a := s.animals[0]
+	a.age = 40000
+	a.e = 0.4
+	s.by_id[a.id] = a
+	hook_at(s, 104.0, 50.0)
+	for k in 0..900 {
+		s.tick += 1
+		a.x = 104.0 - float(a.dir) * length(s, a) * 0.4
+		a.y = 50.0
+		baits_step(s)
+		if hooked(s, a) { break }
+	}
+	assert hooked(s, a)
+	hook_at(s, 60.0, 10.0)
+	s.seed = 77
+	for k in 0..200 {
+		s.tick += 1
+		baits_step(s)
+		if !hooked(s, a) { break }
+	}
+	assert a.y < 30.0
+	hook_off(s)
+	assert !hooked(s, a)
+}

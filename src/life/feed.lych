@@ -5,6 +5,7 @@ import "bio.lych"
 import "body.lych"
 import "organs.lych"
 import "limbs.lych"
+import "bait.lych"
 
 // How much it likes item k of the menu.
 fn liking(a Animal, f Fauna, k int) float {
@@ -100,7 +101,7 @@ fn _reaches(s World, a Animal, f Fauna, o Animal) bool {
 fn still_food(s World, a Animal, f Fauna) bool {
 	if a.aim <= 0 || a.aim >= s.n || s.m[a.aim] >= len(s.bio) { return false }
 	bits := f.eats
-	if is_larva(s, a) { bits = EAT_LEAF | EAT_ALGA | EAT_ORGANIC }
+	if a.keen > s.tick || is_larva(s, a) { bits = diet(s, a, f) }
 	return s.bio[s.m[a.aim]].eat & bits != 0
 }
 
@@ -211,6 +212,7 @@ fn eat_here(s World, a Animal, f Fauna) bool {
 	if a.prey > 0 && !is_larva(s, a) { return bite(s, a, f, size) }
 	r := max(1, int(size * 0.35))
 	bits := f.eats
+	if a.keen > s.tick - 200 { bits = diet(s, a, f) }
 	if is_larva(s, a) { bits = EAT_LEAF | EAT_ALGA | EAT_ORGANIC
 		if f.nymph { bits = bits | EAT_PLANKTON } }
 	if bits & EAT_PLANKTON != 0 && _filter(s, a, size) { return true }
