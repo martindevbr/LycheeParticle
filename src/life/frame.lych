@@ -3,6 +3,7 @@
 // node, the node grows towards those that call it, and a place that is reached, shaded by a neighbour or
 // filled with stone falls silent. A bough is as thick as the leaves it bears want it (pipe model).
 // Trees of old saves have no nodes and go on by the tips of grow.lych, as all other shapes do.
+import "github.com/martindevbr/redlychee/math/scalar"
 import "../core/world.lych"
 import "flora.lych"
 import "grow.lych"
@@ -291,11 +292,11 @@ fn _shoot(s World, k int, p Plant, f Flora, b Bud) {
 		want := side * (h.angle + 0.75 * (1.0 - at))
 		a = a * 0.6 + want * 0.4 + (float(rnd(s) % 100) / 100.0 - 0.5) * 0.5
 	}
-	else if o.kids == 0 { a = _between_angles(o.a, a, 0.55) }      // a bough bends and does not break
+	else if o.kids == 0 { a = lerp_angle(o.a, a, 0.55) }      // a bough bends and does not break
 	// Light draws it, weight bows it the more the farther out it is.
 	a += light_side(s, int(o.x), int(o.y)) * 0.12
 	out := (o.x - float(p.x)) / float(f.spread)
-	if abs(out) > 0.55 && o.order > 0 { a = _between_angles(a, 1.9 * out / abs(out), 0.12) }
+	if abs(out) > 0.55 && o.order > 0 { a = lerp_angle(a, 1.9 * out / abs(out), 0.12) }
 	for turn in [0.0, 0.6, -0.6, 1.2, -1.2] {
 		x := o.x + fast_sin(a + turn) * BOUGH_STEP
 		y := o.y - fast_cos(a + turn) * BOUGH_STEP
@@ -318,13 +319,6 @@ fn _is_free(s World, k int, x float, y float) bool {
 	if x < 4.0 || y < 4.0 || x > float(s.w - 5) || y > float(s.h - 5) { return false }
 	i := int(y) * s.w + int(x)
 	return s.ph[i] == GAS || _ours(s, k, i) && s.m[i] != M_FLOR && s.m[i] != M_FRUTO && s.m[i] != M_RAIZ
-}
-
-fn _between_angles(a float, b float, u float) float {
-	d := b - a
-	while d > 3.14159 { d -= 6.28318 }
-	while d < -3.14159 { d += 6.28318 }
-	return a + d * u
 }
 
 // A leaf bud opens ring by ring.

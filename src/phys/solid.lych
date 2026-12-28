@@ -1,5 +1,6 @@
 // Contacts between bodies and with the ground, solved with impulses: weight, bounce, friction and turning.
 // The ground is the cells themselves: a body touches the open faces and corners of hard cells.
+import "github.com/martindevbr/redlychee/math/scalar"
 import "../core/world.lych"
 import "gadgets.lych"
 
@@ -968,23 +969,6 @@ fn arm(b Body, x float, y float) []float {
 	return [x * c - y * d, x * d + y * c]
 }
 
-// The same angle between 0 and two pi.
-fn whole_turn(a float) float {
-	x := half_turn(a)
-	if x < 0.0 { return x + 6.2831853 }
-	return x
-}
-
-// The angle between -pi and pi.
-fn half_turn(a float) float {
-	if a <= 3.1415927 && a >= -3.1415927 { return a }
-	x := clampf(a, -1.0e6, 1.0e6) / 6.2831853
-	x = (x - float(int(x))) * 6.2831853
-	if x > 3.1415927 { return x - 6.2831853 }
-	if x < -3.1415927 { return x + 6.2831853 }
-	return x
-}
-
 // Hinge: both points stay together. Spring: they come back, and so does the angle.
 fn _join(s World, w Work, t Tie, h float) {
 	im := w.im
@@ -1008,7 +992,7 @@ fn _join(s World, w Work, t Tie, h float) {
 		pace = SPRING / (CALM + h * SPRING)
 		// First the angle: a stiff guide, so that it does not fall over.
 		if ia + ib > 0.0 {
-			jw := -(a.w - b.w + clampf(half_turn(a.a - b.a) * 0.2 / h, -0.3, 0.3)) / (ia + ib)
+			jw := -(a.w - b.w + clampf(wrap_angle(a.a - b.a) * 0.2 / h, -0.3, 0.3)) / (ia + ib)
 			a.w += jw * ia
 			b.w -= jw * ib
 		}

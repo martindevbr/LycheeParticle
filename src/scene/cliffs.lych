@@ -1,5 +1,6 @@
 // Walls of rock under water, as divers love them: large blocks set on each other, with ledges for corals, roofs
 // for shy fish, and thin plates that grow out of the wall. The colours of the blocks are painted cell by cell.
+import "github.com/martindevbr/redlychee/math/scalar"
 import "../core/world.lych"
 import "../core/ids.lych"
 
@@ -20,8 +21,8 @@ fn _cloud(x float, y float, seed int) float {
 	b := int(y)
 	u := x - float(a)
 	v := y - float(b)
-	p := u * u * (3.0 - 2.0 * u)
-	q := v * v * (3.0 - 2.0 * v)
+	p := smoothstep(0, 1, u)
+	q := smoothstep(0, 1, v)
 	up := _spot(a, b, seed) * (1.0 - p) + _spot(a + 1, b, seed) * p
 	low := _spot(a, b + 1, seed) * (1.0 - p) + _spot(a + 1, b + 1, seed) * p
 	return up * (1.0 - q) + low * q

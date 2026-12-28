@@ -242,16 +242,16 @@ test "lever: half the weight on the long arm lifts the short one" {
 	body_new(s, LEVER, 90.0, 117.0)
 	bar := s.bodies[1]
 	_run(s, 200)
-	assert half_turn(bar.a) > 0.05                      // the long arm lies on the ground
+	assert wrap_angle(bar.a) > 0.05                      // the long arm lies on the ground
 	body_new(s, 7, 84.0, 108.0)
 	s.bodies[2].dens = 3.0
 	_run(s, 300)
-	short := half_turn(bar.a)
+	short := wrap_angle(bar.a)
 	body_new(s, 7, 107.0, 102.0)
 	s.bodies[3].dens = 2.0
 	_run(s, 300)
-	print("weight on the short arm ${short}, and two thirds of it on the long arm ${half_turn(bar.a)}\n")
-	assert short < -0.1 && half_turn(bar.a) > 0.05
+	print("weight on the short arm ${short}, and two thirds of it on the long arm ${wrap_angle(bar.a)}\n")
+	assert short < -0.1 && wrap_angle(bar.a) > 0.05
 }
 
 test "hinge: both leaves stay together, fall and rest; on a wall it hangs" {
@@ -285,7 +285,7 @@ test "spring: gives under a weight, comes back, throws a ball" {
 	body_new(s, 7, 90.0, top.y - 8.0)
 	_run(s, 400)
 	load := s.bodies[0].y - top.y
-	print("spring ${free}, under a crate ${load}, box at ${s.bodies[2].x} still ${s.bodies[2].still} tilt ${half_turn(top.a)}\n")
+	print("spring ${free}, under a crate ${load}, box at ${s.bodies[2].x} still ${s.bodies[2].still} tilt ${wrap_angle(top.a)}\n")
 	assert free > 9.5 && load < free - 0.7 && load > 3.0 && s.bodies[2].still > 20
 	remove(s.bodies, 2)
 	top.still = 0
@@ -334,8 +334,8 @@ test "cart: rolls down a slope, carries a load, stands on the flat" {
 	body_new(s, CART, 22.0, 88.0)
 	_run(s, 700)
 	c := s.bodies[0]
-	print("cart at ${c.x} ${c.y} tilt ${half_turn(c.a)} still ${c.still}\n")
-	assert c.x > 80.0 && abs(half_turn(c.a)) < 0.3 && c.y < 118.0
+	print("cart at ${c.x} ${c.y} tilt ${wrap_angle(c.a)} still ${c.still}\n")
+	assert c.x > 80.0 && abs(wrap_angle(c.a)) < 0.3 && c.y < 118.0
 	_run(s, 1500)
 	assert c.still > 20
 	body_new(s, 7, c.x, c.y - 8.0)

@@ -2,6 +2,7 @@
 // (weight, buoyancy, drag, wind, heat, fire) and what they do to it (splashes, dents, craters); how they
 // touch and turn is in solid.lych, the kinds are lines of data/bodies.lych.
 import "../data/bodies.lych"
+import "github.com/martindevbr/redlychee/math/scalar"
 import "../core/world.lych"
 import "../chem/burn.lych"
 import "solid.lych"
@@ -234,7 +235,7 @@ fn bodies_step(s World) {
 		if b.pin && b.axle {
 			b.x = clampf(b.x, b.r + 1.0, float(s.w) - b.r - 1.0)
 			b.y = clampf(b.y, b.r + 1.0, float(s.h) - b.r - 1.0)
-			if b.a >= 6.2831853 || b.a < 0.0 { b.a = whole_turn(b.a) }
+			if b.a >= TAU || b.a < 0.0 { b.a = wrap(b.a, TAU) }
 			if abs(b.w) * b.r < 0.02 { b.still += 1 } else { b.still = 0 }
 			continue
 		}
@@ -242,7 +243,7 @@ fn bodies_step(s World) {
 		b.vx = clampf(b.vx, -FAST, FAST)
 		b.vy = clampf(b.vy, -FAST, FAST)
 		b.w = clampf(b.w, -top_spin(b), top_spin(b))
-		if b.a >= 6.2831853 || b.a < 0.0 { b.a = whole_turn(b.a) }
+		if b.a >= TAU || b.a < 0.0 { b.a = wrap(b.a, TAU) }
 		e := body_size(b)
 		if b.hx > 0.0 { e = min(b.hx, b.hy) }
 		b.x = clampf(b.x, e + 1.0, float(s.w) - e - 1.0)

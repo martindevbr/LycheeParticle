@@ -1,5 +1,6 @@
 // Makes a landscape from a line of data/scenes.lych: relief, layers of soil and rock, caves, ores, lakes,
 // then the plants, animals and microbes of the biome.
+import "github.com/martindevbr/redlychee/math/scalar"
 import "../data/scenes.lych"
 import "../core/world.lych"
 import "../sim.lych"
@@ -37,18 +38,16 @@ fn hash01(x int, seed int) float {
 	return float(h & 0xffff) / 65535.0
 }
 
-fn _soft(t float) float { return t * t * (3.0 - 2.0 * t) }
-
 // Smooth noise 0..1 along a line.
 fn noise1(x float, seed int) float {
 	i := int(x)
-	k := _soft(x - float(i))
+	k := smoothstep(0, 1, x - float(i))
 	return hash01(i, seed) * (1.0 - k) + hash01(i + 1, seed) * k
 }
 
 fn noise2(x float, y float, seed int) float {
 	j := int(y)
-	k := _soft(y - float(j))
+	k := smoothstep(0, 1, y - float(j))
 	return noise1(x, seed + j * 131) * (1.0 - k) + noise1(x, seed + (j + 1) * 131) * k
 }
 

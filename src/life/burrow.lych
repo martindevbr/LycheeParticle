@@ -1,4 +1,5 @@
 // Life in the earth: a slow winding way through soil and galleries, in pushes, as a worm stretches and draws in.
+import "github.com/martindevbr/redlychee/math/scalar"
 import "../core/world.lych"
 import "species.lych"
 import "body.lych"
@@ -80,9 +81,7 @@ fn burrow(s World, a Animal, f Fauna, k float) {
 			if rnd(s) % 30 == 0 { a.think = 0
 				a.tx = a.x }
 		}
-		a.turn += bend
-		if a.turn > 3.14159265 { a.turn -= 6.2831853 }
-		if a.turn < -3.14159265 { a.turn += 6.2831853 }
+		a.turn = wrap_angle(a.turn + bend)
 		if digs(f) && is_soil(s, ahead) && s.tick % 5 == a.id % 5 && may_dig(s) && rnd(s) % 3 == 0 {
 			n := dig(s, ahead % s.w, ahead / s.w, int(length(s, a) * 0.2))
 			if n > 0 { heap(s, int(a.x), n) }

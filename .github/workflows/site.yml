@@ -53,6 +53,7 @@ jobs:
       - run: |
           tar -xf ~/lychee/lychee.tar -C "$HOME"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: lychee get
       - run: lychee test tests/${{ matrix.file }}_test.lych
 
   build:
@@ -68,6 +69,7 @@ jobs:
       - run: |
           tar -xf ~/lychee/lychee.tar -C "$HOME"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: lychee get
       - run: lychee run build.lych
       - uses: actions/upload-pages-artifact@v3
         with:
