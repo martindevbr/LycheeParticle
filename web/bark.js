@@ -27,6 +27,7 @@ vec4 bark(vec2 p, vec2 sunAt, vec3 light, vec3 lamp) {
   float dark_ = smoothstep(-0.1, 0.8, -side.x * sign(sunAt.x + 0.001)) * uMoss * smoothstep(0.36, 0.66, noise(q * vec2(1.2, 0.5) + 5.0) + 0.25 * noise(q * 3.0) - v * 0.004) * smoothstep(0.7, 1.6, r);
   c = mix(c, vec3(0.30, 0.42, 0.16) * (0.75 + 0.6 * noise(q * vec2(6.0, 5.0))), dark_ * 0.75);
   c *= lit * (light) + lamp; c += vec3(0.05, 0.07, 0.10) * pow(1.0 - up, 3.0) * uDay;
-  return vec4(c, clamp((1.0 - abs(u)) * r * uZoom + 0.5, 0.0, 1.0));
+  ivec2 at = ivec2(gl_FragCoord.xy); bool within = true; for (int k = 0; k < 4; k++) if (texelFetch(uTubes, at + ivec2(k == 0 ? 2 : k == 1 ? -2 : 0, k == 2 ? 2 : k == 3 ? -2 : 0), 0).w == 0u) within = false;      // wood over wood: no sky between them
+  return vec4(c, within ? 1.0 : clamp((1.0 - abs(u)) * r * uZoom + 0.5, 0.0, 1.0));
 }
 `;

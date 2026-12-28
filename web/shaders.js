@@ -236,7 +236,8 @@ void main() {
 
   // trunks and branches
   vec2 sunAt = vec2(-cos((uHour - 0.25) * 6.28318) * 0.9, -0.85);      // towards the sun
-  vec4 wood_ = bark(p, sunAt, sky * (0.62 + 0.38 * sun), lamp); if (wood_.a > 0.0) c = mix(c, wood_.rgb * mix(vec3(1.0), vec3(0.45, 0.75, 0.85), smoothstep(0.0, 24.0, cubic(uDepth, p).r * 255.0)), wood_.a);
+  vec4 wood_ = bark(p, sunAt, sky * (0.62 + 0.38 * sun), lamp); if (wood_.a > 0.0) wood_.a *= 1.0 - smoothstep(0.62, 1.0, soft(uMask, uv, 1.3).r + (noise(p * 1.7) - 0.5) * 0.35);      // the foot goes into the soil without an edge
+  if (wood_.a > 0.0) c = mix(c, wood_.rgb * mix(vec3(1.0), vec3(0.45, 0.75, 0.85), smoothstep(0.0, 24.0, cubic(uDepth, p).r * 255.0)), wood_.a);
 
   // leaves: many small lit ones over the cells of a crown
   float leafy = soft(uMask, uv, 1.6).b;
@@ -281,6 +282,8 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     float clump = noise(p * 0.21 + 3.0) * 0.6 + noise(p * 0.45) * 0.4, mass = smoothstep(0.40 - aa, 0.62 + aa, what.b);
     vec3 glow_ = wet * (1.06 + lit * 0.95 - inside * 0.34 + (clump - 0.5) * 0.65) * (sky * (0.62 + 0.38 * sun) + lamp);
     glow_ *= 1.0 + gust * 0.13; glow_ *= layer; cover *= 1.0 - cut; mass *= 1.0 - cut;
+    float full3 = dot(sky * (0.62 + 0.38 * sun) + lamp, vec3(0.333)), dim3 = dot(glow_, vec3(0.333)); if (dim3 < full3 * 0.50) glow_ *= full3 * 0.50 / max(dim3, 0.01);      // the darkest leaf still has its colour
+    if (n > 0.0) leaf = max(leaf, sum / n * 0.50);
     if (bells > n * 0.5 && n > 0.0) {      // blossom lets the light through: its shade is a deeper tone of its own colour
       vec3 own3 = sum / n; float top3 = max(own3.r, max(own3.g, own3.b)); vec3 deep3 = own3 * mix(vec3(1.0), own3 / max(top3, 0.01), 0.7); float dim = dot(glow_, vec3(0.333)), least = 0.62 * dot(sky * (0.62 + 0.38 * sun) + lamp, vec3(0.333)); if (dim < least) glow_ *= least / max(dim, 0.01); c = mix(c, deep3 * 0.80 * glow_, mass * 0.9); mass = 0.0;
     }
