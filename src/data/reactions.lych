@@ -104,6 +104,7 @@ caule+acido>organico+=|.03|-|5|O ácido queimou a planta.
 alga+acido>organico+=|.05|-|3|O ácido matou a alga.
 alga+soda>organico+=|.05|-|3|A soda matou a alga.
 carne+soda>sabao+=|.02|-|10|A soda transforma gordura em sabão.
+organico+acido>-+=|.02|-|3|O ácido desmanchou os restos.
 carne+acido>-+=|.02|-|5|O ácido digere a carne.
 organico+sulfurico>carvao+=|.05|-|40|O ácido carbonizou a matéria orgânica.
 vinagre+cinza>agua+co2|.1|-|2|O potássio das cinzas neutralizou o vinagre.

@@ -7,6 +7,7 @@ import "../phys/electric.lych"
 import "../phys/gadgets.lych"
 import "../phys/nuclear.lych"
 import "../phys/light.lych"
+import "../phys/heat.lych"
 import "../phys/move.lych"
 import "../life/plants.lych"
 import "../life/bio.lych"
@@ -237,8 +238,19 @@ fn _touch(s World, i int, j int, id int, o int, r int) {
 	}
 	wet := s.ph[j] == LIQUID && g & F_WATERY != 0
 	if wet {
+		if s.ph[i] == LIQUID {
+			if o == M_AGUA && f & F_STRONG != 0 {
+				_dilute(s, i, j)
+				return
+			}
+			if id == M_AGUA && g & F_STRONG != 0 {
+				_dilute(s, j, i)
+				return
+			}
+		}
+		if o == M_AGUA && s.ph[i] != GAS && s.ax[j] > 0 && f & F_RULE != 0 && q.fl[s.ax[j]] & F_STRONG != 0 && _weak(s, i, j) { return }
 		if g & F_ACID != 0 {
-			in_acid(s, i, j)
+			if is_device(id) { _corrode(s, i, j) } else { in_acid(s, i, j) }
 			return
 		}
 		if o == M_AGUA {
@@ -308,17 +320,104 @@ fn _mix(s World, i int, j int, r int) {
 	a := s.ax[i]
 	b := s.ax[j]
 	if a == b { return }
-	if a != 0 && b != 0 { precipitate(s, i, j) }
+	if a != 0 && b != 0 {
+		if _opposite(s, a, b) { _neutral(s, i, j) } else { precipitate(s, i, j) }
+	}
 	else if r & 1 == 0 {
 		s.ax[i] = b
 		s.ax[j] = a
 	}
 }
 
+const F_STRONG = 24          // F_ACID | F_BASE
+
+// An acid or a base goes into the water it touches: from then on its cell is water with the acid dissolved in
+// it (ax), as heavy as the rest, and wanders through it (_mix). So a jet of acid sinks in plumes that fade.
+fn _dilute(s World, i int, j int) {
+	wake(s, i)
+	id := s.m[i]
+	if s.ax[j] > 0 && _opposite(s, id, s.ax[j]) {
+		s.m[i] = M_AGUA
+		s.ax[i] = id
+		_neutral(s, i, j)
+		return
+	}
+	r := rnd(s)
+	if s.ax[j] != 0 {
+		if r & 1 == 0 { swap_cells(s, i, j) }
+		return
+	}
+	if r % 6 != 0 {
+		if r & 0x700 == 0 { swap_cells(s, i, j) }
+		return
+	}
+	s.m[i] = M_AGUA
+	s.ax[i] = id
+	warmth := 2.0
+	if id == M_SULFURICO { warmth = 45.0 }
+	s.t[i] += warmth
+	s.t[j] += warmth
+	warm_xy(s, i % s.w, i / s.w)
+	say(s, "dilui" + s.mats.key[id], "${s.mats.name[id]} está se diluindo na água.")
+}
+
+fn _opposite(s World, a int, b int) bool {
+	f := s.mats.fl[a] & F_STRONG
+	g := s.mats.fl[b] & F_STRONG
+	return f != 0 && g != 0 && f & g == 0
+}
+
+// A dissolved acid and a dissolved base leave salt and warm water.
+fn _neutral(s World, i int, j int) {
+	s.ax[i] = 0
+	s.ax[j] = M_SAL
+	s.t[i] += 6.0
+	s.t[j] += 6.0
+	warm_xy(s, i % s.w, i / s.w)
+	say(s, "neutro", "Ácido e base se neutralizaram na água: sobrou sal, e a água esquentou.")
+}
+
+// An acid eats a component away, cell by cell, and is used up. Bare copper stands hydrochloric acid, and
+// the rubber of a belt stands them all.
+fn _corrode(s World, i int, j int) {
+	id := s.m[i]
+	o := s.m[j]
+	if id == M_ESTEIRA_D || id == M_ESTEIRA_E || id == M_FIO && o != M_NITRICO && o != M_AGUA_REGIA || rnd(s) % 160 != 0 { return }
+	put(s, i, 1, s.t[i] + 15.0)
+	put(s, j, M_AGUA, s.t[j] + 8.0)
+	say(s, "corroi" + s.mats.key[id], "O ácido está corroendo: ${lower(s.mats.name[id])}.")
+}
+
+// What is dissolved in water j does to i what it does undiluted, but more slowly, and is used up by it.
+fn _weak(s World, i int, j int) bool {
+	a := s.ax[j]
+	k := s.rules[s.m[i] * MAX_MATS + a] or -1
+	if k < 0 { return false }
+	r := s.rule[k]
+	t := max(s.t[i], s.t[j])
+	if t < r.heat || !chance(s, r.chance * 0.35) { return false }
+	mine := r.to_a
+	its := r.to_b
+	if r.a == a {
+		mine = r.to_b
+		its = r.to_a
+	}
+	_become(s, i, mine, t + r.dt * 0.3)
+	if its != -1 {
+		s.ax[j] = 0
+		// The gas that the undiluted one would turn into bubbles out of the water.
+		if its != M_AGUA && its != M_AR && s.mats.form[its] == GAS { release(s, i, its, t) }
+	}
+	wake(s, i)
+	say(s, "r${k}", r.text)
+	return true
+}
+
 fn _soak(s World, i int, j int) {
 	if s.ax[i] > SOIL_FULL - CELL_WET { return }
 	s.ax[i] += CELL_WET
 	left := s.ax[j]
+	if left != 0 && s.mats.form[left] == LIQUID { left = 0 }       // the soil takes up a dissolved acid with its water
 	if left == 0 { clear(s, j) } else { put(s, j, left, s.t[j]) }
 	wake(s, i)
 }
@@ -392,6 +491,42 @@ test "sand by the water is damp, and dries" {
 	clear(s, i - 1)
 	_run(s, 20000)
 	for k in 0..8 { assert s.ax[i + k] == 0 }
+}
+
+test "acid poured into water is diluted, a base takes it away" {
+	s := _lab(8)
+	for y in 20..46 { for x in 1..63 { put(s, y * 64 + x, M_AGUA, 20.0) } }
+	for y in 20..26 { for x in 28..36 { put(s, y * 64 + x, M_ACIDO, 20.0) } }
+	n := 0
+	for i in 0..s.n { if s.ph[i] == LIQUID { n += 1 } }
+	for k in 0..900 {
+		s.tick += 1
+		move_step(s)
+		react_step(s)
+	}
+	weak := 0
+	left := 0
+	wide := 0
+	for i in 0..s.n {
+		if s.ph[i] == LIQUID { n -= 1 }
+		if s.m[i] == M_ACIDO { left += 1 }
+		if s.m[i] == M_AGUA && s.ax[i] == M_ACIDO {
+			weak += 1
+			wide = max(wide, abs(i % 64 - 32))
+		}
+	}
+	assert n == 0 && left == 0 && weak == 48
+	assert wide > 6
+	for y in 20..26 { for x in 28..36 { put(s, y * 64 + x, M_SODA, 20.0) } }
+	for k in 0..6000 {
+		s.tick += 1
+		for b in 0..s.bn { s.awake[b] = 9 }
+		move_step(s)
+		react_step(s)
+	}
+	after := 0
+	for i in 0..s.n { if s.m[i] == M_AGUA && s.ax[i] == M_ACIDO { after += 1 } }
+	assert after < weak / 2
 }
 
 test "soil drinks and salt dissolves" {

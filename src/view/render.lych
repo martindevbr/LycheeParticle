@@ -164,6 +164,7 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 					c = mix_color(c, q.tint[a], 0.6)
 					extra = 19
 				}
+				else if a > 0 && q.fl[a] & (F_ACID | F_BASE) != 0 { c = mix_color(c, q.c_liquid[a], 0.45) }      // a plume that fades as it spreads
 			}
 			else if id == M_BRILHO_AZUL {
 				class = CLASS_GLOW

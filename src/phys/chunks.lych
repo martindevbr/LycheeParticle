@@ -115,7 +115,12 @@ fn _look(s World, cy int, bx int) {
 							lively = true }
 					} else { solid += 1 }
 					if f & F_TOXIC != 0 && id != M_ACIDO { bad += 1.0 }
-					if s.ax[i] > 0 && p == LIQUID && s.mats.fl[s.ax[i]] & F_TOXIC != 0 { bad += 0.5 }
+					if p == LIQUID && s.ax[i] > 0 && s.ax[i] < s.mats.n {
+						g := s.mats.fl[s.ax[i]]
+						if g & F_ACID != 0 { acid -= 0.6 }
+						else if g & F_BASE != 0 { acid += 0.6 }
+						else if g & F_TOXIC != 0 { bad += 0.5 }
+					}
 					if id == M_FOGO || id == M_PLASMA || id == M_LAMPADA || id == M_NEON_L || is_led(id) { lively = true }
 					if id == M_FOGO {
 						er += 0.16
