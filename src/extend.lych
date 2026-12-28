@@ -31,7 +31,6 @@ fn extend(s World, side str, cells int) bool {
 	if side == "up" { o.dy = nh - s.h }
 	uncover(s)
 	s.body = make([]int, 0)
-	s.body_cells = make([]int, 0)
 	_cells(s, o, nw, nh)
 	_chunks(s, o)
 	_things(s, o)
@@ -251,6 +250,7 @@ fn _things(s World, o _Shift) {
 		b.x += dx
 		b.y += dy
 		b.keys = make([]int, 0)      // numbers of cells
+		b.cells = make([]int, 0)
 		b.held = make([]float, 0)
 	}
 	for f in s.falls {

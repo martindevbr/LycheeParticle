@@ -8,6 +8,7 @@
 import "mats.lych"
 import "ids.lych"
 import "../life/flora.lych"
+import "contact.lych"
 import "../life/species.lych"
 
 const DAY_TICKS = 7200.0       // two minutes at normal speed
@@ -195,6 +196,8 @@ struct Body {
 	oy float
 	tx float
 	ty float
+	cells []int      // what it covers in World.body
+	idle bool        // as warm as what is around it
 }
 
 // What happens when two materials touch, from data/reactions.lych.
@@ -374,7 +377,7 @@ struct World {
 	falls []Fell     // trunks and stalks on their way down (life/topple.lych)
 	held_at int      // plant that hold.lych looked at last
 	body []int       // id of the body that covers a cell, 0 for none; empty while there are no bodies
-	body_cells []int // those cells
+	work Work        // what the bodies keep from tick to tick (core/contact.lych)
 	spring int       // cells of water that ground water keeps here, 0 for none
 	spring_y int     // and the highest row it reaches
 	wells int        // cells still to come
@@ -591,6 +594,7 @@ fn few(s World, c int) bool {
 // Sine and cosine good enough for branches and courses.
 fn fast_sin(a float) float {
 	x := a
+	if abs(x) > 60.0 { x -= 6.2831853 * float(int(x / 6.2831853)) }      // a huge angle must not take a turn at a time
 	while x > 3.14159265 { x -= 6.2831853 }
 	while x < -3.14159265 { x += 6.2831853 }
 	y := 1.27323954 * x - 0.405284735 * x * abs(x)
@@ -598,6 +602,11 @@ fn fast_sin(a float) float {
 }
 
 fn fast_cos(a float) float { return fast_sin(a + 1.57079633) }
+
+test "a huge angle is wrapped at once" {
+	assert abs(fast_sin(6.2831853 * 1000000.0 + 1.0) - fast_sin(1.0)) < 0.01
+	assert abs(fast_sin(-6.2831853 * 1000000.0 - 1.0) + fast_sin(1.0)) < 0.01
+}
 
 test "world" {
 	s := world_new(64, 48, 1)

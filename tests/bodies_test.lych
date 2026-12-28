@@ -2,6 +2,7 @@
 // splashes, wind, heat, fire, ropes. Numbers from physics where there are some.
 import "../src/sim.lych"
 import "../src/phys/bodies.lych"
+import "../src/commands.lych"
 
 fn _room(floor int) World {
 	s := sim_new(192, 128, 5)
@@ -379,4 +380,66 @@ test "a chain on dry, moist and soaked earth lies down in a heap" {
 		assert low - high < 9.0
 		if wet < 80 { assert low < 91.0 }
 	}
+}
+
+// Work, not time: a slow computer changes nothing.
+test "a heap of 150 mixed bodies at gravity 20 stays within a fixed amount of work" {
+	for spot in [0, 1] {
+		s := scene_make("jardim", 9)
+		s.gravity = 20.0
+		s.life_on = false
+		k := 0
+		// Spread over the garden, and all on one heap.
+		while len(s.bodies) < 148 && k < 600 {
+			x := 60.0 + float(k * 37 % 300)
+			if spot == 1 { x = 200.0 + float(k * 37 % 60) }
+			body_new(s, k % KINDS, x, 14.0 + float(k % 7) * 14.0)
+			k += 1
+		}
+		assert len(s.bodies) >= 140
+		worst := 0
+		total := 0
+		late := 0
+		for q in 0..900 {
+			c := s.work.contacts
+			_move(s, 1)
+			c = s.work.contacts - c
+			worst = max(worst, c)
+			total += c
+			if q >= 700 { late += c }
+		}
+		for b in s.bodies { assert abs(b.w) <= 1.0 && abs(b.a) < 20.0 && b.x > 0.0 && b.x < float(s.w) && b.y > 0.0 && b.y < float(s.h) }
+		print("heap ${spot}: ${len(s.bodies)} bodies, contacts per tick at most ${worst}, mean ${total / 900}, at rest ${late / 200}\n")
+		assert worst < 3000 && total / 900 < 1000 && late / 200 < 600
+	}
+}
+
+test "carts and other machines put into rock do not go wild" {
+	for kind in 0..KINDS {
+		s := _room(M_GRANITO)
+		for y in 40..120 { for x in 40..151 { put(s, y * 192 + x, M_GRANITO, 20.0) } }
+		for q in 0..6 { body_new(s, kind, 50.0 + 17.0 * float(q), 36.0 + 11.0 * float(q)) }
+		s.gravity = 20.0
+		c := s.work.contacts
+		fast := 0.0
+		for q in 0..400 {
+			_move(s, 1)
+			for b in s.bodies { fast = max(fast, max(abs(b.w), max(abs(b.vx), abs(b.vy)) / FAST)) }
+		}
+		each := (s.work.contacts - c) / 400 / len(s.bodies)
+		if each > 12 { print("${body_name(kind)}: ${each} contacts for each body per tick\n") }
+		assert fast <= 1.0 && each < 40
+	}
+}
+
+test "what rests costs nothing: no contacts, and a knock wakes it" {
+	s := _room(M_GRANITO)
+	for k in 0..8 { body_new(s, 7, 20.0 + 18.0 * float(k), 114.0) }
+	_run(s, 200)
+	c := s.work.contacts
+	_run(s, 100)
+	assert s.work.contacts == c
+	body_new(s, 1, 38.0, 60.0)
+	_run(s, 120)
+	assert s.work.contacts > c && _foot(s.bodies[1]) < 121.0
 }

@@ -167,18 +167,17 @@ fn _on_wall(s World, b Body) bool {
 	x := int(b.x)
 	y := int(b.y)
 	if !inside(s, x, y) { return true }
-	for i in [y * s.w + x, y * s.w + x - 1, y * s.w + x + 1, (y - 1) * s.w + x, (y + 1) * s.w + x] { if s.ph[i] == RIGID && !is_soft(s.m[i]) { return true } }
+	for i in [y * s.w + x, y * s.w + x - 1, y * s.w + x + 1, (y - 1) * s.w + x, (y + 1) * s.w + x] { if s.ph[i] == RIGID && s.m[i] != M_AR && !is_soft(s.m[i]) { return true } }
 	return false
 }
 
 fn bodies_step(s World) {
-	if len(s.bodies) == 0 && len(s.body_cells) == 0 { return }
-	uncover(s)
+	w := s.work
+	if len(s.bodies) == 0 && w.ids == 0 { return }
+	if len(s.body) != s.n || w.ids != _ids(s) { _cover_all(s) }
 	_look(s)
-	n := len(s.bodies)
-	acc := make([]float, n * 2)
+	work_begin(s)
 	g := s.gravity / 9.8 * WEIGHT
-	most := 0.0
 	awake := false
 	for i, b in s.bodies {
 		if !(abs(b.x) + abs(b.y) + abs(b.vx) + abs(b.vy) + abs(b.w) < 1.0e6) {      // also when it is no number
@@ -191,11 +190,14 @@ fn bodies_step(s World) {
 		}
 		if b.pin {
 			if b.axle {
-				// Only a hand moves it.
-				b.x += b.vx
-				b.y += b.vy
+				// Only a hand moves it, no quake.
+				if abs(b.vx) + abs(b.vy) > 0.35 {
+					b.x += clampf(b.vx, -4.0, 4.0)
+					b.y += clampf(b.vy, -4.0, 4.0)
+					b.still = 0
+				}
 				if b.kind == WHEEL { _water_turns(s, b, g) }
-				if abs(b.w) > 0.0 { awake = true }
+				if !asleep(b) { awake = true }
 			}
 			else if !_on_wall(s, b) { b.pin = false }
 			b.vx = 0.0
@@ -205,25 +207,26 @@ fn bodies_step(s World) {
 		if asleep(b) && abs(b.vx) + abs(b.vy) > 0.02 { b.still = 0 }
 		if asleep(b) { continue }
 		awake = true
-		_medium(s, b, acc, i, g)
-		if s.gravity != 0.0 { _dig(s, b, acc, i, g) }
-		most = max(most, abs(b.vx) + abs(b.vy) + abs(b.w) * body_size(b))
+		b.vx = clampf(b.vx, -MOST, MOST)
+		b.vy = clampf(b.vy, -MOST, MOST)
+		gather(s, w, i, b, 1.0 + min(2.0, abs(b.vx) + abs(b.vy)))
+		_medium(s, b, i, g)
+		if s.gravity != 0.0 { _dig(s, b, i, g) }
 	}
-	if !awake {
-		_cover(s)
-		return
+	if !awake { return }
+	for i, b in s.bodies {
+		w.was_x[i] = b.vx
+		w.was_y[i] = b.vy
 	}
-	was := make([]float, 0, n * 2)       // speeds before the knock
-	for b in s.bodies { append(was, b.vx)
-		append(was, b.vy) }
-	steps := clampi(int(most / 0.8) + 1, 1, 8)
-	ties := _ties(s)
-	for q in 0..steps { solve(s, acc, ties, 1.0 / float(steps)) }
+	_ties(s)
+	steps := islands(s)
+	for q in 0..steps { solve(s, q, steps) }
+	calm := clampf(abs(s.gravity) / 9.8, 1.0, 3.0)      // under more weight a pile shakes more
 	for b in s.bodies {
 		if b.pin && b.axle {
 			b.x = clampf(b.x, b.r + 1.0, float(s.w) - b.r - 1.0)
 			b.y = clampf(b.y, b.r + 1.0, float(s.h) - b.r - 1.0)
-			if b.a > 6.2831853 { b.a -= 6.2831853 } else if b.a < 0.0 { b.a += 6.2831853 }
+			if b.a >= 6.2831853 || b.a < 0.0 { b.a = whole_turn(b.a) }
 			if abs(b.w) * b.r < 0.02 { b.still += 1 } else { b.still = 0 }
 			continue
 		}
@@ -231,12 +234,12 @@ fn bodies_step(s World) {
 		b.vx = clampf(b.vx, -FAST, FAST)
 		b.vy = clampf(b.vy, -FAST, FAST)
 		b.w = clampf(b.w, -1.0, 1.0)
-		if b.a > 6.2831853 { b.a -= 6.2831853 } else if b.a < 0.0 { b.a += 6.2831853 }
+		if b.a >= 6.2831853 || b.a < 0.0 { b.a = whole_turn(b.a) }
 		e := body_size(b)
 		if b.hx > 0.0 { e = min(b.hx, b.hy) }
 		b.x = clampf(b.x, e + 1.0, float(s.w) - e - 1.0)
 		b.y = clampf(b.y, e + 1.0, float(s.h) - e - 1.0)
-		if abs(b.vx) + abs(b.vy) + abs(b.w) * body_size(b) < 0.035 { b.still += 1 } else { b.still = 0 }
+		if abs(b.vx) + abs(b.vy) + abs(b.w) * body_size(b) < 0.035 * calm { b.still += 1 } else { b.still = 0 }
 		if asleep(b) {
 			b.vx = 0.0
 			b.vy = 0.0
@@ -245,12 +248,18 @@ fn bodies_step(s World) {
 		}
 	}
 	_cover(s)
-	_knock_animals(s, was)
+	_knock_animals(s)
+}
+
+fn _ids(s World) int {
+	n := 0
+	for b in s.bodies { n += b.id }
+	return n
 }
 
 // What a hard body meets it carries along, and a hard knock hurts. Resting ones only push out of themselves.
-fn _knock_animals(s World, was []float) {
-	if len(s.body_cells) == 0 { return }
+fn _knock_animals(s World) {
+	w := s.work
 	for a in s.animals {
 		if a.state == 5 { continue }
 		b := body_at(s, int(a.x), int(a.y)) or continue
@@ -259,9 +268,9 @@ fn _knock_animals(s World, was []float) {
 		// The speed of the body there against that of the animal.
 		vx := b.vx - b.w * py - a.vx
 		vy := b.vy + b.w * px - a.vy
-		for k, o in s.bodies { if o.id == b.id && k * 2 + 1 < len(was) && abs(was[k * 2]) + abs(was[k * 2 + 1]) > abs(b.vx) + abs(b.vy) {
-			vx = was[k * 2] - a.vx
-			vy = was[k * 2 + 1] - a.vy
+		for k, o in s.bodies { if o.id == b.id && !asleep(b) && abs(w.was_x[k]) + abs(w.was_y[k]) > abs(b.vx) + abs(b.vy) {
+			vx = w.was_x[k] - a.vx
+			vy = w.was_y[k] - a.vy
 		} }
 		blow := sqrt(vx * vx + vy * vy) * min(1.0, body_area(b) * b.dens / 60.0)
 		if blow > 0.8 {
@@ -321,73 +330,96 @@ fn _water_turns(s World, b Body, g float) {
 	}
 }
 
-// The cells under a body are closed while everything else moves: their air counts as rigid. So water stands
-// higher around it, and grains, blocks and animals rest on it. Here they are opened again.
+// The cells under a body are closed: their air counts as rigid. So water stands higher around it, and
+// grains, blocks and animals rest on it. Here all are opened, to save the world or to make it larger.
 fn uncover(s World) {
-	if len(s.body) != s.n {
-		s.body = make([]int, s.n)
-		s.body_cells = make([]int, 0)
-	}
-	kept := len(s.held) == s.n
-	for c in s.body_cells { if s.m[c] == M_AR {
-		s.ph[c] = GAS
-		if kept { s.held[c] = 0 }
-	} }
+	if len(s.body) != s.n { return }
+	for b in s.bodies { for c in b.cells { _open_up(s, c) } }
 }
 
-fn _cover(s World) {
-	old := s.body_cells
-	for c in old { s.body[c] = -1 }
-	cells := make([]int, 0)
-	fill := make([]int, 0)       // cells with something in them, and the place of their body
-	who := make([]int, 0)
-	for k, b in s.bodies {
-		if b.kind == ROPE || b.kind == CHAIN { continue }
-		c := fast_cos(b.a)
-		d := fast_sin(b.a)
-		size := body_size(b)
-		rim := 0.4
-		if b.kind == WHEEL || b.hx > 0.0 && b.hy < 2.0 || b.r < 2.0 { rim = 0.0 }
-		for y in clampi(int(b.y - size), 1, s.h - 2)..clampi(int(b.y + size), 1, s.h - 2) + 1 {
-			for x in clampi(int(b.x - size), 1, s.w - 2)..clampi(int(b.x + size), 1, s.w - 2) + 1 {
-				if depth_in(b, float(x) + 0.5, float(y) + 0.5, c, d) <= rim { continue }
-				i := y * s.w + x
-				if s.body[i] > 0 || s.ph[i] == RIGID { continue }
-				if s.body[i] == 0 { wake_xy(s, x, y) }
-				s.body[i] = b.id
-				append(cells, i)
-				if s.m[i] != M_AR {
-					append(fill, i)
-					append(who, k)
-				}
-			}
-		}
-	}
-	left := make([]int, 0)       // cells that a body has just left
-	for c in old { if s.body[c] < 0 {
-		s.body[c] = 0
-		wake(s, c)
-		if s.m[c] == M_AR { append(left, c) }
-	} }
-	for k, i in fill { _out(s, s.bodies[who[k]], i, left) }
-	s.body_cells = cells
-	cover_again(s)
+fn _open_up(s World, c int) {
+	if s.m[c] != M_AR || s.ph[c] != RIGID { return }
+	s.ph[c] = GAS
+	if len(s.held) == s.n { s.held[c] = 0 }
 }
 
-// For a world that was just made, loaded or extended.
-fn cover_first(s World) {
-	if len(s.bodies) == 0 { return }
-	uncover(s)
-	_cover(s)
+fn _close(s World, c int) {
+	if s.m[c] != M_AR { return }
+	s.ph[c] = RIGID
+	if len(s.held) == s.n { s.held[c] = 1 }
 }
 
 // Closes the cells that uncover opened.
 fn cover_again(s World) {
-	kept := len(s.held) == s.n
-	for c in s.body_cells { if s.m[c] == M_AR {
-		s.ph[c] = RIGID
-		if kept { s.held[c] = 1 }
-	} }
+	if len(s.body) != s.n { return }
+	for b in s.bodies { for c in b.cells { _close(s, c) } }
+}
+
+// For a world that was just made, loaded or extended.
+fn cover_first(s World) { if len(s.bodies) > 0 { _cover_all(s) } }
+
+// Bodies came or went, or the world has another size: everything anew.
+fn _cover_all(s World) {
+	if len(s.body) != s.n { s.body = make([]int, s.n) }
+	else { for i in 0..s.n { if s.body[i] != 0 {
+		s.body[i] = 0
+		_open_up(s, i)
+		wake(s, i)
+	} } }
+	s.work.ids = _ids(s)
+	for b in s.bodies { b.cells = make([]int, 0) }
+	left := make([]int, 0)
+	for b in s.bodies { _cover_one(s, b, left) }
+}
+
+// Those that moved in this tick cover other cells now. What rests keeps its own.
+fn _cover(s World) {
+	w := s.work
+	left := make([]int, 0)       // cells that a body has just left
+	for i, b in s.bodies { if w.awake[i] { _cover_one(s, b, left) } }
+}
+
+fn _cover_one(s World, b Body, left []int) {
+	if b.kind == ROPE || b.kind == CHAIN { return }
+	for c in b.cells { if s.body[c] == b.id { s.body[c] = -1 } }
+	old := len(b.cells)
+	filled := false
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	size := body_size(b)
+	rim := 0.4
+	if b.kind == WHEEL || b.hx > 0.0 && b.hy < 2.0 || b.r < 2.0 { rim = 0.0 }
+	ex := size
+	ey := size
+	if b.hx > 0.0 {
+		ex = b.hx * abs(c) + b.hy * abs(d)
+		ey = b.hx * abs(d) + b.hy * abs(c)
+	}
+	for y in clampi(int(b.y - ey), 1, s.h - 2)..clampi(int(b.y + ey), 1, s.h - 2) + 1 {
+		for x in clampi(int(b.x - ex), 1, s.w - 2)..clampi(int(b.x + ex), 1, s.w - 2) + 1 {
+			i := y * s.w + x
+			if s.body[i] > 0 || depth_in(b, float(x) + 0.5, float(y) + 0.5, c, d) <= rim { continue }
+			if s.ph[i] == RIGID && s.m[i] != M_AR { continue }
+			if s.body[i] == 0 { wake_xy(s, x, y) }
+			s.body[i] = b.id
+			append(b.cells, i)
+			if s.m[i] != M_AR { filled = true }
+		}
+	}
+	first := len(left)
+	for k in 0..old {
+		i := b.cells[k]
+		if s.body[i] >= 0 { continue }
+		s.body[i] = 0
+		_open_up(s, i)
+		wake(s, i)
+		if s.m[i] == M_AR { append(left, i) }
+	}
+	n := len(b.cells) - old
+	for k in 0..n { b.cells[k] = b.cells[old + k] }
+	while len(b.cells) > n { pop(b.cells) }
+	if filled { for i in b.cells { if s.m[i] != M_AR { _out(s, b, i, left) } } }
+	for i in b.cells { _close(s, i) }
 }
 
 // What was in cell i makes room for the body: it goes around it, up to the surface, or to its sides.
@@ -414,7 +446,7 @@ fn _out(s World, b Body, i int, left []int) {
 	near := 40
 	for k, j in left {
 		d := abs(j % s.w - x) + abs(j / s.w - y)
-		if d < near && s.m[j] == M_AR {
+		if d < near && s.m[j] == M_AR && s.body[j] <= 0 {
 			near = d
 			best = k
 		}
@@ -453,7 +485,7 @@ fn int_near(x float) int {
 	return int(x + 0.5)
 }
 
-fn _open(s World, j int) bool { return s.m[j] == M_AR && s.ph[j] == GAS && s.body[j] <= 0 }
+fn _open(s World, j int) bool { return s.m[j] == M_AR && s.body[j] <= 0 }
 
 fn _trade(s World, i int, j int) {
 	swap_cells(s, i, j)
@@ -461,64 +493,90 @@ fn _trade(s World, i int, j int) {
 	wake(s, j)
 }
 
-fn _ties(s World) []Tie {
-	out := make([]Tie, 0)
-	at := make(map[int]int)
-	for b in s.bodies { if b.to != 0 {
-		for i, o in s.bodies { at[o.id] = i }
-		break
-	} }
+fn _tie(w Work, a int, b int, joint int, long float, o Body) {
+	if w.nt == len(w.ties) { append(w.ties, Tie{}) }
+	t := w.ties[w.nt]
+	w.nt += 1
+	t.a = a
+	t.b = b
+	t.joint = joint
+	t.long = long
+	t.ox = o.ox
+	t.oy = o.oy
+	t.tx = o.tx
+	t.ty = o.ty
+}
+
+// Place of the body with this id, -1 for none. What is tied was mostly made one after the other.
+fn _place(s World, i int, id int) int {
+	for k in 1..4 { if i >= k && s.bodies[i - k].id == id { return i - k } }
+	for k, b in s.bodies { if b.id == id { return k } }
+	return -1
+}
+
+fn _ties(s World) {
+	w := s.work
 	for i, b in s.bodies {
 		if b.to == 0 { continue }
-		if !has(at, b.to) {
+		k := _place(s, i, b.to)
+		if k < 0 {
 			b.to = 0
 			b.still = 0
 			continue
 		}
+		o := s.bodies[k]
 		if b.joint != J_ROPE {
 			// The parts of a machine sleep and wake together.
-			o := s.bodies[at[b.to]]
 			q := min(b.still, o.still)
 			if o.pin { q = b.still }
 			if b.joint == J_PULLEY {
-				for j, e in s.bodies { if j > i && e.to == b.to && e.joint == J_PULLEY {
+				for j in i + 1..len(s.bodies) {
+					e := s.bodies[j]
+					if e.to != b.to || e.joint != J_PULLEY { continue }
 					q = min(q, e.still)
 					e.still = q
-					append(out, Tie{a: i, b: j, c: at[b.to], long: b.tie, joint: J_PULLEY, ox: b.ox, oy: b.oy, tx: b.tx})
+					if q <= SLEEPS {
+						_tie(w, i, j, J_PULLEY, b.tie, b)
+						w.ties[w.nt - 1].c = k
+					}
 					break
-				} }
-				if asleep(b) { o.w = 0.0 }
+				}
+				if q > SLEEPS { o.w = 0.0 }
 			} else {
-				append(out, Tie{a: i, b: at[b.to], joint: b.joint, ox: b.ox, oy: b.oy, tx: b.tx, ty: b.ty})
+				if q <= SLEEPS { _tie(w, i, k, b.joint, 0.0, b) }
 				if !o.pin { o.still = q }
 			}
 			b.still = q
 			continue
 		}
-		append(out, Tie{a: i, b: at[b.to], long: b.tie})
 		// One that moves pulls the next awake.
-		o := s.bodies[at[b.to]]
 		if b.still == 0 && asleep(o) && abs(b.vx) + abs(b.vy) > 0.08 { o.still = 0 }
 		if o.still == 0 && asleep(b) && abs(o.vx) + abs(o.vy) > 0.08 { b.still = 0 }
+		if asleep(b) && (asleep(o) || o.pin) { continue }
+		_tie(w, i, k, J_ROPE, b.tie, b)
 		// The nail at the far end holds it too, so a heavy ball does not stretch a light rope.
 		far := b.tie
-		k := at[b.to]
 		for q in 0..LINKS * 3 {
 			e := s.bodies[k]
 			if e.pin {
-				if q > 0 { append(out, Tie{a: i, b: k, long: far}) }
+				if q > 0 { _tie(w, i, k, J_ROPE, far, b) }
 				break
 			}
-			if e.to == 0 || !has(at, e.to) { break }
+			if e.to == 0 { break }
 			far += e.tie
-			k = at[e.to]
+			k = _place(s, k, e.to)
+			if k < 0 { break }
 		}
 	}
-	return out
 }
 
 // Air and water around it: buoyancy of what it pushes aside, drag, wind and currents, splashes.
-fn _medium(s World, b Body, acc []float, k int, g float) {
+fn _medium(s World, b Body, k int, g float) {
+	w := s.work
+	if !w.damp[k] && b.wet == 0.0 {
+		_in_air(s, b, k, g)
+		return
+	}
 	c := fast_cos(b.a)
 	d := fast_sin(b.a)
 	size := body_size(b)
@@ -532,7 +590,7 @@ fn _medium(s World, b Body, acc []float, k int, g float) {
 	load := 0.0
 	lx := 0.0
 	x0 := clampi(int(b.x - size), 1, s.w - 2)
-	seen := make([]bool, clampi(int(b.x + size), 1, s.w - 2) + 1 - x0)
+	x1 := -1             // columns up to here had their load
 	for y in clampi(int(b.y - size), 1, s.h - 2)..clampi(int(b.y + size), 1, s.h - 2) + 1 {
 		// What it covers is air; the liquid beside it tells how high it stands here.
 		row := 0.0
@@ -559,13 +617,15 @@ fn _medium(s World, b Body, acc []float, k int, g float) {
 			if full == 0.0 { continue }
 			i := y * s.w + x
 			p := s.ph[i]
-			if !thin && !seen[x - x0] {
-				seen[x - x0] = true
+			if s.m[i] == M_AR { p = GAS }
+			if !thin && (x > x1 || x < x0) {
+				if x < x0 || x1 < 0 { x0 = x }
+				x1 = max(x1, x)
 				if wet > 0.0 || row > 0.0 || b.wet > 0.0 {
 					for q in 1..24 {
 						j := i - q * s.w
 						if j < s.w || s.body[j] == b.id { continue }
-						if s.ph[j] == POWDER || s.ph[j] == RIGID && !is_soft(s.m[j]) && len(s.held) == s.n && s.held[j] == 0 {
+						if s.ph[j] == POWDER || s.ph[j] == RIGID && s.m[j] != M_AR && !is_soft(s.m[j]) && len(s.held) == s.n && s.held[j] == 0 {
 							load += s.mats.dens[s.m[j]]
 							lx += s.mats.dens[s.m[j]] * (float(x) + 0.5 - b.x)
 						} else { break }
@@ -593,14 +653,14 @@ fn _medium(s World, b Body, acc []float, k int, g float) {
 			else if p == RIGID && is_soft(s.m[i]) { leaves += 1 }
 		}
 	}
-	acc[k * 2 + 1] = g
+	w.ay[k] = g
 	if n == 0.0 { return }
 	part := wet / n
 	rho = rho / n
 	// Some of what is around has to move with it.
 	heavy := b.dens + rho * 0.5
 	if load > 0.0 { heavy += load / n }
-	acc[k * 2 + 1] = g * (b.dens + load / n - rho) / heavy
+	w.ay[k] = g * (b.dens + load / n - rho) / heavy
 	if b.hx > 0.0 && wet > 0.0 {
 		// Buoyancy acts in the middle of the wet part: a plank lies down on water.
 		b.w += g * (lx - fx) / n / heavy * 3.0 / (b.hx * b.hx + b.hy * b.hy)
@@ -629,8 +689,51 @@ fn _medium(s World, b Body, acc []float, k int, g float) {
 		s.vy[at] = clampf(s.vy[at] + b.vy * 0.05 * min(1.0, heavy), -4.0, 4.0)
 		wake_xy(s, int(b.x), int(b.y))
 	}
+	if thin {
+		b.w = b.w * 0.8
+		if speed < 0.12 {
+			b.vx = b.vx * 0.85
+			b.vy = b.vy * 0.85
+		}
+	}
 	if part > b.wet + 0.03 && part < 0.9 && b.vy > 0.7 { _splash(s, b, size) }
 	b.wet = part
+}
+
+// Without water and leaves around it there is only the air beside it.
+fn _in_air(s World, b Body, k int, g float) {
+	w := s.work
+	size := w.size[k]
+	rho := 0.0
+	n := 0.0
+	for q in 0..4 {
+		x := clampi(int(b.x + (size + 1.0) * float((q & 1) * (q - 2))), 1, s.w - 2)
+		y := clampi(int(b.y + (size + 1.0) * float((1 - (q & 1)) * (q - 1))), 1, s.h - 2)
+		i := y * s.w + x
+		if s.ph[i] != GAS { continue }
+		rho += s.mats.gdens[s.m[i]] * 295.0 / max(40.0, s.t[i] + 273.0)
+		n += 1.0
+	}
+	if n > 0.0 { rho = rho / n } else { rho = 0.0012 }
+	heavy := b.dens + rho * 0.5
+	w.ay[k] = g * (b.dens - rho) / heavy
+	at := chunk_at(s, clampi(int(b.x), 1, s.w - 2), clampi(int(b.y), 1, s.h - 2))
+	ux := s.vx[at] * 0.7 - b.vx
+	uy := s.vy[at] * 0.7 - b.vy
+	speed := sqrt(ux * ux + uy * uy)
+	drag := rho * 6.0 * speed * 0.4 / (heavy * min(size, body_area(b) / size * 0.5))
+	drag = drag / (1.0 + drag)
+	b.vx += ux * drag
+	b.vy += uy * drag
+	b.w = b.w * (0.999 - drag * 0.3)
+	// Rope, hinges and pulleys rub: the last small swings die away.
+	thin := b.kind == ROPE || b.kind == CHAIN
+	if thin { b.w = b.w * 0.8 }
+	if (thin || b.joint != J_ROPE || b.to != 0) && abs(b.vx) + abs(b.vy) < 0.12 {
+		b.vx = b.vx * 0.92
+		b.vy = b.vy * 0.92
+		b.w = b.w * 0.92
+	}
 }
 
 // The first cell beside the body in this row that no body covers, -1 when it is ground.
@@ -667,16 +770,6 @@ fn _splash(s World, b Body, size float) {
 	}
 }
 
-// What a grain of the ground bears: snow and mud little, dry sand and soil much. Moist earth is firm; only
-// when it is nearly full of water does it become mud.
-fn _firm(s World, i int) float {
-	id := s.m[i]
-	if id == M_AGUA { return 2.0 }
-	if id == M_TERRA || id == M_HUMUS || id == M_ARGILA { return clampf(5.0 + float(90 - s.ax[i]) * 1.25, 5.0, 30.0) }
-	if s.ph[i - s.w] == LIQUID { return 14.0 }
-	return 30.0
-}
-
 // How deep the body lies in the ground beside it.
 fn _sunk(s World, b Body, size float) float {
 	top := 0.0
@@ -692,26 +785,13 @@ fn _sunk(s World, b Body, size float) float {
 
 // Under a weight, or before a fast body, the grains give way: it goes in, slower and slower, and what it
 // covers comes out at its sides.
-fn _dig(s World, b Body, acc []float, k int, g float) {
-	c := fast_cos(b.a)
-	d := fast_sin(b.a)
-	size := body_size(b)
+fn _dig(s World, b Body, k int, g float) {
+	w := s.work
+	size := w.size[k]
 	speed := sqrt(b.vx * b.vx + b.vy * b.vy)
-	n := 0
-	under := 0
-	firm := 0.0
-	e := size + 1.0 + speed
-	for y in clampi(int(b.y - e), 1, s.h - 2)..clampi(int(b.y + e), 1, s.h - 2) + 1 {
-		for x in clampi(int(b.x - e), 1, s.w - 2)..clampi(int(b.x + e), 1, s.w - 2) + 1 {
-			i := y * s.w + x
-			if s.ph[i] != POWDER { continue }
-			deep := depth_in(b, float(x) + 0.5, float(y) + 0.5, c, d)
-			if deep < -0.9 - speed { continue }
-			n += 1
-			firm += _firm(s, i)
-			if deep > 0.0 { under += 1 }
-		}
-	}
+	n := w.loose[k]
+	under := w.under[k]
+	firm := w.firm[k]
 	if n == 0 {
 		b.sinks = false
 		return
@@ -723,14 +803,13 @@ fn _dig(s World, b Body, acc []float, k int, g float) {
 	if !b.sinks {
 		if float(under) > body_area(b) * 0.12 {
 			// Buried: the grains around hold it.
-			acc[k * 2 + 1] = 0.0
+			w.ay[k] = 0.0
 			b.vx = b.vx * 0.5
 			b.vy = b.vy * 0.5
 			b.w = b.w * 0.5
 		}
 		return
 	}
-	b.still = 0
 	slow := 1.0 / (1.0 + 4.0 * speed / (b.dens * size))
 	if mud { slow = slow * 0.75 }
 	b.vx = b.vx * slow
@@ -763,8 +842,17 @@ fn _look(s World) {
 	k := 0
 	while k < len(s.bodies) {
 		b := s.bodies[k]
-		if (s.tick + b.id) & 3 == 0 && !_warm(s, b) {
+		// What rests and is as warm as its surroundings is looked at now and then.
+		often := 3
+		if asleep(b) && b.idle { often = 15 }
+		if (s.tick + b.id) & often == 0 && !_warm(s, b) {
+			for c in b.cells { if s.body[c] == b.id {
+				s.body[c] = 0
+				_open_up(s, c)
+				wake(s, c)
+			} }
 			remove(s.bodies, k)
+			s.work.ids -= b.id
 			for o in s.bodies { if abs(o.x - b.x) + abs(o.y - b.y) < 40.0 || o.to == b.id { o.still = 0 } }
 			continue
 		}
@@ -780,7 +868,8 @@ fn _warm(s World, b Body) bool {
 	size := body_size(b) + 1.0
 	hold := body_holds(s, b)
 	hot := -999.0
-	seen := int(s.gravity * 10.0) * 100000
+	b.idle = b.fire == 0
+	seen := int(s.gravity * 10.0) * 10000000      // and a thousand for each solid cell, one for each liquid one
 	air := -1
 	pick := rnd(s) % 7
 	for y in clampi(int(b.y - size), 1, s.h - 2)..clampi(int(b.y + size), 1, s.h - 2) + 1 {
@@ -790,12 +879,13 @@ fn _warm(s World, b Body) bool {
 			i := y * s.w + x
 			id := s.m[i]
 			if id == M_BURACO { return false }
-			if s.ph[i] == LIQUID { seen += 50 } else if s.ph[i] != GAS { seen += 1 }
+			if s.ph[i] == LIQUID { seen += 1 } else if s.ph[i] != GAS && id != M_AR { seen += 1000 }
 			t := s.t[i]
 			if t > hot { hot = t }
 			if id == M_AR && deep < 0.0 && (air < 0 || (x + y) % 7 == pick) { air = i }
 			e := t - b.t
 			if e < 0.05 && e > -0.05 { continue }
+			if e > 4.0 || e < -4.0 { b.idle = false }
 			// The same rule as between two cells, so no heat is made or lost.
 			v := e * min(q.cond[b.mat], q.cond[id]) * 2.0
 			v = clampf(v, -abs(e) * 0.4 * min(q.cap[id], hold / 60.0), abs(e) * 0.4 * min(q.cap[id], hold / 60.0))
@@ -804,10 +894,17 @@ fn _warm(s World, b Body) bool {
 			if e > 8.0 || e < -8.0 { warm_xy(s, x, y) }
 		}
 	}
+	// Something came to be where it is: it has to go out.
+	if asleep(b) { for i in b.cells {
+		if s.m[i] == M_AR { _close(s, i) } else if s.ph[i] == LIQUID || s.ph[i] == GAS { b.still = 0 }
+	} }
 	// A wind that would move it wakes it.
 	at := chunk_at(s, clampi(int(b.x), 1, s.w - 2), clampi(int(b.y), 1, s.h - 2))
 	if asleep(b) && s.vx[at] * s.vx[at] + s.vy[at] * s.vy[at] > (b.dens + b.wet * 0.5) * b.r / (2.0 + b.wet * 400.0) { b.still = 0 }
-	if seen != b.seen {
+	// Afloat, a ripple of two or three cells is no news.
+	least := 0
+	if b.wet > 0.0 && b.wet < 0.97 { least = 3 }
+	if abs(seen - b.seen) > least || b.seen < 0 {
 		if b.seen >= 0 { b.still = 0 }
 		b.seen = seen
 	}

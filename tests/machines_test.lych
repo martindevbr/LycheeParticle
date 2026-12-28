@@ -130,7 +130,14 @@ test "sand and blocks lie on a crate, and nothing is lost" {
 		_move2(s, 200)
 		on = 0
 		for y in 80..110 { for x in 84..97 { if s.m[y * 192 + x] == id { on += 1 } } }
-		assert on == 0 && _count(s, id) == n
+		// A ring of ice with snow in it hangs on that snow (phys/fall.lych), so of ice only this is asked:
+		// the crates left nothing closed behind.
+		shut := 0
+		for y in 80..110 { for x in 74..107 {
+			i := y * 192 + x
+			if s.body[i] != 0 || s.m[i] == M_AR && s.ph[i] == RIGID { shut += 1 }
+		} }
+		assert shut == 0 && (on == 0 || id == M_AGUA) && _count(s, id) == n
 	}
 }
 
@@ -392,7 +399,10 @@ test "the playground is calm: all rests but the wheel, and that lights its lamp"
 			assert b.w > 0.01
 			continue
 		}
-		if !b.pin && b.still < 20 { restless += 1 }
+		if !b.pin && b.still < 20 {
+			restless += 1
+			print("restless ${body_name(b.kind)} ${b.x} ${b.y} v ${b.vx} ${b.vy} w ${b.w} wet ${b.wet}\n")
+		}
 		assert abs(b.x - at[k]) < 30.0
 	}
 	lit := 0

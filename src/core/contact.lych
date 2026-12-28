@@ -1,0 +1,83 @@
+// The workshop of phys/solid.lych: lists that are filled anew in each tick and never thrown away.
+
+struct Contact {
+	a int
+	b int            // -1: the ground
+	nx float         // pushes a this way
+	ny float
+	ax float         // from the middle of each to the place
+	ay float
+	bx float
+	by float
+	sep float        // room between them, negative when they overlap
+	grip float
+	bounce float
+	belt float       // speed of the ground under it
+	loose bool       // on grains
+	want float
+	kn float
+	kt float
+	key int          // names the place, to find its impulse of the last step
+	pn float
+	pt float
+}
+
+struct Tie {
+	a int
+	b int
+	long float
+	joint int
+	c int            // the wheel of a pulley
+	ox float
+	oy float
+	tx float
+	ty float
+	px float         // what a spring has given in this step
+	py float
+	pw float
+}
+
+// One entry for each body where nothing else is said.
+struct Work {
+	cs []Contact
+	n int            // contacts in use
+	first int        // the first one of the body that is looked at
+	ties []Tie
+	nt int
+	im []float       // one over mass and inertia, 0 for what does not move now
+	ii []float
+	x0 []float       // place at the beginning of the step
+	y0 []float
+	a0 []float
+	c []float        // cosine and sine of the angle
+	d []float
+	ax []float       // speed that it gains per tick
+	ay []float
+	was_x []float    // speed before the knock
+	was_y []float
+	size []float
+	awake []bool
+	on []bool        // moves in this step
+	split []int      // steps per tick of its island
+	root []int       // another body of its island
+	pa []int         // pairs that may touch in this tick
+	pb []int
+	np int
+	order []int      // bodies from left to right
+	cell []int       // hard cells near the bodies, and which of their sides are covered
+	side []int
+	nc int
+	from []int       // the part of that list for each body
+	upto []int
+	gx []float       // where it was when they were looked up, and how far they reach
+	gy []float
+	ga []float
+	reach []float
+	loose []int      // grains near it, how firm they are, and how many it covers
+	firm []float
+	under []int
+	damp []bool      // liquid or leaves near it
+	ids int          // sum of the ids: tells that bodies came or went
+	contacts int     // work done since the beginning, for the tests
+	pushes int
+}
