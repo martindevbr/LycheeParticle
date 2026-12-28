@@ -20,6 +20,7 @@ struct SavedPlant {
 	done bool
 	more ?[]int    // tone grown fruits
 	tips ?[]float  // x y a left thick order of each
+	nodes ?[]int   // the main tip, then of each: x and y in tenths, up, a and thick in hundredths and tenths, born, e in hundredths, order, far, leaf, full, wood
 }
 
 struct SavedOrgan {
@@ -131,7 +132,7 @@ fn save_world(s World) str {
 	for k, p in s.plants { if p.alive {
 		tips := make([]float, 0)
 		for q in p.tips { for x in [q.x, q.y, q.a, float(q.left), q.thick, float(q.order)] { append(tips, x) } }
-		append(b.plants, SavedPlant{more: [p.tone, p.grown, p.fruits], tips: tips, k: k, sp: p.sp, x: p.x, y: p.y, v: [p.e, p.water, p.size, p.salt, p.metal, p.hunger, p.dose, float(p.odd)], age: p.age, done: p.done})
+		append(b.plants, SavedPlant{nodes: _bones(p), more: [p.tone, p.grown, p.fruits], tips: tips, k: k, sp: p.sp, x: p.x, y: p.y, v: [p.e, p.water, p.size, p.salt, p.metal, p.hunger, p.dose, float(p.odd)], age: p.age, done: p.done})
 	} }
 	for o in s.organs { if o.alive { append(b.organs, SavedOrgan{plant: o.plant, stage: o.stage, age: o.age, x: o.x, y: o.y, cells: o.cells, prey: o.prey, meals: o.meals, pollen: o.pollen}) } }
 	for a in s.animals {
@@ -367,6 +368,38 @@ fn _bodies(s World, b Save) {
 	}
 }
 
+fn _bones(p Plant) []int {
+	if len(p.nodes) == 0 { return [] }
+	out := [p.lead]
+	for o in p.nodes {
+		wood := 0
+		if o.wood { wood = 1 }
+		for v in [int(o.x * 10.0), int(o.y * 10.0), o.up, int(o.a * 100.0), int(o.thick * 10.0), o.born, int(o.e * 100.0), o.order, o.far, o.leaf, o.full, wood] { append(out, v) }
+	}
+	return out
+}
+
+// A tree of an old save has none and keeps the shape it has.
+fn _set_bones(s World, p Plant, v []int) {
+	if len(v) < 13 { return }
+	k := 1
+	while k + 11 < len(v) && len(p.nodes) < 400 {
+		n := len(p.nodes)
+		up := clampi(v[k + 2], -1, n - 1)
+		if n > 0 { up = max(0, up) }
+		o := Node{x: clampf(float(v[k]) / 10.0 + 0.05, 1.0, float(s.w - 2)), y: clampf(float(v[k + 1]) / 10.0 + 0.05, 1.0, float(s.h - 2)), up: up, a: clampf(float(v[k + 3]) / 100.0, -10.0, 10.0),
+			thick: clampf(float(v[k + 4]) / 10.0, 0.0, 40.0), born: v[k + 5], e: clampf(float(v[k + 6]) / 100.0, 0.0, 1.0), order: clampi(v[k + 7], 0, 3), far: clampi(v[k + 8], 0, 400),
+			leaf: clampi(v[k + 9], -1, 12), full: clampi(v[k + 10], 0, 12), wood: v[k + 11] == 1}
+		append(p.nodes, o)
+		if o.full > 0 && o.full > o.leaf { append(p.young, n) }
+		if up >= 0 { u := p.nodes[up]
+			u.kids += 1
+			if o.order > 0 && u.order == 0 { if o.x > u.x { u.sides = u.sides | 2 } else { u.sides = u.sides | 1 } } }
+		k += 12
+	}
+	p.lead = clampi(v[0], -1, len(p.nodes) - 1)
+}
+
 fn _life(s World, b Save) {
 	for p in b.plants {
 		if p.k < 0 || p.k >= OWNER || p.sp < 0 || p.sp >= len(s.flora) || !inside(s, p.x, p.y) || len(p.v) < 6 { continue }
@@ -384,6 +417,8 @@ fn _life(s World, b Save) {
 			o.dose = clampf(p.v[6], 0.0, 1.5)
 			o.odd = int(clampf(p.v[7], 0.0, 16777216.0))
 		}
+		o.lead = -1
+		_set_bones(s, o, p.nodes or [])
 		v := p.tips or []
 		k := 0
 		while k + 5 < len(v) && len(o.tips) < 60 {

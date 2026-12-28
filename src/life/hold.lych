@@ -119,7 +119,7 @@ fn drop_loose(s World, k int, p Plant) int {
 	}
 	loose := make([]int, 0)
 	for i in mine { if !held || s.mark[i] == now { append(loose, i) } }
-	_come_loose(s, p, loose)
+	come_loose(s, p, loose)
 	return len(loose)
 }
 
@@ -154,6 +154,7 @@ fn _down(s World, k int, p Plant) bool {
 	p.y += 1
 	for list in [p.cells, p.leaves, p.roots] { for q, i in list { list[q] = min(s.n - s.w - 1, i + s.w) } }
 	for t in p.tips { t.y += 1.0 }
+	for o in p.nodes { o.y += 1.0 }
 	for o in s.organs {
 		if !o.alive || o.plant != k { continue }
 		o.y += 1
@@ -193,7 +194,7 @@ fn _in_ground(s World, i int) bool {
 }
 
 // The largest piece with a stem turns over as one; the rest is litter.
-fn _come_loose(s World, p Plant, loose []int) {
+fn come_loose(s World, p Plant, loose []int) {
 	now := new_marks(s)
 	for i in loose { s.mark[i] = now }
 	big := make([]int, 0)

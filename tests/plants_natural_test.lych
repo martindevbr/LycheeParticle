@@ -1,0 +1,268 @@
+// The skeleton of trees (life/frame.lych) and how plants answer to light, water, neighbours and wounds.
+import "plant_kit.lych"
+import "../src/life/frame.lych"
+import "../src/save.lych"
+
+fn _sp(key str) int { return flora_find(flora_new(), key) }
+
+// From a seedling, only the life of plants, under a sun that is given column by column.
+fn _raise(s World, sp int, x int, days float, sun fn(int, int) float) int {
+	s.run_time = false
+	s.time = 0.5
+	k := plant_new(s, sp, x, ground_of(s) - 1)
+	for t in 0..int(days * DAY_TICKS) {
+		s.tick += 1
+		if t % 200 == 0 { for c in 0..s.cn { s.sun[c] = sun(c % s.cw * 4, c / s.cw * 4)
+			s.co2[c] = 1.0
+			s.o2[c] = 1.0 }
+			water_soil(s) }
+		plants_step(s)
+		hold_step(s)
+	}
+	return k
+}
+
+fn _bright(x int, y int) float { return 1.0 }
+
+fn _bones_ok(s World, k int) str {
+	p := s.plants[k]
+	for i, o in p.nodes {
+		if o.up >= i { return "a parent stands after its child" }
+		if i > 0 && o.up < 0 { return "a second foot" }
+		if i > 0 && o.thick > p.nodes[o.up].thick + 1.01 { return "a bough of ${o.thick} on one of ${p.nodes[o.up].thick}" }
+		if !is_own(s, k, int(o.x), int(o.y)) { return "node ${i} has no cell" }
+	}
+	return ""
+}
+
+test "every branching tree has a skeleton that its cells follow" {
+	bad := 0
+	for sp, f in flora_new() {
+		if !has_frame(f) { continue }
+		s := habitat(sp, 6)
+		k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+		p := s.plants[k]
+		t := _bones_ok(s, k)
+		if t == "" && len(p.nodes) < 8 { t = "only ${len(p.nodes)} nodes" }
+		// Every cell of wood above the foot is near a node.
+		for i in own_cells(s, k) {
+			if s.m[i] != M_TRONCO || i / s.w > p.y - flare_of(f, int(p.size)) { continue }
+			near := 1000.0
+			for o in p.nodes { near = min(near, abs(o.x - float(i % s.w)) + abs(o.y - float(i / s.w))) }
+			if near > float(f.thick) + 5.0 { t = "wood far from the skeleton" }
+		}
+		if t != "" { println("${f.key}: ${t}")
+			bad += 1 }
+	}
+	assert bad == 0
+}
+
+test "a bough is as thick as the leaves it bears want it" {
+	sp := _sp("carvalho")
+	s := habitat(sp, 3)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	p := s.plants[k]
+	l := loads(p)
+	assert l[0] > 100
+	for i, o in p.nodes { if i > 0 { assert l[i] < l[o.up] && o.thick <= p.nodes[o.up].thick + 0.01 } }
+	assert p.nodes[0].thick > 3.0
+	// In time the trunk of a seedling is thin and grows with its crown.
+	young := habitat(sp, 3)
+	a := _raise(young, sp, young.w / 2, 0.1, _bright)
+	t0 := young.plants[a].nodes[0].thick
+	old := habitat(sp, 3)
+	b := _raise(old, sp, old.w / 2, 1.2, _bright)
+	println("thick ${t0}, later ${old.plants[b].nodes[0].thick}")
+	assert t0 < 2.0 && old.plants[b].nodes[0].thick > t0 + 1.4
+	assert _bones_ok(old, b) == ""
+}
+
+test "a tree leans to the lighter side" {
+	for key in ["carvalho", "macieira"] {
+		at := make([]float, 0)
+		for side in [-1, 1] {
+			sp := _sp(key)
+			s := habitat(sp, 5)
+			mid := s.w / 2
+			k := _raise(s, sp, mid, 1.0, (x, y) => clampf(0.5 + float((x - mid) * side) * 0.03, 0.15, 1.0))
+			p := s.plants[k]
+			sum := 0.0
+			for o in p.nodes { sum += o.x - float(p.x) }
+			append(at, sum / float(len(p.nodes)))
+		}
+		println("${key} leans ${at[0]} and ${at[1]}")
+		assert at[0] < -1.0 && at[1] > 1.0
+	}
+}
+
+test "growth starts slowly, then hastens, then slows" {
+	sp := _sp("carvalho")
+	s := habitat(sp, 4)
+	n := make([]int, 0)
+	k := _raise(s, sp, s.w / 2, 0.06, _bright)
+	append(n, len(s.plants[k].nodes))
+	for q in 0..14 {
+		for t in 0..432 { s.tick += 1
+			plants_step(s) }
+		water_soil(s)
+		append(n, len(s.plants[k].nodes))
+	}
+	most := 0
+	when := 0
+	for q in 1..len(n) { if n[q] - n[q - 1] > most { most = n[q] - n[q - 1]
+		when = q } }
+	println("nodes ${n}")
+	assert n[0] < most
+	assert n[len(n) - 1] - n[len(n) - 2] < most / 2
+}
+
+test "green shoots become wood, new leaves darken" {
+	sp := _sp("macieira")
+	s := habitat(sp, 4)
+	k := _raise(s, sp, s.w / 2, 0.12, _bright)
+	green := 0
+	light := 0
+	for i in own_cells(s, k) {
+		if s.m[i] == M_CAULE { green += 1 }
+		if s.m[i] == M_FOLHA && s.v[i] > 255 { light += 1 }
+	}
+	assert green > 5 && light > 10
+	for t in 0..int(DAY_TICKS * 3.0) {
+		s.tick += 1
+		if t % 200 == 0 { water_soil(s)
+			for c in 0..s.cn { s.co2[c] = 1.0 } }
+		plants_step(s)
+	}
+	still := 0
+	for i in own_cells(s, k) { if s.m[i] == M_CAULE { still += 1 } }
+	assert s.plants[k].alive && still < green / 2 + 3
+}
+
+test "cut above the crown's base or low down, a tree shoots again" {
+	for high in [0.12, 0.6] {
+		sp := _sp("carvalho")
+		s := habitat(sp, 3)
+		s.time = 0.5
+		s.run_time = false
+		k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+		p := s.plants[k]
+		p.age = 1000
+		before := len(p.nodes)
+		row := p.y - int(p.size * high)
+		for i in own_cells(s, k) { if i / s.w < row { clear(s, i) } }
+		for t in 0..400 { s.tick += 1
+			plants_step(s) }
+		cut := len(p.nodes)
+		for t in 0..int(DAY_TICKS * 2.0) {
+			s.tick += 1
+			if t % 200 == 0 { water_soil(s)
+				for c in 0..s.cn { s.co2[c] = 1.0 } }
+			plants_step(s)
+		}
+		println("nodes ${before}, cut ${cut}, later ${len(p.nodes)}")
+		assert p.alive
+		assert cut < before * 3 / 4 && len(p.nodes) > cut + 10
+		assert _bones_ok(s, k) == ""
+	}
+}
+
+test "neighbours leave a gap between their crowns" {
+	sp := _sp("macieira")
+	s := habitat(_sp("carvalho"), 3)
+	a := grow_now(s, sp, s.w / 2 - 12, ground_of(s) - 1, 1.0)
+	b := grow_now(s, sp, s.w / 2 + 12, ground_of(s) - 1, 1.0)
+	assert a >= 0 && b >= 0
+	touch := 0
+	for i in own_cells(s, a) { for d in [1, -1, s.w, -s.w] { if owns(s, b, i + d) { touch += 1 } } }
+	println("touch ${touch}")
+	assert touch < 12
+}
+
+test "crowns go around stone" {
+	sp := _sp("carvalho")
+	s := habitat(sp, 3)
+	g := ground_of(s)
+	for y in g - 40..g - 30 { for x in s.w / 2 + 6..s.w / 2 + 20 { put(s, y * s.w + x, M_GRANITO, 20.0) } }
+	k := grow_now(s, sp, s.w / 2, g - 1, 1.0)
+	over := 0
+	for i in own_cells(s, k) { if i / s.w < g - 41 && i % s.w > s.w / 2 + 8 && i % s.w < s.w / 2 + 20 { over += 1 } }
+	assert over > 20
+	assert cell_fault(measure(s, k)) == ""
+}
+
+test "roots go to the wetter side" {
+	sum := [0, 0]
+	for side in 0..2 { for seed in 1..5 {
+		sp := _sp("carvalho")
+		s := habitat(sp, seed)
+		for i in 0..s.n { if s.m[i] == M_TERRA { s.ax[i] = 5
+			if (i % s.w > s.w / 2) == (side == 1) { s.ax[i] = 60 } } }
+		k := plant_new(s, sp, s.w / 2, ground_of(s) - 1)
+		for q in 0..160 { grow_step(s, k) }
+		for i in s.plants[k].roots { sum[side] = sum[side] + i % s.w - s.w / 2 }
+	} }
+	println("roots ${sum}")
+	assert sum[0] < 0 && sum[1] > 0
+}
+
+test "a seedling has roots before it has a stem" {
+	for key in ["carvalho", "girassol", "feijao"] {
+		sp := _sp(key)
+		s := habitat(sp, 2)
+		k := plant_new(s, sp, s.w / 2, ground_of(s) - 1)
+		for q in 0..3 { grow_step(s, k) }
+		assert len(s.plants[k].roots) >= 2
+		assert len(s.plants[k].leaves) == 0
+	}
+}
+
+test "a creeper climbs the wall it meets" {
+	best := 0
+	for seed in 1..5 {
+		sp := _sp("abobora")
+		s := habitat(sp, seed)
+		g := ground_of(s)
+		for y in g - 20..g { for x in s.w / 2 + 4..s.w / 2 + 7 { put(s, y * s.w + x, M_GRANITO, 20.0) } }
+		k := grow_now(s, sp, s.w / 2, g - 1, 1.0)
+		for i in own_cells(s, k) { best = max(best, g - i / s.w) }
+	}
+	assert best > 6
+}
+
+test "a bough without light dries and falls" {
+	sp := _sp("carvalho")
+	s := habitat(sp, 3)
+	k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+	p := s.plants[k]
+	left := (n World) => len(filter(n.plants[k].nodes, o => o.x < float(n.plants[k].x) - 6.0))
+	before := left(s)
+	for o in p.nodes { if o.x < float(p.x) { o.e = 0.0 } }
+	for c in 0..s.cn { if c % s.cw * 4 < p.x { s.sun[c] = 0.02 } }
+	for t in 0..9000 { p.age = 1000
+		p.e = 0.8
+		p.water = 0.8
+		s.tick += 1
+		plants_step(s) }
+	println("left ${before} to ${left(s)}")
+	assert left(s) < before * 2 / 3
+	assert p.alive
+}
+
+test "the skeleton is saved, and an old save without it still opens" {
+	sp := _sp("carvalho")
+	s := habitat(sp, 3)
+	k := _raise(s, sp, s.w / 2, 0.3, _bright)
+	b := load_world(save_world(s)) or return
+	p := s.plants[k]
+	q := b.plants[k]
+	assert len(q.nodes) == len(p.nodes) && len(q.young) == len(p.young) && q.lead == p.lead
+	for i, o in p.nodes { r := q.nodes[i]
+		assert o.up == r.up && abs(o.x - r.x) < 0.11 && o.full == r.full && o.leaf == r.leaf && o.wood == r.wood && int(o.x) == int(r.x) }
+	was := len(q.nodes)
+	for t in 0..2000 { sim_step(b) }
+	assert b.plants[k].alive && len(b.plants[k].nodes) > was
+	q.nodes = make([]Node, 0)
+	old := load_world(save_world(b)) or return
+	for t in 0..1500 { sim_step(old) }
+	assert old.plants[k].alive
+}

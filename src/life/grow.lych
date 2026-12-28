@@ -6,6 +6,7 @@ import "grow_special.lych"
 import "grow_herb.lych"
 import "grow_water.lych"
 import "grow_wood.lych"
+import "frame.lych"
 
 const OWNER = 4096        // World.ax of a plant cell is place in plants + species * OWNER
 
@@ -16,7 +17,7 @@ fn plant_new(s World, sp int, x int, y int) int {
 	if k < 0 && len(s.plants) >= MAX_PLANTS { return -1 }
 	f := s.flora[sp]
 	size := min(float(f.low) + float(f.high - f.low) * rndf(s), float(max(y - 7, 3)))      // not out of the world
-	p := Plant{alive: true, sp: sp, x: x, y: y, e: 0.5, water: 0.6, size: size, tone: rnd(s) & 255}
+	p := Plant{alive: true, sp: sp, x: x, y: y, e: 0.5, water: 0.6, size: size, tone: rnd(s) & 255, lead: -1}
 	// A seed that lay in the rays: dwarfs, giants, leaves without green.
 	rays := s.rad[chunk_at(s, clampi(x, 1, s.w - 2), clampi(y, 1, s.h - 2))]
 	if rays > 0.01 && rndf(s) < min(0.6, rays * 0.5) {
@@ -58,6 +59,7 @@ fn sprout(s World, p Plant, f Flora) {
 	else if sh == SH_MOSS { grow_tip(p, x, y, 0.0, f.spread, 1.0, 5) }
 	else if sh == SH_STALK { stalk_sprout(s, p, f, x, y, h) }
 	else if sh == SH_MUSHROOM { grow_tip(p, x, y, 0.0, cap_foot(f, h), float(f.thick), 0) }
+	else if has_frame(f) { frame_sprout(s, p, f) }
 	else if sh == SH_CONIFER || sh == SH_KELP || sh == SH_CACTUS { grow_tip(p, x, y, between(s, -0.04, 0.04), h - 2, float(f.thick), 0) }
 	else {
 		k := 0.5
@@ -139,12 +141,19 @@ fn grow_bar(s World, k int, p Plant, x float, y float, thick float, id int) bool
 // One step of growth. False when the plant is full size.
 fn grow_step(s World, k int) bool {
 	p := s.plants[k]
+	f := s.flora[p.sp]
+	// A seedling sends its root down first. Of a tree the crown and the roots grow by turns.
+	first := !p.rush && len(p.roots) < 3
+	if len(p.nodes) > 0 && (len(p.tips) == 0 || !first && rnd(s) & 3 > 0) {
+		p.grown += 1
+		if frame_step(s, k, p, f) { return true }
+	}
 	if len(p.tips) == 0 {
 		p.done = true
 		return false
 	}
-	f := s.flora[p.sp]
 	n := rnd(s) % len(p.tips)
+	if first { for q, t in p.tips { if t.order == 9 { n = q } } }
 	t := p.tips[n]
 	done := _advance(s, k, p, f, t)
 	p.grown += 1
@@ -164,6 +173,7 @@ fn _advance(s World, k int, p Plant, f Flora, t Tip) bool {
 		t.x += fast_sin(t.a)
 		t.y -= fast_cos(t.a)
 		t.a += between(s, -0.35, 0.35)
+		if !p.rush { t.a = _to_water(s, t) }
 		return !grow_cell(s, k, p, int(t.x), int(t.y), M_RAIZ)
 	}
 	if sh == SH_MOSS { return _moss(s, k, p, t) }
@@ -221,6 +231,22 @@ fn _advance(s World, k int, p Plant, f Flora, t Tip) bool {
 		return int(t.y) > p.y - 3
 	}
 	return _branch(s, k, p, f, t)
+}
+
+// A root bends to the side where the earth is wetter, and else down.
+fn _to_water(s World, t Tip) float {
+	x := int(t.x)
+	y := int(t.y)
+	if x < 8 || x > s.w - 9 || y > s.h - 8 { return t.a }
+	wet := [0, 0]
+	for q, d in [-6, 6] { for r in [0, 4] {
+		i := (y + r) * s.w + x + d
+		if s.ph[i] == LIQUID { wet[q] = wet[q] + 60 }
+		else if s.m[i] == M_TERRA || s.m[i] == M_HUMUS { wet[q] = wet[q] + s.ax[i] }
+	} }
+	// Angle 3.14 is down, less of it to the right.
+	a := t.a + float(wet[0] - wet[1]) * 0.004
+	return clampf(a + (3.14159 - a) * 0.04, 1.4, 4.9)
 }
 
 fn _trunk(s World, k int, p Plant, f Flora, t Tip) bool {
@@ -328,6 +354,8 @@ fn _branch(s World, k int, p Plant, f Flora, t Tip) bool {
 	// The ends of long branches bow under their leaves and close the crown below.
 	if sh == SH_TREE && t.left < f.spread / 3 && abs(t.a) > 0.6 { if t.a > 0.0 { t.a = min(2.3, t.a + 0.16) } else { t.a = max(-2.3, t.a - 0.16) } }
 	creeps := is_form(f, P_CREEP)
+	// A creeper that meets a wall or a trunk holds on to it and climbs.
+	if creeps && _climbs(s, k, t) { return false }
 	if creeps { if t.a > 0.0 { t.a = min(1.5, t.a + 0.2) } else { t.a = max(-1.5, t.a - 0.2) } }
 	// At its full height the crown grows only sideways.
 	top := float(p.y) - p.size + float(f.leaf)
@@ -346,11 +374,11 @@ fn _branch(s World, k int, p Plant, f Flora, t Tip) bool {
 					dx := (q + 1) / 2 * (1 - (q & 1) * 2)
 					for dy in 0..deep - abs(dx) / 3 { if rnd(s) % 9 != 0 { grow_cell(s, k, p, int(t.x) + dx, int(t.y) - dy, M_FOLHA) } }
 				}
-				_adorn(s, k, p, f, t)
+				adorn(s, k, p, f, t)
 			}
 		} else if t.left < 6 {
 			leaf_ball(s, k, p, t.x, t.y - 1.0, f.leaf, 80)
-			_adorn(s, k, p, f, t)
+			adorn(s, k, p, f, t)
 		}
 		return false
 	}
@@ -374,14 +402,32 @@ fn _branch(s World, k int, p Plant, f Flora, t Tip) bool {
 		r := max(1, f.leaf + rnd(s) % 2 - rnd(s) % 2)
 		if sh == SH_BUSH && f.high < 10 { r = 1 }      // no balls on something so small
 		leaf_ball(s, k, p, t.x, t.y, r, 88)
-		_adorn(s, k, p, f, t)
+		adorn(s, k, p, f, t)
 	}
 	return false
 }
 
-fn _adorn(s World, k int, p Plant, f Flora, t Tip) {
+fn adorn(s World, k int, p Plant, f Flora, t Tip) {
 	if f.c_fruit >= 0 && rnd(s) % 3 == 0 { _hang(s, k, p, t, M_FRUTO, f.leaf) }
 	if f.c_flower >= 0 && rnd(s) % 3 == 0 && in_bloom(s, f) { _hang(s, k, p, t, M_FLOR, f.leaf) }
+}
+
+fn _climbs(s World, k int, t Tip) bool {
+	x := int(t.x)
+	y := int(t.y)
+	if !inside(s, x, y) || !inside(s, x, y - 4) { return false }
+	side := 1
+	if t.a < 0.0 { side = -1 }
+	wall := false
+	for d in 0..2 { i := y * s.w + x + d * side
+		if s.ph[i] == RIGID && (s.m[i] < M_RAIZ || s.m[i] > M_CORAL || s.m[i] == M_TRONCO && s.ax[i] % OWNER != k) { wall = true } }
+	if !wall { return false }
+	i := y * s.w + x
+	if s.ph[i] == RIGID && !is_own(s, k, x, y) { t.x = float(x - side) + 0.5
+		if abs(t.a) > 0.5 { t.y -= 1.0 } }
+	t.a = 0.15 * float(side)
+	if rnd(s) & 3 > 0 { t.left += 1 }
+	return true
 }
 
 fn is_wood(f Flora) bool { return f.shape == SH_TREE || f.shape == SH_UMBRELLA || f.shape == SH_WILLOW || f.shape == SH_CONIFER }
@@ -520,7 +566,10 @@ fn grow_now(s World, sp int, x int, y int, part float) int {
 	most := 6000
 	if part < 1.0 { most = int(part * s.plants[k].size * 6.0) }
 	n := 0
+	s.plants[k].rush = true
 	while n < most && grow_step(s, k) { n += 1 }
+	if len(s.plants[k].nodes) > 0 && !s.plants[k].done { frame_thicken(s, k, s.plants[k], s.flora[sp]) }
+	s.plants[k].rush = false
 	// No room between the others, or a trunk that ran into the crown of its neighbour.
 	wood := is_wood(s.flora[sp]) || s.flora[sp].shape == SH_PALM
 	if len(s.plants[k].cells) < 2 || part >= 1.0 && wood && len(s.plants[k].leaves) < 12 {
@@ -535,6 +584,7 @@ fn grow_now(s World, sp int, x int, y int, part float) int {
 		for o in s.organs { if o.plant == k { o.alive = false } }
 		s.plants[k].alive = false
 		s.plants[k].tips = make([]Tip, 0)
+		s.plants[k].nodes = make([]Node, 0)
 		return -1
 	}
 	s.plants[k].e = between(s, 0.5, 0.9)

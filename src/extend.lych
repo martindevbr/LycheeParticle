@@ -233,6 +233,10 @@ fn _things(s World, o _Shift) {
 			t.x += dx
 			t.y += dy
 		}
+		for t in p.nodes {
+			t.x += dx
+			t.y += dy
+		}
 	}
 	for q in s.organs {
 		q.x += o.dx

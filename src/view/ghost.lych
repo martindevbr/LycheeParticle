@@ -6,6 +6,7 @@ import "../core/world.lych"
 import "../phys/bodies.lych"
 import "../life/body.lych"
 import "../life/grow.lych"
+import "../life/frame.lych"
 import "render.lych"
 import "state.lych"
 
@@ -34,7 +35,11 @@ fn plant_grown(s World, sp int, x int, at int, seed int) int {
 	if k >= 0 {
 		s.plants[k].e = 0.9
 		s.plants[k].water = 1.0
+		p := s.plants[k]
+		p.rush = true
 		for q in 0..6000 { if !grow_step(s, k) { break } }
+		if len(p.nodes) > 0 && !p.done { frame_thicken(s, k, p, s.flora[sp]) }
+		p.rush = false
 	}
 	s.seed = was
 	return k

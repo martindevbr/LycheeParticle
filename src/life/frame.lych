@@ -1,0 +1,596 @@
+// The skeleton of a branching tree: nodes with place, parent, thickness, age and energy. Its cells are drawn
+// from it. The crown is a cloud of free places in the light (space colonization): each place calls the nearest
+// node, the node grows towards those that call it, and a place that is reached, shaded by a neighbour or
+// filled with stone falls silent. A bough is as thick as the leaves it bears want it (pipe model).
+// Trees of old saves have no nodes and go on by the tips of grow.lych, as all other shapes do.
+import "../core/world.lych"
+import "flora.lych"
+import "grow.lych"
+import "grow_wood.lych"
+import "hold.lych"
+import "drift.lych"
+
+const LEADER_STEP = 3.0
+const BOUGH_STEP = 2.0
+const MAX_NODES = 320
+const GREEN_DAYS = 0.10     // how long a shoot stays green before it is wood
+const STUCK = 9             // kids of a node that found no room
+
+fn has_frame(f Flora) bool { return f.shape == SH_TREE && !is_form(f, P_STILT) }
+
+// How a species branches: its rules for the angle, the rhythm along the trunk and the outline of the crown.
+struct Habit {
+	angle float      // of a side bough to its parent
+	apart int        // every so many nodes of the trunk may branch
+	pairs bool       // boughs and first leaves stand opposite each other
+	wide float       // where the crown is widest, 0 its base, 1 its top
+	low float        // where the crown begins, as a part of the height
+}
+
+fn habit_of(f Flora, tone int) Habit {
+	n := 0
+	for c in f.key { n = (n * 31 + int(c)) % 1009 }
+	h := Habit{angle: 0.75 + float(n % 7) * 0.07, apart: 1 + n % 2, pairs: n % 3 == 0, wide: 0.30 + float(n % 5) * 0.05, low: float(28 + (tone & 15)) / 100.0}
+	if f.high > f.spread * 3 { h.angle = 0.6      // a narrow tree holds its boughs up
+		h.wide = 0.35 }
+	if is_form(f, P_TALL) { h.low = float(56 + (tone & 7)) / 100.0
+		h.wide = 0.42
+		h.angle = 0.95 }
+	return h
+}
+
+// Half the width of the crown at v, 0 its base and 1 its top; 1 at the widest.
+fn _outline(h Habit, v float) float {
+	u := (v - h.wide) / (1.02 - h.wide)
+	if v < h.wide { u = (h.wide - v) / (h.wide + 0.25) }
+	return sqrt(max(0.0, 1.0 - u * u))
+}
+
+fn frame_sprout(s World, p Plant, f Flora) {
+	p.nodes = [Node{x: float(p.x) + 0.5, y: float(p.y) + 0.5, up: -1, a: between(s, -0.10, 0.10), thick: 0.0, born: p.age, e: 0.6}]
+	p.lead = 0
+	if is_form(f, P_PENCIL) { for q in 0..2 { grow_tip(p, float(p.x) + 0.5, float(p.y) + 1.5, float(q * 2 - 1), f.spread * 2 / 3, 0.0, 11) } }
+}
+
+fn _high(p Plant, y float) float { return float(p.y) + 0.5 - y }
+
+fn _ours(s World, k int, i int) bool { return s.ax[i] % OWNER == k && s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
+
+// Is there room and light for leaves? Not in stone, and at some distance from the crowns of others.
+fn _is_open(s World, k int, x int, y int) bool {
+	if x < 5 || x > s.w - 6 || y < 6 || y > s.h - 6 { return false }
+	i := y * s.w + x
+	if s.ph[i] != GAS && !_ours(s, k, i) { return false }
+	for d in [3, -3, 3 * s.w, -3 * s.w] {
+		j := i + d
+		if s.ph[j] == RIGID && s.m[j] > M_RAIZ && s.m[j] <= M_CORAL && s.ax[j] % OWNER != k { return false }
+	}
+	return true
+}
+
+// Which side is lighter, -1 left to 1 right.
+fn light_side(s World, x int, y int) float {
+	d := 8
+	a := s.sun[chunk_at(s, clampi(x - d, 1, s.w - 2), clampi(y, 1, s.h - 2))]
+	b := s.sun[chunk_at(s, clampi(x + d, 1, s.w - 2), clampi(y, 1, s.h - 2))]
+	return clampf((b - a) * 1.6, -1.0, 1.0)
+}
+
+fn goal_count(p Plant, f Flora, h Habit) int {
+	gap := max(2.5, float(f.leaf) * 1.15)
+	return clampi(int(p.size * (1.0 - h.low) * 2.0 * float(f.spread) / (gap * gap)), 12, 170)
+}
+
+// All free places call; the nodes that are called become the buds of this round.
+fn _round(s World, k int, p Plant, f Flora) bool {
+	h := habit_of(f, p.tone)
+	p.buds = make([]Bud, 0)
+	n := len(p.nodes)
+	top := p.size - float(f.leaf) * 0.8
+	base := p.size * h.low
+	now := 0.0
+	for o in p.nodes { now = max(now, _high(p, o.y)) }
+	lean := 0.0
+	if p.lead >= 0 { l := p.nodes[p.lead]
+		lean = clampf((l.x - float(p.x) - 0.5) / max(8.0, _high(p, l.y)), -0.25, 0.25) }
+	// A young tree has a small crown of the same form, not a bare stick; the low boughs of its youth go later.
+	size := p.size
+	if !p.rush && p.lead >= 0 { size = clampf(now + 7.0, 10.0, p.size) }
+	small := size / p.size
+	top = max(5.0, size - float(f.leaf) * 0.8 * small)
+	base = max(3.0, size * h.low)
+	full := p.size - float(f.leaf) * 0.8
+	pull := make([]float, n * 4)
+	if n < MAX_NODES && now > base * 0.85 {
+		wide := max(3.0, (float(f.spread) - float(f.leaf) * 0.5) * small)
+		kill := max(2.4, float(f.leaf) * 0.72)
+		reach := 9.0 + float(f.spread) * 0.5
+		best_of := reach * reach
+		// Which nodes may branch at all.
+		may := make([]int, 0, n)
+		for i, o in p.nodes {
+			if o.kids >= 3 { continue }
+			if o.order == 0 && (i % h.apart != 0 && i != p.lead || _high(p, o.y) < base * 0.85 && !(p.lead < 0 && now - _high(p, o.y) < 7.0)) { continue }
+			append(may, i)
+		}
+		for q in 0..goal_count(p, f, h) {
+			u := float(q) * 0.7548777 + float(p.tone) * 0.137
+			v := float(q) * 0.5698403 + float(p.tone) * 0.311
+			u = u - float(int(u))
+			v = v - float(int(v))
+			gx := 2.0 * u - 1.0
+			if abs(gx) > _outline(h, v) { continue }
+			up := base + v * (top - base)
+			if up > now + 5.0 { continue }        // the crown rises with its leader
+			x := float(p.x) + 0.5 + gx * wide + lean * up
+			y := float(p.y) + 0.5 - up
+			near := best_of
+			at := -1
+			for i in may {
+				o := p.nodes[i]
+				dx := x - o.x
+				dy := y - o.y
+				d := dx * dx + dy * dy
+				if d < near { near = d
+					at = i }
+			}
+			if at < 0 || near < kill * kill || !_is_open(s, k, int(x), int(y)) { continue }
+			o := p.nodes[at]
+			l := sqrt(near)
+			c := at * 4
+			if o.order == 0 && x > o.x { c += 2 }
+			pull[c] = pull[c] + (x - o.x) / l
+			pull[c + 1] = pull[c + 1] + (y - o.y) / l
+		}
+		for i, o in p.nodes {
+			for side in 0..2 {
+				dx := pull[i * 4 + side * 2]
+				dy := pull[i * 4 + side * 2 + 1]
+				l := sqrt(dx * dx + dy * dy)
+				if l < 0.05 || o.sides & (1 << side) != 0 && o.order == 0 { continue }
+				append(p.buds, Bud{n: i, dx: dx / l, dy: dy / l, side: side})
+			}
+		}
+	}
+	// The main tip goes on whatever the others do.
+	// It waits for leaves that can feed it.
+	if p.lead >= 0 && now < full - 1.0 && (p.rush || len(p.young) < 4 || len(p.buds) == 0) { append(p.buds, Bud{n: -1}) }
+	return len(p.buds) > 0
+}
+
+// One step: a tip moves on, or a leaf opens. False when the tree is full size.
+fn frame_step(s World, k int, p Plant, f Flora) bool {
+	if len(p.young) > 0 && (len(p.buds) == 0 || rnd(s) & 1 == 0) {
+		_unfold(s, k, p, f, rnd(s) % len(p.young))
+		return true
+	}
+	if len(p.buds) == 0 {
+		if !p.rush && len(p.nodes) > 1 { frame_thicken(s, k, p, f) }
+		if !_round(s, k, p, f) {
+			// No bough ends bare.
+			for i, o in p.nodes { if o.order > 0 && o.kids % STUCK == 0 && o.full == 0 { _bud_leaf(s, p, f, i) } }
+			if len(p.young) > 0 { return true }
+			frame_thicken(s, k, p, f)
+			return false
+		}
+	}
+	// Of two buds the one in better light has more to spend.
+	n := rnd(s) % len(p.buds)
+	m := rnd(s) % len(p.buds)
+	if p.buds[n].n >= 0 && p.buds[m].n >= 0 && p.nodes[p.buds[m].n].e > p.nodes[p.buds[n].n].e { n = m }
+	b := p.buds[n]
+	last := pop(p.buds)
+	if n < len(p.buds) { p.buds[n] = last }
+	if b.n < 0 { _lead(s, k, p, f) } else { _shoot(s, k, p, f, b) }
+	return true
+}
+
+fn _wood_now(p Plant) int {
+	if p.rush { return M_TRONCO }
+	return M_CAULE
+}
+
+// Cells from a node to a place; the last one must have found room.
+fn _reach_to(s World, k int, p Plant, o Node, x float, y float) bool {
+	n := int(max(abs(x - o.x), abs(y - o.y)) + 0.99)
+	for q in 1..n + 1 {
+		u := float(q) / float(n)
+		if !_is_free(s, k, o.x + (x - o.x) * u, o.y + (y - o.y) * u) { return false }
+	}
+	for q in 1..n + 1 {
+		u := float(q) / float(n)
+		cx := int(o.x + (x - o.x) * u)
+		cy := int(o.y + (y - o.y) * u)
+		if !is_own(s, k, cx, cy) || s.m[cy * s.w + cx] == M_FOLHA {
+			if !grow_cell(s, k, p, cx, cy, _wood_now(p)) { return false }
+			if !p.rush { paint(s, cy * s.w + cx, mix_color(s.flora[p.sp].c_stem, 0x7cb84a, 0.7)) }
+		}
+	}
+	return true
+}
+
+fn _lead(s World, k int, p Plant, f Flora) {
+	if p.lead < 0 { return }
+	o := p.nodes[p.lead]
+	if o.up < 0 && !is_own(s, k, int(o.x), int(o.y)) && !grow_cell(s, k, p, int(o.x), int(o.y), _wood_now(p)) { o.kids = STUCK
+		p.lead = -1
+		return }
+	// Towards the light, away from a steady wind; else a slight lean that changes slowly.
+	c := chunk_at(s, int(o.x), clampi(int(o.y), 1, s.h - 2))
+	a := o.a * 0.96 + between(s, -0.03, 0.03) + light_side(s, int(o.x), int(o.y)) * 0.045 + clampf(s.vx[c], -1.0, 1.0) * 0.012
+	a = clampf(a, -0.2, 0.2)
+	for turn in [0.0, 0.35, -0.35, 0.7, -0.7] {
+		x := o.x + (a + turn) * LEADER_STEP
+		y := o.y - LEADER_STEP
+		if y < 6.0 || !_reach_to(s, k, p, o, x, y) { continue }
+		append(p.nodes, Node{x: x, y: y, up: p.lead, a: a, thick: 1.0, born: p.age, e: o.e})
+		o.kids += 1
+		p.lead = len(p.nodes) - 1
+		h := habit_of(f, p.tone)
+		me := p.nodes[p.lead]
+		if _high(p, y) > p.size * (h.low + 0.55 * (1.0 - h.low)) { _bud_leaf(s, p, f, p.lead) }
+		else if !p.rush { _seedling_leaves(s, k, p, me, h) }
+		return
+	}
+	// Something lies in its way: it waits, and gives up after a while.
+	o.far += 1
+	if p.rush || o.far > 60 { o.kids = STUCK
+		p.lead = -1 }
+}
+
+// The first leaves of a young stem, by turns left and right, or in pairs.
+fn _seedling_leaves(s World, k int, p Plant, o Node, h Habit) {
+	n := len(p.nodes)
+	for side in [-1, 1] {
+		if !h.pairs && (n & 1) * 2 - 1 != side { continue }
+		for q in 1..4 { if grow_cell(s, k, p, int(o.x) + side * q, int(o.y) + 1 - (q + 1) / 2, M_FOLHA) { _fresh(s, p, int(o.x) + side * q, int(o.y) + 1 - (q + 1) / 2) } else { break } }
+	}
+	o.leaf = -1
+}
+
+// A new leaf is small and light; it darkens in the days that follow (life/plants.lych, _symptoms).
+fn _fresh(s World, p Plant, x int, y int) {
+	f := s.flora[p.sp]
+	i := y * s.w + x
+	paint(s, i, mix_color(mix_color(f.c_leaf, f.c_leaf2, float(s.v[i] & 255) / 255.0), 0xc4e67a, 0.45))
+}
+
+fn _bud_leaf(s World, p Plant, f Flora, n int) {
+	r := max(1, f.leaf)
+	if f.leaf > 2 && rnd(s) % 3 > 0 { r -= 1 }
+	p.nodes[n].full = r
+	append(p.young, n)
+}
+
+// Has the trunk just below or above a bough on this side already? Boughs one over the other look like a ladder.
+fn _crowded(p Plant, n int, side float) bool {
+	o := p.nodes[n]
+	for q in p.nodes {
+		if q.order != 1 || q.up < 0 || q.up == n { continue }
+		u := p.nodes[q.up]
+		if u.order == 0 && abs(u.y - o.y) < BOUGH_STEP * 1.5 && (q.x - u.x) * side > 0.0 { return true }
+	}
+	return false
+}
+
+fn _shoot(s World, k int, p Plant, f Flora, b Bud) {
+	if b.n >= len(p.nodes) || len(p.nodes) >= MAX_NODES { return }
+	o := p.nodes[b.n]
+	h := habit_of(f, p.tone)
+	a := atan2(b.dx, -b.dy)          // 0 is up
+	order := o.order
+	if o.kids > 0 || o.order == 0 { order = min(3, o.order + 1) }
+	side := 1.0
+	if b.side == 0 { side = -1.0 }
+	if o.order == 0 {      // the species has its own angle; low boughs reach out more
+		if !h.pairs && _crowded(p, b.n, side) {
+			o.sides = o.sides | 1 << b.side
+			return
+		}
+		at := _high(p, o.y) / p.size
+		want := side * (h.angle + 0.75 * (1.0 - at))
+		a = a * 0.6 + want * 0.4 + (float(rnd(s) % 100) / 100.0 - 0.5) * 0.5
+	}
+	else if o.kids == 0 { a = _between_angles(o.a, a, 0.55) }      // a bough bends and does not break
+	// Light draws it, weight bows it the more the farther out it is.
+	a += light_side(s, int(o.x), int(o.y)) * 0.12
+	out := (o.x - float(p.x)) / float(f.spread)
+	if abs(out) > 0.55 && o.order > 0 { a = _between_angles(a, 1.9 * out / abs(out), 0.12) }
+	for turn in [0.0, 0.6, -0.6, 1.2, -1.2] {
+		x := o.x + fast_sin(a + turn) * BOUGH_STEP
+		y := o.y - fast_cos(a + turn) * BOUGH_STEP
+		if _high(p, y) > p.size - float(f.leaf) * 0.6 || _high(p, y) < 4.0 || !_is_free(s, k, x, y) || !_reach_to(s, k, p, o, x, y) { continue }
+		me := Node{x: x, y: y, up: b.n, a: a + turn, thick: 1.0, born: p.age, e: o.e, order: order, far: o.far + 1}
+		if o.order == 0 { me.far = 1 }
+		append(p.nodes, me)
+		o.kids += 1
+		o.sides = o.sides | 1 << b.side
+		at := (_high(p, y) / p.size - h.low) / (1.0 - h.low)
+		if (me.far % 3 == 0 || order > 1 && me.far & 1 == 0) && (abs(x - float(p.x)) > float(f.spread) * 0.18 || at > 0.45 || order > 1) || f.spread < 10 { _bud_leaf(s, p, f, len(p.nodes) - 1) }
+		return
+	}
+	o.kids = STUCK
+	if o.order == 0 { o.sides = 3 }
+}
+
+// Not into another plant, nor through a flower.
+fn _is_free(s World, k int, x float, y float) bool {
+	if x < 4.0 || y < 4.0 || x > float(s.w - 5) || y > float(s.h - 5) { return false }
+	i := int(y) * s.w + int(x)
+	return s.ph[i] == GAS || _ours(s, k, i) && s.m[i] != M_FLOR && s.m[i] != M_FRUTO && s.m[i] != M_RAIZ
+}
+
+fn _between_angles(a float, b float, u float) float {
+	d := b - a
+	while d > 3.14159 { d -= 6.28318 }
+	while d < -3.14159 { d += 6.28318 }
+	return a + d * u
+}
+
+// A leaf bud opens ring by ring.
+fn _unfold(s World, k int, p Plant, f Flora, n int) {
+	i := p.young[n]
+	o := p.nodes[i]
+	o.leaf += 1
+	if p.rush { o.leaf = o.full }
+	from := len(p.leaves)
+	leaf_ball(s, k, p, o.x, o.y, min(o.leaf, o.full), 80)
+	if !p.rush { for q in from..len(p.leaves) { _fresh(s, p, p.leaves[q] % s.w, p.leaves[q] / s.w) } }
+	if o.leaf < o.full { return }
+	// A tree has to be of some age before it flowers.
+	if p.rush || float(p.age) > 0.35 * DAY_TICKS { for q in 0..1 + (rnd(s) & 1) { adorn(s, k, p, f, Tip{x: o.x, y: o.y}) } }
+	last := pop(p.young)
+	if n < len(p.young) { p.young[n] = last }
+}
+
+// The leaves above each node, itself counted.
+fn loads(p Plant) []int {
+	out := make([]int, len(p.nodes))
+	for i, o in p.nodes { if o.full > 0 { out[i] = 1 + min(o.leaf, o.full) } else { out[i] = 1 } }
+	for q in 1..len(p.nodes) { i := len(p.nodes) - q
+		if p.nodes[i].up >= 0 { out[p.nodes[i].up] = out[p.nodes[i].up] + out[i] } }
+	return out
+}
+
+fn _want(p Plant, f Flora, h Habit, load []int, i int) float {
+	full := float(goal_count(p, f, h)) * FULL_LOAD * float(f.leaf + 2)
+	all := float(load[0]) / full
+	t := float(f.thick) * min(1.05, sqrt(all)) * sqrt(float(load[i]) / float(load[0]))
+	if p.nodes[i].order == 0 { t = t * (1.0 - 0.12 * _high(p, p.nodes[i].y) / p.size) }
+	else { t = min(t, min(float(f.thick) * 0.62, 2.5 + float(f.thick) * 0.1)) }      // a stout trunk has slender boughs, as the baobab
+	return max(1.0, t)
+}
+
+const FULL_LOAD = 0.55
+
+// Boughs grow thicker with what they bear, a cell at a time, and green shoots turn to wood.
+fn frame_thicken(s World, k int, p Plant, f Flora) {
+	if len(p.nodes) < 2 { return }
+	h := habit_of(f, p.tone)
+	load := loads(p)
+	foot := int(p.nodes[0].thick + 0.5)
+	for i, o in p.nodes {
+		t := max(o.thick, _want(p, f, h, load, i))
+		if !p.rush { t = min(t, o.thick + 1.0) }
+		old := p.rush || float(p.age - o.born) > GREEN_DAYS * DAY_TICKS || t > 1.6
+		if old && !o.wood || int(t * 0.999 + 0.5) > int(o.thick * 0.999 + 0.5) {
+			if old { o.wood = true
+				if o.leaf < 0 { _drop_seedling(s, k, p, o) } }
+			o.thick = t
+			if o.wood { _limb(s, k, p, i) }
+		} else { o.thick = max(o.thick, t) }
+	}
+	p.leaves = filter(p.leaves, i => s.m[i] != M_TRONCO)
+	now := int(p.nodes[0].thick + 0.5)
+	if f.thick > 1 && now > foot && p.nodes[0].wood {
+		tall := 0.0
+		for o in p.nodes { tall = max(tall, _high(p, o.y)) }
+		flare := min(flare_of(f, int(p.size)), max(2, int(tall) / 3))
+		x := p.nodes[0].x
+		for o in p.nodes { if o.order == 0 && _high(p, o.y) <= float(flare) + 1.5 { x = o.x } }
+		lay_foot(s, k, p, f, Tip{x: x, y: p.nodes[0].y - float(flare), thick: max(1.8, p.nodes[0].thick)}, flare)
+	}
+}
+
+// Draws the piece from the parent to the node as wood of its thickness.
+fn _limb(s World, k int, p Plant, i int) {
+	o := p.nodes[i]
+	u := o
+	if o.up >= 0 { u = p.nodes[o.up] }
+	n := max(1, int(max(abs(o.x - u.x), abs(o.y - u.y)) + 0.99))
+	for q in 0..n + 1 {
+		if q == 0 && o.up >= 0 && o.order > 0 { continue }
+		v := float(q) / float(n)
+		x := u.x + (o.x - u.x) * v
+		y := u.y + (o.y - u.y) * v
+		if o.order == 0 {
+			_bark(s, k, int(x), int(y))
+			grow_bar(s, k, p, x, y, max(1.0, u.thick + (o.thick - u.thick) * v), M_TRONCO)
+			continue
+		}
+		half := o.thick * 0.5
+		r := int(half + 0.5)
+		for dy in -r..r + 1 { for dx in -r..r + 1 {
+			cx := float(int(x) + dx) + 0.5
+			cy := float(int(y) + dy) + 0.5
+			if (dx != 0 || dy != 0) && (cx - x) * (cx - x) + (cy - y) * (cy - y) > half * half { continue }
+			_bark(s, k, int(cx), int(cy))
+			grow_cell(s, k, p, int(cx), int(cy), M_TRONCO)
+		} }
+	}
+}
+
+// A green cell of the stem becomes wood.
+fn _bark(s World, k int, x int, y int) {
+	if !is_own(s, k, x, y) { return }
+	i := y * s.w + x
+	if s.m[i] != M_CAULE { return }
+	s.m[i] = M_TRONCO
+	s.v[i] = s.v[i] & 255
+	wake(s, i)
+}
+
+// The first leaves go when the stem turns to wood.
+fn _drop_seedling(s World, k int, p Plant, o Node) {
+	o.leaf = 0
+	for q in p.nodes { if q.order > 0 && abs(q.x - o.x) < 7.0 && abs(q.y - o.y) < 7.0 { return } }
+	gone := 0
+	for dy in -3..2 { for dx in -4..5 {
+		x := int(o.x) + dx
+		y := int(o.y) + dy
+		if !is_own(s, k, x, y) || s.m[y * s.w + x] != M_FOLHA { continue }
+		let_go(s, y * s.w + x, K_LEAF, s.flora[p.sp].c_leaf)
+		gone += 1
+	} }
+	if gone > 0 { p.cells = filter(p.cells, i => _ours(s, k, i) || abs(i % s.w - int(o.x)) > 5 || abs(i / s.w - int(o.y)) > 5) }
+}
+
+// ---- its life ----
+
+// With each visit: light reaches some nodes, wounds are found, boughs in the dark dry up.
+fn frame_live(s World, k int, p Plant, f Flora) {
+	n := len(p.nodes)
+	if n < 2 { return }
+	hurt := false
+	for q in 0..3 {
+		i := rnd(s) % n
+		o := p.nodes[i]
+		o.e = o.e * 0.94 + 0.06 * min(1.0, s.sun[chunk_at(s, clampi(int(o.x), 1, s.w - 2), clampi(int(o.y), 1, s.h - 2))])
+		if !_holds(s, k, o) { hurt = true }
+	}
+	if hurt { _wound(s, k, p, f) }
+	else if rnd(s) % 12 == 0 && len(p.buds) == 0 {
+		frame_thicken(s, k, p, f)
+		_prune(s, k, p, f)
+	}
+}
+
+fn _holds(s World, k int, o Node) bool {
+	x := int(o.x)
+	y := int(o.y)
+	return is_own(s, k, x, y) && (s.m[y * s.w + x] == M_TRONCO || s.m[y * s.w + x] == M_CAULE)
+}
+
+// What was cut, broken or burnt is no longer in the skeleton. The buds that slept below shoot into the gap;
+// a stump without a crown gets a new leader.
+fn _wound(s World, k int, p Plant, f Flora) {
+	dead := make([]bool, len(p.nodes))
+	n := 0
+	for i, o in p.nodes {
+		if i > 0 && o.up >= 0 && dead[o.up] || !_holds(s, k, o) { dead[i] = true
+			n += 1 }
+	}
+	if n == len(p.nodes) { p.nodes = make([]Node, 0)
+		p.buds = make([]Bud, 0)
+		p.young = make([]int, 0)
+		p.lead = -1
+		return }
+	_forget(s, k, p, f, dead)
+	if p.lead < 0 {
+		top := 0
+		for i, o in p.nodes { if o.order == 0 && o.y < p.nodes[top].y { top = i } }
+		if _high(p, p.nodes[top].y) < p.size * habit_of(f, p.tone).low { p.lead = top }
+	}
+	p.done = false
+	say(s, "rebrota", "Cortada ou queimada, ${lower(f.name)} acorda gemas que dormiam na casca e rebrota.")
+}
+
+// Takes nodes out of the skeleton; the empty places of their leaves are not grown again.
+fn _forget(s World, k int, p Plant, f Flora, dead []bool) {
+	at := make([]int, len(p.nodes), -1)
+	keep := make([]Node, 0)
+	gone := make([]Node, 0)
+	for i, o in p.nodes {
+		if dead[i] { append(gone, o)
+			continue }
+		at[i] = len(keep)
+		if o.up >= 0 { o.up = at[o.up] }
+		o.kids = 0
+		o.sides = 0
+		append(keep, o)
+	}
+	for i, o in keep { if o.up >= 0 { u := keep[o.up]
+		u.kids += 1
+		if o.order > 0 && u.order == 0 { if o.x > u.x { u.sides = u.sides | 2 } else { u.sides = u.sides | 1 } } } }
+	if p.lead >= 0 { p.lead = at[p.lead] }
+	young := make([]int, 0)
+	for i in p.young { if at[i] >= 0 { append(young, at[i]) } }
+	p.young = young
+	p.nodes = keep
+	p.buds = make([]Bud, 0)
+	r := float((f.leaf + 2) * (f.leaf + 2))
+	p.cells = filter(p.cells, i => _ours(s, k, i) || _nearest(keep, i % s.w, i / s.w) < _nearest(gone, i % s.w, i / s.w) || _nearest(gone, i % s.w, i / s.w) > r)
+}
+
+fn _nearest(v []Node, x int, y int) float {
+	d := 1000000.0
+	for o in v { d = min(d, (o.x - float(x)) * (o.x - float(x)) + (o.y - float(y)) * (o.y - float(y))) }
+	return d
+}
+
+// How far a place is from the wood that stays, along all of its boughs and with their thickness.
+fn _to_wood(p Plant, dead []bool, x int, y int) float {
+	least := 1000000.0
+	for i, o in p.nodes {
+		if dead[i] || o.up < 0 { continue }
+		u := p.nodes[o.up]
+		for q in 0..4 {
+			v := float(q) / 3.0
+			dx := u.x + (o.x - u.x) * v - float(x) - 0.5
+			dy := u.y + (o.y - u.y) * v - float(y) - 0.5
+			least = min(least, sqrt(dx * dx + dy * dy) - o.thick * 0.5 - 0.6)
+		}
+	}
+	return least
+}
+
+// A bough that has had no light for long dries and falls.
+fn _prune(s World, k int, p Plant, f Flora) {
+	if len(p.nodes) < 30 { return }
+	i := rnd(s) % len(p.nodes)
+	for q in 0..8 { if p.nodes[i].order != 1 || p.nodes[p.nodes[i].up].order != 0 { i = rnd(s) % len(p.nodes) } }
+	if p.nodes[i].order != 1 || p.nodes[p.nodes[i].up].order != 0 { return }
+	dead := make([]bool, len(p.nodes))
+	dead[i] = true
+	n := 0
+	e := 0.0
+	for q, o in p.nodes {
+		if o.up >= 0 && dead[o.up] { dead[q] = true }
+		if dead[q] { n += 1
+			e += o.e }
+	}
+	// The low boughs of its youth go when it has most of its height.
+	top := 0.0
+	for o in p.nodes { top = max(top, _high(p, o.y)) }
+	low := top > p.size * 0.7 && _high(p, p.nodes[p.nodes[i].up].y) < p.size * habit_of(f, p.tone).low * 0.8
+	if !low && e / float(n) > 0.13 || n * 3 > len(p.nodes) { return }
+	gone := make([]Node, 0)
+	for q, o in p.nodes { if dead[q] { append(gone, o) } }
+	loose := make([]int, 0)
+	for c in own_places(s, k, p) {
+		if s.m[c] == M_RAIZ { continue }
+		d := _nearest(gone, c % s.w, c / s.w)
+		if d < float((f.leaf + 1) * (f.leaf + 1)) && sqrt(d) < _to_wood(p, dead, c % s.w, c / s.w) { append(loose, c) }
+	}
+	_forget(s, k, p, f, dead)
+	if len(loose) > 0 {
+		come_loose(s, p, loose)
+		p.cells = filter(p.cells, c => _ours(s, k, c))
+		say(s, "poda_natural", "Sem luz, um galho baixo de ${lower(f.name)} secou e caiu: a árvore só sustenta o que rende.")
+	}
+}
+
+// Each cell that is still of the plant, once.
+fn own_places(s World, k int, p Plant) []int {
+	out := make([]int, 0)
+	now := new_marks(s)
+	for i in p.cells { if s.mark[i] != now && _ours(s, k, i) { s.mark[i] = now
+		append(out, i) } }
+	return out
+}
+
+// How many nodes it will have, more or less.
+fn frame_nodes(s World, p Plant) int {
+	f := s.flora[p.sp]
+	return goal_count(p, f, habit_of(f, p.tone)) + int(p.size / LEADER_STEP)
+}

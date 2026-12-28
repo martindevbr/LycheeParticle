@@ -219,6 +219,36 @@ struct Plant {
 	done bool        // full size
 	dose float       // of rays
 	odd int          // colour of its leaves + 1 when a gene is broken
+	nodes []Node     // the skeleton of a branching tree, empty for other shapes (life/frame.lych)
+	buds []Bud       // nodes that grow in this round
+	young []int      // nodes whose leaves are not open yet
+	lead int         // node of the main tip, -1 when it is lost
+	rush bool        // it is made full size at once
+}
+
+// A knot of a tree; parents stand before their children in Plant.nodes.
+struct Node {
+	x float
+	y float
+	up int           // its parent, -1 the foot
+	a float          // direction, 0 is up
+	thick float
+	born int         // age of the plant then
+	e float          // light that reached it lately, 0..1
+	order int        // 0 trunk, 1 bough, 2 and 3 twigs
+	far int          // nodes from the trunk
+	leaf int         // radius of its leaves now, -1 the first leaves of a seedling
+	full int         // and when they are open, 0 none
+	kids int
+	sides int        // bits: a bough at the left, at the right
+	wood bool        // no longer a green shoot
+}
+
+struct Bud {
+	n int            // node, -1 the main tip
+	dx float
+	dy float
+	side int
 }
 
 struct Ray {

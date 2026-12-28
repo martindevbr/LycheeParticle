@@ -81,9 +81,11 @@ test "leaves float on water, and a gust brings many down" {
 	calm := 0
 	for t in 0..600 { sim_step(s) }
 	calm = len(s.flakes)
+	most := 0      // in the air at one time: they are soon down
 	for t in 0..300 { for c in 0..s.cn { s.vx[c] = 2.0 }
-		sim_step(s) }
-	assert len(s.flakes) > calm + 5
+		sim_step(s)
+		most = max(most, len(s.flakes)) }
+	assert most > calm + 5
 	assert s.plants[k].alive
 	b := habitat(flora_find(flora_new(), "lotus"), 4)
 	top := water_row(b, 30)

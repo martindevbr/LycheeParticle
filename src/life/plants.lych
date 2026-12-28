@@ -6,6 +6,7 @@ import "topple.lych"
 import "drift.lych"
 import "grow_wood.lych"
 import "grow_herb.lych"
+import "frame.lych"
 import "../phys/light.lych"
 import "../phys/air.lych"
 
@@ -134,18 +135,43 @@ fn _live(s World, k int, p Plant, day float) {
 		return
 	}
 	if !p.done && p.e > 0.3 && !(p.dose > 0.35 && rnd(s) & 3 != 0) {
-		steps := 1 + int(p.size) / 18
+		// Slowly from the seed, fast in its youth, slowly to its full size.
+		u := grown_part(s, p)
+		pace := 0.22 + 2.6 * u * (1.0 - u)
+		if p.size < 34.0 && len(p.nodes) == 0 { pace = pace * 1.42 }      // herbs: the same curve, and as long in all as at an even pace
+		steps := int(float(1 + int(p.size) / 18) * pace + rndf(s))
+		if len(p.nodes) == 0 { steps = max(1, steps) }
 		for q in 0..steps { grow_step(s, k) }
 		p.e -= 0.006
 	}
 	else if p.done && p.e > 0.62 && rnd(s) % (70 + f.high * 3) == 0 && !(s.season == 3 && s.swing > 0.2) { _seed(s, k, p, f) }
-	if p.done && p.e > 0.15 && len(p.cells) > 1 { _regrow(s, k, p, f) }
+	if len(p.nodes) > 0 { frame_live(s, k, p, f) }
+	// What it earns goes where it lacks: in thirst or hunger new roots, in good times the crown.
+	if p.done && p.e > 0.2 && (p.water < 0.3 || p.hunger > 0.6) && rnd(s) & 7 == 0 { _new_root(s, k, p) }
+	if (p.done || len(p.nodes) > 20) && p.e > 0.15 && len(p.cells) > 1 { _regrow(s, k, p, f) }
 	if p.done && (f.c_fruit >= 0 || f.c_flower >= 0) && p.e > 0.4 && len(p.leaves) > 1 {
 		rare := 40
 		if f.life <= 8.0 { rare = 16 }      // a herb has only one summer for it
 		if rnd(s) % rare == 0 { _bear(s, k, p) }
 	}
 	if p.done && len(p.leaves) == 0 && p.e > 0.3 && rnd(s) % 20 == 0 { _resprout(s, k, p, f) }
+}
+
+// How far it is to its full size, 0..1; a half when that cannot be told.
+fn grown_part(s World, p Plant) float {
+	y := float(p.y)
+	if len(p.nodes) > 0 { return clampf(float(len(p.nodes)) / float(frame_nodes(s, p)), 0.0, 1.0) }
+	y = float(p.y) - p.size * 0.5
+	for t in p.tips { if t.order == 0 { y = t.y } }
+	return clampf((float(p.y) - y) / max(1.0, p.size), 0.0, 1.0)
+}
+
+fn _new_root(s World, k int, p Plant) {
+	if len(p.roots) == 0 || len(p.roots) > 56 || len(p.tips) > 6 { return }
+	i := p.roots[rnd(s) % len(p.roots)]
+	if !owns(s, k, i) || s.m[i] != M_RAIZ { return }
+	grow_tip(p, float(i % s.w) + 0.5, float(i / s.w) + 0.5, 3.14159 + between(s, -1.4, 1.4), 5 + int(p.size) / 8, 1.0, 9)
+	p.done = false
 }
 
 fn _drink(s World, k int, p Plant) {
@@ -221,12 +247,17 @@ fn _symptoms(s World, k int, p Plant, f Flora) {
 	autumn := is_bare_time(s, f)
 	rare := 400
 	if s.season == 0 && s.swing > 0.2 { rare = 1200 }
-	if autumn { rare = 5 }
+	if autumn {      // by fits and starts: a breath of air takes several together
+		rare = 12
+		if rnd(s) % 3 == 0 { rare = 2
+			n += 2 }
+	}
 	if len(s.flakes) > FLAKES * 2 / 3 { rare = rare * 3 }      // the others wait for their turn
 	c := chunk_at(s, p.x, clampi(p.y - int(p.size) * 3 / 4, 1, s.h - 2))
 	if palm { rare = rare * 8 }
 	gust := abs(s.vx[c]) + abs(s.vy[c]) - 0.5
-	if gust > 0.0 && !is_aquatic(f) { rare = max(2, int(float(rare) / (1.0 + gust * 60.0))) }
+	if gust > 0.0 && !is_aquatic(f) { rare = max(2, int(float(rare) / (1.0 + gust * 60.0)))
+		n += 2 + n / 2 }
 	for q in 0..n {
 		i := p.leaves[rnd(s) % len(p.leaves)]
 		if !owns(s, k, i) || s.m[i] != M_FOLHA { continue }
@@ -417,11 +448,15 @@ fn plant_die(s World, k int) {
 	p.leaves = make([]int, 0)
 	p.roots = make([]int, 0)
 	p.tips = make([]Tip, 0)
+	p.nodes = make([]Node, 0)
+	p.buds = make([]Bud, 0)
+	p.young = make([]int, 0)
 }
 
 // A seed falls from somewhere on the plant; the wind may carry it.
 fn _seed(s World, k int, p Plant, f Flora) {
-	if len(p.leaves) == 0 && f.shape != SH_MUSHROOM && f.shape != SH_CACTUS { return }
+	// (a very short stalk is only a stem and its flower)
+	if len(p.leaves) == 0 && !(f.shape == SH_STALK && p.size < 8.0) && f.shape != SH_MUSHROOM && f.shape != SH_CACTUS { return }
 	reach := f.spread * 2 + 10
 	for q in 0..6 {
 		x := p.x + rnd(s) % (2 * reach) - reach
@@ -505,6 +540,9 @@ fn seed_cell(s World, i int) {
 	if f.home != 'D' && f.group != "fungo" && f.shape != SH_MOSS && !is_aquatic(f) && !_sky(s, i) { ok = false }
 	if f.home != 'P' && !is_aquatic(f) && s.m[i - s.w] == M_AGUA { ok = false }
 	if ok && t > max(3.0, f.cold + 4.0) && t < f.hot && _room(s, i % s.w, i / s.w, f) {
+		// It swells and greens before it bursts.
+		if s.v[i] <= 255 && f.group != "fungo" { paint(s, i, 0xa8b468)
+			return }
 		clear(s, i)
 		if is_aquatic(f) { put(s, i, M_AGUA, t) }
 		k := plant_new(s, sp, i % s.w, i / s.w)
