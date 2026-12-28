@@ -1,0 +1,66 @@
+// What a person does to a world that costs the most, and how long the slowest ticks take. No tick may take
+// longer than a picture (16 ms), or the page stands still.
+//   lychee run tools/stress.lych [PART OF A NAME]
+//   lychee build --target wasm tools/stress.lych -o X.wasm; node tools/profile.js X.wasm [PART OF A NAME]
+import "clock.lych"
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/view/render.lych"
+import "../src/core/world.lych"
+
+// name | scene | ticks between two rounds of the commands, 0 for once | commands
+fn _cases() str {
+	return "tsunami|floresta|0|event tsunami 300 100
+storm|floresta|0|set weather 4
+meteors|floresta|60|event meteoro 200 10;event meteoro 420 10
+quake|floresta|150|event terremoto 0 0
+tornado|floresta|0|event tornado 300 100
+eruption|recife|0|event vulcao 250 100
+sand rain|vazio|1|paint areia - 0 12 60 30 450 30
+water rain|vazio|1|paint agua - 0 12 60 30 450 30
+gas|vazio|1|paint propano - 0 14 60 200 450 200
+fire|amazonia|0|paint fogo - 0 12 20 120 600 120
+steam|recife|1|tool heat 40 250 200 0 0
+bodies|vazio|4|body 1 200 20;body 7 230 20;body 10 260 20
+blocks|vazio|3|paint aco - 1 5 60 30 60 30;paint madeira - 1 6 200 30 200 30;paint granito - 1 4 340 30 340 30
+powder|vazio|0|paint tnt - 0 20 60 250 450 250;paint fogo - 0 3 60 220 60 220
+locusts|savana|100|event praga 300 100
+wires|vazio|0|paint fio - 0 20 60 200 450 200;paint bateria - 0 3 60 170 450 170
+components|vazio|0|paint agua - 0 40 60 200 450 200;paint bomba - 0 2 80 100 80 250;paint ima - 0 6 250 100 300 100;paint 26 - 0 10 200 60 400 60;paint esteira_d - 0 1 20 90 480 90;paint aerador - 0 3 100 270 400 270
+dig|montanha|2|paint ar - 0 20 200 200 420 260"
+}
+
+fn main() {
+	only := ""
+	if len(args()) > 0 { only = args()[0] }
+	names := split(PARTS, " ")
+	for line in split(_cases(), "\n") {
+		p := split(line, "|")
+		if !contains(p[0], only) { continue }
+		app := app_new()
+		command(app, "scene ${p[1]} 1")
+		s := app.s
+		every := parse_int(p[2]) or 0
+		for k in 0..60 { sim_step(s) }
+		c := clock_new()
+		f := frame_new(s)
+		times := make([]float, 0)
+		for k in 0..480 {
+			if k == 0 || every > 0 && k % every == 0 && k < 300 { for x in split(p[3], ";") { command(app, x) } }
+			before := sum(c.at)
+			timed_tick(s, c)
+			append(times, sum(c.at) - before)
+			if k % 4 == 3 {
+				c.last = clock_now(c)
+				render(s, f)
+				lap(c, 18)
+			}
+			s.news = make([]str, 0)
+			s.labels = make([]Label, 0)
+		}
+		sort(times, (a, b) => a < b)
+		o := ""
+		for k in 0..18 { if c.at[k] / 480.0 > 250.0 || c.worst[k] > 4000.0 { o += " ${names[k]} ${int(c.at[k] / 480.0)}/${int(c.worst[k])}" } }
+		println("${p[0]}: mean ${int(sum(times) / 480.0)} us, 1 of 20 over ${int(times[456])}, longest ${int(times[479])} | mean/longest:${o} | picture ${int(c.at[18] / 120.0)}/${int(c.worst[18])}")
+	}
+}
