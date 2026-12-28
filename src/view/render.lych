@@ -296,7 +296,7 @@ fn _waves(s World, f Frame) {
 				i := y * w + x
 				if s.ph[i] != LIQUID || s.m[i - w] != M_AR || s.ph[i + w] != LIQUID { continue }
 				h := wave_at(s, x, y)
-				for d in 0..3 { f.until[_block_of(s, i + (d * 4 - 4) * w)] = s.tick + 16 }
+				for d in 0..3 { f.until[_block_of(s, max(0, i + (d * 4 - 4) * w))] = s.tick + 16 }
 				low := 0             // rows the trough takes away; the foam lies under them
 				if h < -0.4 { while low < int(0.6 - h) && s.ph[i + low * w] == LIQUID && s.ph[i + (low + 1) * w] == LIQUID { low += 1 } }
 				for k in 0..2 {
@@ -308,7 +308,7 @@ fn _waves(s World, f Frame) {
 					pix[j * 4 + 3] = byte(CLASS_LIQUID << 5 | max(int(pix[j * 4 + 3]) & 31, 14 + int(min(1.0, much) * 14.0)))
 				}
 				if h > 0.4 {
-					for k in 1..int(h + 0.6) + 1 {
+					for k in 1..min(y, int(h + 0.6)) + 1 {      // not above the world
 						j := i - k * w
 						if s.m[j] != M_AR { break }
 						for q in 0..4 { pix[j * 4 + q] = pix[i * 4 + q] }
@@ -425,4 +425,23 @@ fn picture_off(s World, f Frame) int {
 		break
 	} } }
 	return n
+}
+
+test "waves on water up to the top of the world" {
+	for top in 1..8 {
+		for h in [-6.0, -1.0, 1.0, 6.0] {
+			s := world_new(64, 48, 1)
+			for i in top * s.w..s.n { put(s, i, M_AGUA, 20.0) }
+			fly_ready(s)
+			for c in 0..s.cn { s.n_water[c] = 16 }
+			for c in 0..s.cn {
+				s.wave[c] = h
+				s.foam[c] = 1.0
+			}
+			s.waving = 9
+			f := frame_new(s)
+			render(s, f)
+			assert len(f.pix) == s.n * 4
+		}
+	}
 }
