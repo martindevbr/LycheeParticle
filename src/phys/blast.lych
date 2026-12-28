@@ -3,6 +3,21 @@ import "../core/world.lych"
 import "fly.lych"
 import "fallout.lych"
 
+// Fire leaves its mark: what stays standing around the hole is black, less so further out, with a ragged border.
+fn _burn_marks(s World, x int, y int, r int) {
+	far := r * 7 / 4 + 2
+	for yy in max(1, y - far)..min(s.h - 1, y + far + 1) { for xx in max(1, x - far)..min(s.w - 1, x + far + 1) {
+		i := yy * s.w + xx
+		if s.ph[i] != RIGID && s.ph[i] != POWDER { continue }
+		if s.m[i] == M_AR || s.ax[i] >= 4096 { continue }
+		d := sqrt(float((xx - x) * (xx - x) + (yy - y) * (yy - y))) / float(far)
+		k := (1.0 - d) * 1.5 - float(rnd(s) % 100) * 0.004
+		if k < 0.08 { continue }
+		id := s.m[i]
+		if id >= 0 && id < len(s.mats.c_solid) { paint(s, i, mix_color(color_of(s, i, s.mats.c_solid[id]), 0x15110f, min(0.82, k))) }
+	} }
+}
+
 fn explode(s World, x int, y int, power float) {
 	r := int(clampf(sqrt(power) * 3.0, 3.0, 56.0))
 	dirty := 0
@@ -21,6 +36,12 @@ fn explode(s World, x int, y int, power float) {
 			}
 		}
 	}
+	if len(s.booms) < 24 {
+		append(s.booms, x)
+		append(s.booms, y)
+		append(s.booms, int(power))
+	}
+	_burn_marks(s, x, y, r)
 	blown_out(s, x, y, dirty)
 	fly_ready(s)
 	_eject(s, x, y, r, power)

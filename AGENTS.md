@@ -41,6 +41,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change which animals come in from outside | `src/life/visit.lych` |
 | add a landscape | one line in `src/data/scenes.lych` |
 | add a built scene | a function in `src/scene/labs.lych` and its line in `data_labs` |
+| change the blocks of the coral wall | `src/scene/cliffs.lych` |
 | change what a substance does to living things | `data_bio` in `src/life/bio.lych` |
 | add a command of the page | `src/commands.lych`, `docs/PROTOCOL.md` |
 | change colours or what the page gets | `src/view/render.lych`, `state.lych`, `probe.lych` |
@@ -48,6 +49,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how animal portraits are painted | `web/portrait.js`; `studio.js` hands them to workers (`painter.js`) |
 | change how stirred water and drops look | `findChurn` in `web/gl.js`, the liquid part of `web/shaders.js`; drops: `web/spray.js` |
 | change light, fog, bloom, the film curve or the look of large dots | `web/light.js`; size of a dot: `inDots` in `web/app.js` |
+| change light that spreads, trails, exposure or colour grading | `web/glow.js` |
 | change what is seen where things meet (splash, dust, sparks, squeezed balls) | `web/contact.js`; the swinging surface: `web/waves.js` |
 | add an animal shape | `web/sprites.js`, `docs/PROTOCOL.md` |
 | place, turn, tint and cache the animals | `web/overlay.js`; what they stand on: `web/stance.js`; whole-body actions (eat, drink, lay, sleep): `web/act.js` |

@@ -510,6 +510,7 @@ struct World {
 	haze float       // smoke high up, 0 to 1
 	mutants int
 	dread []float    // chunks: how much the animals shun this place, 0 to 1 (life/wits.lych)
+	booms []int      // x, y, power of each explosion since the last picture
 }
 
 fn world_new(w int, h int, seed int) World {

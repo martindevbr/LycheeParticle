@@ -45,8 +45,8 @@ link.oncatalog = c => {
   S.catalog = c; learn(c); overlay.setCatalog(c); plants.ambient.learn(c); renderer.setWater(c.materials.find(m => m.key === "agua").color);
   buildPalette(c); buildPanels(); buildInput();
   hold(find("matter", "agua") || find("matter", c.materials[0]?.key));
-  const wanted = query.get("scene"), scene = c.scenes.find(s => s.key === wanted) || c.scenes.find(s => s.key === "aquario") || c.scenes[0];
-  openScene(scene ? scene.key : "aquario");
+  const wanted = query.get("scene"), scene = c.scenes.find(s => s.key === wanted) || c.scenes.find(s => s.key === "paredao") || c.scenes[0];
+  openScene(scene ? scene.key : "paredao");
 };
 let worn = [];
 link.onframe = (f, now) => {
@@ -59,7 +59,7 @@ link.onframe = (f, now) => {
   const g = f.info.grown;
   if (g && !fresh) { S.cam.x += g[0]; S.cam.y += g[1]; if (S.pin) S.pin = [S.pin[0] + g[0], S.pin[1] + g[1]]; keepInside(); shapeMap(); }
   else if (size || fresh) { fresh = false; firstLook(renderer.bedAt); follow = null; $("#loading").hidden = true; if (size) shapeMap(); }
-  newFrame(f.info);
+  newFrame(f.info); for (let k = 0; k < (f.info.booms?.length || 0); k += 3) renderer.boom(f.info.booms[k], f.info.booms[k + 1], f.info.booms[k + 2], clock / 1000);
   if (f.info.probe) { card(f.info.probe); }
   probed(f.info.probe); heard(f.info, overlay.paintBodies);
   if (frames++ % 20 === 0) drawMap();
@@ -135,10 +135,13 @@ function paint(now) {
 }
 // The world is drawn in large dots; the eye moves by whole ones, or they would swim over what they show. The picture
 // covers the page to the last dot, so its middle lies a little beside the middle of the page.
+const still_ = matchMedia("(prefers-reduced-motion: reduce)");
 function inDots() {
   const r = cells.width / S.box.w, z = S.cam.z, dot = S.view !== "normal" ? 1 : Math.max(1, Math.round((z < 11 || ["petri", "sopa", "gota"].includes(S.scene) ? 2 : z < 22 ? 3 : 4) * r)), W = Math.ceil(cells.width / dot), H = Math.ceil(cells.height / dot), zoom = z * r / dot;
   if (low.width !== W || low.height !== H) { low.width = W; low.height = H; }
-  return { x: Math.round((S.cam.x + (W * dot - cells.width) / 2 / (z * r)) * zoom) / zoom, y: Math.round((S.cam.y - (H * dot - cells.height) / 2 / (z * r)) * zoom) / zoom, z, zoom, W, H, dot, ratio: r / dot, art: low };
+  // near an explosion the picture shakes, by whole dots and not for long
+  let sx = 0, sy = 0; if (!still_.matches) for (const b of renderer.booms) { const age = clock / 1000 - b.t, far = Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w, a = Math.min(5, Math.sqrt(b.power) * 0.45) * Math.exp(-age * 5.5) / (1 + far * 2); sx += a * Math.sin(age * 71 + b.x); sy += a * Math.sin(age * 59 + b.y); }
+  return { x: Math.round(sx) / zoom + Math.round((S.cam.x + (W * dot - cells.width) / 2 / (z * r)) * zoom) / zoom, y: Math.round(sy) / zoom + Math.round((S.cam.y - (H * dot - cells.height) / 2 / (z * r)) * zoom) / zoom, z, zoom, W, H, dot, ratio: r / dot, art: low };
 }
 // The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again
 // after some calm; when that fails it waits twice as long before the next try.

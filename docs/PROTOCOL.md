@@ -52,6 +52,7 @@ falling  [[x, y, kind, colour, number], ...]   what has just let go, sent for it
          down the litter. 0 leaf, 1 petal, 2 winged seed, 3 tuft, 5 ripe fruit (4 is a snowflake of the page); colour 0xRRGGBB; number: its own
 rays     [[kind, x, y, vx, vy], ...]    0 neutron 1 gamma 2 alpha 3 beta 4 light
 labels   [[x, y, text], ...]            new formulas to float over the place; the page animates and drops them
+booms    [x, y, power, ...]             explosions since the last picture
 bolts    [x, y, x, y, -1, -1, ...]      new lightning, -1 between two
 news     [text, ...]                    new messages for the log
 stats    null, or every 30 frames: {animals: {key: n}, microbes: {key: n}, plants: n, o2, co2, water, mean temp as t, fissions, births, deaths}

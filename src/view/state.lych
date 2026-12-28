@@ -67,11 +67,12 @@ fn info(s World, stats bool, probe_text str) str {
 	xs = make([]str, 0)
 	for l in s.labels { append(xs, "[${l.x},${l.y},${json_quote(l.text)}]") }
 	append(out, ",\"labels\":[${join(xs, ",")}]")
-	append(out, ",\"bolts\":${json_encode(s.bolts)},\"news\":${json_encode(s.news)}")
+	append(out, ",\"bolts\":${json_encode(s.bolts)},\"booms\":${json_encode(s.booms)},\"news\":${json_encode(s.news)}")
 	if len(s.grown) == 2 { append(out, ",\"grown\":${json_encode(s.grown)}") }
 	s.grown = make([]int, 0)
 	s.labels = make([]Label, 0)
 	s.bolts = make([]int, 0)
+	s.booms = make([]int, 0)
 	s.news = make([]str, 0)
 	if stats { append(out, ",\"stats\":" + _stats(s) + ",\"palms\":" + palm_lines(s)) } else { append(out, ",\"stats\":null,\"palms\":null") }
 	if probe_text != "" { append(out, ",\"probe\":" + probe_text) } else { append(out, ",\"probe\":null") }

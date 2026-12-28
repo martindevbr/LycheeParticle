@@ -71,15 +71,24 @@ void main() { vec2 at = gl_FragCoord.xy * 0.5 * uStep, s = uStep; vec3 c = textu
 // The picture is made of large dots, as in pixel art, and the light over it is smooth: the sheet and the canvas of
 // animals and things (uArt) hold one texel for each dot, while fog, beams and bloom are worked out for each pixel.
 export const FINAL = HEAD + PLACE.replace(/vec2 place.*\n/, "") + `
-uniform sampler2D uSheet, uAir, uBloom, uArt; uniform vec2 uFull; uniform float uRaw, uFx, uWind, uSpan, uDot, uIndoor;
+uniform sampler2D uSheet, uAir, uBloom, uArt, uGlowing, uTrail, uMeter; uniform mediump sampler3D uGrade; uniform vec2 uAirSize; uniform vec4 uBoom[4]; uniform vec2 uFull; uniform float uRaw, uFx, uWind, uSpan, uDot, uIndoor, uSea;
 // The curve of film (ACES, fitted by K. Narkowicz), on real light; the exposure keeps the middle tones where they were.
 vec3 film(vec3 c) { vec3 x = pow(max(c, 0.0), vec3(2.2)) * 0.74; x = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14) * 1.17; return pow(clamp(x, 0.0, 1.0), vec3(1.0 / 2.2)); }
-float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float bayer(ivec2 p) { int x = p.x & 3, y = p.y & 3, v = x ^ y; return (float(((v & 1) << 3) | ((y & 1) << 2) | (v & 2) | ((y & 2) >> 1)) + 0.5) / 16.0 - 0.5; }
+float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec4 art(ivec2 k) { vec4 a = texelFetch(uArt, clamp(k, ivec2(0), ivec2(uView) - 1), 0); if (uDot > 1.5 && a.a > 0.5) a /= a.a; return a; }      // a dot is there or not: no half tones along an edge
 vec3 seen(ivec2 k) { vec4 a = art(k); return min(texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0).rgb * uSpan, vec3(2.5)) * (1.0 - a.a) + a.rgb; }
+float wetAt(ivec2 k) { vec2 q = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; return textureLod(uMask, q / uSize, 0.0).a; }
 void main() {
-  ivec2 k = ivec2(gl_FragCoord.xy / uDot); vec2 at = gl_FragCoord.xy / uFull; vec4 t = texelFetch(uSheet, k, 0); vec3 c = t.rgb * uSpan; vec4 own = art(k);
+  ivec2 k = ivec2(gl_FragCoord.xy / uDot); vec2 at = gl_FragCoord.xy / uFull; vec3 struck = vec3(0.0);
+  if (uRaw < 0.5) {
+    // An explosion sends a ring through the picture that bends what is behind it, and lights its place for a moment.
+    for (int j = 0; j < 4; j++) { vec4 b = uBoom[j]; if (b.w <= 0.0) continue; vec2 mid = (b.xy - uCam) * uZoom + uView * 0.5; mid.y = uView.y - mid.y; vec2 d = vec2(k) - mid; float l = length(d) + 0.01, big = sqrt(b.w), ring = (4.0 + b.z * 150.0) * uZoom, wide = (5.0 + big) * uZoom * 0.6, on = exp(-pow((l - ring) / wide, 2.0)) * exp(-b.z * 4.5);
+      k -= ivec2(round(d / l * on * min(7.0, 1.5 + big * 0.7))); struck += vec3(1.0, 0.80, 0.52) * exp(-l * l / pow((8.0 + big * 5.0) * uZoom, 2.0)) * exp(-b.z * 11.0) * min(1.6, 0.35 + big * 0.12) + vec3(0.5, 0.6, 0.7) * on * 0.10; }
+    // Moving water bends the light: what is seen through it sways by a dot or two.
+    if (uDot > 1.5 && uIndoor < 0.5 && wetAt(k) > 0.6) { float py = float(k.y) / uZoom, sway = sin(py * 0.75 + uTime * 1.3 + noise(vec2(float(k.x) / uZoom * 0.12, py * 0.2)) * 5.0) * 0.9 + (noise(vec2(float(k.x) / uZoom * 0.3, py * 0.6 - uTime * 0.7)) - 0.5) * 1.4; ivec2 o = k + ivec2(int(round(sway)), 0); if (wetAt(o) > 0.6) k = o; }
+  }
+  vec4 t = texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0); vec3 c = t.rgb * uSpan; vec4 own = art(k);
   if (uRaw > 0.5) { color = vec4(c * (1.0 - own.a) + own.rgb, 1.0); return; }
   vec2 p = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; bool inside = p.x > 0.0 && p.x < uSize.x && p.y > 0.0 && p.y < uSize.y; float wet = inside ? smoothstep(0.35, 0.85, textureLod(uMask, p / uSize, 0.0).a) : 0.0;
   if (uFx > 0.5 && inside) {
@@ -92,17 +101,28 @@ void main() {
       if (edge > 0.0) c = mix(c, seen(ivec2(q.x, uView.y - q.y)) * vec3(0.84, 0.95, 0.98), fresnel * edge * wet * smoothstep(0.0, 0.6, d));
     }
   }
+  float ang = (uHour - 0.25) * 6.28318; vec2 sunK = normalize(vec2(-cos(ang) * 0.9, 0.85)); vec4 here = inside ? textureLod(uMask, p / uSize, 0.0) : vec4(0.0); float firm = here.r;
   if (uDot > 1.5) {
-    // few tones, with an ordered pattern where two of them meet
-    float glow = smoothstep(0.9, 1.4, max(c.r, max(c.g, c.b))); c = mix(floor(c * 30.0 + 0.5 + bayer(k) * 0.7) / 30.0, c, max(glow, t.a));
-    // a dark line around animals and things, in a deep shade of their own colour; not around what is only a dot or two thick
-    if (own.a < 0.5) { vec3 rim = vec3(0.0); float n = 0.0; for (int j = 0; j < 4; j++) { ivec2 e = j == 0 ? ivec2(1, 0) : j == 1 ? ivec2(-1, 0) : j == 2 ? ivec2(0, 1) : ivec2(0, -1); vec4 a = art(k + e); if (a.a > 0.9 && art(k + e * 2).a > 0.9 && art(k + e * 3).a > 0.9 && art(k + e * 4).a > 0.9) { rim += a.rgb; n += 1.0; } }
-      if (n > 0.0) own = mix(own, vec4(rim / n * vec3(0.20, 0.22, 0.34) + vec3(0.008, 0.016, 0.04), 1.0), 0.82); }
-    else own.rgb = floor(own.rgb * 26.0 + 0.5) / 26.0;
+    // Few tones of light, as a painter of pixels mixes them: the steps are in the brightness, so the hue stays pure.
+    // Only what has a surface gets them; sky, water, fire and mist stay smooth.
+    float bright = dot(c, vec3(0.30, 0.55, 0.15)), few = floor(sqrt(max(bright, 0.0)) * 20.0 + 0.5 + bayer(k) * 0.42) / 20.0; few *= few;
+    c = mix(c, c * few / max(bright, 0.004), clamp(firm + here.b, 0.0, 1.0) * (1.0 - t.a) * smoothstep(0.01, 0.06, bright) * 0.85);
+    // animals and things throw a soft shadow away from the sun on what lies behind them, and darken the corner where they stand
+    float thrown = 0.0, close = 0.0; for (int j = 1; j < 6; j++) thrown += art(k + ivec2(sunK * float(j) * 1.9)).a * (1.15 - float(j) * 0.17); for (int j = 0; j < 4; j++) close += art(k + ivec2(j < 2 ? 2 : -2, (j & 1) == 0 ? 2 : -2)).a;
+    c *= 1.0 - (firm + here.b * 0.6) * (0.30 * clamp(thrown / 3.0, 0.0, 1.0) * (0.3 + 0.7 * uDay) + 0.045 * close);
+    if (own.a < 0.5) {      // the outline: a deep shade of the thing's own colour, thinner in light on the side of the sun
+      vec3 rim = vec3(0.0); vec2 way = vec2(0.0); float n = 0.0;
+      for (int j = 0; j < 4; j++) { ivec2 e = j == 0 ? ivec2(1, 0) : j == 1 ? ivec2(-1, 0) : j == 2 ? ivec2(0, 1) : ivec2(0, -1); vec4 a = art(k + e); if (a.a > 0.9 && art(k + e * 2).a > 0.9 && art(k + e * 3).a > 0.9 && art(k + e * 4).a > 0.9) { rim += a.rgb; way -= vec2(e); n += 1.0; } }
+      if (n > 0.0) { float sunny = clamp(dot(way / n, sunK), 0.0, 1.0) * uDay; own = mix(own, vec4(rim / n * mix(vec3(0.24, 0.27, 0.40), vec3(0.58, 0.60, 0.62), sunny) + vec3(0.008, 0.016, 0.04), 1.0), 0.80 - 0.30 * sunny - 0.18 * uSea * wet); }
+    } else {      // volume: the edge that looks at the sun is lit, the other lies in cool shade
+      vec2 g = vec2(0.0); for (int j = 1; j < 4; j++) { int e = j * 2 - 1; g += vec2(art(k - ivec2(e, 0)).a - art(k + ivec2(e, 0)).a, art(k - ivec2(0, e)).a - art(k + ivec2(0, e)).a); }
+      float l = clamp(dot(g, sunK) * 0.36, -1.0, 1.0) * (0.35 + 0.65 * uDay); own.rgb *= l > 0.0 ? vec3(1.0) + vec3(0.38, 0.34, 0.24) * l : vec3(1.0) + vec3(0.34, 0.30, 0.20) * l;
+      own.rgb += vec3(0.13, 0.12, 0.08) * smoothstep(0.55, 1.0, l) * uDay; float b = max(dot(own.rgb, vec3(0.30, 0.55, 0.15)), 0.004), s = floor(sqrt(b) * 22.0 + 0.5) / 22.0; own.rgb *= mix(1.0, s * s / b, 0.7);
+    }
   }
   // under water things take the colour of the water, more with the depth
   float under = 0.0; if (wet > 0.0) { vec4 l = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0); under = l.x > 0.0 ? max(0.0, p.y - l.x) : p.y * 0.4; }
-  own.rgb = mix(own.rgb, own.rgb * vec3(0.62, 0.90, 1.06) + vec3(0.0, 0.03, 0.07) * own.a, wet * (0.35 + 0.45 * smoothstep(0.0, 90.0, under)));
+  own.rgb = mix(own.rgb, own.rgb * vec3(0.62, 0.90, 1.06) + vec3(0.0, 0.03, 0.07) * own.a, wet * (0.35 + 0.45 * smoothstep(0.0, 90.0, under)) * (1.0 - 0.45 * uSea));
   // what drifts in clear water: specks that sink, and here and there a string of bubbles
   if (uFx > 0.5 && wet > 0.5 && uIndoor < 0.5) for (int n = 0; n < 2; n++) {
     float f = float(n), cell_ = 26.0 - f * 9.0; vec2 q = vec2(k.x, -k.y) + vec2(uCam.x, uCam.y) * uZoom * (0.75 + f * 0.25) + vec2(sin(uTime * 0.23 + f) * 5.0, -uTime * (2.2 + f)); vec2 id = floor(q / cell_); float r = grain(id + f * 31.0); vec2 s = floor(fract(q / cell_) * cell_), spot = floor(vec2(grain(id + 3.0), grain(id + 7.0)) * (cell_ - 2.0));
@@ -111,12 +131,17 @@ void main() {
     if (ok > 0.5 && l < size && under > 4.0) c = mix(c, vec3(0.62, 0.92, 0.96), l > size - 1.1 ? 0.42 : 0.10);
   }
   c = c * (1.0 - own.a) + own.rgb;
-  if (uFx > 0.5) { vec4 air = textureLod(uAir, at, 0.0); c = c * (1.0 - air.a) + air.rgb; }
-  c += textureLod(uBloom, at, 0.0).rgb * 0.085;
+  // light that came the long way round (glow.js), on what it meets and a little in the air
+  if (uFx > 0.5) { vec3 come = textureLod(uGlowing, at, 0.0).rgb; c += (c * 6.0 + 0.10) * come / (1.0 + 0.8 * max(come.r, max(come.g, come.b))) * (1.0 - t.a) * (1.0 - 0.55 * uDay * (1.0 - uIndoor)); }
+  if (uFx > 0.5) {       // fog is worked out coarsely: of its four dots around, those count that lie on the same kind of thing as this one
+      vec2 g = at * uAirSize - 0.5, f = fract(g); vec4 air = vec4(0.0); float all4 = 0.0, me = wet - firm;
+      for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1), a4 = (floor(g) + o + 0.5) / uAirSize; vec4 m = textureLod(uMask, (uCam + (vec2(a4.x, 1.0 - a4.y) - 0.5) * uView / uZoom) / uSize, 0.0); float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) * exp(-abs(smoothstep(0.35, 0.85, m.a) - m.r - me) * 5.0) + 1e-4; air += textureLod(uAir, a4, 0.0) * w; all4 += w; }
+      air /= all4; c = c * (1.0 - air.a) + air.rgb; }
+  vec4 trail = textureLod(uTrail, at, 0.0); c += textureLod(uBloom, at, 0.0).rgb * 0.085 + trail.rgb * trail.a * 0.45 + struck;
+  c *= clamp(pow(0.34 / max(0.02, texelFetch(uMeter, ivec2(0), 0).r), 0.22), 0.90, 1.20);      // the eye gets used to the dark and to glare
   c = mix(c, film(c), 0.86);
-  // colour: clear water from turquoise to navy, warm lights and blue shades on land
-  float grey = dot(c, vec3(0.30, 0.55, 0.15)); c = mix(vec3(grey), c, 1.14); c = mix(c, c * mix(vec3(0.90, 1.12, 1.06), vec3(0.62, 0.84, 1.12), smoothstep(4.0, 110.0, under)), wet * (1.0 - uIndoor) * 0.8);
-  c *= mix(mix(vec3(0.90, 0.95, 1.10), vec3(1.02, 1.01, 0.98), smoothstep(0.12, 0.62, grey)), vec3(1.0), wet);
-  vec2 v = at - 0.5; c *= 1.0 - dot(v, v) * (0.22 + 0.30 * wet);
+  if (uSea < 0.5) c = mix(c, c * mix(vec3(0.90, 1.12, 1.06), vec3(0.62, 0.84, 1.12), smoothstep(4.0, 110.0, under)), wet * (1.0 - uIndoor) * 0.8);
+  c = textureLod(uGrade, clamp(c, 0.0, 1.0) * (23.0 / 24.0) + 0.5 / 24.0, 0.0).rgb;
+  vec2 v = at - 0.5; c *= 1.0 - dot(v, v) * (0.22 + 0.30 * wet * (1.0 - uSea));
   color = vec4(clamp(c, 0.0, 1.0) + (grain(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 200.0, 1.0);
 }`;

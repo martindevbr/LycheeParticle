@@ -38,7 +38,7 @@ uniform highp usampler2D uTubes;
 uniform vec4 uBark[32];
 uniform vec2 uView, uCam, uSize;
 uniform vec3 uWater, uTint;
-uniform float uZoom, uTime, uHour, uDay, uSeason, uWeather, uWind, uHorizon, uFlash, uRaw, uIndoor, uLevel, uReef, uMoss, uWet, uHeat, uSpan;
+uniform float uZoom, uTime, uHour, uDay, uSeason, uWeather, uWind, uHorizon, uFlash, uRaw, uIndoor, uLevel, uReef, uMoss, uWet, uHeat, uSpan, uDark;
 uniform int uGo;      // always 1: a loop whose end the compiler does not know stays a loop, and compiles many times faster than when it is written out
 out vec4 color;      // light, which may be brighter than white; alpha: how much of it the place gives itself
 
@@ -49,6 +49,8 @@ float noise1(float x, float s) { float i = floor(x), f = fract(x); return mix(ha
 float fbm(vec2 p) { return noise(p) * 0.52 + noise(p * 2.03 + 17.1) * 0.27 + noise(p * 4.1 + 5.3) * 0.14 + noise(p * 8.3) * 0.07; }
 
 // Cubic B-spline in four linear reads.
+// The whirls around the hills of a noise: a flow that never piles up, which is how smoke is carried.
+vec2 curl(vec2 p) { float a = noise(p); return vec2(noise(p + vec2(0.0, 0.2)) - a, a - noise(p + vec2(0.2, 0.0))) * 5.0; }
 vec4 cubic(sampler2D t, vec2 p) {
   p -= 0.5; vec2 i = floor(p), f = p - i, g = 1.0 - f;
   vec2 w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w2 = 2.0 / 3.0 - 0.5 * g * g * (2.0 - g), w3 = f * f * f / 6.0;
@@ -191,28 +193,34 @@ void main() {
     float dep = depth * 2.58, x = p.x * 2.58, y = p.y * 2.58, op = liq.a / what.a, t = uTime;
     vec3 base = liq.rgb / what.a; { vec2 at2 = pw / uSize; vec4 melt_ = soft(uLiquid, at2, 2.4) / max(0.02, soft(uMask, at2, 2.4).a); vec3 to = 1.0 - uWater, off = melt_.rgb - uWater, off2 = base - uWater; float k = max(1.0 - smoothstep(0.35, 0.55, max(length(off - to * dot(off, to) / dot(to, to)), length(off2 - to * dot(off2, to) / dot(to, to)))), min(1.0, stir * 3.0)); base = mix(base, melt_.rgb, k); op = mix(op, melt_.a, k); }      // foam of the engine is whole cells: here it melts together
     float clear = 1.0 - smoothstep(0.55, 0.95, op); vec3 r = base - uWater; base = mix(base, vec3(0.285, 0.665, 0.735), exp(-dot(r, r) * 28.0));
-    float shade = 1.0 - min(0.62, dep / 260.0) * (0.45 + 0.55 * clear);
-    base *= vec3(shade * shade, shade, 0.35 + 0.65 * shade);
+    base *= exp(-min(dep, 420.0) * vec3(0.0072, 0.0033, 0.0017) * (0.45 + 0.55 * clear));      // Beer and Lambert: each metre takes its part, of red the most
     float ray = max(0.0, sin(x * 0.05 - y * 0.022 + t * 0.35) * sin(x * 0.021 - y * 0.009 - t * 0.22 + 1.0));
     float net = caustic(p * vec2(1.0, 1.5) + noise(p * 0.03 + t * 0.03) * 20.0, t);
-    float sea = clear * smoothstep(8.0, 40.0, depth) * mix(0.45, 1.0, uReef) * (1.0 - uIndoor);
-    if (sea > 0.01) {      // from turquoise to navy; in it stand rocks, row behind row, the far ones lost in the blue
-      base = mix(base, mix(vec3(0.11, 0.60, 0.74), vec3(0.025, 0.150, 0.38), smoothstep(0.0, 130.0, depth)), sea * 0.65); vec3 blue = base;
+    float sea = clear * (1.0 - uIndoor) * mix(smoothstep(8.0, 40.0, depth) * 0.45, 1.0, uReef), far5 = uReef > 0.5 ? max(0.0, p.y - uLevel) : depth, low5 = uReef > 0.5 ? smoothstep(0.0, max(110.0, (uSize.y - uLevel) * 1.05), far5) : smoothstep(0.0, 130.0, depth);
+    if (sea > 0.01) {      // one open blue; in it stand walls of blocks, row behind row, the far ones almost lost
+      vec3 blue = mix(vec3(0.22, 0.78, 0.98), vec3(0.09, 0.50, 0.93), smoothstep(0.0, 0.42, low5)); blue = mix(blue, vec3(0.045, 0.235, 0.62), smoothstep(0.35, 1.0, low5));
+      blue *= mix(vec3(1.0), vec3(0.26, 0.34, 0.50), uDark * (0.35 + 0.65 * low5)); base = mix(base, blue * mix(vec3(0.34, 0.40, 0.52), vec3(1.0), uDay), sea * mix(0.65, 0.96, uReef)); blue = base;
       for (int n = 0; n < uGo * 3; n++) {
-        float f = float(n), slow = 0.66 - f * 0.20, X = p.x - uCam.x * slow + f * 137.0, Y = p.y - (uCam.y - uHorizon) * slow * 0.35, grow = 0.030 - f * 0.006;
-        vec2 chip = vec2(noise(vec2(X, Y) * 0.16 + f * 9.0), noise(vec2(X, Y) * 0.16 + 31.0 + f)) - 0.5; float cx = X + chip.x * 13.0 + (noise(vec2(X, Y) * 0.5) - 0.5) * 3.0;
-        float high = noise(vec2(cx * grow, f * 7.0)), tower = smoothstep(0.62, 0.80, noise(vec2(cx * grow * 0.8, 40.0 + f * 5.0))), rise = (4.0 + high * high * 62.0 + tower * (52.0 - f * 10.0) - f * 9.0) * clamp(uHorizon / 260.0, 0.45, 1.0);
-        float up4 = rise - (uHorizon + 10.0 - Y) + chip.y * 9.0, in4 = smoothstep(-0.6, 0.6, up4); if (in4 <= 0.0) continue;
-        float ledge = noise(vec2(X * 0.10, Y * 0.42) + f * 3.0) * 0.6 + noise(vec2(X * 0.33, Y * 0.9)) * 0.4, lit4 = exp(-max(up4, 0.0) * 0.16);
-        vec3 rock4 = mix(blue, vec3(0.012, 0.060, 0.150), 0.22 + f * 0.22) * (0.72 + 0.55 * ledge) + vec3(0.03, 0.13, 0.15) * lit4 * (0.5 + ledge) * uDay;
-        base = mix(base, rock4, in4 * sea);
+        float f = float(n), slow = 0.62 - f * 0.17, X = p.x - uCam.x * slow + f * 211.0, Y = p.y - (uCam.y - uSize.y * 0.5) * slow * 0.55, wide = 15.0 + f * 6.0, tall = 11.0 + f * 4.0;
+        // blocks of a row differ in height; each second row of the wall is shifted
+        float in4 = 0.0, top4 = 0.0, tone4 = 1.0; for (int m = 0; m < uGo * 2; m++) {
+          float g = float(m), Xs = X + g * wide * 0.55, id = floor(Xs / wide), u5 = fract(Xs / wide), r5 = hash(vec2(id, 3.0 + f * 7.0 + g)), hill = noise(vec2(id * wide * 0.0105 + f * 5.0, 9.0 + f)), tower = smoothstep(0.60, 0.74, noise(vec2(id * wide * 0.021 + 3.0, 50.0 + f * 9.0)));
+          float high = floor((hill * hill * 0.62 - 0.02 + tower * (0.40 - f * 0.05) - f * 0.05) * uSize.y / tall + r5 * 2.4 - g * 1.5) * tall + r5 * 4.0, up4 = high - (uSize.y - Y) + 6.0; if (up4 < 0.0) continue;
+          float row5 = floor(up4 / tall), cut5 = fract(up4 / tall) * tall, h5 = hash(vec2(id + g * 31.0, row5 + f * 13.0)), lid = smoothstep(2.6, 1.8, up4) + smoothstep(1.9, 1.3, cut5) * step(0.86, h5) * 0.45;
+          in4 = 1.0; top4 = clamp(lid, 0.0, 1.0); tone4 = (0.80 + 0.34 * h5) * (u5 > 0.80 ? 0.80 : 1.0) * (cut5 > tall - 0.9 ? 0.86 : 1.0) * (0.96 + 0.10 * step(0.55, noise(vec2(X, Y) * 0.13 + id)));
+        }
+        if (in4 < 0.5) continue; float near5 = 0.17 + f * 0.17, haze = smoothstep(uSize.y * 0.98, uSize.y * 0.35, Y) * 0.35;
+        vec3 rock4 = mix(vec3(0.16, 0.36, 0.52), vec3(0.10, 0.27, 0.42), f * 0.5) * tone4 * mix(0.45, 1.0, uDay) * (1.0 - 0.6 * uDark); rock4 = mix(rock4, vec3(0.66, 0.90, 1.0) * mix(0.35, 1.0, uDay) * (1.0 - 0.62 * uDark), top4 * 0.72);
+        base = mix(base, rock4, (near5 + top4 * 0.10) * (1.0 - haze) * sea * mix(0.6, 1.0, uReef));
       }
+      if (uReef > 0.5) { float drift5 = noise(p * vec2(0.021, 0.034) + vec2(uTime * 0.03, 0.0)) * 0.6 + noise(p * vec2(0.055, 0.075) - vec2(uTime * 0.02, 0.0)) * 0.4; base += vec3(0.05, 0.09, 0.09) * (drift5 - 0.45) * uDay; }
     }
+    float netty = mix(1.0, exp(-far5 / 26.0), uReef);
     vec2 enters = vec2(p.x + sunAt.x * 0.55 * depth, p.y - depth - 1.0); float sunlit = mix(1.0, shadow(enters, sunAt), direct); vec2 at5 = p * vec2(1.0, 1.5) + noise(p * 0.03 + t * 0.03) * 20.0;
     vec3 nets = vec3(caustic(at5 + vec2(0.45, 0.25), t), net, caustic(at5 - vec2(0.45, 0.25), t));      // each colour is bent a little otherwise
-    base += clear * (0.35 + 0.65 * sunlit) * (ray * 0.18 * uDay * exp(-dep / 140.0) + nets * 0.32 * (0.25 + 0.75 * uDay) * exp(-dep / 120.0)) * vec3(0.74, 1.0, 0.92);
+    base += clear * (0.35 + 0.65 * sunlit) * (ray * 0.18 * uDay * exp(-dep / 140.0) + nets * 0.32 * netty * (0.25 + 0.75 * uDay) * exp(-dep / 120.0)) * vec3(0.74, 1.0, 0.92);
     vec3 through = mix(vec3(0.27, 0.35, 0.36), vec3(0.10, 0.15, 0.17), smoothstep(0.0, 60.0, depth)) * 1.1;
-    vec3 body = mix(through, base, mix(0.97, min(0.925, 0.69 + dep * 0.00125), clear)) * (sky * (0.86 + 0.14 * sun) + lamp * 0.7);
+    vec3 body = mix(through, base, mix(mix(0.97, min(0.925, 0.69 + dep * 0.00125), clear), 0.985, uReef * sea)) * (uReef > 0.5 ? mix(vec3(1.0), sky, 0.35) + lamp * 0.7 : sky * (0.86 + 0.14 * sun) + lamp * 0.7);
     float up = clamp((cubic(uMask, w + vec2(0.0, 0.9)).a - cubic(uMask, w - vec2(0.0, 0.9)).a) * 1.3, 0.0, 1.0), rim = up * (1.0 - smoothstep(0.42, 0.98, share)) * smoothstep(0.02, 0.2, open);
     float shore = smoothstep(0.03, 0.30, soft(uMask, uv, 2.0).r) * rim; body = mix(body, vec3(0.93, 0.97, 0.95) * (0.3 + 0.7 * uDay), shore * 0.65 * smoothstep(0.35, 0.62, noise(p * vec2(1.3, 2.2) + vec2(uTime * 0.35, 0.0))));      // foam at the edge
     body += rim * vec3(0.62, 0.60, 0.56) * (0.35 + 0.65 * uDay) * (0.45 + 0.55 * clear);
@@ -226,7 +234,7 @@ void main() {
   }
 
   if (textureLod(uSmoke, uv, 4.0).a + textureLod(uSmoke, uv, 2.0).a > 0.002) {
-  vec2 puff = vec2(noise(p * 0.18 + vec2(0.0, uTime * 0.7)), noise(p * 0.18 + vec2(7.0, uTime * 0.6))) - 0.5;
+  vec2 puff = curl(p * 0.2 + vec2(0.0, uTime * 0.6)) * 0.5;      // smoke is carried by whirls
   vec4 smoke = soft(uSmoke, uv + puff * 3.0 / uSize, 1.8) * 0.6 + soft(uSmoke, uv + puff * 5.0 / uSize, 2.8) * 0.5;
   if (smoke.a > 0.004) c = mix(c, smoke.rgb / smoke.a * light, clamp(smoke.a, 0.0, 0.9));
   }
@@ -237,7 +245,7 @@ void main() {
     vec4 own = cubic(uSolid, p), wide = soft(uSolid, uv, 2.6), round_ = soft(uMask, uv, 2.6); float body_ = solid, gap = open;
     // stone and earth are read a little beside the place, by a rough field: edges are chipped, and where two
     // materials meet they bite into each other in place of running together
-    float raw_ = solid > 0.02 ? own.a / solid : wide.a / max(0.02, round_.r), rough = smoothstep(0.05, 0.22, raw_) * smoothstep(1.6, 4.0, uZoom);
+    float raw_ = solid > 0.02 ? own.a / solid : wide.a / max(0.02, round_.r), rough = smoothstep(0.05, 0.22, raw_) * smoothstep(1.6, 4.0, uZoom) * (1.0 - 0.85 * uReef);
     if (rough > 0.01) { vec2 q = p + rough * ((vec2(noise(p * 0.85), noise(p * 0.85 + 9.0)) - 0.5) * 1.5 + (vec2(noise(p * 2.7 + 3.0), noise(p * 2.7 + 13.0)) - 0.5) * 0.45); vec4 m = cubic(uMask, q); own = cubic(uSolid, q); body_ = m.r + m.g; gap = max(0.0, 1.0 - body_ - m.b - m.a - hot.a) + max(0.0, m.a - what.a); }
     vec3 far = wide.rgb / max(0.02, round_.r + round_.g), near2 = body_ > 0.02 ? own.rgb / body_ : far, base = mix(near2, far, 0.5 * (1.0 - smoothstep(0.05, 0.22, length(near2 - far)) * 0.85));
     float cover = smoothstep(0.36 - aa, 0.36 + aa, body_ / (body_ + gap + what.a + hot.a + 1e-4) + rough * (1.0 - smoothstep(0.3, 0.9, raw_)) * (noise(p * 4.3) - 0.5) * 0.11), glass = what.g / max(solid, 0.01), loose = clamp((raw_ - 0.3) / 0.7, 0.0, 1.0);
@@ -272,6 +280,7 @@ void main() {
       vec3 own_ = near2, crisp = mix(own_, far, 0.12) * (1.0 + lit * 0.62) * (1.0 - 0.38 * deep);
       body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 1.5), rock);
     }
+    float cliff = 0.0; if (uReef > 0.5) { int kind5 = int(here.a * 255.0 + 0.5); if (kind5 == 32 && dune < 0.3 && loose < 0.5) { cliff = 1.0; cover = 1.0; body = here.rgb * 1.10 * (1.0 + 0.30 * lit); rock = 0.0; } else if (kind5 >> 5 == 2 && loose < 0.5) cover = 0.0; }      // blocks of the sea: flat faces, straight borders
     // Normal and roughness of the place: the relief of its material on the slope of its edge.
     vec2 slope_ = vec2(textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r, textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r), bump = vec2(0.0); float metal = (1.0 - smoothstep(0.02, 0.06, raw_)) * (1.0 - glass) * (1.0 - brown), pit = 0.0;
     if (near_ > 0.01 && (rock > 0.01 || earth > 0.01)) { float lod_ = max(0.0, log2(16.0 / uZoom)); vec2 a4 = textureLod(uTile, (p + vec2(0.30, 0.0)) / 128.0, lod_).ra, b4 = textureLod(uTile, (p + vec2(0.0, 0.30)) / 128.0, lod_).ra, low4 = textureLod(uTile, p / 128.0, lod_ + 3.6).ra, w4 = vec2(earth * 1.5, rock * 2.4);
@@ -305,6 +314,7 @@ void main() {
       if (over_ > 0.5) body += body * vec3(0.8, 1.0, 0.85) * caustic(p * 1.3 + noise(p * 0.05) * 9.0, uTime) * 1.3 * top_ * uDay * smoothstep(0.5, 3.0, over_) * (1.0 - smoothstep(8.0, 60.0, over_));
       body *= 1.0 - 0.34 * clamp(textureLod(uMask, uv - vec2(0.0, 7.0) / uSize, 3.0).b * 1.3 + textureLod(uMask, uv - vec2(0.0, 20.0) / uSize, 4.2).b * 0.8, 0.0, 1.0) * top_ * uDay;
     }
+    if (cliff > 0.5) tone = mix(tone, vec3(1.0) * mix(0.42, 1.0, uDay) * mix(vec3(0.74, 0.82, 0.94), vec3(1.04), cast_) + lamp, 0.8);
     vec3 lit3 = body * max(tone, vec3(0.70, 0.68, 0.70) * smoothstep(-0.5, 5.0, under));      // the cut through the earth is shown by night too
     lit3 = mix(lit3, lit3 * 0.80 + sky * (0.55 * clamp(lit, 0.0, 1.0) + 0.10 * tile.g) * (0.35 + 0.65 * uDay), uWet * (1.0 - glass) * (1.0 - smoothstep(0.5, 4.0, under)));      // rain leaves a dark shine
     if (glass > 0.01) {
@@ -322,6 +332,7 @@ void main() {
       float pale = smoothstep(0.62, 0.80, dot(base, vec3(0.35, 0.5, 0.15))) * (1.0 - loose * 0.5) * bare; lit3 += pale * vec3(0.10, 0.17, 0.26) * exp(-up_ * 0.45) * (0.35 + 0.65 * cast_) * uDay * (1.0 - metal);      // snow, salt and marble: light goes in and comes out blue
       lit3 += gleam;
     } else lit3 += pow(1.0 - nrm.z, 2.0) * sky * 0.9;
+    if (uReef > 0.5 && p.y > uLevel) { float gone = smoothstep(0.0, max(120.0, uSize.y - uLevel), p.y - uLevel); lit3 = mix(lit3, vec3(0.10, 0.36, 0.62) * mix(0.4, 1.0, uDay), 0.05 + 0.20 * gone); }
     c = mix(c, lit3, cover);
   }
 
