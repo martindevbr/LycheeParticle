@@ -21,7 +21,7 @@ void main() {
   bool solid = c == 1 || c == 6;
   if (uPart < 0.5) {
     a = vec4(c == 1, c == 6, c == 5, c == 2);                                  // what: solid, glass, leaf, liquid
-    b = solid ? vec4(t.rgb, c == 1 && (v & 31) == 1 ? 1.0 : 0.0) : vec4(0.0);  // colour of solids, loose grains
+    b = solid ? vec4(t.rgb, c != 1 || (v & 31) == 2 ? 0.0 : (v & 31) == 1 ? 1.0 : 0.25) : vec4(0.0);  // colour of solids; loose grains 1, stone 1/4, metal 0
     d = c == 2 ? vec4(t.rgb, e) : vec4(0.0);                                   // colour of liquids, opacity
   } else {
     a = c == 4 ? vec4(t.rgb * (0.45 + 0.55 * e), 1.0) : vec4(0.0);             // what gives light
@@ -116,8 +116,9 @@ void main() {
 
   // near a flat surface the cells are read a little higher or lower, which gives it slopes and ripples
   vec4 rows = textureLod(uLines, vec2(uv.x, 0.5), 0.0); vec2 flat_ = rows.rg, own_ = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).rg, pw = p; bool still = own_.x > 0.0;
+  vec4 deep_ = cubic(uDepth, p); float stir = smoothstep(0.10, 0.60, deep_.b);      // stirred water: gl.js, findChurn
   if (still) { float dy = abs(flat_.x - own_.x) < 0.6 ? flat_.y : own_.y, a = uWind * 0.03 + 0.07;
-    dy += sin(p.x * 0.55 - uTime * 1.1) * a * 0.7 + sin(p.x * 0.23 + uTime * 0.7) * a + sin(p.x * 1.27 - uTime * 1.6) * a * 0.3; pw.y -= dy * (1.0 - smoothstep(4.0, 16.0, abs(p.y - own_.x))); }
+    dy += sin(p.x * 0.55 - uTime * 1.1) * a * 0.7 + sin(p.x * 0.23 + uTime * 0.7) * a + sin(p.x * 1.27 - uTime * 1.6) * a * 0.3; pw.y -= dy * (1.0 - stir) * (1.0 - smoothstep(4.0, 16.0, abs(p.y - own_.x))); }
   vec4 what = cubic(uMask, p), liq = cubic(uLiquid, pw), hot = cubic(uGlow, p);
   if (still) what.a = cubic(uMask, pw).a;
   float solid = what.r + what.g, open = max(0.0, 1.0 - solid - what.b - what.a - hot.a);
@@ -130,7 +131,7 @@ void main() {
   if (above && p.x > 0.0 && p.x < uSize.x) { color = vec4(c, 1.0); return; }      // the sky goes on over the world
   float vapour = air.r * 255.0;
   if (vapour > 12.0) { float n = fbm((p - vec2(uTime * (0.5 + uWind * 0.8), 0.0)) * vec2(0.020, 0.042)), body = smoothstep(50.0, 210.0, vapour + (n - 0.5) * 220.0) * mix(0.15, 0.85, 1.0 - smoothstep(0.45, 0.85, p.y / uHorizon)); c = mix(c, (vec3(0.80, 0.85, 0.85) + (n - 0.5) * 0.3) * sky * (1.0 - grey * 0.4) + uFlash * 0.5, body); }
-  float hollow = uIndoor > 0.5 ? 0.0 : cubic(uDepth, p).g;
+  float hollow = uIndoor > 0.5 ? 0.0 : deep_.g;
   if (hollow > 0.01) {      // galleries: dark earth, a soft light on the walls, small roots from the roof
     float wall = soft(uMask, uv, 2.2).r, up = textureLod(uMask, uv - vec2(0.0, 2.2) / uSize, 1.6).r, down = textureLod(uMask, uv + vec2(0.0, 2.0) / uSize, 1.6).r;
     vec3 hole = vec3(0.112, 0.078, 0.054) * (0.75 + 0.5 * noise(p * 0.7)) + vec3(0.200, 0.138, 0.090) * smoothstep(0.25, 0.85, wall) * (0.55 + 0.6 * down - 0.35 * up);
@@ -144,10 +145,14 @@ void main() {
   float depth = 0.0;
   if (what.a > 0.004) {
     vec2 w = pw + vec2(0.0, still ? 0.0 : (sin(p.x * 0.42 + uTime * 1.5) + sin(p.x * 0.19 - uTime)) * 0.10);
-    float m = cubic(uMask, w).a, share = m / (m + open + 1e-4), cover = smoothstep(0.33 - aa, 0.33 + aa, share);
-    depth = cubic(uDepth, p).r * 255.0;
-    float dep = depth * 2.58, x = p.x * 2.58, y = p.y * 2.58, op = liq.a / what.a, clear = 1.0 - smoothstep(0.55, 0.95, op), t = uTime;
-    vec3 base = liq.rgb / what.a, r = base - uWater; base = mix(base, vec3(0.285, 0.665, 0.735), exp(-dot(r, r) * 28.0));
+    // stirred water (gl.js, findChurn) is torn at its edge, full of air and white
+    vec2 run = p * vec2(1.0, 0.8) - vec2(0.0, uTime * 1.6); float torn = stir > 0.01 ? noise(run * 0.35) * 0.65 + noise(run * 0.95 + 5.0) * 0.35 : 0.5;
+    float m = cubic(uMask, w).a, gap = open; if (stir > 0.01) { vec4 wide_ = soft(uMask, w / uSize, 1.25); m = mix(m, wide_.a, stir * 0.7); gap = mix(open, max(0.0, 1.0 - wide_.a - wide_.r - wide_.g - wide_.b), stir * 0.7); }      // its cells run together into sheets
+    float share = m / (m + gap + 1e-4), at_ = 0.33 + (0.5 - torn) * 0.36 * stir * step(0.02, open), cover = smoothstep(at_ - aa, at_ + aa, share);
+    depth = deep_.r * 255.0;
+    float dep = depth * 2.58, x = p.x * 2.58, y = p.y * 2.58, op = liq.a / what.a, t = uTime;
+    vec3 base = liq.rgb / what.a; { vec2 at2 = pw / uSize; vec4 melt_ = soft(uLiquid, at2, 2.4) / max(0.02, soft(uMask, at2, 2.4).a); vec3 to = 1.0 - uWater, off = melt_.rgb - uWater, off2 = base - uWater; float k = max(1.0 - smoothstep(0.35, 0.55, max(length(off - to * dot(off, to) / dot(to, to)), length(off2 - to * dot(off2, to) / dot(to, to)))), min(1.0, stir * 3.0)); base = mix(base, melt_.rgb, k); op = mix(op, melt_.a, k); }      // foam of the engine is whole cells: here it melts together
+    float clear = 1.0 - smoothstep(0.55, 0.95, op); vec3 r = base - uWater; base = mix(base, vec3(0.285, 0.665, 0.735), exp(-dot(r, r) * 28.0));
     float shade = 1.0 - min(0.62, dep / 260.0) * (0.45 + 0.55 * clear);
     base *= vec3(shade * shade, shade, 0.35 + 0.65 * shade);
     float ray = max(0.0, sin(x * 0.05 - y * 0.022 + t * 0.35) * sin(x * 0.021 - y * 0.009 - t * 0.22 + 1.0));
@@ -162,6 +167,11 @@ void main() {
     float up = clamp((cubic(uMask, w + vec2(0.0, 0.9)).a - cubic(uMask, w - vec2(0.0, 0.9)).a) * 1.3, 0.0, 1.0), rim = up * (1.0 - smoothstep(0.42, 0.98, share)) * smoothstep(0.02, 0.2, open);
     float shore = smoothstep(0.03, 0.30, soft(uMask, uv, 2.0).r) * rim; body = mix(body, vec3(0.93, 0.97, 0.95) * (0.3 + 0.7 * uDay), shore * 0.65 * smoothstep(0.35, 0.62, noise(p * vec2(1.3, 2.2) + vec2(uTime * 0.35, 0.0))));      // foam at the edge
     body += rim * vec3(0.62, 0.60, 0.56) * (0.35 + 0.65 * uDay) * (0.45 + 0.55 * clear);
+    if (stir > 0.01) {      // bubbles beaten into it: milky all through, with bright lace on top
+      float lace = smoothstep(0.42, 0.72, noise(run * 0.55 + 11.0) * 0.55 + noise(run * 1.5) * 0.45), thin = 1.0 - smoothstep(0.45, 0.95, share); vec3 white_ = vec3(0.88, 0.95, 0.97) * (sky * 0.92 + lamp * 0.6) * (0.45 + 0.55 * uDay);
+      body = mix(body, white_, stir * clear * clamp(0.05 + lace * 0.34 + thin * 0.34, 0.0, 0.75)); cover *= 1.0 - 0.30 * stir * thin;
+      c = mix(c, white_, (1.0 - cover) * stir * share * 0.35);      // fine spray around it
+    }
     c = mix(c, body, cover);
   }
 
@@ -174,9 +184,13 @@ void main() {
   // solids
   vec4 close = soft(uMask, uv, 1.5); float near = close.r + close.g;
   if (near > 0.004) {
-    vec4 own = cubic(uSolid, p), wide = soft(uSolid, uv, 2.6), round_ = soft(uMask, uv, 2.6);
-    vec3 far = wide.rgb / max(0.02, round_.r + round_.g), base = solid > 0.02 ? mix(own.rgb / solid, far, 0.5) : far;
-    float cover = smoothstep(0.36 - aa, 0.36 + aa, solid / (solid + open + what.a + hot.a + 1e-4)), glass = what.g / max(solid, 0.01), loose = solid > 0.02 ? own.a / solid : wide.a / max(0.02, round_.r);
+    vec4 own = cubic(uSolid, p), wide = soft(uSolid, uv, 2.6), round_ = soft(uMask, uv, 2.6); float body_ = solid, gap = open;
+    // stone and earth are read a little beside the place, by a rough field: edges are chipped, and where two
+    // materials meet they bite into each other in place of running together
+    float raw_ = solid > 0.02 ? own.a / solid : wide.a / max(0.02, round_.r), rough = smoothstep(0.05, 0.22, raw_) * smoothstep(1.6, 4.0, uZoom);
+    if (rough > 0.01) { vec2 q = p + rough * ((vec2(noise(p * 0.85), noise(p * 0.85 + 9.0)) - 0.5) * 1.5 + (vec2(noise(p * 2.7 + 3.0), noise(p * 2.7 + 13.0)) - 0.5) * 0.45); vec4 m = cubic(uMask, q); own = cubic(uSolid, q); body_ = m.r + m.g; gap = max(0.0, 1.0 - body_ - m.b - m.a - hot.a) + max(0.0, m.a - what.a); }
+    vec3 far = wide.rgb / max(0.02, round_.r + round_.g), near2 = body_ > 0.02 ? own.rgb / body_ : far, base = mix(near2, far, 0.5 * (1.0 - smoothstep(0.05, 0.22, length(near2 - far)) * 0.85));
+    float cover = smoothstep(0.36 - aa, 0.36 + aa, body_ / (body_ + gap + what.a + hot.a + 1e-4) + rough * (1.0 - smoothstep(0.3, 0.9, raw_)) * (noise(p * 4.3) - 0.5) * 0.11), glass = what.g / max(solid, 0.01), loose = clamp((raw_ - 0.3) / 0.7, 0.0, 1.0);
     vec2 e = vec2(1.2, 0.0) / uSize, u = vec2(0.0, 1.2) / uSize;
     float lit = (textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r) * 0.8 + (textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r) * 0.35;
     float inside = soft(uMask, uv, 3.4).r, over_ = cubic(uDepth, p).r * 255.0, deep = smoothstep(0.0, 80.0, p.y - ground);
@@ -199,9 +213,9 @@ void main() {
     }
     show *= 1.0 - earth * 0.72;
     // stone: its own colour cell by cell, small pits, crisp grain and light on the edges of its relief
-    float rock = (1.0 - loose) * (1.0 - glass) * (1.0 - brown) * smoothstep(1.6, 4.0, uZoom) * smoothstep(0.42, 0.68, inside) * (1.0 - smoothstep(0.70, 0.82, dot(base, vec3(0.35, 0.5, 0.15)))); vec4 here = texelFetch(uPix, clamp(ivec2(p), ivec2(0), ivec2(uSize) - 1), 0); if ((int(here.a * 255.0 + 0.5) & 31) == 2) rock = 0.0;
+    float rock = (1.0 - loose) * (1.0 - glass) * (1.0 - brown) * smoothstep(1.6, 4.0, uZoom) * mix(smoothstep(0.42, 0.68, inside), 0.35 + 0.65 * smoothstep(0.08, 0.35, inside), rough) * (1.0 - smoothstep(0.70, 0.82, dot(base, vec3(0.35, 0.5, 0.15)))); vec4 here = texelFetch(uPix, clamp(ivec2(p), ivec2(0), ivec2(uSize) - 1), 0); if ((int(here.a * 255.0 + 0.5) & 31) == 2) rock = 0.0;
     if (rock > 0.01) {
-      vec3 own_ = solid > 0.02 ? own.rgb / solid : base, crisp = mix(own_, far, 0.12) * (1.0 + lit * 0.62) * (1.0 - 0.38 * deep);
+      vec3 own_ = near2, crisp = mix(own_, far, 0.12) * (1.0 + lit * 0.62) * (1.0 - 0.38 * deep);
       body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 2.0), rock);
     }
     float best = -1.0, rim = 0.0; vec3 stone = body;

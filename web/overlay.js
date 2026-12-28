@@ -3,7 +3,8 @@
 // the last two states, matching animals by id. Speed, tilt and turning are eased, so nothing jumps.
 import { S, phone } from "./state.js";
 import { drawWebs, drawNests, drawCall } from "./webs.js";
-import { drawAnimal, drawBody, shine, shapeFor, WATER } from "./sprites.js";
+import { drawBody, shine, shapeFor, WATER } from "./sprites.js";
+import { order, free, alone } from "./studio.js";
 import { drawBox, drawWheel, drawPlate, drawTies } from "./things.js";
 import { stance, youngShape, drops, perch, HUNTER } from "./stance.js";
 import { act, crumbs, wave } from "./act.js";
@@ -84,14 +85,19 @@ export function makeOverlay(canvas, plants, under_) {
 
     plants.draw(g, cam, W, H, ratio, calm.matches ? 0 : seconds, light, now.info.wind || 0, still);
     drawDetail(g, now, catalog, cam, W, H, ratio, light, calm.matches ? 0 : seconds);
-    const ties = (now.info.ties || []).filter(t => t[4] !== 1 && (seen(t[0], t[1], 20) || seen(t[2], t[3], 20)));
+    // things glide between two pictures of the engine, as animals do
+    const old = new Map((before?.info.bodies || []).map(b => [b[7], b])), part = still ? 1 : f, near2 = (a, b) => Math.abs(a - b) < 14, turned = (a, b) => { const d = (b - a) % TAU; return Math.abs(d) > 2 ? b : a + d * part; };
+    const things = (now.info.bodies || []).map(b => { const o = old.get(b[7]); return o && near2(o[1], b[1]) && near2(o[2], b[2]) ? [b[0], mix(o[1], b[1], part), mix(o[2], b[2], part), b[3], turned(o[4], b[4]), ...b.slice(5)] : b; }), ends = before?.info.ties;
+    const lines = (now.info.ties || []).map((t, k) => { const o = ends?.length === now.info.ties.length ? ends[k] : null; return o && [0, 1, 2, 3].every(q => near2(o[q], t[q])) ? [...[0, 1, 2, 3].map(q => mix(o[q], t[q], part)), ...t.slice(4)] : t; });
+    const ties = lines.filter(t => t[4] !== 1 && (seen(t[0], t[1], 20) || seen(t[2], t[3], 20)));
     if (ties.length) { place(0, 0, z, z); drawTies(g, ties); }
-    for (const [kind, x, y, r, angle, hx, hy] of now.info.bodies || []) if (kind !== 9 && kind !== 10 && seen(x, y, r * 3)) {
+    for (const [kind, x, y, r, angle, hx, hy, id] of things) if (kind !== 9 && kind !== 10 && seen(x, y, r * 3)) {
       if (kind === 14 || kind === 19) { place(x, y, z, z, angle); drawPlate(g, hx, hy); continue; }
       if (hx) { place(x, y, z, z, angle); drawBox(g, kind, hx, hy, angle); continue; }
       if (kind > 10) { place(x, y, z, z, angle); drawWheel(g, kind, r, angle); continue; }
-      place(x, y, r * z, r * z, kind === 5 ? 0 : angle); drawBody(g, kind);
-      place(x, y, r * z, r * z); shine(g, kind);
+      const press = calm.matches ? null : plants.contacts.pressed("b" + id), squeeze = () => { if (press) { g.rotate(press[0]); g.scale(press[1], press[2]); g.rotate(-press[0]); } };      // an elastic ball flattens where it strikes
+      place(x, y, r * z, r * z); squeeze(); if (kind !== 5) g.rotate(angle); drawBody(g, kind);
+      place(x, y, r * z, r * z); squeeze(); shine(g, kind);
     }
 
     const webs = (now.info.webs || []).filter(w => seen((w[0] + w[2]) / 2, (w[1] + w[3]) / 2, 32)), nests = (now.info.nests || []).filter(n => seen(n[0], n[1], 6)), glow = (x, y) => light(x, y, false);
@@ -111,7 +117,6 @@ export function makeOverlay(canvas, plants, under_) {
       if (!calm.matches && !still) a.ph = (a.ph + ms / 1000 * TAU * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24)) % (TAU * 5);
       if (!seen(x, y, a.size)) continue;
       const buried = a.size < 3.5 && !a.water && !air && (a.dug || cell(x, y - a.size - 1) === 1 && cell(x, y + a.size + 1) === 1 && cell(x, y - a.size - 4) === 1), near = buried ? clamp((px - 15) / 13, 0, 1) : 1; if (near < 0.02) continue;      // small life inside the earth, and its eggs, is seen only from near
-      if (!a.pic && !a.desk && spent > 8) continue;      // first pictures are slow: a few for each frame
       const t = calm.matches ? a.seed : clock + a.seed, lit = light(x, y, a.water), narrow = Math.abs(a.face) < 0.18 ? 0.18 * (a.face < 0 ? -1 : 1) : a.face;
       if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 14) shadow(X(x), Y(y + a.floor), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * 0.5 + 5), 0, 1), ratio);
       const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
@@ -122,7 +127,7 @@ export function makeOverlay(canvas, plants, under_) {
       place(x + a.side + (bite + ax) * a.size * a.dir, y + a.sink + (bob + ay + sway) * a.size, px * (stands ? 1 : narrow) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
       const shade = buried ? 0.34 : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.own[0] * 5 | 0, px };
-      if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { a.desk = null; small(a, s, pose, a.go, px * ratio, shade); }
+      if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { small(a, s, pose, a.go, px * ratio, shade); }
       g.globalAlpha = 1; a.song = mix(a.song || 0, a.sings ? 1 : 0, ease(300)); if (a.song > 0.03 && px > 12) { place(x + a.side, y + a.sink, px * Math.sign(a.face || 1), px); drawCall(g, shape === "frog", a.song, calm.matches ? 0.6 : t, s.c2, shade, px); }
       if (a.load && s.shape === "ant" && px > 8) { const c = catalog.materials[a.load]?.color; if (c) { place(x + a.size * 0.52 * a.dir, y + a.sink - a.size * 0.04, px, px); g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 0.13, 0.1, 0.4, 0, 7); g.fill(); g.fillStyle = `rgba(14,34,58,${shade})`; g.fill(); } }
     }
@@ -140,43 +145,42 @@ export function makeOverlay(canvas, plants, under_) {
   // How many near animals are in view: with nine or more, only the largest are painted live.
   let busy = 0;
   const crowd = (cam, W, H) => { let n = 0; for (const a of animals.values()) if (a.size * cam.z > 40 && Math.abs(a.x - cam.x) * cam.z < W / 2 && Math.abs(a.y - cam.y) * cam.z < H / 2) n++; return n < 7 ? n : 9; };
-  // Painting an animal is dear. All of them together get a few ms for each picture of the page; who is not served
-  // is shown as it was last painted, and who has waited longest goes first the next time.
+  // Painting an animal is dear: painters do it apart (studio.js). An animal is shown as it was last painted until
+  // its new picture comes; one that has none yet appears with its first. Without painters all of them together get
+  // a few ms for each picture of the page.
   const ENOUGH = 1.6; let spent = 0, turn = 0;
+  const room = () => alone() ? spent < ENOUGH : free();
   const timed = f => { const t = performance.now(); f(); spent += performance.now() - t; };
-  // Near animals are painted anew again and again, each on a small canvas of its own that can be darkened alone.
+  const lay = p => g.drawImage(p, -0.75, -0.75, 1.5, 1.5);
+  // Near animals are painted anew again and again, each on a picture of its own that can be darkened alone.
   function live(a, s, pose, size, shade) {
-    const e = Math.min(900, Math.ceil(size * 1.5 / 32) * 32), d = a.desk ||= { bench: document.createElement("canvas"), at: -9 }; a.pic = null;
-    if (d.at < 0 || turn - d.at > 1 + Math.min(4, busy >> 1) && spent < ENOUGH * 1.5 || turn - d.at > 1 && spent < ENOUGH) { timed(() => anew(d, s, pose, e, shade)); d.at = turn; }
-    g.drawImage(d.bench, -0.75, -0.75, 1.5, 1.5);
+    const e = Math.min(900, Math.ceil(size * 1.5 / 32) * 32), d = a.desk ||= { bench: null, at: -9, busy: false };
+    if (!d.busy && room() && (d.at < 0 || turn - d.at > 1 + Math.min(4, busy >> 1))) {
+      d.busy = true; d.at = turn; timed(() => order({ s, pose, e, wash: KIN[pose.kin], shade }, p => { d.busy = false; if (!p) return; d.bench?.close?.(); d.bench = p.body; }));
+    }
+    if (d.bench) { a.pic = null; lay(d.bench); } else if (a.pic) kept_(a.pic, shade);
   }
-  function anew(d, s, pose, e, shade) {
-    const bench = d.bench, desk = d.desk ||= bench.getContext("2d");
-    if (bench.width !== e) bench.width = bench.height = e; else { desk.setTransform(1, 0, 0, 1, 0, 0); desk.clearRect(0, 0, e, e); }
-    const k = e / 1.5; desk.setTransform(k, 0, 0, k, e / 2, e / 2); drawAnimal(desk, s, pose);
-    { desk.setTransform(1, 0, 0, 1, 0, 0); desk.globalCompositeOperation = "source-atop"; desk.fillStyle = KIN[pose.kin]; desk.fillRect(0, 0, e, e); if (shade > 0.03) { desk.fillStyle = `rgba(${NIGHT},${shade})`; desk.fillRect(0, 0, e, e); } desk.globalCompositeOperation = "source-over"; }
-  }
-  // A light wash of colour, so that no two of a shoal look the same.
-  const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", "rgba(255,255,255,0)", "rgba(120,190,230,.13)", "rgba(255,244,220,.15)"];
+  const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", null, "rgba(120,190,230,.13)", "rgba(255,244,220,.15)"];
   // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
-  const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), NIGHT = "18,44,74", ROOM = 18e6; let kept = 0, scene = "";      // kept: pixels in all the pictures
+  const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), asked = new Set(), ROOM = 18e6; let kept = 0, scene = "";      // kept: pixels in all the pictures
   function small(a, s, pose, go, size, shade) {
     const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, steps = e > 128 ? 16 : e > 64 ? 12 : 8, phase = (pose.ph / TAU % 1) * steps | 0, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = e > 64 ? Math.round(pose.fear) : 0, glide = Math.round(pose.glide), bend = e > 128 ? Math.round(pose.bend * 3.4) / 3.4 : e > 64 ? Math.round(pose.bend * 2.4) / 2.4 : 0, kin = SHOAL.has(pose.shape) && e > 64 ? [1, 2, 3, 2, 4][pose.kin] : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
     const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear}${glide} ${lamp} ${bend} ${kin}`;
-    let p = poses.get(key);
-    if (!p && a.pic && spent > ENOUGH) p = a.pic;
-    if (!p) timed(() => {
-      if (kept > ROOM) for (const [k, o] of poses) { poses.delete(k); kept -= o.body.width ** 2 * (o.shade ? 1.25 : 1); if (kept < ROOM * 0.7) break; }
-      const c = document.createElement("canvas"); c.width = c.height = e; const k = c.getContext("2d"); k.setTransform(e / 1.5, 0, 0, e / 1.5, e / 2, e / 2); drawAnimal(k, s, { ...pose, go: pace / 2, ph: (phase + 0.5) / steps * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) });
-      if (kin !== 2) { k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-atop"; k.fillStyle = KIN[kin]; k.fillRect(0, 0, e, e); }
-      poses.set(key, p = { body: c }); kept += e * e;
-    });
-    a.pic = p;
-    g.drawImage(p.body, -0.75, -0.75, 1.5, 1.5);
-    if (shade > 0.04) {
-      if (!p.shade) { kept += p.body.width ** 2 / 4; const c = p.shade = document.createElement("canvas"); c.width = c.height = p.body.width >> 1; const k = c.getContext("2d"); k.drawImage(p.body, 0, 0, c.width, c.width); k.globalCompositeOperation = "source-in"; k.fillStyle = `rgb(${NIGHT})`; k.fillRect(0, 0, c.width, c.width); }
-      const whole = g.globalAlpha; g.globalAlpha = shade * whole; g.drawImage(p.shade, -0.75, -0.75, 1.5, 1.5); g.globalAlpha = whole;
+    const p = poses.get(key);
+    if (!p && !asked.has(key) && room()) {
+      asked.add(key); const { px, ...rest } = pose;
+      timed(() => order({ s, e, wash: kin === 2 ? null : KIN[kin], apart: true, pose: { ...rest, go: pace / 2, ph: (phase + 0.5) / steps * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) } }, p => {
+        asked.delete(key); if (!p) return;
+        if (kept > ROOM) for (const [k, o] of poses) { poses.delete(k); kept -= o.e ** 2 * 1.25; if (kept < ROOM * 0.7) break; }
+        poses.set(key, { body: p.body, dark: p.dark, e }); kept += e * e * 1.25;
+      }));
     }
+    if (p) { a.pic = p; if (a.desk && !a.desk.busy) { a.desk.bench?.close?.(); a.desk = null; } }
+    if (a.pic) kept_(a.pic, shade); else if (a.desk?.bench) lay(a.desk.bench);
+  }
+  function kept_(p, shade) {
+    lay(p.body); if (shade <= 0.04) return;
+    const whole = g.globalAlpha; g.globalAlpha = shade * whole; lay(p.dark); g.globalAlpha = whole;
   }
   let blot = null, gloom = null;
   // Dark earth around who digs, so that it reads against the brown.
@@ -286,5 +290,5 @@ export function makeOverlay(canvas, plants, under_) {
     if (tool.x != null) ring(X(tool.x), Y(tool.y), Math.max(4, tool.r * z), "rgba(234,246,244,.75)");
   }
 
-  return { setCatalog, push, draw, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
+  return { setCatalog, push, draw, get shown() { return now; }, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
 }

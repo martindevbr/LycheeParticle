@@ -1,0 +1,103 @@
+// What is seen where things meet. A contact is found by its physics: a body whose speed changes at once against
+// its way was struck, and the change is the impulse. From it follows the rest:
+//   dry ground     energy ½mv² throws grains out of loose soil (as a crater does), dust or chips from hard ground,
+//                  sparks where steel strikes stone
+//   water          Weber number ρv²r/σ: how many drops the crown has; Froude number v²/(g r): whether the hollow
+//                  closes and throws up a jet, about 1.2·√(2r/g) later; the surface itself swings (waves.js)
+//   elastic things a damped spring pressed at speed v/r, at constant volume: flat along the blow, wide across it
+// Drops and grains fly with weight and the drag of the air, bounce or burst again, and strike the water in turn.
+// Units: cells and seconds of the world (60 ticks), so all slows down with it.
+import { makeWaves } from "./waves.js";
+
+const G = 320, MOST = 420, TICK = 60, { sqrt, abs, min, max, hypot, random, sin, cos, exp, PI } = Math;
+const DENSE = [0.24, 7.8, 1.1, 0.65, 2.7, 0.02, 0.05, 0.65, 0.65, 0.9, 5], STEEL = new Set([1, 10, 15, 18, 19]);
+const SPRING = { 0: [60, 0.35, 0.08], 2: [38, 0.13, 0.22], 5: [20, 0.16, 0.30], 6: [27, 0.14, 0.24], 17: [44, 0.2, 0.14] };      // kind: how fast it swings, how soon it rests, how far it gives
+const DROP = 0, GRAIN = 1, DUST = 2, SPARK = 3, CHIP = 4;
+
+export function makeContacts() {
+  const waves = makeWaves(), soft = new Map(); let list = [], later = [], before = new Map(), pix = null, w = 0, h = 0, last = 0;
+  const at = (x, y) => { x |= 0; y |= 0; return x < 0 || y < 0 || x >= w || y >= h ? 0 : pix[(y * w + x) * 4 + 3]; }, kind = (x, y) => at(x, y) >> 5, hard = c => c === 1 || c === 6;
+  const face = x => { const s = waves.shown, k = (x | 0) * 2; return k >= 0 && s[k] > 0 ? s[k] + s[k + 1] : null; };
+  const add = (type, x, y, vx, vy, size, color, life = 3) => { if (list.length < MOST) list.push({ type, x, y, vx, vy, size, color, life, age: 0, wet: vy >= 0, turn: random() * 6 }); };
+
+  // Something of half width r enters or leaves the water at x with speed v (cells a second).
+  function enter(x, r, v, dens = 1) {
+    const y = face(x); if (y == null || v < 4) return; const we = min(60, v * v * r * min(2, 0.5 + dens) / 5200), froude = v * v / (G * r);
+    waves.knock(x, r * 0.9, min(110, v * (0.35 + 0.65 * min(1, dens)) * min(1.6, 0.35 + r * 0.16)));
+    const n = min(46, we * 1.5 + (v > 24 ? 2 : 0)) | 0;
+    for (let k = 0; k < n; k++) {      // the crown: a thin wall that leans outwards and breaks into drops, the fastest are the smallest
+      const side = k % 2 ? 1 : -1, e = random(), lean = 0.18 + 0.75 * random(), up = v * (0.35 + 0.75 * e) * min(1, 0.55 + we * 0.02); add(DROP, x + side * r * (0.8 + 0.4 * random()), y - 0.2, side * up * sin(lean), -up * cos(lean), (0.16 + 0.34 * (1 - e)) * min(1.5, 0.7 + r * 0.1));
+    }
+    if (froude > 1.2 && r > 1.4) later.push({ wait: 1.2 * sqrt(2 * r / G), x, r, v: min(150, v * 0.62 * min(1.5, sqrt(froude) * 0.6)) });
+  }
+  function jet(o) { const y = face(o.x); if (y == null) return; waves.knock(o.x, o.r * 0.55, -o.v * 0.7); for (let k = 0, n = min(12, 3 + o.r); k < n; k++) { const u = (k + 1) / n; add(DROP, o.x + (random() - 0.5) * o.r * 0.25, y - 0.3, (random() - 0.5) * 7, -o.v * (0.3 + 0.7 * u), 0.5 - 0.28 * u); } }
+
+  // Struck at x, y; n points out of the ground, v is the lost speed, side the speed along the ground.
+  function strike(x, y, nx, ny, v, side, r, dens, steel) {
+    const i = ((y | 0) * w + (x | 0)) * 4, a = pix[i + 3], c = a >> 5, color = [pix[i], pix[i + 1], pix[i + 2]], energy = 0.5 * min(6, dens) * r * r * v * v / 5000; if (energy < 0.05) return;
+    const throwOut = (type, n, push, size, life) => { for (let k = 0; k < n; k++) { const out = (random() * 2 - 1), rise = push * (0.35 + 0.65 * random() ** 2), tx = -ny, ty = nx, flat = out * rise * 0.85 + side * 0.25, m = 0.82 + random() * 0.36; add(type, x + tx * out * r * 0.7 + nx * 0.6, y + ty * out * r * 0.7 + ny * 0.6, tx * flat + nx * rise, ty * flat + ny * rise, size * (0.6 + random() * 0.8), color.map(q => min(255, q * m) | 0), life); } };
+    if (c === 5) return throwOut(CHIP, min(10, 1 + sqrt(energy)), v * 0.35, 0.4, 1.4);
+    if (c === 1 && (a & 31) === 1) { throwOut(GRAIN, min(34, 2 + sqrt(energy) * 2.6), v * 0.55, 0.36, 2.2); throwOut(DUST, min(9, sqrt(energy)), v * 0.10, 1.3, 1.3); return; }
+    if (c === 1) { throwOut(DUST, min(7, sqrt(energy) * 0.8), v * 0.09, 1.1, 1.1); if (energy > 5) throwOut(GRAIN, min(9, sqrt(energy) * 0.7), v * 0.5, 0.24, 1.4); }
+    if (steel && v > 45 && c === 1) for (let k = 0, n = min(16, v * 0.12); k < n; k++) { const out = random() * 2 - 1, u = v * (0.5 + random()); add(SPARK, x, y - 0.3, out * u + side * 0.4, -abs(1 - abs(out)) * u * 0.9, 0.13, null, 0.25 + random() * 0.3); }
+  }
+
+  function move(id, x, y, r, dens, spring, steel, ticks, soft_) {
+    const old = before.get(id), vx = old ? (x - old.x) / ticks * TICK : 0, vy = old ? (y - old.y) / ticks * TICK : 0, o = { x, y, vx, vy, side: 0, wait: max(0, (old?.wait || 0) - ticks) }; if (old && hypot(x - old.x, y - old.y) > 14 + 3 * ticks) { return o; }
+    const top = face(x); if (top != null) { const d = (y - top) / max(0.5, r); o.side = d > 0 ? 1 : -1; const v = hypot(vx, vy); if (old?.side && old.side !== o.side && abs(vy) > 3) { enter(x, r * (soft_ ? 0.7 : 0.9), max(abs(old.vy), abs(vy)) * (soft_ ? 0.7 : 1) * (o.side < 0 ? 0.6 : 1), dens); o.wait = 10; } else if (old && abs(d) < 0.9 && v > 2.5 && !o.wait) { waves.knock(x + Math.sign(vx) * r * 0.6, r * 0.5, min(9, v * 0.16)); o.wait = 5; } }
+    if (!old || !old.known) { o.known = !!old; return o; } o.known = true;
+    const dx = vx - old.vx, dy = vy - old.vy - (soft_ ? 0 : G * ticks / TICK), lost = hypot(dx, dy), was = hypot(old.vx, old.vy); if (lost < 16 || was < 14 || dx * old.vx + dy * old.vy > -0.3 * lost * was || o.wait > 8) return o;
+    const nx = dx / lost, ny = dy / lost; for (let d = r * 0.4; d < r + 3.5; d += 0.5) { const X = x - nx * d, Y = y - ny * d; if (kind(X, Y) === 2) break; if (hard(kind(X, Y)) || kind(X, Y) === 5) { later.push({ wait: ticks / TICK, go: () => strike(X, Y, nx, ny, lost * 0.75, old.vx * -ny + old.vy * nx, r, dens, steel) }); break; } }
+    if (spring) { const p = soft.get(id) || { s: 0, v: 0, spring }; p.nx = nx; p.ny = ny; soft.set(id, p); later.push({ wait: ticks / TICK, go: () => { p.v += min(11, lost / r * 0.6); } }); }      // seen when the picture gets there
+    return o;
+  }
+
+  function push(f, out, surface, landed) {
+    if (f.w !== w || f.h !== h) { list = []; later = []; before.clear(); soft.clear(); w = f.w; h = f.h; } pix = out; waves.push(surface); const ticks = f.steps ?? 1; if (!ticks) return;
+    if (!waves.alive) waves.step(last, surface);
+    const now = new Map();
+    for (const [id, , x, y, , size, state] of f.info.animals || []) if (state !== 5 && size > 3) now.set(id, move(id, x, y, size * 0.32, 0.9, null, false, ticks, true));
+    for (const b of f.info.bodies || []) if (b[0] !== 9 && b[0] !== 10) { const id = "b" + b[7]; now.set(id, move(id, b[1], b[2], b[5] ? max(b[6], b[5] * 0.6) : b[3], DENSE[b[0]] ?? 0.8, SPRING[b[0]], STEEL.has(b[0]), ticks, false)); }
+    before = now; for (const id of soft.keys()) if (!now.has(id)) soft.delete(id);
+    // drops of the engine that came down since the last picture
+    let n = 0; for (const o of landed) { if (n++ > 40) break; let y = o.y | 0; for (const end = y + 9; y < end && kind(o.x, y) !== 2 && !hard(kind(o.x, y)); y++); const c = kind(o.x, y), v = min(110, max(20, o.vy * TICK)); if (c === 2) { const top = face(o.x); if (top != null && abs(top - y) < 4) { waves.knock(o.x, 1.2, v * 0.16); burst(o.x, top, v * 0.42, 3, 0.18); } } else if (hard(c)) burst(o.x, y, v * 0.38, 4, 0.16); }
+  }
+  function burst(x, y, v, n, size) { for (let k = 0; k < n; k++) add(DROP, x, y - 0.3, (random() * 2 - 1) * v, -v * (0.4 + random() * 0.7), size * (0.6 + random() * 0.8), null, 0.9); }
+
+  function step(t, surface) {
+    const dt = max(0, min(0.06, t - last)); last = t; if (!pix) return 0;
+    for (const [id, p] of soft) { const [turn, rest, most] = p.spring; for (let k = 0; k < 4; k++) { p.v -= (turn * turn * p.s + 2 * rest * turn * p.v) * dt / 4; p.s = max(-most * 0.6, min(most, p.s + p.v * dt / 4)); } if (p.v || p.s) p.on = true; if (p.on && abs(p.s) < 0.004 && abs(p.v) < 0.1) soft.delete(id); }
+    later = later.filter(o => { if ((o.wait -= dt) > 0) return true; if (o.go) o.go(); else jet(o); return false; });
+    if (dt) list = list.filter(o => fly(o, dt));
+    return surface.length === w * 2 ? waves.step(t, surface) : 0;
+  }
+  function fly(o, dt) {
+    if ((o.age += dt) > o.life) return false; if (o.rest) return true;
+    if (o.type === DUST) { const k = exp(-dt * 3.2); o.vx *= k; o.vy = o.vy * k - 1.2 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.size += dt * 1.6; return true; }
+    const drag = min(0.5, hypot(o.vx, o.vy) * dt * (o.type === CHIP ? 0.06 : 0.0022 / max(0.1, o.size))); o.vx -= o.vx * drag; o.vy += (o.type === CHIP ? G * 0.25 : G) * dt - o.vy * drag;
+    const X = o.x + o.vx * dt, Y = o.y + o.vy * dt; if (X < 0 || X >= w || Y >= h) return false; const top = o.vy > 0 ? face(X) : null;
+    if (top != null && Y >= top && o.y < top + 1.5) { waves.knock(X, 1, min(14, o.vy * o.size * 0.22)); return false; }
+    const c = kind(X, Y); if (c === 2 && o.vy > 0 && o.age > 0.08) return false;
+    if (hard(c)) {
+      const from = kind(X, o.y), wall = hard(from) && !hard(kind(o.x, Y));
+      if (o.type === DROP) { if (o.size > 0.2 && hypot(o.vx, o.vy) > 30) burst(o.x, o.y, abs(o.vy) * 0.3, 2, o.size * 0.5); return false; }
+      if (wall) o.vx *= -0.35; else { if (abs(o.vy) < 14) { o.rest = true; o.life = min(o.life, o.age + 0.6); } o.vy *= o.type === SPARK ? -0.45 : -0.28; o.vx *= 0.6; } return true;
+    }
+    o.x = X; o.y = Y; return true;
+  }
+
+  function draw(g, z, light) {
+    if (!list.length || z < 2) return; g.globalAlpha = 1; g.lineCap = "round";
+    for (const o of list) {
+      const l = o.type === SPARK ? null : light(o.x, o.y, false), k = l ? min(1.05, 0.3 + (l[0] + l[1] + l[2]) / 3 * 0.75) : 1, fade = min(1, (o.life - o.age) / o.life * 2.5), v = hypot(o.vx, o.vy);
+      if (o.type === DUST) { const u = o.age / o.life; const c = o.color.map(q => (q * 0.6 + 80) * k | 0), a = 0.42 * (1 - u) ** 1.4 * min(1, o.age * 12), R = o.size * 1.7, f = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, R); f.addColorStop(0, `rgba(${c},${a})`); f.addColorStop(0.45, `rgba(${c},${a * 0.5})`); f.addColorStop(1, `rgba(${c},0)`); g.fillStyle = f; g.beginPath(); g.arc(o.x, o.y, R, 0, 7); g.fill(); continue; }
+      if (o.type === SPARK) { const u = o.age / o.life; g.strokeStyle = `rgba(255,${235 - 130 * u | 0},${170 - 150 * u | 0},${1 - u * u})`; g.lineWidth = max(1 / z, o.size); g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * 0.014, o.y - o.vy * 0.014); g.stroke(); continue; }
+      const size = max(0.6 / z, o.size);
+      if (o.type === DROP) { const long = min(3, 1 + v * 0.014), a = Math.atan2(o.vy, o.vx); g.fillStyle = `rgba(${[186, 222, 236].map(q => q * k | 0)},${0.82 * fade})`; g.beginPath(); g.ellipse(o.x, o.y, size * long, size / sqrt(long), a, 0, 7); g.fill(); if (size * z > 1.6) { g.fillStyle = `rgba(255,255,255,${0.85 * k * fade})`; g.beginPath(); g.arc(o.x - size * 0.25, o.y - size * 0.3, size * 0.28, 0, 7); g.fill(); } continue; }
+      g.fillStyle = `rgba(${o.color.map(q => q * k | 0)},${fade})`; g.beginPath(); if (o.type === CHIP) g.ellipse(o.x, o.y, size, size * (0.25 + 0.5 * abs(sin(o.age * 9 + o.turn))), o.turn + o.age * 5, 0, 7); else g.arc(o.x, o.y, size, 0, 7); g.fill();
+    }
+  }
+  // How a thing is pressed now: [direction of the blow, scale along it, scale across it], null when it has its own shape.
+  const pressed = id => { const p = soft.get(id); if (!p) return null; const k = 1 - p.s; return [Math.atan2(p.ny, p.nx), k, 1 / k]; };
+  return { push, step, draw, pressed, get surface() { return waves.shown; } };
+}

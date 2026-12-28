@@ -47,8 +47,10 @@ link.oncatalog = c => {
   const wanted = query.get("scene"), scene = c.scenes.find(s => s.key === wanted) || c.scenes.find(s => s.key === "aquario") || c.scenes[0];
   openScene(scene ? scene.key : "aquario");
 };
+let worn = [];
 link.onframe = (f, now) => {
   const size = f.w !== S.world.w || f.h !== S.world.h;
+  if (S.frame) worn.push(S.frame);
   S.world = { w: f.w, h: f.h }; S.info = f.info; S.frame = f;
   renderer.upload(dress(f));
   // below 1x the whole picture runs on a slower clock, so that what moves glides from tick to tick
@@ -60,6 +62,8 @@ link.onframe = (f, now) => {
   if (f.info.probe) { card(f.info.probe); }
   probed(f.info.probe);
   if (frames++ % 20 === 0) drawMap();
+  // Buffers that nobody looks at any more go back to the engine, which fills them again: no garbage.
+  worn = worn.filter(o => { if (o === overlay.shown || o === plants.reading) return true; link.back(o); return false; });
 };
 link.onsave = saved;
 link.collect = collect;
@@ -86,7 +90,7 @@ function placeCard() {
 // ---- the map ----
 
 const small = document.createElement("canvas"); let image;
-function shapeMap() { const k = S.world.w > 700 ? 4 : 2; small.width = S.world.w / k; small.height = S.world.h / k; image = small.getContext("2d").createImageData(small.width, small.height); map.width = 416; map.height = Math.round(416 * S.world.h / S.world.w); }
+function shapeMap() { const k = S.world.w > 700 ? 4 : 2; small.width = S.world.w / k; small.height = S.world.h / k; image = small.getContext("2d", { willReadFrequently: true }).createImageData(small.width, small.height); map.width = 416; map.height = Math.round(416 * S.world.h / S.world.w); }
 function drawMap() {
   const f = S.frame, k = f.w / small.width, d = image.data, day = 0.35 + 0.65 * f.info.day;
   for (let y = 0, o = 0; y < small.height; y++) for (let x = 0; x < small.width; x++, o += 4) {
@@ -123,7 +127,7 @@ on("photo", () => {
 function paint(now) {
   if (slender !== S.cam.z > 3.4) { slender = !slender; renderer.upload(dress(S.frame)); }
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
-  renderer.setLand(S.scene); renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors());
+  const high = plants.step(t); renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene); renderer.draw(S.cam, cells.width / S.box.w, t, overlay.flash, indoors());
   overlay.draw(S.cam, over.width / S.box.w, clock, t, { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null }, link.paused);
 }
 // The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again

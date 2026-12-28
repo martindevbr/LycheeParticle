@@ -1,0 +1,33 @@
+// The open surface of water as a line that swings: one height for each column over the level that plants.js found.
+//   h'' = c² h_xx + a h_xxxx - damping,   c² = g · depth (up to a limit)
+// The second term makes short waves run slower than long ones, so one knock becomes a train of rings that
+// opens out, as in deep water. Waves run through each other and come back from walls. Nothing here changes the
+// engine: shader and drops only read `shown`.
+const STEP = 1 / 120, SPEED2 = 620, SPREAD = 0.11, MOST = 3.2;
+
+export function makeWaves() {
+  let w = 0, h = new Float32Array(0), v = h, shown = h, curve = h, owed = 0, last = 0, alive = false;
+
+  // The surface of plants.js: [row laid flat or -99, difference to the line] of each column.
+  function push(surface) { if (surface.length !== w * 2) { w = surface.length / 2; h = new Float32Array(w); v = new Float32Array(w); curve = new Float32Array(w); shown = new Float32Array(w * 2); alive = false; } }
+  const open = (s, a, b) => s[b * 2] > 0 && Math.abs(s[a * 2] + s[a * 2 + 1] - s[b * 2] - s[b * 2 + 1]) < 4;
+
+  // A knock from above: pushed down over `wide` cells and up beside it, so that no water is made or lost.
+  function knock(x, wide, speed) {
+    const R = Math.max(1.2, wide), a = Math.max(0, Math.floor(x - R * 4)), b = Math.min(w - 1, Math.ceil(x + R * 4)); let sum = 0; if (b < a) return;
+    for (let k = a; k <= b; k++) { const u = (k + 0.5 - x) / R; sum += (1 - u * u) * Math.exp(-u * u / 2); }
+    for (let k = a; k <= b; k++) { const u = (k + 0.5 - x) / R; v[k] += speed * ((1 - u * u) * Math.exp(-u * u / 2) - sum / (b - a + 1)); } alive = true;
+  }
+
+  function step(t, s) {
+    owed = Math.min(0.08, owed + Math.max(0, t - last)); last = t; if (!w || s.length !== w * 2) return 0; let top = 0;
+    if (alive) for (; owed >= STEP; owed -= STEP) {
+      for (let x = 0; x < w; x++) { if (s[x * 2] <= 0) { curve[x] = h[x] = v[x] = 0; continue; } const l = x && open(s, x, x - 1) ? h[x - 1] : h[x], r = x < w - 1 && open(s, x, x + 1) ? h[x + 1] : h[x]; curve[x] = l + r - 2 * h[x]; }
+      for (let x = 0; x < w; x++) { if (s[x * 2] <= 0) continue; const l = x && s[x * 2 - 2] > 0 ? curve[x - 1] : curve[x], r = x < w - 1 && s[x * 2 + 2] > 0 ? curve[x + 1] : curve[x], fourth = l + r - 2 * curve[x]; v[x] = (v[x] + SPEED2 * STEP * (curve[x] + SPREAD * fourth)) * 0.9935 + curve[x] * 0.06; }
+      for (let x = 0; x < w; x++) h[x] = Math.max(-MOST, Math.min(MOST, h[x] + v[x] * STEP));
+    } else owed = 0;
+    for (let x = 0; x < w; x++) { shown[x * 2] = s[x * 2]; shown[x * 2 + 1] = s[x * 2 + 1] + h[x]; top = Math.max(top, Math.abs(h[x]), Math.abs(v[x]) * 0.02); }
+    if (top < 0.004) { h.fill(0); v.fill(0); alive = false; } return top;
+  }
+  return { push, knock, step, get shown() { return shown; }, get alive() { return alive; } };
+}

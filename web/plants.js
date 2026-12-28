@@ -10,21 +10,21 @@ import { makeCorals } from "./corals.js";
 import { makeTrunks } from "./trunks.js";
 import { makeFirs } from "./firs.js";
 import { makePalms } from "./palms.js";
-import { makeSplashes } from "./splash.js";
+import { makeContacts } from "./contact.js";
 
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.createPattern(leafSkin(), "repeat"); p.setTransform(new DOMMatrix().scale(1 / 240)); skins.set(g, p); } return skins.get(g); };
 export function makePlants() {
-  const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), splashes = makeSplashes();
+  const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), contacts = makeContacts();
   const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), FLOWER = 191;      // leaf, extra 31
   let blossoms = [], leafy = [], blade_ = new Uint8Array(0), dust = [], litter = [], lastPix = null, who = new Int16Array(0), list = [], turf = [], hide = [], old = new Map(), count = 0, drawn = 0, w = 0, h = 0, out = null;
 
   // The search for the plants is long. It runs in slices on one frame, with lists of its apart, and what is shown
   // stays the last complete result; only a new world or a new nearness of the camera is read at once.
   const take = () => ({ blossoms, leafy, blade_, dust, litter, who, list, turf, hide }), give = s => { ({ blossoms, leafy, blade_, dust, litter, who, list, turf, hide } = s); };
-  let work = null, apart = null, until = 0; const late = () => performance.now() > until;
-  function begin(f) { work = read(f); apart = take(); apart.who = new Int16Array(f.w * f.h); }
-  function go(ms) { const shown = take(); give(apart); until = performance.now() + ms; const end = work.next().done; if (end) { work = apart = null; } else { apart = take(); give(shown); } return end; }
+  let work = null, apart = null, reading = null, until = 0; const late = () => performance.now() > until;
+  function begin(f) { reading = f; work = read(f); apart = take(); apart.who = new Int16Array(f.w * f.h); }
+  function go(ms) { const shown = take(); give(apart); until = performance.now() + ms; const end = work.next().done; if (end) { work = apart = reading = null; } else { apart = take(); give(shown); } return end; }
   function readNow(f) { work = null; begin(f); while (!go(1e9)); }
 
   function* read(f) {
@@ -181,25 +181,28 @@ export function makePlants() {
       if (!to) { let a = 0, b = 0; for (let d = 1; d < 6; d++) { if (!a && raw[i - d] >>> 29 === 1) a = raw[i - d]; if (!b && raw[i + d] >>> 29 === 1) b = raw[i + d]; } if (a && b) to = a; } all[i] = to; }      // a stem in front of a wall leaves the wall
     for (const i of dust) if (raw[i] >>> 29 === 1) all[i] = raw[i - 1] >>> 29 === 2 ? raw[i - 1] : raw[i + 1] >>> 29 === 2 ? raw[i + 1] : 0;
     for (let k = 0; k < leafy.length; k += 2) { const i = leafy[k], v = raw[leafy[k + 1]]; if (raw[i] >>> 29 === 5) all[i] = leafy[k + 1] && v >>> 29 === 5 ? v : 0; }
-    corals.strip(all, raw); firs.strip(all, raw); palms.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); splashes.push(f, surface); ambient.push(f, out, surface, drops);
+    corals.strip(all, raw); firs.strip(all, raw); palms.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); ambient.push(f, out, surface, drops); contacts.push(f, out, surface, ambient.landed);
     return out;
   }
 
   // Small pockets of gas inside a liquid become round bubbles for draw(); the liquid closes over their cells.
   const drops = [];
   let air = [], trace = [], near = null;
+  const free = (all, i) => { const k = all[i] >>> 29; return k === 0 || k === 3; };
   function bubbles(all, raw) {
-    drops.length = 0; const found = [], n = raw.length - 3 * w, liquid = i => all[i] >>> 29 === 2;
-    for (let i = 3 * w, wet = -9; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
-      const c = all[i] >>> 29; if ((all[i] >>> 25 === 16) && (all[i] & 255) > 160 && (all[i] >>> 16 & 255) > 160 && drops.length < 900) { const free = d => { const k = all[i + d] >>> 29; return k === 0 || k === 3; }; if (free(-1) && free(1) && free(w) && free(-w) && free(2 * w)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, all[i]); all[i] = 0; continue; } }      // a lone grain of snow in the air is a flake
+    drops.length = 0; const found = [], n = raw.length - 3 * w;
+    // Most cells are air or earth far from any water: they cost one look. before: class of the cell to the left
+    for (let i = 3 * w, wet = -9, before = 1; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
+      const v = all[i], c = v >>> 29, open = before === 0 || before === 3; before = c;
+      if (c !== 2 && i - wet > 2 && (c !== 1 || !open)) continue;
+      if (c === 1 && open && v >>> 25 === 16 && (v & 255) > 160 && (v >>> 16 & 255) > 160 && drops.length < 900 && free(all, i + 1) && free(all, i + w) && free(all, i - w) && free(all, i + 2 * w)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, v); all[i] = before = 0; continue; }      // a lone grain of snow in the air is a flake
       if (c === 2) {      // a drop alone in the air is drawn as a streak by ambient.js
-        if (wet !== i - 1 && all[i + 1] >>> 29 !== 2 && drops.length < 900) { const over = all[i - w] >>> 29, under = all[i + w] >>> 29; if ((over === 0 || over === 3) && (under === 0 || under === 3)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, all[i]); all[i] = 0; continue; } }
+        if (wet !== i - 1 && all[i + 1] >>> 29 !== 2 && drops.length < 900 && free(all, i - w) && free(all, i + w)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, v); all[i] = before = 0; continue; }
         wet = i; continue;
       }
       if (i - wet > 2) continue; const own = raw[i] >>> 29; if (own !== 0 && own !== 3) continue;
-      const a = i - wet;
-      const up = liquid(i - w) || liquid(i - 2 * w) || liquid(i - 3 * w); if (!up || !(liquid(i + 1) || liquid(i + 2))) continue;
-      found.push([i % w + 0.5, (i / w | 0) + 0.5]); all[i] = all[i - a]; wet = i;
+      const up = all[i - w] >>> 29 === 2 || all[i - 2 * w] >>> 29 === 2 || all[i - 3 * w] >>> 29 === 2; if (!up || !(all[i + 1] >>> 29 === 2 || all[i + 2] >>> 29 === 2)) continue;
+      found.push([i % w + 0.5, (i / w | 0) + 0.5]); all[i] = all[wet]; wet = i; before = 2;
     }
     // The engine lets a bubble cross the water in a few ticks. Each one is shown at the pace the eye
     // expects: it starts where the gas was first seen and rises by itself (drawAir) up to the surface.
@@ -359,8 +362,8 @@ export function makePlants() {
       g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(layer, 0, 0);
     }
     const z = cam.z; g.setTransform(ratio * z, 0, 0, ratio * z, ratio * (W / 2 - cam.x * z), ratio * (H / 2 - cam.y * z));
-    drawAir(g, cam, z, cam.x - W / 2 / z, cam.x + W / 2 / z, cam.y - H / 2 / z, cam.y + H / 2 / z, t, light, still); splashes.draw(g, surface, t, z, light);
-    ambient.draw(g, { left: cam.x - W / 2 / z, right: cam.x + W / 2 / z, top: cam.y - H / 2 / z, bottom: cam.y + H / 2 / z, z }, t, light, still, surface, turf);
+    drawAir(g, cam, z, cam.x - W / 2 / z, cam.x + W / 2 / z, cam.y - H / 2 / z, cam.y + H / 2 / z, t, light, still); contacts.draw(g, z, light);
+    ambient.draw(g, { left: cam.x - W / 2 / z, right: cam.x + W / 2 / z, top: cam.y - H / 2 / z, bottom: cam.y + H / 2 / z, z }, t, light, still, contacts.surface.length ? contacts.surface : surface, turf);
   }
   function paintAll(g, cam, W, H, ratio, t, light, breeze, still) {
     if (!list.length && !turf.length && !blossoms.length && !litter.length && !corals.size && !firs.size && !palms.size) return;
@@ -415,5 +418,5 @@ export function makePlants() {
     }
   }
   const clampLean = v => Math.max(-0.5, Math.min(0.5, v));
-  return { strip, draw, corals, trunks, firs, palms, ambient, get list() { return list; }, get surface() { return surface; }, get size() { return list.length; } };
+  return { strip, draw, corals, trunks, firs, palms, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
 }
