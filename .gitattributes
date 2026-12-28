@@ -1,0 +1,5 @@
+# The data tables are read line by line: the same line ends on every system.
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.wasm binary
