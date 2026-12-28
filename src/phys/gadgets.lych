@@ -1,6 +1,7 @@
 // Components that act on their surroundings. gadget_cell is called when chemistry visits the cell,
 // gadget_act when a pulse of current reaches it. Sensors, gates and generators are in electric.lych.
 import "../core/world.lych"
+import "fly.lych"
 
 const REACH = 3         // chunks around a component that acts on water, light or air
 
@@ -139,11 +140,41 @@ fn _pump(s World, i int) {
 		return
 	}
 	if s.ph[to] != GAS { return }
-	for side in [1, -1] { if s.ph[to + side] == GAS {
-		_lift(s, from, to + side)
-		return
-	} }
-	_lift(s, from, to)
+	// Out of a free mouth it spouts: the longer the column of pumps, the higher.
+	k := (from - to) / s.w - 1
+	up := min(1.8, 0.5 + float(k) * 0.08)
+	at := to
+	for side in [1, -1] { if at == to && s.ph[to + side] == GAS { at = to + side } }
+	_lift(s, from, at)
+	fly_ready(s)
+	throw_cell(s, at, float(at - to) * 0.12, -up)
+}
+
+// What a fan blows at, up to BLAST cells over it: loose grains and drops are thrown up, the light ones
+// highest, small flames go out, and what is hot cools in the draught.
+const BLAST = 22
+
+fn fan_blast(s World, i int) {
+	fly_ready(s)
+	for k in 1..BLAST {
+		j := i - k * s.w
+		if j < s.w * 2 || s.ph[j] == RIGID && s.m[j] != M_VENTILADOR {
+			if j >= s.w * 2 && s.t[j] > 60.0 { s.t[j] = s.t[j] - (s.t[j] - 40.0) * 0.01 }
+			return
+		}
+		if s.m[j] == M_VENTILADOR { return }
+		force := 1.0 - float(k) / float(BLAST)
+		if s.ph[j] == GAS {
+			if s.m[j] == M_FOGO && rndf(s) < force * 0.3 {
+				clear(s, j)
+				s.t[j] = min(s.t[j], 200.0)
+			}
+			continue
+		}
+		v := 3.2 * force / (0.7 + s.mats.dens[s.m[j]] * 0.6)
+		if v > 0.3 && !throw_cell(s, j, between(s, -0.35, 0.35), -v) { return }
+		if s.ph[j] == LIQUID { return }
+	}
 }
 
 fn _lift(s World, from int, to int) {
@@ -166,12 +197,32 @@ fn _carry(s World, i int, d int) {
 	wake(s, i)
 	if s.ph[j] == POWDER || s.ph[j] == LIQUID {
 		k := j + d
-		if s.ph[k] == GAS || (s.ph[j] == POWDER && s.ph[k] == LIQUID) { swap_cells(s, j, k) }
+		if s.ph[k] == GAS || (s.ph[j] == POWDER && s.ph[k] == LIQUID) {
+			swap_cells(s, j, k)
+			wake(s, k)
+			// At the end of the belt it flies on with the speed that it has.
+			if s.ph[k + s.w] == GAS && s.ph[k] != GAS {
+				fly_ready(s)
+				throw_cell(s, k, float(d) * 0.9, 0.0)
+			}
+		}
+	}
+	// A heap rides along, its upper grains a little behind.
+	for up in 1..4 {
+		a := j - up * s.w
+		if a < s.w * 2 || s.ph[a] != POWDER { break }
+		if rnd(s) % (up + 1) == 0 && s.ph[a + d] == GAS {
+			swap_cells(s, a, a + d)
+			wake(s, a)
+		}
 	}
 	for a in s.animals { if abs(a.y - float(j / s.w)) < 4.0 && abs(a.x - float(i % s.w)) < 0.6 { a.x = clampf(a.x + float(d) * 0.4, 2.0, float(s.w - 3)) } }
 	// Bodies are carried by its grip (solid.lych); one that sleeps has to notice that it runs.
 	for b in s.bodies { if b.still > 0 && abs(b.x - float(i % s.w)) < b.r + 1.0 && abs(b.y - float(i / s.w)) < b.r + 1.5 { b.still = 0 } }
 }
+
+const CURIE_IRON = 770.0      // hotter iron is not drawn, a hotter magnet of neodymium does not draw
+const CURIE_MAGNET = 312.0
 
 fn _magnetic(id int) bool { return id == 26 || id == 27 || id == 28 || id == M_MAGNETITA || id == M_ACO }
 
@@ -182,6 +233,10 @@ fn _stuck(s World, j int) bool { return s.ax[j] == STUCK && s.ph[j] == RIGID && 
 // Loose iron within five cells jumps to the magnet and sticks, firm, to it and to what sticks already;
 // within ten cells it creeps nearer.
 fn _attract(s World, i int) {
+	if s.t[i] > CURIE_MAGNET {
+		_let_go(s, i)
+		return
+	}
 	bare := false
 	for k in 0..4 { if s.m[near4(s, i, k)] != M_IMA { bare = true } }
 	if !bare { return }
@@ -190,7 +245,7 @@ fn _attract(s World, i int) {
 	for q in 0..6 { _creep(s, i, x + rnd(s) % 21 - 10, y + rnd(s) % 21 - 10) }
 	for yy in max(1, y - 5)..min(s.h - 1, y + 6) { for xx in max(1, x - 5)..min(s.w - 1, x + 6) {
 		j := yy * s.w + xx
-		if s.ph[j] == POWDER && _magnetic(s.m[j]) { _snatch(s, i, j) }
+		if s.ph[j] == POWDER && _magnetic(s.m[j]) && s.t[j] < CURIE_IRON { _snatch(s, i, j) }
 	} }
 	for b in s.bodies { if b.mat == M_ACO && !b.pin {
 		dx := float(x) + 0.5 - b.x
@@ -251,12 +306,20 @@ fn _free_way(s World, a int, b int) bool {
 fn _creep(s World, i int, x int, y int) {
 	if !inside(s, x, y) { return }
 	j := y * s.w + x
-	if s.ph[j] == RIGID || s.ph[j] == GAS || !_magnetic(s.m[j]) { return }
+	if s.ph[j] == RIGID || s.ph[j] == GAS || !_magnetic(s.m[j]) || s.t[j] > CURIE_IRON { return }
 	k := j + clampi(i / s.w - y, -1, 1) * s.w + clampi(i % s.w - x, -1, 1)
 	if s.ph[k] != GAS && s.ph[k] != LIQUID { return }
 	swap_cells(s, j, k)
 	wake(s, j)
 	wake(s, k)
+	// In the air it flies to the magnet, faster the nearer it is.
+	if s.ph[k + s.w] == GAS || s.ph[k - s.w] == GAS {
+		dx := float(i % s.w - k % s.w)
+		dy := float(i / s.w - k / s.w)
+		pull := 14.0 / (dx * dx + dy * dy + 6.0)
+		fly_ready(s)
+		throw_cell(s, k, clampf(dx * pull, -2.0, 2.0), clampf(dy * pull - 0.25, -2.0, 2.0))
+	}
 }
 
 // An electromagnet without current drops what it held.
@@ -279,6 +342,13 @@ fn _sprinkle(s World, i int) {
 	while y < s.h - 2 && inside(s, x, y) && (s.ph[y * s.w + x] == GAS || (s.m[y * s.w + x] > M_RAIZ && s.m[y * s.w + x] <= M_MUSGO)) { y += 1 }
 	if !inside(s, x, y) { return }
 	j := y * s.w + x
+	// Real drops where something is dry or burns; ground that is wet gets none, so nothing is flooded.
+	dry := (s.m[j] == M_TERRA || s.m[j] == M_HUMUS) && s.ax[j] < 20 || s.m[j] == M_FOGO || s.t[j] > 90.0
+	if dry && rnd(s) & 3 == 0 && s.m[i + s.w] == M_AR {
+		put(s, i + s.w, M_AGUA, 18.0)
+		fly_ready(s)
+		throw_cell(s, i + s.w, float(x - i % s.w) * 0.09, -0.5)
+	}
 	if s.m[j] == M_TERRA || s.m[j] == M_HUMUS { s.ax[j] = max(s.ax[j], 50) }
 	s.hum[chunk_of(s, i)] = min(3.0, s.hum[chunk_of(s, i)] + 0.004)
 	if s.t[i] > 40.0 { s.t[i] = s.t[i] - 4.0 }
@@ -344,6 +414,34 @@ test "a filter cleans, a pump lifts" {
 	for y in 20..31 { put(s, y * 64 + 40, M_BOMBA, 20.0) }
 	gadget_cell(s, 24 * 64 + 40, M_BOMBA)
 	assert s.m[19 * 64 + 41] == M_AGUA
+}
+
+test "a hot magnet and red-hot iron do not hold on to each other" {
+	for hot in 0..3 {
+		s := world_new(64, 64, 3)
+		put(s, 30 * 64 + 30, M_IMA, 20.0)
+		put(s, 30 * 64 + 34, 26, 20.0)
+		s.ph[30 * 64 + 34] = POWDER
+		if hot == 1 { s.t[30 * 64 + 30] = 400.0 }
+		if hot == 2 { s.t[30 * 64 + 34] = 900.0 }
+		for k in 0..500 { gadget_cell(s, 30 * 64 + 30, M_IMA) }
+		assert (s.m[30 * 64 + 34] == M_AR) == (hot == 0)
+	}
+}
+
+test "a fan throws light grains higher than heavy ones, and puts out a flame" {
+	s := world_new(64, 64, 3)
+	i := 50 * 64 + 20
+	put(s, i, M_VENTILADOR, 20.0)
+	put(s, i - 64 * 3, M_SERRAGEM, 20.0)
+	fan_blast(s, i)
+	light := s.vel[i - 64 * 3]
+	put(s, i - 64 * 3, M_AREIA, 20.0)
+	fan_blast(s, i)
+	assert light < s.vel[i - 64 * 3] && s.vel[i - 64 * 3] < 0
+	put(s, i - 64, M_FOGO, 900.0)
+	for k in 0..60 { fan_blast(s, i) }
+	assert s.m[i - 64] == M_AR
 }
 
 test "a magnet collects iron and leaves copper" {

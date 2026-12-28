@@ -77,6 +77,7 @@ fn _act(s World, i int) {
 			s.vy[c - s.cw] = clampf(s.vy[c - s.cw] - 0.8, -5.0, 8.0)
 			s.vy[c - s.cw * 2] = clampf(s.vy[c - s.cw * 2] - 0.4, -5.0, 8.0)
 		}
+		fan_blast(s, i)
 		wake(s, i)
 	}
 	else if id == M_DETONADOR {
@@ -143,7 +144,12 @@ fn _source(s World, i int, id int) {
 		c := chunk_of(s, i)
 		moved := false
 		for k in 0..4 { j := near4(s, i, k)
-			if s.ph[j] == LIQUID && s.tick - s.mv[j] < 3 { moved = true } }
+			// Falling water or grain, or steam under way; each blow takes speed from what gives it.
+			drives := s.ph[j] == LIQUID || s.ph[j] == POWDER || s.m[j] == M_AGUA && s.ph[j] == GAS && s.t[j] > 90.0
+			if drives && s.tick - s.mv[j] < 3 {
+				moved = true
+				if len(s.vel) == s.n { s.vel[j] = s.vel[j] / 2 }
+			} }
 		if moved || abs(s.vx[c]) + abs(s.vy[c]) > 1.2 {
 			// The current comes out of the wind.
 			s.vx[c] = s.vx[c] * 0.93

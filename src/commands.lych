@@ -309,20 +309,22 @@ fn _click(s World, x int, y int) {
 fn _switch(s World, i int, from int, to int, depth int) {
 	if s.m[i] != from || depth > 200 { return }
 	put(s, i, to, s.t[i])
+	// The spark between its contacts sets off a gas that burns.
+	for k in 0..4 {
+		j := near4(s, i, k)
+		if s.ph[j] == GAS && s.mats.fl[s.m[j]] & F_BURNS != 0 && s.mats.ign[s.m[j]] < 2000.0 {
+			s.t[j] = max(s.t[j], s.mats.ign[s.m[j]] + 120.0)
+			wake(s, j)
+			warm_xy(s, j % s.w, j / s.w)
+		}
+	}
 	for k in 0..4 { _switch(s, near4(s, i, k), from, to, depth + 1) }
 }
 
 fn _event(a App, k str, x float, y float) {
 	s := a.s
 	if k == "raio" { lightning(s, int(x), 0) }
-	else if k == "meteoro" {
-		for yy in 4..18 { for xx in int(x) - 7..int(x) + 8 { if inside(s, xx, yy) && (xx - int(x)) * (xx - int(x)) + (yy - 11) * (yy - 11) < 46 { put(s, yy * s.w + xx, 26, 1400.0) } } }
-		y1 := 20
-		while y1 < s.h - 4 && s.ph[y1 * s.w + int(x)] == GAS { y1 += 1 }
-		explode(s, int(x), y1, 130.0)
-		heat_circle(s, int(x), y1, 26, 1500.0, 2600.0)
-		say(s, "meteoro${s.tick}", "Um meteoro caiu.")
-	}
+	else if k == "meteoro" { meteor_new(s, int(x)) }
 	else if k == "terremoto" { start_quake(s) }
 	else if k == "tornado" { start_tornado(s, int(x)) }
 	else if k == "vulcao" {
