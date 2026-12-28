@@ -48,22 +48,26 @@ export function zoom(f, x = S.box.w / 2, y = S.box.h / 2) {
 export function fitWorld() { S.cam.z = limits().fit; S.cam.x = S.world.w / 2; S.cam.y = S.world.h / 2; keepInside(); aim(); }
 // The first look at a world is close, so that a small fish is as long as a finger: where most animals are.
 export function firstLook(bedAt) {
-  const { w, h } = S.world, z = S.cam.z = Math.max(limits().fill, S.scene === "gota" ? 27 : phone() ? 6 : 9.3), W = S.box.w / z, H = S.box.h / z, m = S.frame.microbes;
+  const { w, h } = S.world, z = S.cam.z = Math.max(limits().fill, S.scene === "gota" ? 27 : S.scene === "petri" ? 36 : phone() ? 6 : 9.3), W = S.box.w / z, H = S.box.h / z, m = S.frame.microbes;
   // where nothing walks, look where the microbes are
   const list = S.info.animals.length ? S.info.animals : Array.from({ length: Math.min(600, m.length / 6 | 0) }, (_, k) => [0, m[k * 6], (m[k * 6 + 2] | m[k * 6 + 3] << 8) / 32, (m[k * 6 + 4] | m[k * 6 + 5] << 8) / 64]);
   if (list.length < 3) {      // a built scene without life: all of it, around what was built
     const { fit, fill } = limits(); S.cam.z = Math.min(fill, fit * 1.5); let n = 0, x = 0, y = 0; for (let i = 0; i < w * h; i += 7) if (S.frame.pix[i * 4 + 3] >> 5) { n++; x += i % w; y += i / w | 0; }
     S.cam.x = n ? x / n : w / 2; S.cam.y = n ? y / n : h / 2; keepInside(); aim(); return;
   }
+  // of each column: leaves well above the ground, water over the ground
+  const tall = new Uint16Array(w + 1), wet = new Uint16Array(w + 1), { pix } = S.frame; for (let x = 0; x < w; x++) { const y = bedAt(x) | 0, kind = d => y - d < 0 || y - d >= h ? 0 : pix[((y - d) * w + x) * 4 + 3] >> 5; let n = 0; for (let d = 12; d < 60; d += 3) if (kind(d) === 5) n++; tall[x + 1] = tall[x] + (n > 1); wet[x + 1] = wet[x] + (kind(3) === 2); }
   let best = [w / 2, h / 2], most = -1;
   for (let x = Math.min(w, W) / 2; x <= w - Math.min(w, W) / 2 + 1; x += 12) for (let y = Math.min(h, H) / 2; y <= h - Math.min(h, H) / 2 + 1; y += 10) {
     let n = 0; const kinds = new Set();
     for (const a of list) { const dx = Math.abs(a[2] - x) / W * 2, dy = Math.abs(a[3] - y) / H * 2; if (dx < 0.92 && dy < 0.85) { n += 1 - 0.4 * dx - 0.3 * dy; kinds.add(a[1]); } }
-    n = Math.min(n, S.info.animals.length ? 16 : 600) + kinds.size * 3; if (n > most) { most = n; best = [x, y]; }
+    n = Math.min(n, S.info.animals.length ? 16 : 600) + kinds.size * 3;
+    if (S.info.animals.length) { const a = Math.max(0, x - W * 0.42 | 0), b = Math.min(w, x + W * 0.42 | 0), part = v => (v[b] - v[a]) / (b - a), water = part(wet); n += 26 * Math.min(1, part(tall) / 0.35) + 12 * Math.min(1, water / 0.18, (1 - water) / 0.3); }      // trees and a shore make the better first picture
+    if (n > most) { most = n; best = [x, y]; }
   }
   [S.cam.x, S.cam.y] = best;
   // in a landscape about a quarter of the window is ground, the rest is for what lives on it
-  const face = levelAt(S.cam.x, W, bedAt); if (!indoors() && face < h * 0.92) S.cam.y = Math.min(Math.max(S.cam.y, face - H * 0.24), face - H * 0.20);
+  const face = levelAt(S.cam.x, W, bedAt); if (S.info.animals.length && !indoors() && face < h * 0.92) S.cam.y = Math.min(Math.max(S.cam.y, face - H * 0.24), face - H * 0.20);
   keepInside(); aim();
 }
 // The middle height of the ground (or bed) in a stretch of the world.

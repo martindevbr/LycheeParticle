@@ -7,7 +7,7 @@ import { blend, css, mk, rgb } from "./paint.js";
 
 const CORAL = 35, isCoral = p => p.shape === "coral";
 export function makeCorals() {
-  let list = [], hide = [], old = new Map(), w = 0, h = 0, print = 0;
+  let list = [], behind = [], hide = [], old = new Map(), w = 0, h = 0, print = 0;
 
   function read(f) {
     const { pix } = f, n = f.w * f.h, cells = []; let sum = f.w;
@@ -22,7 +22,7 @@ export function makeCorals() {
       for (let k = 0; k < group.length; k++) { const i = group[k]; for (const d of [-1, 1, w, -w, w + 1, w - 1, -w - 1, 1 - w]) { const j = i + d; if (j >= 0 && j < n && !seen[j] && kind[j] === kind[s] && kind[j] !== -2) { seen[j] = 1; group.push(j); } } }
       split(group.map(i => [i % w, i / w | 0, i]), plant(kind[s]));
     }
-    for (const c of list) { const o = old.get(c.id); if (o && o.print === c.print) { c.kept = o.kept; c.film = o.film; c.step = o.step; } keep.set(c.id, c); } old = keep;
+    for (const c of list) { const o = old.get(c.id); if (o && o.print === c.print) { c.kept = o.kept; c.film = o.film; c.step = o.step; } keep.set(c.id, c); } old = keep; ground(pix);
 
     function split(all, sp) {
       const xs = all.map(c => c[0]), a = Math.min(...xs), b = Math.max(...xs) + 1, high = sp?.size || 12, form = formOf(sp, all);
@@ -40,10 +40,30 @@ export function makeCorals() {
     }
   }
 
-  // Water takes the place of the cells; draw() stands before it.
+  // The ground goes on behind a colony that stands in it. In each row the way goes out to both sides: between two
+  // sides of ground all is ground; on a slope the line runs from the height of one side to that of the other.
+  function ground(pix) {
+    behind = []; const kindAt = i => { const a = pix[i * 4 + 3]; return a === CORAL ? 0 : a >> 5 === 2 ? 2 : a >> 5 === 1 ? 1 : 3; }, done = new Set();
+    const up = (x, y) => { let n = 0; while (n < 60 && y - n >= 0 && kindAt((y - n) * w + x) === 1) n++; return n; }, down = (x, y) => { let n = 0; while (n < 60 && y + n < h && kindAt((y + n) * w + x) !== 1) n++; return n; };
+    for (const c of list) {
+      const x0 = Math.round(c.x + c.left), x1 = Math.round(c.x + c.right) - 1, y1 = Math.min(h - 1, c.y | 0);
+      for (let y = Math.max(0, Math.floor(c.y - c.tall)); y <= y1; y++) {
+        const row = y * w; let l = x0 - 1, r = x1 + 1; while (l > 0 && x0 - l < 40 && kindAt(row + l) === 0) l--; while (r < w - 1 && r - x1 < 40 && kindAt(row + r) === 0) r++;
+        if (l < 0 || r >= w) continue; const L = kindAt(row + l) === 1, R = kindAt(row + r) === 1; if (!L && !R) continue;
+        const share = L && R ? 1 : L ? up(l, y) / (up(l, y) + down(r, y)) : up(r, y) / (up(r, y) + down(l, y)), wide = r - l;
+        for (let x = l + 1; x < r; x++) {
+          const i = row + x, k = kindAt(i); if (k !== 0 && k !== 2 || done.has(i)) continue; const left = L && (!R || x - l <= r - x), d = left ? x - l : r - x; if (d / wide > share) continue;
+          const from = left ? l - (d - 1) % 6 : r + (d - 1) % 6; done.add(i); behind.push(i, from >= 0 && from < w && kindAt(row + from) === 1 ? row + from : row + (left ? l : r));      // with the grains from beside it
+        }
+      }
+    }
+  }
+
+  // Water, or the ground, takes the place of the cells; draw() stands before it.
   function strip(all, raw) {
     const turn = i => { for (const d of [-w, -1, 1, w]) if (all[i + d] >>> 29 === 2) { all[i] = all[i + d]; return true; } return false; };
-    let left = []; for (const i of hide) if (raw[i] >>> 24 === CORAL && !turn(i)) left.push(i);
+    for (let k = 0; k < behind.length; k += 2) { const i = behind[k], c = raw[i], g = raw[behind[k + 1]]; if ((c >>> 24 === CORAL || c >>> 29 === 2) && g >>> 29 === 1) all[i] = g; }
+    let left = []; for (const i of hide) if (raw[i] >>> 24 === CORAL && all[i] === raw[i] && !turn(i)) left.push(i);
     for (let k = 0; k < 40 && left.length; k++) { const next = []; for (let q = left.length - 1; q >= 0; q--) if (!turn(left[q])) next.push(left[q]); if (next.length === left.length) break; left = next.reverse(); }
   }
 

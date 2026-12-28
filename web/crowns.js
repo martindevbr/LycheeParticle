@@ -32,8 +32,9 @@ export function leafForms(pix, out, w, rows, count) {
     for (let j = y; j < y1; j++) for (let i = j * w + x; i < j * w + x1; i++) if (leaf(i)) out[i * 4] = form.get(greens(pix, i, raw[i] & 0xffffff));
   }
   if (count && at < SLICES - 1) return false;
+  const broad = i => leaf(i) && !needles(pix, i, raw[i]), near = [1, -1, w, -w, 2, -2, w + 1, w - 1, 1 - w, -w - 1];
   for (const [y, x, l, r] of rows) for (let k = Math.max(0, l - 5); k <= Math.min(w - 1, r + 5); k++) {
-    const i = (y * w + k) * 4, long = Math.max(1, k < x ? x - l : r - x), t = Math.max(-1.55, Math.min(1.55, (k + 0.5 - x) / long)); if (leaf(i / 4) && !needles(pix, i / 4, raw[i / 4]) || out[i + 2] && Math.abs(out[i + 1] - 128) < Math.abs(t * 80)) continue;      // the nearer of two trees has the cell
+    const i = (y * w + k) * 4, long = Math.max(1, k < x ? x - l : r - x), t = Math.max(-1.55, Math.min(1.55, (k + 0.5 - x) / long)); if (broad(i / 4) || !leaf(i / 4) && near.some(d => broad(i / 4 + d)) || out[i + 2] && Math.abs(out[i + 1] - 128) < Math.abs(t * 80)) continue;      // the nearer of two trees has the cell, and the gaps in the crown of a broad tree are its own
     out[i] = 1; out[i + 1] = 128 + Math.round(t * 80); out[i + 2] = Math.min(255, long);
   }
   return true;

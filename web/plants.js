@@ -189,7 +189,8 @@ export function makePlants() {
   function bubbles(all, raw) {
     drops.length = 0; const found = [], n = raw.length - 3 * w, liquid = i => all[i] >>> 29 === 2;
     for (let i = 3 * w, wet = -9; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
-      const c = all[i] >>> 29; if (c === 2) {      // a drop alone in the air is drawn as a streak by ambient.js
+      const c = all[i] >>> 29; if ((all[i] >>> 25 === 16) && (all[i] & 255) > 160 && (all[i] >>> 16 & 255) > 160 && drops.length < 900) { const free = d => { const k = all[i + d] >>> 29; return k === 0 || k === 3; }; if (free(-1) && free(1) && free(w) && free(-w) && free(2 * w)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, all[i]); all[i] = 0; continue; } }      // a lone grain of snow in the air is a flake
+      if (c === 2) {      // a drop alone in the air is drawn as a streak by ambient.js
         if (wet !== i - 1 && all[i + 1] >>> 29 !== 2 && drops.length < 900) { const over = all[i - w] >>> 29, under = all[i + w] >>> 29; if ((over === 0 || over === 3) && (under === 0 || under === 3)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, all[i]); all[i] = 0; continue; } }
         wet = i; continue;
       }
