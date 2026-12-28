@@ -152,6 +152,7 @@ fn _room(s World, x float, y float, r int) {
 	long := 4 + rnd(s) % 7
 	for q in 0..long { dig(s, int(x + side * float(q)), int(y + fast_sin(float(q) * 0.5)), r) }
 	at := int(x + side * float(long + 2))
+	if !inside(s, at, int(y)) { return }
 	if depth_at(s, int(y) * s.w + at) < SHALLOW + 2 { return }
 	for q in -2..3 { dig(s, at + q, int(y), 1) }
 }
