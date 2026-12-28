@@ -18,10 +18,16 @@ struct Frame {
 	light []byte
 	aux []byte
 	microbes []byte
+	blocks []int     // blocks of 16 × 16 cells that were drawn anew this time
+	whole bool       // draw everything next time
+	turn int
+	season int
+	until []int      // blocks: drawn at each picture up to this tick
+	sun_at int
 }
 
 fn frame_new(s World) Frame {
-	return Frame{pix: make([]byte, s.n * 4), light: make([]byte, s.cn * 4), aux: make([]byte, s.cn * 4), microbes: make([]byte, 0)}
+	return Frame{pix: make([]byte, s.n * 4), light: make([]byte, s.cn * 4), aux: make([]byte, s.cn * 4), microbes: make([]byte, 0), whole: true, until: make([]int, s.bn, -1), sun_at: -1}
 }
 
 fn _to_byte(x float) byte {
@@ -64,12 +70,54 @@ fn plant_color(s World, i int, id int) int {
 
 fn is_plant(id int) bool { return id >= M_RAIZ && id <= M_CORAL }
 
+const ROUND = 16         // pictures in which every block has its turn, for what changes slowly
+
 fn render(s World, f Frame) {
+	fly_ready(s)
+	if len(s.drawn) != s.bn {
+		s.drawn = make([]int, s.bn, 1)
+		f.whole = true
+	}
+	if f.season != s.season { f.whole = true }
+	f.season = s.season
+	f.turn += 1
+	w := s.w
+	// The light of a pulse on a wire is short, and must go out again.
+	for i in s.pulses { for d in [-3, 3, -3 * w, 3 * w] { if i + d > 0 && i + d < s.n { f.until[_block_of(s, i + d)] = s.tick + 16 } } }
+	clear_list(f.blocks)
+	ready := len(s.quiet) == s.ch * s.bw
+	for b in 0..s.bn {
+		if !(f.whole || s.drawn[b] == 1 || s.awake[b] > 0 || s.warm[b] > 0 || f.until[b] >= s.tick || (b + f.turn) % ROUND == 0 || !ready || _lively(s, b)) { continue }
+		s.drawn[b] = 0
+		append(f.blocks, b)
+		x1 := b % s.bw * 16 + 16
+		if b % s.bw == s.bw - 1 { x1 = w }
+		y1 := b / s.bw * 16 + 16
+		if b / s.bw == s.bh - 1 { y1 = s.h }
+		for y in b / s.bw * 16..y1 { _draw(s, f, y * w + b % s.bw * 16, y * w + x1) }
+	}
+	if s.waving > 0 { _waves(s, f) }
+	_air(s, f)
+	f.whole = false
+	_small(s, f)
+}
+
+fn clear_list(a []int) { while len(a) > 0 { pop(a) } }
+
+fn _block_of(s World, i int) int { return min(i / s.w >> 4, s.bh - 1) * s.bw + min(i % s.w >> 4, s.bw - 1) }
+
+// Fire, lamps and what glows: chunks.lych looks at them all the time.
+fn _lively(s World, b int) bool {
+	k := b / s.bw * 4 * s.bw + b % s.bw
+	return s.quiet[k] == 0 || s.quiet[k + s.bw] == 0 || s.quiet[k + s.bw * 2] == 0 || s.quiet[k + s.bw * 3] == 0
+}
+
+// The cells from i0 up to i1, in one row.
+fn _draw(s World, f Frame, i0 int, i1 int) {
 	pix := f.pix
 	m := s.m
 	q := s.mats
-	fly_ready(s)
-	for i in 0..s.n {
+	for i in i0..i1 {
 		o := i * 4
 		id := m[i]
 		t := s.t[i]
@@ -189,18 +237,40 @@ fn render(s World, f Frame) {
 		pix[o + 2] = _to_byte(float(c & 255) * b)
 		pix[o + 3] = byte(class << 5 | extra)
 	}
-	if s.waving > 0 { _waves(s, f) }
-	for c in 0..s.cn {
-		o := c * 4
-		f.light[o] = _to_byte(s.sun[c] * 255.0)
-		f.light[o + 1] = _to_byte(s.lr[c] * 159.0)
-		f.light[o + 2] = _to_byte(s.lg[c] * 159.0)
-		f.light[o + 3] = _to_byte(s.lb[c] * 159.0)
-		f.aux[o] = _to_byte(s.hum[c] * 45.0)
-		f.aux[o + 1] = _to_byte(s.rad[c] * 120.0)
-		f.aux[o + 2] = _to_byte(128.0 + s.vx[c] * 16.0)
-		f.aux[o + 3] = _to_byte(128.0 + s.p[c] * 3.0)
+}
+
+// Light and air of the chunks: the sun is worked out every eighth tick, lamps shine in few rows, and
+// where the air is even it is enough to look at every fourth picture.
+fn _air(s World, f Frame) {
+	light := f.light
+	aux := f.aux
+	sun := f.whole || f.sun_at != s.tick >> 3
+	f.sun_at = s.tick >> 3
+	known := len(s.breeze) == s.bn && len(s.lit) == s.ch
+	for cy in 0..s.ch {
+		lamps := f.whole || !known || s.lit[cy] > 0
+		for bx in 0..s.bw {
+			c0 := cy * s.cw + bx * 4
+			c1 := c0 + 4
+			if bx == s.bw - 1 { c1 = cy * s.cw + s.cw }
+			if sun { for c in c0..c1 { light[c * 4] = _to_byte(s.sun[c] * 255.0) } }
+			if lamps { for c in c0..c1 {
+				light[c * 4 + 1] = _to_byte(s.lr[c] * 159.0)
+				light[c * 4 + 2] = _to_byte(s.lg[c] * 159.0)
+				light[c * 4 + 3] = _to_byte(s.lb[c] * 159.0)
+			} }
+			if f.whole || !known || (f.turn + cy) & 3 == 0 || s.breeze[min(cy >> 2, s.bh - 1) * s.bw + bx] > 0 { for c in c0..c1 {
+				o := c * 4
+				aux[o] = _to_byte(s.hum[c] * 45.0)
+				aux[o + 1] = _to_byte(s.rad[c] * 120.0)
+				aux[o + 2] = _to_byte(128.0 + s.vx[c] * 16.0)
+				aux[o + 3] = _to_byte(128.0 + s.p[c] * 3.0)
+			} }
+		}
 	}
+}
+
+fn _small(s World, f Frame) {
 	f.microbes = make([]byte, len(s.microbes) * 6)
 	for k, b in s.microbes {
 		x := clampi(int(b.x * 32.0), 0, 65535)
@@ -226,6 +296,7 @@ fn _waves(s World, f Frame) {
 				i := y * w + x
 				if s.ph[i] != LIQUID || s.m[i - w] != M_AR || s.ph[i + w] != LIQUID { continue }
 				h := wave_at(s, x, y)
+				for d in 0..3 { f.until[_block_of(s, i + (d * 4 - 4) * w)] = s.tick + 16 }
 				low := 0             // rows the trough takes away; the foam lies under them
 				if h < -0.4 { while low < int(0.6 - h) && s.ph[i + low * w] == LIQUID && s.ph[i + (low + 1) * w] == LIQUID { low += 1 } }
 				for k in 0..2 {
@@ -275,7 +346,9 @@ fn scale_color(x float) int {
 
 // A view mode: one quantity as colour, solids still visible as a shade.
 fn render_view(s World, f Frame, view str) {
+	f.whole = true
 	render(s, f)
+	f.whole = true       // the next picture finds nothing of its own here
 	pix := f.pix
 	for y in 0..s.h {
 		for x in 0..s.w {
@@ -337,4 +410,19 @@ test "frame" {
 	assert int(f.pix[(39 * 64 + 30) * 4 + 3]) >> 5 == CLASS_LIQUID && f.pix[(40 * 64 + 30) * 4] > calm
 	render_view(s, f, "temp")
 	assert int(f.pix[3]) >> 5 == CLASS_RAW
+}
+
+// Whether a picture that was only brought up to date is the same as one that is drawn from nothing.
+fn picture_off(s World, f Frame) int {
+	seed := s.seed
+	g := frame_new(s)
+	s.drawn = make([]int, s.bn, 1)
+	render(s, g)
+	s.seed = seed
+	n := 0
+	for i in 0..s.n { for q in 0..4 { if f.pix[i * 4 + q] != g.pix[i * 4 + q] && (q == 3 || g.pix[i * 4 + 3] != 0) {
+		n += 1
+		break
+	} } }
+	return n
 }

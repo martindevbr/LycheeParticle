@@ -20,46 +20,118 @@ fn air_step(s World) {
 	if k == 7 { _sky(s) }
 }
 
+const LIVELY = 3         // looks (one in 4 ticks) for which a block of air is followed after something happened
+const LULL = 0.01        // pressure under which nothing happens; with more the wind behind walls comes out wrong
+
 // First the wind from the differences of pressure, then the pressure from the wind: in one pass it
-// would swing up by itself.
+// would swing up by itself. Where the pressure is even, the wind only dies down: there every fourth tick
+// does the work of four. In closed ground there is no wind at all.
 fn _pressure(s World) {
+	if len(s.breeze) != s.bn { s.breeze = make([]int, s.bn, LIVELY) }
+	for part in 0..2 {
+		for cy in 0..s.ch {
+			row := (cy >> 2) * s.bw
+			bx := 0
+			while bx < s.bw {
+				k := _pace(s, row + bx)
+				first := bx
+				bx += 1
+				while bx < s.bw && _pace(s, row + bx) == k { bx += 1 }
+				if k == 0 { continue }
+				a := cy * s.cw + first * 4
+				b := cy * s.cw + bx * 4
+				if part == 0 { _blow(s, a, b, cy, k) } else { _press(s, a, b, cy, k) }
+			}
+		}
+	}
+	for b in 0..s.bn {
+		if (s.tick + b) & 3 != 0 || s.breeze[b] < 0 && (s.tick + b) & 15 != 0 { continue }
+		top := _peak(s, b)
+		if top > LULL { s.breeze[b] = LIVELY }
+		else if s.breeze[b] > 0 { s.breeze[b] -= 1 }
+		else if top < 0.0 { s.breeze[b] = -1 }
+		else { s.breeze[b] = 0 }
+	}
+	if !s.sealed { for x in 0..s.cw { s.p[x] = s.p[x] * 0.6 } }
+}
+
+// For how many ticks a block is worked out now.
+fn _pace(s World, b int) int {
+	live := s.breeze[b]
+	if live > 0 { return 1 }
+	if (s.tick + b) & 3 != 0 || live < 0 && (s.tick + b) & 15 != 0 { return 0 }
+	return 4
+}
+
+// The highest pressure in a block; -1 for closed ground where all is still.
+fn _peak(s World, b int) float {
+	top := -1.0
+	c0 := b / s.bw * 4 * s.cw + b % s.bw * 4
+	for cy in 0..4 { for c in c0 + cy * s.cw..c0 + cy * s.cw + 4 {
+		a := abs(s.p[c])
+		if a > 0.0 || s.n_solid[c] < 16 || s.vx[c] != 0.0 || s.vy[c] != 0.0 { top = max(top, a) }
+	} }
+	return top
+}
+
+fn _blow(s World, from int, to int, cy int, ticks int) {
 	cw := s.cw
 	p := s.p
 	u := s.vx
 	v := s.vy
-	for cy in 0..s.ch {
-		for cx in 0..cw {
-			c := cy * cw + cx
-			loss := 0.985
-			if s.n_water[c] > 8 { loss = 0.94 }
-			// Leaves, stones and the ground brake the wind that blows between them.
-			else if s.n_solid[c] > 0 { loss -= 0.004 * float(s.n_solid[c]) }
-			a := u[c] * loss
-			b := v[c] * loss
-			if cx < cw - 1 && s.open_r[c] > 0.0 { a += (p[c] - p[c + 1]) * 0.18 * s.open_r[c] } else { a = a * 0.5 }
-			if cy < s.ch - 1 && s.open_d[c] > 0.0 { b += (p[c] - p[c + cw]) * 0.18 * s.open_d[c] } else { b = b * 0.5 }
-			u[c] = clampf(a, -8.0, 8.0)
-			v[c] = clampf(b, -8.0, 8.0)
+	right := s.open_r
+	down := s.open_d
+	water := s.n_water
+	solid := s.n_solid
+	edge := cy * cw + cw - 1
+	last := cy == s.ch - 1
+	for c in from..to {
+		loss := 0.985
+		if water[c] > 8 { loss = 0.94 }
+		// Leaves, stones and the ground brake the wind that blows between them.
+		else if solid[c] > 0 { loss -= 0.004 * float(solid[c]) }
+		shut := 0.5
+		if ticks == 4 {
+			loss = loss * loss
+			loss = loss * loss
+			shut = 0.0625
 		}
+		a := u[c] * loss
+		d := v[c] * loss
+		if right[c] > 0.0 && c < edge { a += (p[c] - p[c + 1]) * 0.18 * right[c] } else { a = a * shut }
+		if down[c] > 0.0 && !last { d += (p[c] - p[c + cw]) * 0.18 * down[c] } else { d = d * shut }
+		if a > 8.0 { a = 8.0 } else if a < -8.0 { a = -8.0 }
+		if d > 8.0 { d = 8.0 } else if d < -8.0 { d = -8.0 }
+		u[c] = a
+		v[c] = d
 	}
-	for cy in 0..s.ch {
-		for cx in 0..cw {
-			c := cy * cw + cx
-			a := p[c]
-			if cx < cw - 1 && s.open_r[c] > 0.0 {
-				q := u[c] * 0.22 * s.open_r[c]
-				a -= q
-				p[c + 1] = p[c + 1] + q
-			}
-			if cy < s.ch - 1 && s.open_d[c] > 0.0 {
-				q := v[c] * 0.22 * s.open_d[c]
-				a -= q
-				p[c + cw] = p[c + cw] + q
-			}
-			p[c] = a * 0.992
+}
+
+fn _press(s World, from int, to int, cy int, ticks int) {
+	cw := s.cw
+	p := s.p
+	u := s.vx
+	v := s.vy
+	right := s.open_r
+	down := s.open_d
+	edge := cy * cw + cw - 1
+	last := cy == s.ch - 1
+	keep := 0.992
+	if ticks == 4 { keep = 0.9684 }
+	for c in from..to {
+		a := p[c]
+		if right[c] > 0.0 && c < edge {
+			q := u[c] * 0.22 * right[c]
+			a -= q
+			p[c + 1] = p[c + 1] + q
 		}
+		if down[c] > 0.0 && !last {
+			q := v[c] * 0.22 * down[c]
+			a -= q
+			p[c + cw] = p[c + cw] + q
+		}
+		p[c] = a * keep
 	}
-	if !s.sealed { for x in 0..cw { p[x] = p[x] * 0.6 } }
 }
 
 // Quick in air, slow in water, slower in soil.
@@ -72,21 +144,34 @@ fn _gas_rate(s World, a int, b int, open float) float {
 	return k
 }
 
+const EVEN = 0.0001       // a difference that nobody can feel
+
 fn _gases(s World, f []float) {
 	cw := s.cw
+	right := s.open_r
+	down := s.open_d
 	for cy in 0..s.ch {
-		for cx in 0..cw {
-			c := cy * cw + cx
-			if cx < cw - 1 {
-				q := (f[c] - f[c + 1]) * _gas_rate(s, c, c + 1, s.open_r[c])
-				f[c] = f[c] - q
-				f[c + 1] = f[c + 1] + q
+		edge := cy * cw + cw - 1
+		last := cy == s.ch - 1
+		for c in cy * cw..edge + 1 {
+			a := f[c]
+			if c < edge {
+				d := a - f[c + 1]
+				if d > EVEN || d < -EVEN {
+					q := d * _gas_rate(s, c, c + 1, right[c])
+					a -= q
+					f[c + 1] = f[c + 1] + q
+				}
 			}
-			if cy < s.ch - 1 {
-				q := (f[c] - f[c + cw]) * _gas_rate(s, c, c + cw, s.open_d[c])
-				f[c] = f[c] - q
-				f[c + cw] = f[c + cw] + q
+			if !last {
+				d := a - f[c + cw]
+				if d > EVEN || d < -EVEN {
+					q := d * _gas_rate(s, c, c + cw, down[c])
+					a -= q
+					f[c + cw] = f[c + cw] + q
+				}
 			}
+			f[c] = a
 		}
 	}
 }
@@ -97,6 +182,7 @@ fn _dissolved(s World, f []float, rate float) {
 		for cx in 0..cw {
 			c := cy * cw + cx
 			a := f[c]
+			if a == 0.0 && (cx == cw - 1 || f[c + 1] == 0.0) && (cy == s.ch - 1 || f[c + cw] == 0.0) { continue }
 			if cx < cw - 1 && (a > 0.0 || f[c + 1] > 0.0) {
 				k := _carry(s, c, c + 1) * rate
 				q := (a - f[c + 1]) * k

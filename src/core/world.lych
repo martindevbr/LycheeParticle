@@ -384,6 +384,17 @@ struct World {
 	heirs []int      // animals of each species with most of their life before them
 	flakes []Flake   // leaves, petals and seeds in the air (life/drift.lych)
 	flown int        // how many so far; the page knows each by its number
+	// what rests (each made by the module that uses it)
+	quiet []int      // four chunks side by side, chunk row * bw + block column: 0 looked at always, 1 only its water and poisons settle, 2 nothing happens
+	sour []float     // sum of acids and bases of a chunk, and its poisons, at the last look
+	foul []float
+	calm []int       // blocks: 1 when no heat flows there
+	lit []int        // rows of chunks: how long light other than the sun may still be there
+	breeze []int     // blocks: above 0 the air there is worked out at every tick; -1 closed ground
+	hot []float      // materials: a solid under this temperature and a liquid between these two stay what they are
+	thaw []float
+	boils []float
+	drawn []int      // blocks: 1 changed since the last picture
 }
 
 fn world_new(w int, h int, seed int) World {

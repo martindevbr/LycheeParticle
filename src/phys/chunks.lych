@@ -1,14 +1,50 @@
 // The coarse grid: what each chunk of 4 × 4 cells holds, how open its borders are, how much light
-// passes and starts in it. Everything that works on chunks reads these sums. A quarter of the rows per tick.
+// passes and starts in it. Everything that works on chunks reads these sums. A quarter of the rows per
+// tick; where nothing moves the sums stay what they are, and the cells are looked at now and then.
 import "../core/world.lych"
 import "gadgets.lych"
 
+const NOW_AND_THEN = 16       // turns between two looks at a sleeping block
+const CLEAR = 0.9984         // light that passes through air, summed as in _look
+
 fn chunks_step(s World) {
-	for y in 0..s.ch { if (y + s.tick) & 3 == 0 { _chunk_row(s, y) } }
+	_rest_ready(s)
+	turn := s.tick >> 2
+	for y in 0..s.ch {
+		if (y + s.tick) & 3 != 0 { continue }
+		row := min(y >> 2, s.bh - 1) * s.bw
+		for bx in 0..s.bw {
+			k := y * s.bw + bx
+			state := s.quiet[k]
+			if s.awake[row + bx] > 0 || state == 0 || (turn + k) % NOW_AND_THEN == 0 { _look(s, y, bx) }
+			else if state == 1 { for c in y * s.cw + bx * 4..y * s.cw + bx * 4 + 4 { _settle(s, c) } }
+		}
+	}
 }
 
 fn chunks_all(s World) {
-	for y in 0..s.ch { _chunk_row(s, y) }
+	_rest_ready(s)
+	for y in 0..s.ch { for bx in 0..s.bw { _look(s, y, bx) } }
+}
+
+fn _rest_ready(s World) {
+	if len(s.quiet) != s.ch * s.bw || len(s.sour) != s.cn {
+		s.quiet = make([]int, s.ch * s.bw)
+		s.sour = make([]float, s.cn)
+		s.foul = make([]float, s.cn)
+	}
+	if len(s.lit) != s.ch { s.lit = make([]int, s.ch, 130) }
+}
+
+// Water takes the acidity of what is in it, poison comes and goes slowly.
+fn _settle(s World, c int) {
+	water := s.n_water[c]
+	if water > 0 {
+		target := 7.0 + clampf(s.sour[c] / float(water) * 7.0, -7.0, 7.0) - clampf((s.co2[c] - 1.0) * 0.25, -0.5, 1.6)
+		s.ph_c[c] = s.ph_c[c] + (clampf(target, 0.0, 14.0) - s.ph_c[c]) * 0.2
+	} else { s.ph_c[c] = 7.0 }
+	s.tox[c] = s.tox[c] + (min(1.0, s.foul[c] * 0.12) - s.tox[c]) * 0.15
+	if s.foul[c] == 0.0 && s.tox[c] < 0.0001 { s.tox[c] = 0.0 }
 }
 
 // How much light a cell takes away, for a whole chunk of it.
@@ -31,16 +67,23 @@ fn _opacity(s World, i int) float {
 	return 0.75
 }
 
-fn _chunk_row(s World, cy int) {
+// Four chunks, the width of a block.
+fn _look(s World, cy int, bx int) {
 	w := s.w
 	m := s.m
 	ph := s.ph
-	for cx in 0..s.cw {
+	state := 2
+	for cx in bx * 4..bx * 4 + 4 {
 		c := cy * s.cw + cx
+		if _only_air(s, c, cx, cy) {
+			if s.tox[c] > 0.0 { state = min(state, 1) }
+			_borders(s, c, cx, cy)
+			continue
+		}
+		lively := false
 		water := 0
 		solid := 0
 		gas := 0
-		wet := 0.0
 		dark := 0.0
 		temp := 0.0
 		acid := 0.0
@@ -68,13 +111,12 @@ fn _chunk_row(s World, cy int) {
 						if f & F_ACID != 0 { acid -= 1.0 }
 						if f & F_BASE != 0 { acid += 1.0 }
 						if id == M_VINAGRE || id == M_CHUVA_AC || id == M_CITRICO { acid -= 0.4 }
-						if s.ax[i] == M_ANTIBIOTICO { s.abx[c] = min(4.0, s.abx[c] + 0.01) }
-					} else {
-						solid += 1
-						if p == POWDER && (id == M_TERRA || id == M_HUMUS) { wet += float(s.ax[i]) * 0.01 }
-					}
+						if s.ax[i] == M_ANTIBIOTICO { s.abx[c] = min(4.0, s.abx[c] + 0.01)
+							lively = true }
+					} else { solid += 1 }
 					if f & F_TOXIC != 0 && id != M_ACIDO { bad += 1.0 }
 					if s.ax[i] > 0 && p == LIQUID && s.mats.fl[s.ax[i]] & F_TOXIC != 0 { bad += 0.5 }
+					if id == M_FOGO || id == M_PLASMA || id == M_LAMPADA || id == M_NEON_L || is_led(id) { lively = true }
 					if id == M_FOGO {
 						er += 0.16
 						eg += 0.08
@@ -111,6 +153,7 @@ fn _chunk_row(s World, cy int) {
 					}
 				}
 				if t > 550.0 && id != M_FOGO {
+					lively = true
 					k := min(1.0, (t - 550.0) / 900.0) * 0.2
 					if id == M_AR { k = k * 0.2 }
 					er += k
@@ -127,13 +170,43 @@ fn _chunk_row(s World, cy int) {
 		s.er[c] = min(er, 1.6)
 		s.eg[c] = min(eg, 1.4)
 		s.eb[c] = min(eb, 1.4)
-		if water > 0 {
-			target := 7.0 + clampf(acid / float(water) * 7.0, -7.0, 7.0) - clampf((s.co2[c] - 1.0) * 0.25, -0.5, 1.6)
-			s.ph_c[c] = s.ph_c[c] + (clampf(target, 0.0, 14.0) - s.ph_c[c]) * 0.2
-		} else { s.ph_c[c] = 7.0 }
-		s.tox[c] = s.tox[c] + (min(1.0, bad * 0.12) - s.tox[c]) * 0.15
+		s.sour[c] = acid
+		s.foul[c] = bad
+		_settle(s, c)
+		if er + eg + eb > 0.0 { s.lit[cy] = max(s.lit[cy], 130) }
+		if lively { state = 0 }
+		else if water > 0 || bad > 0.0 || s.tox[c] > 0.0 { state = min(state, 1) }
 		_borders(s, c, cx, cy)
 	}
+	s.quiet[cy * s.bw + bx] = state
+}
+
+// Most of the sky: one look at each cell is enough.
+fn _only_air(s World, c int, cx int, cy int) bool {
+	temp := 0.0
+	for y in cy * 4..cy * 4 + 4 {
+		o := y * s.w + cx * 4
+		for i in o..o + 4 {
+			if s.m[i] != M_AR { return false }
+			t := s.t[i]
+			if t > 550.0 { return false }
+			temp += t
+		}
+	}
+	s.n_water[c] = 0
+	s.n_solid[c] = 0
+	s.n_gas[c] = 16
+	s.temp[c] = temp / 16.0
+	s.trans[c] = CLEAR
+	s.er[c] = 0.0
+	s.eg[c] = 0.0
+	s.eb[c] = 0.0
+	s.sour[c] = 0.0
+	s.foul[c] = 0.0
+	s.ph_c[c] = 7.0
+	s.tox[c] = s.tox[c] * 0.85
+	if s.tox[c] < 0.0001 { s.tox[c] = 0.0 }
+	return true
 }
 
 fn _borders(s World, c int, cx int, cy int) {

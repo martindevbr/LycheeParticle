@@ -1,0 +1,77 @@
+// What rests is not looked at again and again. Here: that nobody can tell from the outside.
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/core/world.lych"
+import "../src/phys/chunks.lych"
+import "../src/view/render.lych"
+
+const LANDS = "jardim floresta amazonia recife vulcao polo deserto pantano"
+
+test "a picture brought up to date is the same as one drawn from nothing" {
+	for key in split(LANDS, " ") {
+		s := scene_make(key, 1)
+		f := frame_new(s)
+		for k in 0..24 {
+			for q in 0..1 + k % 5 { sim_step(s) }
+			render(s, f)
+			n := picture_off(s, f)
+			for b in 0..s.bn { s.drawn[b] = 0 }
+			if n > s.n / 1000 { println("${key} picture ${k}: ${n} cells are old") }
+			assert n <= s.n / 1000
+		}
+	}
+}
+
+test "the sums of sleeping chunks are true" {
+	for key in split(LANDS, " ") {
+		s := scene_make(key, 2)
+		for k in 0..121 {
+			sim_step(s)
+			if k % 40 != 0 || k == 0 { continue }
+			water := make([]int, s.cn)
+			firm := make([]int, s.cn)
+			sleeps := make([]bool, s.cn)
+			for c in 0..s.cn {
+				water[c] = s.n_water[c]
+				firm[c] = s.n_solid[c]
+				bx := min(c % s.cw >> 2, s.bw - 1)
+				sleeps[c] = s.awake[min(c / s.cw >> 2, s.bh - 1) * s.bw + bx] == 0 && s.quiet[c / s.cw * s.bw + bx] > 0
+			}
+			chunks_all(s)
+			n := 0
+			for c in 0..s.cn { if sleeps[c] && (water[c] != s.n_water[c] || firm[c] != s.n_solid[c]) { n += 1 } }
+			if n > s.cn / 1000 { println("${key} tick ${k}: ${n} of ${s.cn}") }
+			assert n <= s.cn / 1000
+		}
+	}
+}
+
+test "the same seed gives the same world" {
+	for key in ["floresta", "vulcao"] {
+		a := scene_make(key, 3)
+		b := scene_make(key, 3)
+		for k in 0..150 {
+			sim_step(a)
+			sim_step(b)
+		}
+		for i in 0..a.n { assert a.m[i] == b.m[i] && a.t[i] == b.t[i] }
+		assert a.seed == b.seed
+	}
+}
+
+test "a cell that is painted into a sleeping world shows at once" {
+	s := scene_make("jardim", 1)
+	f := frame_new(s)
+	for k in 0..300 { sim_step(s) }
+	render(s, f)
+	for id in [M_GRANITO, M_AGUA, M_FOGO] {
+		for y in [40, 90, 150] {
+			i := y * s.w + 200
+			put(s, i, id, 20.0)
+			wake(s, i)
+			render(s, f)
+			assert picture_off(s, f) <= s.n / 1000
+			for b in 0..s.bn { s.drawn[b] = 0 }
+		}
+	}
+}

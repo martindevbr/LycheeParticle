@@ -5,6 +5,8 @@ import "fly.lych"
 
 fn move_step(s World) {
 	fly_ready(s)
+	if len(s.drawn) != s.bn { s.drawn = make([]int, s.bn, 1) }
+	if len(s.quiet) != s.ch * s.bw { s.quiet = make([]int, s.ch * s.bw) }
 	g := s.gravity
 	if g > 0.05 {
 		_vessels(s)
@@ -12,10 +14,17 @@ fn move_step(s World) {
 	}
 	for by0 in 0..s.bh {
 		by := s.bh - 1 - by0
-		for bx in 0..s.bw {
-			b := by * s.bw + bx
-			if s.awake[b] > 0 { s.awake[b] -= 1 }
+		// A block here is woken from the rows below, which had their turn, or by another one in this row:
+		// when none is awake now, none will be.
+		busy := false
+		for b in by * s.bw..(by + 1) * s.bw {
+			if s.awake[b] > 0 {
+				s.awake[b] -= 1
+				s.drawn[b] = 1
+				if s.awake[b] > 0 { busy = true }
+			}
 		}
+		if !busy { continue }
 		for k in 0..16 {
 			y := by * 16 + 15 - k
 			if y < 1 || y >= s.h - 1 { continue }
@@ -524,6 +533,13 @@ fn _liquid(s World, i int, x int, y int, g float) {
 			s.vel[film] = 0
 			s.veh[i] = 0
 			s.veh[film] = 0
+			// Both blocks may sleep on, but the sums and the picture have to know.
+			b := (y >> 4) * s.bw
+			s.drawn[b + (x >> 4)] = 1
+			s.drawn[b + (film % w >> 4)] = 1
+			b = (y >> 2) * s.bw
+			s.quiet[b + (x >> 4)] = 0
+			s.quiet[b + (film % w >> 4)] = 0
 		}
 		return
 	}

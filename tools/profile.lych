@@ -1,0 +1,160 @@
+// Where the time of a tick goes, part by part, and a checksum of the world after it (two versions of the
+// engine that do the same work give the same sum).
+//   lychee run tools/profile.lych SCENE|big [TICKS] [SEED] [WARM-UP TICKS]
+//   lychee build --target wasm tools/profile.lych -o X.wasm; node tools/profile.js X.wasm SCENE ...
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/extend.lych"
+import "../src/core/world.lych"
+import "../src/view/render.lych"
+import "../src/view/state.lych"
+import "../src/phys/weather.lych"
+import "../src/phys/heat.lych"
+import "../src/phys/move.lych"
+import "../src/phys/chunks.lych"
+import "../src/phys/air.lych"
+import "../src/phys/light.lych"
+import "../src/phys/electric.lych"
+import "../src/phys/nuclear.lych"
+import "../src/phys/bodies.lych"
+import "../src/chem/react.lych"
+import "../src/life/plants.lych"
+import "../src/life/hold.lych"
+import "../src/life/organs.lych"
+import "../src/life/microbes.lych"
+import "../src/life/animals.lych"
+import "../src/phys/fall.lych"
+import "../src/life/visit.lych"
+
+extern "kernel32.dll" "QueryPerformanceCounter" fn perf_count(out ptr) int
+extern "kernel32.dll" "QueryPerformanceFrequency" fn perf_freq(out ptr) int
+extern "clock" "micros" fn page_micros() int
+
+const PARTS = "weather heat move fall react electric rays bodies chunks air light plants hold organs microbes animals visit rest render info"
+
+struct Clock {
+	a []int
+	freq int
+	last int
+	at []float
+	worst []float
+}
+
+fn _now(c Clock) int {
+	if os_name() == "wasm" { return page_micros() }
+	if os_name() == "windows" { perf_count(c.a)
+		return c.a[0] * 1000000 / c.freq }
+	return time_ms() * 1000
+}
+
+fn _lap(c Clock, k int) {
+	t := _now(c)
+	d := float(t - c.last)
+	c.at[k] += d
+	c.last = t
+}
+
+fn _tick(s World, c Clock) {
+	c.last = _now(c)
+	s.tick += 1
+	if s.eclipse > 0 { s.eclipse -= 1 }
+	weather_step(s)
+	_lap(c, 0)
+	heat_step(s)
+	_lap(c, 1)
+	move_step(s)
+	_lap(c, 2)
+	fall_step(s)
+	_lap(c, 3)
+	react_step(s)
+	_lap(c, 4)
+	electric_step(s)
+	_lap(c, 5)
+	rays_step(s)
+	_lap(c, 6)
+	bodies_step(s)
+	_lap(c, 7)
+	chunks_step(s)
+	_lap(c, 8)
+	air_step(s)
+	_lap(c, 9)
+	light_step(s)
+	_lap(c, 10)
+	plants_step(s)
+	_lap(c, 11)
+	hold_step(s)
+	_lap(c, 12)
+	organs_step(s)
+	_lap(c, 13)
+	microbes_step(s)
+	_lap(c, 14)
+	animals_step(s)
+	_lap(c, 15)
+	visit_step(s)
+	_lap(c, 16)
+	if s.tick % 60 == 0 { count_all(s) }
+	_lap(c, 17)
+}
+
+fn _mix(h int, x int) int { return ((h ^ (x & 0xffffffff)) * 16777619) & 0x3fffffffff }
+
+fn _hash(s World) str {
+	a := 2166136261
+	for i in 0..s.n { a = _mix(_mix(_mix(a, s.m[i]), s.ph[i]), s.ax[i]) }
+	t := 2166136261
+	for i in 0..s.n { t = _mix(t, int(s.t[i] * 4096.0)) }
+	c := 2166136261
+	for f in [s.p, s.vx, s.vy, s.o2, s.co2, s.hum, s.nut, s.org, s.sun, s.lr, s.lg, s.lb, s.trans] { for x in f { c = _mix(c, int(x * 65536.0)) } }
+	return "cells ${a} heat ${t} chunks ${c} seed ${s.seed} animals ${len(s.animals)} microbes ${len(s.microbes)}"
+}
+
+fn profile_world(key str, seed int) World {
+	if key != "big" { return scene_make(key, seed) }
+	s := scene_make("floresta", seed)
+	while extend(s, "right", 512) {}
+	while extend(s, "up", 256) {}
+	return s
+}
+
+fn main() {
+	a := args()
+	ticks := 600
+	seed := 1
+	warm := 400
+	if len(a) > 1 { ticks = parse_int(a[1]) or 600 }
+	if len(a) > 2 { seed = parse_int(a[2]) or 1 }
+	if len(a) > 3 { warm = parse_int(a[3]) or 400 }
+	s := profile_world(a[0], seed)
+	for k in 0..warm { sim_step(s) }
+	names := split(PARTS, " ")
+	c := Clock{a: [0], at: make([]float, len(names)), worst: make([]float, len(names)), freq: 1}
+	if os_name() == "windows" { perf_freq(c.a)
+		c.freq = c.a[0] }
+	awake := 0
+	warmth := 0
+	f := frame_new(s)
+	render(s, f)
+	for k in 0..ticks {
+		_tick(s, c)
+		for b in 0..s.bn { if s.awake[b] > 0 { awake += 1 }
+			if s.warm[b] > 0 { warmth += 1 } }
+		if k % 4 == 3 {       // the page asks for a picture every few ticks; the time is for one picture
+			c.last = _now(c)
+			render(s, f)
+			_lap(c, 18)
+			i := info(s, false, "")
+			_lap(c, 19)
+			if len(i) == 0 { println("") }
+		}
+		s.news = make([]str, 0)
+	}
+	total := 0.0
+	line := ""
+	for k, n in names {
+		v := c.at[k] / float(ticks)
+		if k >= 18 { v = c.at[k] / float(ticks / 4) } else { total += v }
+		line += "${n} ${int(v)}  "
+	}
+	println("${a[0]} ${s.w}x${s.h} tick ${int(total)} us | ${line}| awake ${awake * 100 / ticks / s.bn}% warm ${warmth * 100 / ticks / s.bn}%")
+	println("   ${_hash(s)}")
+}
