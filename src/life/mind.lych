@@ -15,10 +15,14 @@ import "tribe.lych"
 import "burrow.lych"
 import "fly.lych"
 import "wits.lych"
+import "memory.lych"
+import "plan.lych"
+import "route.lych"
 
 fn think(s World, a Animal, f Fauna) {
 	_decide(s, a, f)
 	if a.rival == 0 { look_ahead(s, a, f) }
+	find_way(s, a, f)
 	_steady(s, a, f)
 }
 
@@ -87,6 +91,8 @@ fn _decide(s World, a Animal, f Fauna) {
 			a.ty = a.y
 			if mode == WALK { a.act = ACT_STILL
 				a.wait = 20 }
+			// It worked: a place to know.
+			if a.hide - s.tick < 30 { remember(s, a, MEM_HIDE, a.x, a.y, 0.6) }
 			return
 		}
 		a.hide = 0
@@ -132,7 +138,7 @@ fn _decide(s World, a Animal, f Fauna) {
 	if a.preg == 1 && a.e > 0.15 && seek_nest(s, a, f) { return }
 	if f.brood && _brood(s, a, f) { return }
 	if a.load > 0 && f.way == TRAIL && _carry_home(s, a, f) { return }
-	if a.thirst > 0.5 && _seek_water(s, a, f) { return }
+	if a.thirst > 0.5 && (_seek_water(s, a, f) || plan_water(s, a, f)) { return }
 	if f.calls && _call(s, a, f) { return }
 	if can_breed(s, a, f) && _seek_mate(s, a, f, false) { return }
 	if f.weaves > 0 && a.preg != 1 && web_life(s, a, f, true) { return }
@@ -153,6 +159,7 @@ fn _decide(s World, a Animal, f Fauna) {
 			a.hunt += 15
 			if a.hunt > 420 {
 				// Out of breath.
+				gave_up(s, a, f)
 				a.hunt = -300
 				a.prey = 0
 				a.state = 0
@@ -192,6 +199,11 @@ fn _decide(s World, a Animal, f Fauna) {
 			}
 			a.state = 1
 			if a.prey > 0 && a.hunt == 0 { a.hunt = 1 }
+			return
+		}
+		if f.way != WAIT && plan_food(s, a, f) {
+			a.prey = 0
+			a.aim = 0
 			return
 		}
 	}
@@ -260,8 +272,7 @@ fn _lure(s World, a Animal, f Fauna) bool {
 // Goes after its prey, and strikes when it is near enough.
 fn follow(s World, a Animal, o Animal) {
 	a.state = 1
-	a.tx = clampf(o.x, 8.0, float(s.w) - 8.0)
-	a.ty = o.y
+	cut_off(s, a, s.fauna[a.sp], o)
 	round_it(s, a, s.fauna[a.sp], o)
 }
 
@@ -421,9 +432,12 @@ fn _danger(s World, a Animal, f Fauna) bool {
 	i := cell_at(s, a.x, a.y)
 	// Heat, smoke and poison.
 	bad := harm_at(s, f, a.x, a.y)
+	s_x := a.x
+	s_y := a.y
 	if bad > 0.5 && f.way != FIXED && f.mode != BURROW && better_place(s, a, f) {
 		a.state = 2
 		a.fear = 120
+		remember(s, a, MEM_BAD, s_x, s_y, 0.4)
 		say(s, "fuga" + f.key, "${f.name} está saindo de um lugar que faz mal.")
 		return true
 	}
@@ -455,6 +469,13 @@ fn _danger(s World, a Animal, f Fauna) bool {
 		if o.e > 0.72 && o.prey != a.id { d = d * 2.5 }
 		// A jumping spider creeps up so slowly that it is hardly seen before it leaps.
 		else if g.way == JUMP && g.shape == "spider" && o.act != ACT_AIR { d = d * 5.0 }
+		if clever(f) {
+			// Whom it learned to fear it sees from further off; one that comes straight at it is worse than one
+			// that goes away. The bold and the starving let it come nearer.
+			d = d * (0.75 + 0.5 * a.bold) / (1.0 + 0.6 * fear_of(a, o.sp))
+			if o.vx * dx > 0.02 { d = d * 1.3 } else if o.vx * dx < -0.02 { d = d * 0.88 }
+			if a.e < 0.15 { d = d * 1.35 }
+		}
 		if d < near {
 			near = d
 			px = o.x
@@ -574,6 +595,7 @@ fn _with_mother(s World, a Animal, f Fauna) bool {
 		return false
 	}
 	m := s.by_id[a.mother]
+	taught(s, a, f, m)
 	// Nestlings wait on their branch and are fed there.
 	if f.brood && f.mode == FLY && age01(s, a) < 0.1 {
 		a.state = 0

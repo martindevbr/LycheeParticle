@@ -1,0 +1,188 @@
+// What an animal learned in its own life: places (food, water, danger, shelter, places without anything), which
+// prey is worth the trouble, whom it must fear, that a hook hurts. It learns from what happens to it, from what
+// it sees happen to its kind, and from its mother; it forgets what is old or turned out wrong.
+import "../core/world.lych"
+import "body.lych"
+import "feed.lych"
+import "species.lych"
+
+const MEM_FOOD = 1
+const MEM_WATER = 2
+const MEM_BAD = 3
+const MEM_HIDE = 4
+const MEM_EMPTY = 5            // nothing to eat there
+const MEM_MOST = 12
+const HALF = 9000.0            // ticks after which it is half as sure
+
+// Insects, worms and what grows on the ground live by instinct alone.
+fn clever(f Fauna) bool { return f.size > 2.6 && f.way != FIXED && f.way != PULSE && f.house == 0 && f.weaves == 0 && f.mode != BURROW && f.shape != "worm" && f.shape != "snail" && f.shape != "slug" }
+
+fn is_bold(a Animal) bool { return a.bold > 0.62 }
+fn is_shy(a Animal) bool { return a.bold < 0.38 }
+
+fn has_idea(s World, a Animal, text str) {
+	a.idea = text
+	a.idea_at = s.tick
+}
+
+fn sure_now(s World, m Memo) float { return m.sure * HALF / (HALF + float(max(0, s.tick - m.at))) }
+
+// Keeps one place. A place near by of the same sort is the same place: it grows surer.
+fn remember(s World, a Animal, kind int, x float, y float, much float) {
+	if !clever(s.fauna[a.sp]) { return }
+	weak := -1
+	least := 9.0
+	for k, m in a.mem {
+		if m.kind == kind && abs(m.x - x) < 14.0 && abs(m.y - y) < 14.0 {
+			m.sure = min(1.0, sure_now(s, m) + much)
+			m.x += (x - m.x) * 0.4
+			m.y += (y - m.y) * 0.4
+			m.at = s.tick
+			m.hour = s.time
+			return
+		}
+		// Food found where there was none before, or the other way round: the old belief goes.
+		if (kind == MEM_FOOD && m.kind == MEM_EMPTY || kind == MEM_EMPTY && m.kind == MEM_FOOD) && abs(m.x - x) < 14.0 && abs(m.y - y) < 14.0 { m.sure = m.sure * 0.3 }
+		v := sure_now(s, m)
+		if v < least { least = v
+			weak = k }
+	}
+	if len(a.mem) >= MEM_MOST { remove(a.mem, weak) }
+	append(a.mem, Memo{kind: kind, x: x, y: y, sure: min(1.0, much), at: s.tick, hour: s.time})
+}
+
+fn knows(s World, a Animal, kind int) int {
+	n := 0
+	for m in a.mem { if m.kind == kind && sure_now(s, m) > 0.12 { n += 1 } }
+	return n
+}
+
+// How bad it remembers a place to be, 0 to 1.
+fn dread_of(s World, a Animal, x float, y float) float {
+	v := 0.0
+	for m in a.mem { if m.kind == MEM_BAD {
+		d := abs(m.x - x) + abs(m.y - y)
+		if d < 26.0 { v = max(v, sure_now(s, m) * (1.0 - d / 26.0)) }
+	} }
+	return v
+}
+
+// The best place of a sort: sure, near, not dangerous, and food best at the hour at which it was there.
+fn recall(s World, a Animal, kind int) int {
+	best := 0.0
+	at := -1
+	for k, m in a.mem {
+		if m.kind != kind { continue }
+		v := sure_now(s, m)
+		if v < 0.12 { continue }
+		if kind == MEM_FOOD {
+			off := abs(m.hour - s.time)
+			v = v * (1.0 + 0.6 * max(0.0, 1.0 - min(off, 1.0 - off) * 8.0))
+		}
+		v = v * (1.0 - 0.8 * dread_of(s, a, m.x, m.y)) / (50.0 + abs(m.x - a.x) + abs(m.y - a.y))
+		if v > best { best = v
+			at = k }
+	}
+	return at
+}
+
+// It came, and there was nothing.
+fn belied(s World, a Animal, k int) {
+	m := a.mem[k]
+	m.sure = sure_now(s, m) * 0.35
+	m.at = s.tick
+	if m.sure < 0.1 { remove(a.mem, k) }
+}
+
+// ---- worth ----
+
+fn lesson(a Animal, f Fauna, k int) float {
+	if k < 0 || k >= len(a.learn) { return 0.0 }
+	return a.learn[k]
+}
+
+// Learning from success and failure: what it expects moves a part of the way to what it got (Rescorla and Wagner).
+fn learn(a Animal, f Fauna, k int, got float) {
+	if k < 0 || k >= len(f.kinds) || !clever(f) { return }
+	if len(a.learn) != len(f.kinds) { a.learn = make([]float, len(f.kinds)) }
+	a.learn[k] = clampf(a.learn[k] + (got - a.learn[k]) * 0.3, -1.0, 1.0)
+}
+
+fn menu_place(f Fauna, sp int) int {
+	for k, b in f.kinds { if b == -1 - sp { return k } }
+	return -1
+}
+
+// The chase came to nothing.
+fn gave_up(s World, a Animal, f Fauna) {
+	if a.prey == 0 || !has(s.by_id, a.prey) { return }
+	learn(a, f, menu_place(f, s.by_id[a.prey].sp), -0.8)
+}
+
+// ---- foes ----
+
+fn fear_of(a Animal, sp int) float {
+	for q in a.foes { if q.sp == sp { return q.much } }
+	return 0.0
+}
+
+fn fears(s World, a Animal, sp int, much float) {
+	if !clever(s.fauna[a.sp]) || sp == a.sp { return }
+	for q in a.foes { if q.sp == sp {
+		q.much = min(1.0, q.much + much)
+		return
+	} }
+	if len(a.foes) >= 6 { remove(a.foes, 0) }
+	append(a.foes, Foe{sp: sp, much: min(1.0, much)})
+}
+
+// One was attacked: it learns, and those of its kind that see it learn too.
+fn attacked(s World, o Animal, by Animal) {
+	fears(s, o, by.sp, 0.7)
+	remember(s, o, MEM_BAD, by.x, by.y, 0.6)
+	for w in s.animals {
+		if w.sp != o.sp || w.id == o.id || w.state == 5 || w.state == 4 || abs(w.x - o.x) > 45.0 || abs(w.y - o.y) > 35.0 { continue }
+		fears(s, w, by.sp, 0.35)
+		remember(s, w, MEM_BAD, o.x, o.y, 0.35)
+	}
+}
+
+// ---- from each other ----
+
+// A hungry one watches who is fed: that one knows where food is. True when it learned a place.
+fn ask_around(s World, a Animal, f Fauna) bool {
+	see := f.sight * a.sight * 1.5
+	for o in s.animals {
+		if o.sp != a.sp || o.id == a.id || o.e < a.e + 0.12 || o.state == 5 || abs(o.x - a.x) > see || abs(o.y - a.y) > see { continue }
+		k := recall(s, o, MEM_FOOD)
+		if k < 0 { continue }
+		m := o.mem[k]
+		if sure_now(s, m) < 0.3 || dread_of(s, a, m.x, m.y) > 0.5 { continue }
+		remember(s, a, MEM_FOOD, m.x, m.y, sure_now(s, m) * 0.6)
+		say(s, "imita" + f.key, "${f.name} observou um companheiro bem alimentado e aprendeu onde há comida.")
+		return true
+	}
+	return false
+}
+
+// The mother shows her young the places and the enemies.
+fn taught(s World, a Animal, f Fauna, m Animal) {
+	if !clever(f) || (s.tick + a.id * 13) % 240 > 14 { return }
+	if len(m.mem) > 0 {
+		q := m.mem[rnd(s) % len(m.mem)]
+		if q.kind != MEM_EMPTY && sure_now(s, q) > 0.25 { remember(s, a, q.kind, q.x, q.y, sure_now(s, q) * 0.6) }
+	}
+	for q in m.foes { if fear_of(a, q.sp) < q.much * 0.6 {
+		fears(s, a, q.sp, q.much * 0.6)
+		say(s, "ensina" + f.key, "${f.name}: a mãe ensinou o filhote a temer ${lower(s.fauna[q.sp].name)}.")
+	} }
+	if len(m.learn) == len(f.kinds) && len(a.learn) != len(f.kinds) {
+		a.learn = make([]float, len(f.kinds))
+		for k, x in m.learn { a.learn[k] = x * 0.6 }
+	}
+}
+
+// Temper of the parents, a little changed.
+fn temper(s World, mother float, father float) float {
+	return clampf((mother + father) * 0.5 + between(s, -0.16, 0.16), 0.0, 1.0)
+}

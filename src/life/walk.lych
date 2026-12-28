@@ -10,6 +10,7 @@ import "swim.lych"
 import "burrow.lych"
 import "webs.lych"
 import "colony.lych"
+import "memory.lych"
 
 // The longest step an animal of this kind takes on its own, without wind, fall or current.
 fn top_speed(f Fauna) float { return min(2.2, f.speed * 2.4) }
@@ -82,7 +83,10 @@ fn _turned(s World, a Animal, f Fauna, mode int, way int) {
 	if a.turns < 3 || a.act != ACT_GO || a.state == 4 || f.way == CREEP || mode == FLY && a.prey > 0 { return }
 	a.turns = 0
 	a.aim = 0
-	if a.prey > 0 { a.hunt = -200 }
+	if a.prey > 0 {
+		gave_up(s, a, f)
+		a.hunt = -200
+	}
 	a.prey = 0
 	if mode == WALK {
 		a.state = 0

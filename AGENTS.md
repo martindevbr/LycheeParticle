@@ -23,6 +23,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | bring back a large animal | move its line from `src/data/animals_large.txt` to `animals.lych` |
 | add a component (pump, magnet, sensor ...) | `src/phys/gadgets.lych`; sources and logic in `src/phys/electric.lych` |
 | change how the world is made larger | `src/extend.lych` |
+| change what animals remember and learn | `src/life/memory.lych`; plans and interception in `plan.lych`, ways round obstacles in `route.lych` |
 | change where eggs are laid | `src/life/nest.lych` |
 | change how a kind of animal moves | its line in `src/data/gaits.lych`; the code is in `walk`, `fly`, `swim`, `burrow` and `limbs.lych` of `src/life/` |
 | change boxes, ropes, machines | kinds in `src/data/bodies.lych`, `src/phys/bodies.lych`; contacts and joints in `solid.lych`; drawing in `web/things.js` |

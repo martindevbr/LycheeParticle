@@ -6,6 +6,7 @@ import "species.lych"
 import "limbs.lych"
 import "body.lych"
 import "feed.lych"
+import "memory.lych"
 
 const SMELLS = 170.0         // cells from which food that was thrown in is noticed
 const LASTS = 3600           // ticks until nobody cares any more
@@ -163,6 +164,11 @@ fn _let_go(s World, h Hook) {
 		a.think = 1
 		a.fear = 200
 		a.vy = 0.0
+		// It will not take a hook again for two days, and some of those that saw it have understood too.
+		a.wise = s.tick + 14400
+		remember(s, a, MEM_BAD, h.x, h.y, 0.5)
+		for o in s.animals { if o.sp == a.sp && o.id != a.id && abs(o.x - a.x) < 50.0 && abs(o.y - a.y) < 40.0 && is_shy(o) { o.wise = max(o.wise, s.tick + 2400) } }
+		say(s, "desconfia" + s.fauna[a.sp].key, "${s.fauna[a.sp].name} escapou e agora desconfia do anzol.")
 	}
 	h.fish = 0
 	h.rest = 300
@@ -175,7 +181,7 @@ fn _bites(s World, a Animal, f Fauna) bool { return f.mode == SWIM && !f.floor &
 // A fish that wants the bait circles it, comes, draws back and comes again.
 fn to_hook(s World, a Animal, f Fauna) bool {
 	h := s.hook
-	if !h.on || h.fish > 0 || h.rest > 0 || a.e > 0.96 || !_bites(s, a, f) { return false }
+	if !h.on || h.fish > 0 || h.rest > 0 || a.e > 0.96 || a.wise > s.tick && a.e > 0.12 || !_bites(s, a, f) { return false }
 	if s.ph[cell_at(s, h.x, h.y)] != LIQUID { return false }
 	d := abs(h.x - a.x) + abs(h.y - a.y)
 	if d > SEES_HOOK { return false }
@@ -242,7 +248,7 @@ fn _hook(s World, h Hook) {
 		f := s.fauna[a.sp]
 		size := length(s, a)
 		if abs(a.x + float(a.dir) * size * 0.4 - h.x) > size * 0.25 + 2.0 || abs(a.y - h.y) > size * 0.3 + 2.5 { continue }
-		if a.e > 0.96 || !_bites(s, a, f) { continue }
+		if a.e > 0.96 || a.wise > s.tick && a.e > 0.12 || !_bites(s, a, f) { continue }
 		h.pull = 0.5                     // a nibble
 		if rnd(s) % 3 != 0 { continue }
 		h.fish = a.id

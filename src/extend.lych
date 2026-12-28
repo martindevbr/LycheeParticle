@@ -245,6 +245,10 @@ fn _things(s World, o _Shift) {
 		a.tx += dx
 		a.ty += dy
 		a.home_x += dx
+		for m in a.mem {
+			m.x += dx
+			m.y += dy
+		}
 	}
 	for m in s.microbes {
 		m.x += dx

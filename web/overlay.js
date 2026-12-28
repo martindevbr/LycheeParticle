@@ -339,10 +339,21 @@ export function makeOverlay(canvas, plants, under_, low) {
   }
 
   // tool: { x, y, r, color, pin: [x, y] }, in cells; r 0 is a cross
+  // What the animal under the lens remembers: a thin line to each place, paler the less sure it is.
+  function memory(p, X, Y) {
+    const kinds = { 1: ["#ffd166", "comida"], 2: ["#5cc8f2", "água"], 3: ["#ff6b5e", "perigo"], 4: ["#8fe388", "abrigo"] }, x0 = X(p.from[0]), y0 = Y(p.from[1]); g.save(); g.font = "600 11px system-ui, sans-serif"; g.textAlign = "center"; g.lineJoin = "round";
+    for (const [kind, x, y, sure] of p.marks) {
+      const k = kinds[kind]; if (!k) continue; const px = X(x), py = Y(y), far = Math.hypot(px - x0, py - y0); g.globalAlpha = 0.35 + 0.65 * sure;
+      if (far > 24) { g.setLineDash([2, 6]); g.lineCap = "round"; g.lineWidth = 2; g.strokeStyle = k[0]; g.beginPath(); g.moveTo(x0 + (px - x0) * 14 / far, y0 + (py - y0) * 14 / far); g.lineTo(px - (px - x0) * 9 / far, py - (py - y0) * 9 / far); g.stroke(); g.setLineDash([]); }
+      g.lineWidth = 3; g.strokeStyle = "rgba(6,24,28,.7)"; g.beginPath(); g.arc(px, py, 6, 0, 7); g.stroke(); g.fillStyle = k[0]; g.fill(); g.strokeText(k[1], px, py - 12); g.fillText(k[1], px, py - 12);
+    }
+    g.restore();
+  }
   function marks(tool, X, Y, z) {
     if (!tool) return;
     const ring = (x, y, r, c) => { g.lineWidth = 3; g.strokeStyle = "rgba(6,24,28,.5)"; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.lineWidth = 1.4; g.strokeStyle = c; g.stroke(); };
     if (tool.pin) { const x = X(tool.pin[0]), y = Y(tool.pin[1]); ring(x, y, 7, "#eaf6f4"); g.fillStyle = "#ff7a59"; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+    if (S.memory) memory(S.memory, X, Y);
     if (tool.x != null) ring(X(tool.x), Y(tool.y), Math.max(4, tool.r * z), "rgba(234,246,244,.75)");
   }
 

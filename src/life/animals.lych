@@ -19,6 +19,8 @@ import "../phys/chunks.lych"
 import "../phys/light.lych"
 import "../phys/air.lych"
 import "wits.lych"
+import "memory.lych"
+import "plan.lych"
 
 fn animals_step(s World) {
 	n := 0
@@ -116,7 +118,10 @@ fn _loads(s World, a Animal, f Fauna, what int) bool {
 fn _mouthful(s World, a Animal, f Fauna, size float) {
 	a.act = ACT_GO
 	if a.state == 6 {
-		if a.aim > 0 && s.ph[a.aim] == LIQUID { _sip(s, a, a.aim) }
+		if a.aim > 0 && s.ph[a.aim] == LIQUID {
+			_sip(s, a, a.aim)
+			remember(s, a, MEM_WATER, float(a.aim % s.w), float(a.aim / s.w), 0.6)
+		}
 		if a.thirst > 0.1 && a.aim > 0 && s.ph[a.aim] == LIQUID { a.act = ACT_EAT
 			a.wait = 22 } else { a.state = 0
 			a.aim = 0
@@ -129,6 +134,7 @@ fn _mouthful(s World, a Animal, f Fauna, size float) {
 	what := 0
 	if a.aim > 0 { what = s.m[a.aim] }
 	ate := eat_here(s, a, f)
+	if ate && a.prey == 0 { remember(s, a, MEM_FOOD, a.x, a.y, 0.3) }
 	// Ants eat a little and carry the rest home.
 	if ate && f.way == TRAIL && a.e > 0.5 && what > 0 && _loads(s, a, f, what) { return }
 	if flower && f.house > 0 && f.mode == FLY { a.load += 1 }
@@ -184,10 +190,7 @@ fn _hunt(s World, a Animal, f Fauna, size float, t int) {
 			return
 		}
 	}
-	else if t % 4 == 0 {
-		a.tx = o.x
-		a.ty = o.y
-	}
+	else if t % 4 == 0 { cut_off(s, a, f, o) }
 	if f.mode == FLY && s.ph[cell_at(s, o.x, o.y + 2.0)] != GAS { a.ty = o.y - foot_of(s, a) }
 	// In the middle of its leap it takes what it meets.
 	if a.act == ACT_AIR && f.way == JUMP && d < size * 0.6 + length(s, o) * 0.5 + 1.5 && t % 3 == 0 && bite(s, a, f, size) && a.prey == 0 { a.wait = 200 }

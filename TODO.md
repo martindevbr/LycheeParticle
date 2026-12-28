@@ -700,6 +700,12 @@ Este arquivo lista o que do mundo real pode ser simulado no LycheeParticle: `[x]
 
 ## Animais: cuidados e ferramentas
 
+- [x] Memória de cada animal: comida, água, abrigo e perigo, com esquecimento `src/life/memory.lych`
+- [x] Aprender quais presas valem a pena, quem temer e que o anzol machuca `src/life/memory.lych`
+- [x] Aprender com os companheiros e com a mãe `src/life/memory.lych`
+- [x] Contornar obstáculos por um caminho planejado (A*) `src/life/route.lych`
+- [x] Prever para onde a presa vai e cortar o caminho `src/life/plan.lych`
+- [x] Lupa mostra o que o animal pensa e lembra `src/view/probe.lych` `web/overlay.js`
 - [x] Animais são arremessados e feridos por explosões, raios e tornados `src/phys/blast.lych` `src/phys/weather.lych`
 - [x] Veneno e radiação ferem, e álcool faz o animal andar sem rumo `src/life/body.lych` `src/life/walk.lych`
 - [ ] Alimentar um animal à mão com a ferramenta
@@ -719,7 +725,7 @@ Este arquivo lista o que do mundo real pode ser simulado no LycheeParticle: `[x]
 - [x] Alarme de manada: quem vê o predador assusta os vizinhos da mesma espécie `src/life/mind.lych`
 - [x] Escolha entre comer, beber, fugir, dormir e acasalar `src/life/mind.lych`
 - [ ] Visão bloqueada por paredes e escuridão
-- [ ] Audição: barulho de explosão espanta animais
+- [x] Audição: barulho de explosão espanta animais `src/phys/blast.lych`
 - [ ] Olfato: cheiro de carne atrai carniceiros pelo vento
 - [ ] Camuflagem reduzindo a chance de ser visto
 - [ ] Mimetismo de espécie venenosa

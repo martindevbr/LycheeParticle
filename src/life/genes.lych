@@ -41,7 +41,7 @@ fn eat_hot(a Animal, much float) { a.hot = min(1.0, a.hot + much) }
 
 fn is_barren(a Animal) bool { return a.dose > 0.45 }
 
-fn sire_of(father Animal) []float { return [float(father.coat), father.tough, father.dose] }
+fn sire_of(father Animal) []float { return [float(father.coat), father.tough, father.dose, father.bold] }
 
 // The young of parents with a dose. False: it does not live to hatch.
 fn inherit(s World, c Animal, m Animal, f Fauna, x float, y float) bool {

@@ -6,6 +6,8 @@ import "body.lych"
 import "feed.lych"
 import "limbs.lych"
 import "species.lych"
+import "memory.lych"
+import "plan.lych"
 
 const TRUCE = 3000           // ticks after a quarrel before the next
 const BOUT = 100             // ticks of a quarrel
@@ -55,7 +57,7 @@ fn _shy(f Fauna) bool { return len(f.prey) == 0 || f.size < 7.0 }
 fn _worth(s World, a Animal, f Fauna, x float, y float) float {
 	v := harm_at(s, f, x, y)
 	if len(s.dread) == s.cn && _shy(f) { v += s.dread[chunk_of(s, cell_at(s, x, y))] * 0.8 }
-	return v
+	return v + dread_of(s, a, x, y) * 0.35 * (1.3 - a.bold)
 }
 
 // The best place it can get to from here, when that is much better than where it is.
@@ -135,6 +137,7 @@ fn cover_at(s World, x float, y float, size float) int {
 fn to_cover(s World, a Animal, f Fauna, px float, py float) bool {
 	mode := mode_of(s, a)
 	if mode != SWIM && mode != WALK || f.size > 12.0 || a.hide > s.tick { return a.hide > s.tick }
+	if known_shelter(s, a, f, px, py) { return true }
 	most := 0
 	r := f.sight * a.sight
 	for q in 0..16 {

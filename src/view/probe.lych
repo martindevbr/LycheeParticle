@@ -7,6 +7,7 @@ import "../phys/bodies.lych"
 import "../life/body.lych"
 import "../life/bio.lych"
 import "../life/grow.lych"
+import "../life/memory.lych"
 
 struct Probe {
 	title str
@@ -14,6 +15,8 @@ struct Probe {
 	lines []str
 	color str
 	key str
+	from ?[]float      // of an animal: where it is
+	marks ?[][]float   // the places it remembers: MEM_..., x, y, how sure
 }
 
 // One digit after the comma, as Brazilians write it.
@@ -170,6 +173,8 @@ fn _animal(s World, a Animal) str {
 		if a.state == 4 { doing = "em metamorfose" } }
 	sex := "fêmea"
 	if a.sex == 1 { sex = "macho" }
+	mind := _mind(s, a, f)
+	if a.idea != "" && s.tick - a.idea_at < 300 && a.state < 2 { doing = a.idea }
 	lines := ["${sex}, ${doing}", _hunger(a), "Vida: ${percent(a.hp)}", "Idade: ${num(float(a.age) / DAY_TICKS)} de ${num(f.life)} dias"]
 	if a.thirst > 0.4 { append(lines, "Sede: ${percent(a.thirst)}") }
 	if a.gen > 0 { append(lines, "Geração ${a.gen}") }
@@ -192,8 +197,36 @@ fn _animal(s World, a Animal) str {
 		if n.war > s.tick { append(lines, "Em guerra com a colônia ${n.foe}") }
 	}
 	if a.tough > 0.2 { append(lines, "Resiste à radiação: ${percent(a.tough)}") }
+	append(lines, mind...)
 	append(lines, f.desc)
-	return json_encode(Probe{title: f.name, formula: "", lines: lines, color: hex(f.c1), key: f.key})
+	marks := make([][]float, 0)
+	for m in a.mem {
+		v := sure_now(s, m)
+		if v > 0.12 { append(marks, [float(m.kind), m.x, m.y, v]) }
+	}
+	return json_encode(Probe{title: f.name, formula: "", lines: lines, color: hex(f.c1), key: f.key, from: [a.x, a.y], marks: marks})
+}
+
+// What it is like and what it has learned.
+fn _mind(s World, a Animal, f Fauna) []str {
+	out := make([]str, 0)
+	if !clever(f) { return out }
+	if is_bold(a) { append(out, "Temperamento: ousado") } else if is_shy(a) { append(out, "Temperamento: cauteloso") } else { append(out, "Temperamento: equilibrado") }
+	known := make([]str, 0)
+	for q in [[MEM_FOOD, 0], [MEM_WATER, 1], [MEM_HIDE, 2], [MEM_BAD, 3]] {
+		n := knows(s, a, q[0])
+		if n > 0 { append(known, "${n} ${[["lugar com comida", "ponto de água", "abrigo", "lugar perigoso"], ["lugares com comida", "pontos de água", "abrigos", "lugares perigosos"]][min(n, 2) - 1][q[1]]}") }
+	}
+	if len(known) > 0 { append(out, "Lembra de: ${join(known, ", ")}") }
+	afraid := make([]str, 0)
+	for q in a.foes { if q.much > 0.25 { append(afraid, lower(s.fauna[q.sp].name)) } }
+	if len(afraid) > 0 { append(out, "Aprendeu a temer: ${join(afraid, ", ")}") }
+	for k, x in a.learn {
+		if x > 0.45 { append(out, "Prefere caçar: ${food_name(s, f, k)}") }
+		if x < -0.35 { append(out, "Acha difícil de pegar: ${food_name(s, f, k)}") }
+	}
+	if a.wise > s.tick { append(out, "Desconfia do anzol") }
+	return out
 }
 
 fn _hunger(a Animal) str {

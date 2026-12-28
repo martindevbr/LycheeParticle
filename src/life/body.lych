@@ -18,6 +18,7 @@ fn animal_new(s World, sp int, x float, y float) Animal {
 		id: s.next_id, sp: sp, x: x, y: y, e: between(s, 0.5, 0.9), hp: 1.0, size: between(s, 0.9, 1.1), spd: between(s, 0.9, 1.1), sight: between(s, 0.9, 1.1),
 		dir: (rnd(s) & 1) * 2 - 1, tx: x, ty: y, sex: rnd(s) & 1, taste: rnd(s) % len(f.kinds), home_x: x, think: rnd(s) & 15, thirst: rndf(s) * 0.4
 	}
+	a.bold = 0.15 + 0.7 * float(a.id * 61 % 100) / 100.0
 	s.next_id += 1
 	return a
 }

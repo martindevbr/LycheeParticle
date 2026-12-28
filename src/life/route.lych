@@ -1,0 +1,155 @@
+// The way round an obstacle: A* over the chunks. Water that is foul or feared costs more, so the way leads
+// around it when there is another. Used by swimmers (and by fliers that go to a place they remember).
+import "../core/world.lych"
+import "body.lych"
+import "limbs.lych"
+import "memory.lych"
+import "wits.lych"
+
+const LOOKS = 700              // chunks it thinks about before it gives up
+const SPREAD = 131072          // more than there are chunks
+
+fn _push(h []int, x int) {
+	append(h, x)
+	i := len(h) - 1
+	while i > 0 {
+		p := (i - 1) / 2
+		if h[p] <= h[i] { break }
+		t := h[p]
+		h[p] = h[i]
+		h[i] = t
+		i = p
+	}
+}
+
+fn _pop(h []int) int {
+	top := h[0]
+	last := pop(h)
+	if len(h) == 0 { return top }
+	h[0] = last
+	i := 0
+	while true {
+		k := i * 2 + 1
+		if k >= len(h) { break }
+		if k + 1 < len(h) && h[k + 1] < h[k] { k += 1 }
+		if h[i] <= h[k] { break }
+		t := h[k]
+		h[k] = h[i]
+		h[i] = t
+		i = k
+	}
+	return top
+}
+
+fn _open(s World, c int, wet bool) bool {
+	if wet { return s.n_water[c] >= 11 }
+	return s.n_gas[c] >= 13
+}
+
+fn _far(s World, a int, b int) int {
+	dx := abs(a % s.cw - b % s.cw)
+	dy := abs(a / s.cw - b / s.cw)
+	return 10 * max(dx, dy) + 4 * min(dx, dy)
+}
+
+// The chunks from here to there, the first is where it is. Empty when there is no way or it is too far.
+fn route(s World, a Animal, f Fauna, x float, y float, wet bool) []int {
+	out := make([]int, 0)
+	from := chunk_of(s, cell_at(s, a.x, a.y))
+	to := chunk_of(s, cell_at(s, x, y))
+	if from == to { return out }
+	if len(s.way_seen) != s.cn {
+		s.way_seen = make([]int, s.cn)
+		s.way_cost = make([]int, s.cn)
+		s.way_back = make([]int, s.cn)
+		s.way_now = 0
+	}
+	s.way_now += 1
+	now := s.way_now
+	heap := [_far(s, from, to) * SPREAD + from]
+	s.way_seen[from] = now
+	s.way_cost[from] = 0
+	s.way_back[from] = -1
+	near := from
+	least := _far(s, from, to)
+	looks := 0
+	while len(heap) > 0 && looks < LOOKS {
+		c := _pop(heap) % SPREAD
+		looks += 1
+		left := _far(s, c, to)
+		if left < least { least = left
+			near = c }
+		if c == to { break }
+		cx := c % s.cw
+		cy := c / s.cw
+		for dy in -1..2 { for dx in -1..2 {
+			if dx == 0 && dy == 0 || cx + dx < 1 || cx + dx >= s.cw - 1 || cy + dy < 1 || cy + dy >= s.ch - 1 { continue }
+			n := c + dy * s.cw + dx
+			if n != to && !_open(s, n, wet) { continue }
+			step := 10
+			if dx != 0 && dy != 0 {
+				step = 14
+				if !_open(s, c + dx, wet) || !_open(s, c + dy * s.cw, wet) { continue }      // not round a corner
+			}
+			if len(s.dread) == s.cn { step += int(s.dread[n] * 40.0) }
+			step += int(min(1.0, s.tox[n]) * 120.0)
+			cost := s.way_cost[c] + step
+			if s.way_seen[n] == now && s.way_cost[n] <= cost { continue }
+			s.way_seen[n] = now
+			s.way_cost[n] = cost
+			s.way_back[n] = c
+			_push(heap, (cost + _far(s, n, to)) * SPREAD + n)
+		} }
+	}
+	// Not all the way: only if that brings it a good part nearer.
+	if least > 0 && least * 10 > _far(s, from, to) * 6 { return out }
+	c := near
+	while c >= 0 {
+		append(out, c)
+		c = s.way_back[c]
+	}
+	reverse(out)
+	return out
+}
+
+// Turns its target into the farthest point of the way that it can reach in a straight line. False: no way.
+fn go_round(s World, a Animal, f Fauna, x float, y float) bool {
+	wet := mode_of(s, a) == SWIM
+	if clear_way(s, a.x, a.y, x, y, wet) {
+		a.tx = x
+		a.ty = y
+		return true
+	}
+	way := route(s, a, f, x, y, wet)
+	if len(way) < 2 { return false }
+	found := false
+	for k in 1..min(len(way), 24) {
+		px := float(way[k] % s.cw * 4 + 2)
+		py := float(way[k] / s.cw * 4 + 2)
+		if !clear_way(s, a.x, a.y, px, py, wet) { if found { break } else { continue } }
+		a.tx = px
+		a.ty = py
+		found = true
+	}
+	if found { a.think = min(a.think, 12) }
+	return found
+}
+
+// After a decision: a swimmer whose target lies behind something takes the way round it.
+fn find_way(s World, a Animal, f Fauna) {
+	if mode_of(s, a) != SWIM || f.floor || f.way == PULSE || a.state > 1 && a.state != 3 || a.act != ACT_GO || !clever(f) { return }
+	x := a.tx
+	y := a.ty
+	if a.state == 1 && a.prey > 0 && has(s.by_id, a.prey) {
+		x = s.by_id[a.prey].x
+		y = s.by_id[a.prey].y
+	} else if a.state == 1 && a.aim > 0 {
+		x = float(a.aim % s.w) + 0.5
+		y = float(a.aim / s.w)
+	} else if a.state != 3 { return }
+	if abs(x - a.x) + abs(y - a.y) < length(s, a) + 6.0 || clear_way(s, a.x, a.y, x, y, true) { return }
+	if go_round(s, a, f, x, y) {
+		has_idea(s, a, "contornando um obstáculo")
+		say(s, "contorna" + f.key, "${f.name} achou um caminho em volta do obstáculo.")
+	}
+}

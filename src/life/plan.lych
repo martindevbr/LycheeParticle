@@ -1,0 +1,148 @@
+// What a clever animal does when its senses do not tell it where to go: it goes to a place it remembers, asks
+// its kind, or searches where it has not been. And how a hunter cuts off the way of its prey.
+import "../core/world.lych"
+import "body.lych"
+import "fly.lych"
+import "limbs.lych"
+import "memory.lych"
+import "route.lych"
+import "wits.lych"
+
+// Sets out for a far place. False when it cannot get there.
+fn set_out(s World, a Animal, f Fauna, x float, y float) bool {
+	mode := mode_of(s, a)
+	if mode == SWIM && !f.floor { return go_round(s, a, f, x, y) }
+	if mode == FLY {
+		if a.ground { a.vx = 0.0 }
+		if !go_round(s, a, f, x, min(y, float(s.h) - 8.0) - 6.0) { return false }
+	} else {
+		a.tx = clampf(x, 8.0, float(s.w) - 8.0)
+		a.ty = a.y
+		// The next stretch is all it sees; a pond on the way ends the trip for one that does not swim.
+		if f.home == 'L' {
+			step := 10.0
+			if a.tx < a.x { step = -10.0 }
+			if s.ph[cell_at(s, a.x + step, a.y + 2.0)] == LIQUID && abs(a.tx - a.x) > 10.0 { return false }
+		}
+	}
+	if a.act != ACT_GO { a.act = ACT_GO
+		a.wait = 60 }
+	return true
+}
+
+fn _there(s World, a Animal, f Fauna, m Memo) bool {
+	r := length(s, a) + 7.0
+	return abs(m.x - a.x) < r && (abs(m.y - a.y) < r * 1.6 || mode_of(s, a) == WALK)
+}
+
+// Hungry, and nothing in sight.
+fn plan_food(s World, a Animal, f Fauna) bool {
+	if !clever(f) || a.e > 0.72 || a.hunt < 0 || is_larva(s, a) { return false }
+	k := recall(s, a, MEM_FOOD)
+	if k < 0 && a.e < 0.55 && ask_around(s, a, f) { k = recall(s, a, MEM_FOOD) }
+	if k >= 0 {
+		m := a.mem[k]
+		if _there(s, a, f, m) {
+			belied(s, a, k)
+			remember(s, a, MEM_EMPTY, a.x, a.y, 0.6)
+			return false
+		}
+		if set_out(s, a, f, m.x, m.y) {
+			a.state = 0
+			has_idea(s, a, "voltando a um lugar onde já comeu")
+			say(s, "lembra" + f.key, "${f.name} lembrou onde comeu antes e está voltando para lá.")
+			return true
+		}
+		belied(s, a, k)
+	}
+	if a.e > 0.55 { return false }
+	return _search(s, a, f)
+}
+
+// Looks where it has not looked: away from the places it found empty, straight on, further the hungrier it is.
+fn _search(s World, a Animal, f Fauna) bool {
+	mode := mode_of(s, a)
+	r := f.sight * a.sight
+	if knows(s, a, MEM_EMPTY) == 0 || abs(a.tx - a.x) + abs(a.ty - a.y) < 6.0 { remember(s, a, MEM_EMPTY, a.x, a.y, 0.7) }
+	if a.idea == SEARCHES && s.tick - a.idea_at < 200 && abs(a.tx - a.x) + abs(a.ty - a.y) > 6.0 {
+		a.state = 0
+		return true
+	}
+	best := -9.0
+	bx := 0.0
+	by := 0.0
+	for q in 0..8 {
+		x := a.x + between(s, 0.8, 2.6) * r * float(1 - q % 2 * 2)
+		y := a.y
+		if mode != WALK { y += between(s, -0.8, 0.8) * r }
+		if x < 14.0 || x > float(s.w) - 14.0 || y < 8.0 || y > float(s.h) - 8.0 { continue }
+		if mode == SWIM && !wet_cell(s, cell_at(s, x, y)) || mode == FLY && s.ph[cell_at(s, x, y)] != GAS { continue }
+		v := rndf(s) * 0.3 - dread_of(s, a, x, y)
+		if (x > a.x) == (a.dir > 0) { v += 0.25 }
+		for m in a.mem { if m.kind == MEM_EMPTY { v -= sure_now(s, m) * max(0.0, 1.0 - (abs(m.x - x) + abs(m.y - y)) / (r * 2.0)) } }
+		if v > best { best = v
+			bx = x
+			by = y }
+	}
+	if best < -8.0 || !set_out(s, a, f, bx, by) { return false }
+	a.state = 0
+	has_idea(s, a, SEARCHES)
+	return true
+}
+
+const SEARCHES = "explorando um lugar novo atrás de comida"
+
+// Thirsty, and no water in sight.
+fn plan_water(s World, a Animal, f Fauna) bool {
+	if !clever(f) || a.thirst < 0.5 { return false }
+	k := recall(s, a, MEM_WATER)
+	if k < 0 { return false }
+	m := a.mem[k]
+	if _there(s, a, f, m) || !set_out(s, a, f, m.x, m.y) {
+		belied(s, a, k)
+		return false
+	}
+	a.state = 0
+	has_idea(s, a, "indo até a água que conhece")
+	say(s, "agua" + f.key, "${f.name} lembrou onde fica a água.")
+	return true
+}
+
+// A shelter that it knows, if it is nearer to it than the hunter.
+fn known_shelter(s World, a Animal, f Fauna, px float, py float) bool {
+	for m in a.mem {
+		if m.kind != MEM_HIDE || sure_now(s, m) < 0.2 { continue }
+		d := abs(m.x - a.x) + abs(m.y - a.y)
+		if d > f.sight * 2.5 || d > (abs(m.x - px) + abs(m.y - py)) * 0.8 || cover_at(s, m.x, m.y, length(s, a)) < 2 { continue }
+		mode := mode_of(s, a)
+		if mode == SWIM && !clear_way(s, a.x, a.y, m.x, m.y, true) || mode != SWIM && abs(m.y - a.y) > 8.0 { continue }
+		a.tx = m.x
+		a.ty = m.y
+		a.hide = s.tick + 360
+		has_idea(s, a, "correndo para o abrigo que conhece")
+		say(s, "toca" + f.key, "${f.name} fugiu direto para um abrigo que já conhecia.")
+		return true
+	}
+	return false
+}
+
+// Where the prey will be when it gets there. The young have not learned that yet.
+fn cut_off(s World, a Animal, f Fauna, o Animal) {
+	a.tx = clampf(o.x, 8.0, float(s.w) - 8.0)
+	a.ty = o.y
+	if !clever(f) || f.size < 4.0 || age01(s, a) < YOUNG || o.act == ACT_AIR { return }
+	d := abs(o.x - a.x) + abs(o.y - a.y)
+	if d < length(s, a) * 0.8 + 4.0 || abs(o.vx) + abs(o.vy) < 0.05 { return }
+	v := max(0.12, f.speed * a.spd * s.pace * 1.45)
+	t := min(60.0, d / v) * 0.7
+	x := clampf(o.x + o.vx * t, 8.0, float(s.w) - 8.0)
+	y := clampf(o.y + o.vy * t, 6.0, float(s.h) - 6.0)
+	// Not through a wall, and never to the other side of itself.
+	if (x - a.x) * (o.x - a.x) < 0.0 { return }
+	mode := mode_of(s, a)
+	if mode == SWIM && !clear_way(s, o.x, o.y, x, y, true) || mode == FLY && !clear_way(s, o.x, o.y, x, y, false) { return }
+	a.tx = x
+	if mode != WALK { a.ty = y }
+	has_idea(s, a, "cortando o caminho da presa")
+	say(s, "intercepta" + f.key, "${f.name} previu para onde a presa vai e cortou o caminho dela.")
+}

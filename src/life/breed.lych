@@ -2,6 +2,7 @@
 import "../core/world.lych"
 import "body.lych"
 import "genes.lych"
+import "memory.lych"
 
 // The land carries many ants and few elephants.
 fn most_of(s World, f Fauna) int { return clampi(int(300.0 / f.size * float(s.w) / 1000.0), 3, 24) }
@@ -76,6 +77,9 @@ fn children(s World, m Animal, f Fauna, x float, y float) {
 		c.taste = m.taste
 		if rnd(s) & 1 == 0 { c.taste = int(m.father[3]) }
 		if rnd(s) % 12 == 0 { c.taste = rnd(s) % len(f.kinds) }
+		dad := m.bold
+		if len(m.sire) > 3 { dad = m.sire[3] }
+		c.bold = temper(s, m.bold, dad)
 		c.gen = m.gen + 1
 		c.mother = m.id
 		c.metal = m.metal * 0.3

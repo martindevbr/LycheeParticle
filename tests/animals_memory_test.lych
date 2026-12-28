@@ -1,0 +1,172 @@
+// Animals learn: they go back to where they ate, find the way round a wall, cut off their prey, fear who bit
+// them, keep off the hook that caught them, and learn from each other.
+import "animal_kit.lych"
+import "../src/life/memory.lych"
+import "../src/life/plan.lych"
+import "../src/life/route.lych"
+import "../src/life/bait.lych"
+import "../src/save.lych"
+
+fn _kind(key str) int {
+	for sp, f in fauna_new() { if f.key == key { return sp } }
+	assert false
+	return 0
+}
+
+// A tank without plants or plankton: nothing to eat but what the test puts there.
+fn _bare(seed int, sp int) World {
+	s := sim_new(W, H, seed)
+	s.base_temp = 23.0
+	for x in 1..W - 1 { for y in 12..H - 1 { put(s, y * W + x, M_AGUA, 23.0) } }
+	f := s.fauna[sp]
+	s.time = noon_of(f)
+	s.run_time = false
+	settle(s)
+	s.sealed = true
+	return s
+}
+
+fn _hungry(s World, sp int, x float, y float) Animal {
+	animal_add(s, sp, x, y)
+	a := s.animals[len(s.animals) - 1]
+	a.e = 0.4
+	a.cool = 100000
+	a.thirst = 0.0
+	return a
+}
+
+test "a hungry fish goes back to where it ate before, and forgets it when nothing is there" {
+	back := 0
+	for seed in 1..5 {
+		sp := _kind("lambari")
+		s := _bare(seed, sp)
+		a := _hungry(s, sp, 30.0, 40.0)
+		remember(s, a, MEM_FOOD, 140.0, 60.0, 1.0)
+		came := false
+		for t in 0..2400 {
+			a.e = 0.4
+			pass_tick(s)
+			if abs(a.x - 140.0) < 14.0 { came = true
+				if knows(s, a, MEM_FOOD) == 0 { break } }
+		}
+		println("seed ${seed}: came ${came}, still knows ${knows(s, a, MEM_FOOD)}")
+		if came && knows(s, a, MEM_FOOD) == 0 { back += 1 }
+	}
+	assert back >= 3
+}
+
+test "it finds the way round a wall" {
+	sp := _kind("lambari")
+	s := _bare(3, sp)
+	for x in 84..90 { for y in 12..92 { put(s, y * W + x, M_GRANITO, 23.0)
+		s.ph[y * W + x] = RIGID } }
+	settle(s)
+	s.sealed = true
+	a := _hungry(s, sp, 60.0, 30.0)
+	way := route(s, a, s.fauna[sp], 120.0, 30.0, true)
+	assert len(way) > 10
+	assert way[0] == chunk_of(s, cell_at(s, a.x, a.y))
+	assert way[len(way) - 1] == chunk_of(s, cell_at(s, 120.0, 30.0))
+	remember(s, a, MEM_FOOD, 125.0, 30.0, 1.0)
+	past := 0
+	for t in 1..3000 {
+		a.e = 0.4
+		pass_tick(s)
+		if a.x > 95.0 { past = t
+			break }
+	}
+	println("past the wall after ${past} ticks")
+	assert past > 0
+}
+
+test "a place that nobody can reach has no way" {
+	sp := _kind("lambari")
+	s := _bare(3, sp)
+	for x in 84..90 { for y in 1..H - 1 { put(s, y * W + x, M_GRANITO, 23.0)
+		s.ph[y * W + x] = RIGID } }
+	settle(s)
+	a := _hungry(s, sp, 40.0, 30.0)
+	assert !go_round(s, a, s.fauna[sp], 160.0, 30.0) || a.tx < 84.0
+}
+
+test "a hunter aims at where its prey will be" {
+	sp := _kind("piranha")
+	s := _bare(2, sp)
+	a := _hungry(s, sp, 40.0, 40.0)
+	a.age = int(s.fauna[sp].life * 7200.0 * 0.4)
+	o := _hungry(s, _kind("lambari"), 80.0, 40.0)
+	o.vx = 0.0
+	o.vy = 0.3
+	cut_off(s, a, s.fauna[sp], o)
+	assert a.ty > o.y + 3.0
+}
+
+test "who was bitten fears that species, and those that saw it too" {
+	sp := _kind("lambari")
+	s := _bare(2, sp)
+	a := _hungry(s, sp, 60.0, 40.0)
+	b := _hungry(s, sp, 70.0, 42.0)
+	h := _hungry(s, _kind("piranha"), 64.0, 40.0)
+	attacked(s, a, h)
+	assert fear_of(a, h.sp) > fear_of(b, h.sp)
+	assert fear_of(b, h.sp) > 0.2
+	assert dread_of(s, b, a.x, a.y) > 0.2
+}
+
+test "success and failure change what it hunts" {
+	sp := _kind("piranha")
+	f := fauna_new()[sp]
+	s := _bare(2, sp)
+	a := _hungry(s, sp, 60.0, 40.0)
+	before := liking(a, f, 0)
+	for q in 0..6 { learn(a, f, 0, -0.8) }
+	assert liking(a, f, 0) < before - 0.2
+	for q in 0..12 { learn(a, f, 0, 1.0) }
+	assert liking(a, f, 0) > before + 0.2
+}
+
+test "a fish that got off the hook keeps away from it, until it starves" {
+	sp := _kind("lambari")
+	s := _bare(2, sp)
+	a := _hungry(s, sp, 60.0, 40.0)
+	a.age = 40000
+	hook_at(s, 66.0, 40.0)
+	s.hook.rest = 0
+	assert to_hook(s, a, s.fauna[sp])
+	s.hook.fish = a.id
+	s.by_id[a.id] = a
+	hook_off(s)
+	hook_at(s, 66.0, 40.0)
+	s.hook.rest = 0
+	assert !to_hook(s, a, s.fauna[sp])
+	a.e = 0.05
+	assert to_hook(s, a, s.fauna[sp])
+}
+
+test "a hungry one learns from a fed one of its kind" {
+	sp := _kind("lambari")
+	s := _bare(2, sp)
+	a := _hungry(s, sp, 60.0, 40.0)
+	b := _hungry(s, sp, 66.0, 40.0)
+	b.e = 0.9
+	remember(s, b, MEM_FOOD, 150.0, 50.0, 1.0)
+	assert ask_around(s, a, s.fauna[sp])
+	assert knows(s, a, MEM_FOOD) == 1
+}
+
+test "what it learned is saved" {
+	sp := _kind("lambari")
+	s := _bare(2, sp)
+	a := _hungry(s, sp, 60.0, 40.0)
+	a.bold = 0.9
+	a.wise = 777
+	remember(s, a, MEM_WATER, 90.0, 50.0, 0.8)
+	fears(s, a, _kind("piranha"), 0.7)
+	learn(a, s.fauna[sp], 0, 1.0)
+	b := load_world(save_world(s)) or sim_new(W, H, 9)
+	assert len(b.animals) == 1
+	o := b.animals[0]
+	assert abs(o.bold - 0.9) < 0.01 && o.wise == 777
+	assert knows(b, o, MEM_WATER) == 1 && fear_of(o, _kind("piranha")) > 0.6
+	assert len(o.learn) == len(a.learn) && o.learn[0] > 0.2
+}

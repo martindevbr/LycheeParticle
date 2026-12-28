@@ -60,7 +60,7 @@ link.onframe = (f, now) => {
   if (g && !fresh) { S.cam.x += g[0]; S.cam.y += g[1]; if (S.pin) S.pin = [S.pin[0] + g[0], S.pin[1] + g[1]]; keepInside(); shapeMap(); }
   else if (size || fresh) { fresh = false; firstLook(renderer.bedAt); follow = null; $("#loading").hidden = true; if (size) shapeMap(); }
   newFrame(f.info); for (let k = 0; k < (f.info.booms?.length || 0); k += 3) renderer.boom(f.info.booms[k], f.info.booms[k + 1], f.info.booms[k + 2], clock / 1000);
-  if (f.info.probe) { card(f.info.probe); }
+  if (f.info.probe) { card(f.info.probe); } S.memory = f.info.probe?.marks && (S.tool === "lens" || S.pin) ? f.info.probe : null;
   probed(f.info.probe); heard(f.info, overlay.paintBodies);
   if (frames++ % 20 === 0) drawMap();
   // Buffers that nobody looks at any more go back to the engine, which fills them again: no garbage.

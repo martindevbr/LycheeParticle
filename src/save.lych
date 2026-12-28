@@ -40,6 +40,9 @@ struct SavedAnimal {
 	n []int        // age cool sick state taste sex gen avoid germ immune
 	more ?[]int    // id mother prey preg seeds fear meals dir
 	rest ?[]float  // drunk home_x tx ty, then the genes of the father
+	mind ?[]float  // bold wise bold_of_the_father, then 6 for each place it remembers
+	learn ?[]float
+	foes ?[]float  // species, how much
 }
 
 struct SavedBody {
@@ -132,7 +135,13 @@ fn save_world(s World) str {
 		if len(sire) < 3 { sire = [0.0, 0.0, 0.0] }
 		rest := [a.drunk, a.home_x, a.tx, a.ty]
 		append(rest, a.father...)
-		append(b.animals, SavedAnimal{more: [a.id, a.mother, a.prey, a.preg, a.seeds, a.fear, a.meals, a.dir], rest: rest, sp: a.sp, v: [a.x, a.y, a.e, a.hp, a.size, a.spd, a.sight, a.thirst, a.metal, a.dose, a.hot, float(a.coat), a.tough, sire[0], sire[1], sire[2], float(a.clan)], n: [a.age, a.cool, a.sick, a.state, a.taste, a.sex, a.gen, a.avoid, a.germ, int(float_of(a.immune))]})
+		mind := [a.bold, float(a.wise), a.bold]
+		if len(a.sire) > 3 { mind[2] = a.sire[3] }
+		for m in a.mem { for x in [float(m.kind), m.x, m.y, float(_cents(m.sure)) / 100.0, float(m.at), float(_cents(m.hour)) / 100.0] { append(mind, x) } }
+		foes := make([]float, 0)
+		for q in a.foes { append(foes, float(q.sp))
+			append(foes, float(_cents(q.much)) / 100.0) }
+		append(b.animals, SavedAnimal{mind: mind, learn: a.learn, foes: foes, more: [a.id, a.mother, a.prey, a.preg, a.seeds, a.fear, a.meals, a.dir], rest: rest, sp: a.sp, v: [a.x, a.y, a.e, a.hp, a.size, a.spd, a.sight, a.thirst, a.metal, a.dose, a.hot, float(a.coat), a.tough, sire[0], sire[1], sire[2], float(a.clan)], n: [a.age, a.cool, a.sick, a.state, a.taste, a.sex, a.gen, a.avoid, a.germ, int(float_of(a.immune))]})
 	}
 	living := filter(s.microbes, m => inside(s, int(m.x), int(m.y)))       // those outside die with the next tick
 	for m in living { for x in [float(m.sp), min(m.x, float(s.w) - 1.01), min(m.y, float(s.h) - 1.01), m.e, m.heat, m.res] { append(b.microbes, float(_cents(x)) / 100.0) } }
@@ -433,6 +442,21 @@ fn _life(s World, b Save) {
 			o.ty = clampf(r[3], 1.0, float(s.h - 2))
 		}
 		if len(r) >= 8 { o.father = [clampf(r[4], 0.5, 1.8), clampf(r[5], 0.5, 1.8), clampf(r[6], 0.5, 1.8), clampf(r[7], 0.0, float(len(s.fauna[a.sp].kinds) - 1))] }
+		u := a.mind or []
+		if len(u) >= 3 {
+			o.bold = clampf(u[0], 0.0, 1.0)
+			o.wise = int(clampf(u[1], 0.0, 1.0e12))
+			if len(o.sire) == 3 { append(o.sire, clampf(u[2], 0.0, 1.0)) }
+			q := 3
+			while q + 5 < len(u) && len(o.mem) < MEM_MOST {
+				append(o.mem, Memo{kind: int(clampf(u[q], 1.0, 5.0)), x: clampf(u[q + 1], 1.0, float(s.w - 2)), y: clampf(u[q + 2], 1.0, float(s.h - 2)), sure: clampf(u[q + 3], 0.0, 1.0), at: int(clampf(u[q + 4], 0.0, 1.0e12)), hour: clampf(u[q + 5], 0.0, 1.0)})
+				q += 6
+			}
+		}
+		l := a.learn or []
+		if len(l) == len(s.fauna[a.sp].kinds) { for x in l { append(o.learn, clampf(x, -1.0, 1.0)) } }
+		z := a.foes or []
+		for q in 0..min(6, len(z) / 2) { if z[q * 2] >= 0.0 && z[q * 2] < float(len(s.fauna)) { append(o.foes, Foe{sp: int(z[q * 2]), much: clampf(z[q * 2 + 1], 0.0, 1.0)}) } }
 		append(s.animals, o)
 	}
 	k := 0

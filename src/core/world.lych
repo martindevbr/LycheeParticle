@@ -37,6 +37,21 @@ struct Microbe {
 	left int         // ticks left of that
 }
 
+// A place that an animal remembers, and a species that it learned to fear (life/memory.lych).
+struct Memo {
+	kind int         // MEM_...
+	x float
+	y float
+	sure float       // 0 to 1 when it was last there
+	at int           // tick of that
+	hour float
+}
+
+struct Foe {
+	sp int
+	much float
+}
+
 struct Animal {
 	id int
 	sp int
@@ -96,6 +111,13 @@ struct Animal {
 	tough float      // gene: how well it bears rays
 	sire []float     // of the father: coat, tough, dose
 	clan int         // ants: id of the hill it belongs to, 0 none
+	bold float       // gene: 0 shy, 1 bold
+	mem []Memo
+	learn []float    // for each food of the menu: -1 not worth it, 1 a good catch
+	foes []Foe
+	wise int         // tick up to which it stays away from hooks
+	idea str         // what it has in mind, for the lens
+	idea_at int
 }
 
 struct Web {
@@ -523,6 +545,10 @@ struct World {
 	dusty int        // ticks for which it is still looked after
 	haze float       // smoke high up, 0 to 1
 	mutants int
+	way_seen []int   // chunks: the search of life/route.lych
+	way_cost []int
+	way_back []int
+	way_now int
 	dread []float    // chunks: how much the animals shun this place, 0 to 1 (life/wits.lych)
 	booms []int      // x, y, power of each explosion since the last picture
 	sky int          // 1 when it has had its first clouds

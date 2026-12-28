@@ -62,7 +62,8 @@ palms    null, or with stats: [[plant, [x, y, x, y, ...], ...], ...]   plant: th
 place    only after `place`: [x, y, ok], where the thing in hand would stand and whether it can
 ghost    only after `ghost`: a plant {key, cells: [dx, dy, colour, what, ...]}, what 0 wood 1 leaf 2 flower or fruit, dy 0 is its lowest cell;
          a body {key, bodies, ties}, as above, round 0, 0
-probe    null, or the answer to `probe`: {title, formula, lines: [text, ...], color}
+probe    null, or the answer to `probe`: {title, formula, lines: [text, ...], color}; of an animal also from: [x, y] and
+         marks: [[kind, x, y, sure], ...], the places it remembers (1 food, 2 water, 3 danger, 4 shelter, 5 nothing there)
 ```
 
 - `catalog`: `{materials: [{key, name, formula, group, form, color, desc, facts}], presets: [{key, name, group, color, desc, facts}], elements: [{z, sym, name, fam, desc, gas, color, facts}], plants: [{key, name, group, shape, color, c1, c3 (leaves), stem, desc}], animals: [{key, name, group, shape, c1, c2, birth, size, desc}], microbes: [{key, name, role, color, size, desc}], bodies: [name], body_facts: [facts], body_shapes: [text, the JSON that `ghost` gives], scenes: [{key, name, desc}]}`. Colours are `"#rrggbb"`. Elements are materials too, with their symbol as key. `facts` is a list of a few words: weight, floats or sinks, melts, burns.
