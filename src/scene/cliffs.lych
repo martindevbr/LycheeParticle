@@ -3,9 +3,11 @@
 import "../core/world.lych"
 import "../core/ids.lych"
 
-const STONES = [0x5f7c82, 0x73929a, 0x4e6a72, 0x87a5a8, 0x5a757e]
+const STONES = [0x566a90, 0x657aa0, 0x47597e, 0x7489ac, 0x50648c]
+const EARTHY = [0x74604f, 0x82705c, 0x635144, 0x8c7a66, 0x6c5a4c]      // blocks of dry land
 const PLATES = [0x9a62d8, 0x2f8fe0, 0x7f9a86, 0xc070d8, 0x38a8d0]
 const LEDGE = 0xe6e0d0
+const MOSS = 0x6fa040
 
 fn _spot(x int, y int, seed int) float {
 	mut := (x * 374761393 + y * 668265263 + seed * 974711) & 0x7fffffff
@@ -54,7 +56,7 @@ fn _block(s World, x0 int, y0 int, x1 int, y1 int, seed int) {
 }
 
 // The same look for rock that is there already: the block to which a place belongs is worked out from the place.
-fn stone_face(s World, x int, y int, seed int) {
+fn stone_face(s World, x int, y int, seed int, dry bool) {
 	row := (y + int(_cloud(float(x) / 60.0, 2.0, seed) * 9.0)) / 17
 	shift := int(_spot(row, 5, seed) * 30.0)
 	col := (x + shift) / 27
@@ -69,8 +71,14 @@ fn stone_face(s World, x int, y int, seed int) {
 	if n > 0.60 { f += 0.16 } else if n < 0.36 { f -= 0.14 }
 	if at >= wide - max(3, wide / 5) { f -= 0.16 }
 	if low == 16 || at == 0 { f -= 0.16 }
-	c := _shade(STONES[int(_spot(col * 2 + wide, row, seed + 2) * 4.99)], max(0.45, f))
-	if low < 3 && _spot(col * 2 + wide, row, seed + 6) > 0.6 { c = mix_color(c, LEDGE, 0.70 - 0.2 * float(low)) }
+	kinds := STONES
+	lid := LEDGE
+	if dry {
+		kinds = EARTHY
+		lid = MOSS
+	}
+	c := _shade(kinds[int(_spot(col * 2 + wide, row, seed + 2) * 4.99)], max(0.45, f))
+	if low < 3 && _spot(col * 2 + wide, row, seed + 6) > 0.6 { c = mix_color(c, lid, 0.70 - 0.2 * float(low)) }
 	_smooth(s, y * s.w + x, c)
 }
 

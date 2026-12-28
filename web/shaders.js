@@ -96,6 +96,12 @@ vec4 heaps(vec2 p, vec2 to) {
 // Sun and moon hang at a place of the world: they stay there when the view moves, and cross the sky from one end
 // of the world to the other. side: 1 the sun, -1 the moon.
 vec2 skyAt(float side) { float a = (uHour - 0.25) * 6.28318; return vec2(uSize.x * (0.5 - side * cos(a) * 0.42), uHorizon * (0.98 - side * sin(a) * 0.84)); }
+// A plane of the far land (distance.js): foot is the line on which it stands, wide the cells of two of its dots.
+vec4 plane8(int n, vec2 p, float slow, float foot, float wide) {
+  vec2 d = vec2((p.x - uCam.x * slow) / wide * 2.0 + float(n) * 276.0, 350.0 - (foot - p.y) / wide * 2.0); if (d.y < 0.5) return vec4(0.0); d.y = min(d.y, 382.5);
+  float lod = max(0.0, log2(2.2 / uZoom / wide)); if (lod < 0.01) d = floor(d) + 0.5;
+  d.y = clamp(d.y, exp2(ceil(lod)), 384.0 - exp2(ceil(lod))); vec4 t = textureLod(uLand, vec2(d.x / 1024.0, (d.y + float(n) * 384.0) / 1152.0), lod); return vec4(t.rgb, smoothstep(0.3, 0.7, t.a));
+}
 vec3 backdrop(vec2 p, vec2 px) {
   vec2 v = px / uView;
   if (uIndoor > 0.5) {      // a quiet room, a warm lamp at the left
@@ -168,12 +174,12 @@ vec3 backdrop(vec2 p, vec2 px) {
   c += dots * 0.011 * (0.35 + 0.65 * day);      // no bands in the sky and in the glow
   c += vec3(1.0, 0.55, 0.25) * dusk * exp(-d * 2.6) * 0.30 * (1.0 - grey);
   // the far land: hills, a middle distance and a near line, each deeper in colour and quicker to pass
-  for (int n = 0; n < uGo * 3; n++) {
-    float f = float(n), rise = (uLevel + 9.0 - p.y) * 0.0119; if (rise > 0.95 || (n == 2 && uReef > 0.5)) continue;
-    vec3 t = textureLod(uLand, vec2((p.x - uCam.x * (0.80 - f * 0.22)) * 0.0022 + f * 0.27, min(0.999, 1.0 - rise)), max(1.4 - f * 0.5, log2(4.5 / uZoom) + 0.4)).rgb; float in_ = n == 0 ? t.r : n == 1 ? t.g : t.b;
-    float mist = smoothstep(0.42 - f * 0.10, 0.02, rise), deep = 0.30 + f * 0.17;
-    vec3 own = uTint * (0.13 + 0.87 * day) * mix(vec3(1.0), vec3(1.10, 0.82, 0.70), dusk * 0.6); if (uSeason > 2.5) own = mix(own, vec3(0.70, 0.76, 0.80) * (0.15 + 0.85 * day), 0.45);
-    c = mix(c, mix(low, own, deep * (1.0 - 0.42 * mist) * (1.0 - grey * 0.35)), smoothstep(0.25, 0.75, in_));
+  if (uReef < 0.5) for (int n = 0; n < uGo * 3; n++) {
+    float f = float(n), up8 = uLevel + 9.0 - p.y; vec4 t = plane8(n, p, 0.80 - f * 0.20, uLevel + 9.0 + (uCam.y - uLevel) * (0.10 - f * 0.04), 1.0); if (t.a < 0.01) continue;
+    float mist = smoothstep(62.0, -4.0, up8), deep = 0.36 + f * 0.20;
+    vec3 own = mix(t.rgb, uTint * dot(t.rgb, vec3(0.95)), 0.52 - f * 0.15) * (0.10 + 0.86 * day) * mix(vec3(1.0), vec3(1.16, 0.82, 0.66), dusk * 0.7); if (uSeason > 2.5) own = mix(own, vec3(0.70, 0.76, 0.80) * (0.15 + 0.85 * day), 0.40);
+    own += sunny6 * exp(-d * 3.0) * 0.16 * day * (1.0 - grey);      // against the sun the air between shines
+    c = mix(c, mix(low, own, deep * (1.0 - 0.34 * mist) * (1.0 - grey * 0.35)), t.a);
   }
   return c;
 }
@@ -269,18 +275,9 @@ void main() {
     if (sea > 0.01) {      // one open blue; in it stand walls of blocks, row behind row, the far ones almost lost
       vec3 blue = mix(vec3(0.22, 0.78, 0.98), vec3(0.09, 0.50, 0.93), smoothstep(0.0, 0.42, low5)); blue = mix(blue, vec3(0.045, 0.235, 0.62), smoothstep(0.35, 1.0, low5));
       blue *= mix(vec3(1.0), vec3(0.26, 0.34, 0.50), uDark * (0.35 + 0.65 * low5)); base = mix(base, blue * mix(vec3(0.34, 0.40, 0.52), vec3(1.0), uDay), sea * mix(0.65, 0.96, uReef)); blue = base;
-      for (int n = 0; n < uGo * 3; n++) {
-        float f = float(n), slow = 0.62 - f * 0.17, X = p.x - uCam.x * slow + f * 211.0, Y = p.y - (uCam.y - uSize.y * 0.5) * slow * 0.55, wide = 15.0 + f * 6.0, tall = 11.0 + f * 4.0;
-        // blocks of a row differ in height; each second row of the wall is shifted
-        float in4 = 0.0, top4 = 0.0, tone4 = 1.0; for (int m = 0; m < uGo * 2; m++) {
-          float g = float(m), Xs = X + g * wide * 0.55, id = floor(Xs / wide), u5 = fract(Xs / wide), r5 = hash(vec2(id, 3.0 + f * 7.0 + g)), hill = noise(vec2(id * wide * 0.0105 + f * 5.0, 9.0 + f)), tower = smoothstep(0.60, 0.74, noise(vec2(id * wide * 0.021 + 3.0, 50.0 + f * 9.0)));
-          float high = floor((hill * hill * 0.62 - 0.02 + tower * (0.40 - f * 0.05) - f * 0.05) * uSize.y / tall + r5 * 2.4 - g * 1.5) * tall + r5 * 4.0, up4 = high - (uSize.y - Y) + 6.0; if (up4 < 0.0) continue;
-          float row5 = floor(up4 / tall), cut5 = fract(up4 / tall) * tall, h5 = hash(vec2(id + g * 31.0, row5 + f * 13.0)), lid = smoothstep(2.6, 1.8, up4);
-          in4 = 1.0; top4 = clamp(lid, 0.0, 1.0); tone4 = (0.80 + 0.34 * h5) * (u5 > 0.80 ? 0.80 : 1.0) * (cut5 > tall - 0.9 ? 0.86 : 1.0) * (0.96 + 0.10 * step(0.55, noise(vec2(X, Y) * 0.13 + id)));
-        }
-        if (in4 < 0.5) continue; float near5 = 0.17 + f * 0.17, haze = smoothstep(uSize.y * 0.98, uSize.y * 0.35, Y) * 0.35;
-        vec3 rock4 = mix(vec3(0.16, 0.36, 0.52), vec3(0.10, 0.27, 0.42), f * 0.5) * tone4 * mix(0.45, 1.0, uDay) * (1.0 - 0.6 * uDark); rock4 = mix(rock4, vec3(0.66, 0.90, 1.0) * mix(0.35, 1.0, uDay) * (1.0 - 0.62 * uDark), top4 * 0.16);
-        base = mix(base, rock4, (near5 + 0.05) * (1.0 - haze) * sea * mix(0.6, 1.0, uReef));
+      if (uReef > 0.5) for (int n = 0; n < uGo * 3; n++) {
+        float f = float(n), slow = 0.66 - f * 0.18, wide = max(1.0, (uSize.y - uLevel) / 185.0), foot = uSize.y - 8.0 + (uCam.y - uSize.y * 0.6) * slow * 0.5; vec4 r8 = plane8(n, p, slow, foot, wide);
+        float haze = smoothstep(uSize.y - 70.0, uSize.y, p.y) * 0.25; base = mix(base, mix(blue, r8.rgb * mix(vec3(0.24, 0.32, 0.48), vec3(0.80, 1.02, 1.14), uDay) * (1.0 - 0.62 * uDark), (0.42 + f * 0.17) * (1.0 - haze)), r8.a * sea);
       }
       if (uReef > 0.5) { float drift5 = noise(p * vec2(0.021, 0.034) + vec2(uTime * 0.03, 0.0)) * 0.6 + noise(p * vec2(0.055, 0.075) - vec2(uTime * 0.02, 0.0)) * 0.4; base += vec3(0.05, 0.09, 0.09) * (drift5 - 0.45) * uDay; }
     }
@@ -321,7 +318,7 @@ void main() {
     float cover = smoothstep(0.36 - aa, 0.36 + aa, body_ / (body_ + gap + what.a + hot.a + 1e-4) + rough * (1.0 - smoothstep(0.3, 0.9, raw_)) * (noise(p * 4.3) - 0.5) * 0.11), glass = what.g / max(solid, 0.01), loose = clamp((raw_ - 0.3) / 0.7, 0.0, 1.0);
     vec2 e = vec2(1.2, 0.0) / uSize, u = vec2(0.0, 1.2) / uSize;
     float lit = (textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r) * 0.8 + (textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r) * 0.35;
-    float inside = soft(uMask, uv, 3.4).r, over_ = deep_.r * 255.0, deep = smoothstep(0.0, 80.0, p.y - ground), seen5 = mix(mix(smoothstep(0.0, 0.95, deep_.a), 1.0, 0.10 + 0.06 * uDay), 1.0, uIndoor);      // sky light that gets so far into the earth
+    float inside = soft(uMask, uv, 3.4).r, over_ = deep_.r * 255.0, deep = smoothstep(0.0, 80.0, p.y - ground), seen5 = mix(mix(smoothstep(0.0, 0.95, deep_.a), 1.0, 0.16 + 0.14 * uDay), 1.0, uIndoor);      // sky light that gets so far into the earth
     // How far up is the open air? Near it the ground takes the shadows of what stands over it, and corners lie in shade.
     vec2 face_ = p; float up_ = 0.0; for (int k = 0; k < 6; k++) { if (textureLod(uMask, face_ / uSize, 0.0).r < 0.5) break; face_.y -= 1.4; up_ += 1.4; }
     float bare = (1.0 - smoothstep(3.0, 8.0, up_)) * (1.0 - glass), cast_ = bare > 0.01 && direct > 0.01 ? mix(1.0, shadow(face_ - vec2(0.0, 0.5), sunAt), bare * direct) : 1.0;

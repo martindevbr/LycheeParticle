@@ -5,7 +5,7 @@
 import { chance, dark, pale, blend, rgb, ball, TAU, sin, cos } from "./paint.js";
 
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const NAMES = [[/cerebro/, "brain"], [/estrela|cogumelo/, "star"], [/bolha|bola/, "bubble"], [/mesa/, "table"], [/folha|alface|placa/, "plates"], [/leque|gorgon/, "fan"], [/barril|vaso|cesto|esponja-tubo/, "sponge"], [/orgao/, "pipes"], [/anemona/, "anemone"], [/martelo|coral-sol|polipo|mole/, "polyps"], [/dedo|codium|halimeda/, "fingers"], [/chifre|fogo|negro|fria|coral/, "horn"]];
+const NAMES = [[/cerebro/, "brain"], [/estrela|cogumelo/, "star"], [/bolha|bola/, "bubble"], [/mesa/, "table"], [/folha|alface|placa/, "plates"], [/leque|gorgon/, "fan"], [/barril|vaso|cesto|esponja-tubo/, "sponge"], [/orgao|dedo-c|coral-de-dedo|chifre|fogo|coral-de-aguas/, "twigs"], [/anemona/, "anemone"], [/martelo|coral-sol|polipo|mole/, "polyps"], [/dedo|codium|halimeda/, "fingers"], [/chifre|fogo|negro|fria|coral/, "horn"]];
 export function formOf(sp, cells) {
   const hit = sp && NAMES.find(([re]) => re.test(plain(sp.name))); if (hit) return hit[1];
   const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]), a = Math.max(...xs) - Math.min(...xs) + 1, b = Math.max(...ys) - Math.min(...ys) + 1, full = cells.length / (a * b);
@@ -67,6 +67,15 @@ function arms(g, list, t, c, tip) {
 }
 
 export const FORMS = {
+  // square twigs that fork at right angles, each lit on its left and its top: the clean coral of pixel art
+  twigs: { wide: 0.8, paint(x, c, day) {
+    const r = chance(c.seed), H = c.tall, W = Math.max(3.4, Math.min(H * 0.62, (c.right - c.left) * 0.6)), w0 = Math.max(1, Math.min(2.2, H * 0.12)), parts = [];
+    const bar = (a, b, w, h, d) => parts.push([a, b, w, h, d]);
+    const twig = (a, b, l, w, d, way) => { bar(a - w / 2, b - l, w, l, d); if (d > 2 || l < 2.2) return; for (const s of way ? [way, -way] : [-1, 1]) { if (r() < 0.28) continue; const at = b - l * (d ? 0.28 + r() * 0.36 : 0.5 + r() * 0.24), out = Math.max(w * 1.1, l * (0.20 + r() * 0.16)), X = a + s * out, v = Math.max(0.62, w * 0.84); if (Math.abs(X) > W) continue; bar(Math.min(a, X) - v / 2, at - v, out + v, v, d + 1); twig(X, at - v * 0.5, Math.max(1.2, l * (0.42 + r() * 0.22)), v, d + 1, s); } };
+    bar(-w0 * 0.8, -0.7, w0 * 1.6, 0.9, 0); twig(0, 0, H * 0.94, w0 * 1.15, 0, 0); for (const s of [-1, 1]) { const X = s * W * (0.42 + r() * 0.2), at = -H * (0.12 + r() * 0.12), v = w0 * 0.95; bar(Math.min(0, X) - v / 2, at - v, Math.abs(X) + v, v, 1); twig(X, at - v * 0.5, H * (0.42 + r() * 0.24), v, 1, s); }
+    const tip = pale(c.tip, 0.16), low = dark(c.color, 0.45), put = (color, k, dx, dy, trim) => { x.fillStyle = day(color); for (const [a, b, w, h] of parts) x.fillRect(a + dx, b + dy, w * k, h - trim); };
+    put(dark(c.color, 0.62), 1, 0.16, 0.16, 0); put(low, 1, 0, 0, 0); put(c.color, 0.74, 0, 0, 0); x.fillStyle = day(tip); for (const [a, b, w, h] of parts) { x.fillRect(a, b, w, Math.min(0.42, h * 0.5)); if (h > w * 1.2) x.fillRect(a, b, w * 0.24, h * 0.8); }
+  } },
   horn: { wide: 0.75, paint(x, c, day) { const [back, front, r] = layers(c, 1.9), tip = blend(pale(c.tip, 0.5), [255, 252, 240], 0.35); if (back.length) boughs(x, tree([0.4, 0], back, 0.62), dark(c.color, 0.38), dark(tip, 0.3), day, r); boughs(x, tree([0, 0], front, 0.72), c.color, tip, day, r, true); } },
   fingers: { wide: 0.75, paint(x, c, day) { const [back, front, r] = layers(c, 1.95), tip = pale(c.tip, 0.3); if (back.length) boughs(x, tree([0.4, 0], back, 0.95), dark(c.color, 0.36), dark(tip, 0.3), day, r); boughs(x, tree([0, 0], front, 1.12), c.color, tip, day, r, true); } },
   fan: { wide: 0.7, sway: 0.05, paint(x, c, day, size) {

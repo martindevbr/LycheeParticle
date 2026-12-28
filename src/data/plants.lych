@@ -40,7 +40,7 @@ elodea|Elódea|A|kelp|10-20|1|2|0|3f9a44,62b454,3f8a3c,-,-|4,34|0|12|agua|Oxigen
 capim_mar|Capim-marinho|A|grass|7-13|1|2|0|3f8f4c,5ca85a,3f8f4c,-,-|8,32|0|12|agua|Berçário de peixes, pasto de tartarugas.
 junco|Junco|P|stalk|16-24|1|2|0|6a8f3c,8aa84a,6a8f3c,7a4a28,-|-10,38|.9|10|agua|Filtra a água na beira do brejo.
 coral_r|Coral-cérebro|A|coral|9-15|2|9|0|e8785a,f09a70,e8785a,-,-|20,31|0|200|agua|Constrói recifes. Branqueia quando a água esquenta.
-coral_a|Coral-chifre|A|coral|14-24|1|10|0|c85ab0,e07cc8,c85ab0,-,-|20,31|0|150|agua|Ramificado, abrigo de peixes pequenos.
+coral_a|Coral-chifre|A|coral|14-24|1|10|0|d8449c,f07cc0,d8449c,-,-|20,31|0|150|agua|Ramificado, abrigo de peixes pequenos.
 cogumelo_v|Agário vermelho|D|mushroom|6-10|1|4|0|d8322c,f0f0ea,ece4d4,-,-|2,30|.5|3|fungo|Venenoso, é o fruto de um fungo que vive nas raízes.
 cogumelo_b|Champignon|D|mushroom|3-5|1|3|0|e8dcc8,d8c8ac,f0e8dc,-,-|4,28|.5|2|fungo|Decompõe restos e devolve nutrientes.
 dioneia|Dioneia|T|rosette|3-4|1|5|0|6aa03c,8abc50,6aa03c,-,-|0,36|.6|40|carnivora|Fecha a armadilha em 0,1 s quando um inseto toca duas vezes nos pelos. Vive onde falta nitrogênio.
@@ -205,12 +205,12 @@ mel_armilaria|Cogumelo-do-mel|D|mushroom|4-6|1|3|0|c89040,e0b064,d8bc88,-,-|0,26
 micena|Micena-rosada|D|mushroom|3-4|1|1|0|e0a0c0,f4c8dc,e8c8d4,-,-|3,24|.6|1|fungo|Minúscula, recicla as folhas caídas no chão da mata.
 lactario_indigo|Lactário-índigo|D|mushroom|3-5|1|3|0|3c5cb0,6a88d0,5070b8,-,-|8,30|.6|3|fungo|Quando cortado, sangra um leite azul.
 coral_mesa|Coral-mesa|A|coral|10-16|2|14|0|b89a50,d8bc74,b89a50,-,-|21,31|0|150|agua|Abre-se como um tampo para apanhar o máximo de luz.
-coral_c|Coral-de-dedo|A|coral|10-16|2|8|0|e0c050,f0d878,e0c050,-,-|20,31|0|120|agua|Pode se partir em tempestades e recomeçar de cada pedaço.
+coral_c|Coral-de-dedo|A|coral|10-16|2|8|0|f0922c,f8b858,f0922c,-,-|20,31|0|120|agua|Pode se partir em tempestades e recomeçar de cada pedaço.
 coral_cogumelo|Coral-cogumelo|A|coral|4-6|3|4|0|a86a8c,d090b0,a86a8c,-,-|21,31|0|80|agua|Um pólipo solitário que consegue andar pelo fundo.
 coral_fogo|Coral-de-fogo|A|coral|12-20|1|9|0|d88a28,f0b858,d88a28,-,-|20,32|0|100|agua|Parente das águas-vivas, queima a pele de quem o toca.
 coral_negro|Coral-negro|A|coral|16-28|1|10|0|3c2c28,5a443c,3c2c28,-,-|4,26|0|300|agua|Alguns têm mais de quatro mil anos.
 coral_frio|Coral-de-águas-frias|A|coral|12-20|1|10|0|f4e4dc,fcf4ec,f4e4dc,-,-|3,14|0|300|agua|Vive no escuro, sem algas, a centenas de metros de fundo.
-leque_mar|Leque-do-mar|A|coral|14-24|1|10|0|8a3cb0,a85cc8,8a3cb0,-,-|18,31|0|100|agua|Fica de frente para a corrente e filtra o que passa.
+leque_mar|Leque-do-mar|A|coral|14-24|1|10|0|a03cc8,c46ce4,a03cc8,-,-|18,31|0|100|agua|Fica de frente para a corrente e filtra o que passa.
 anemona|Anêmona-magnífica|A|coral|5-8|2|7|0|c88ac0,8ae0a0,c88ac0,-,-|18,32|0|80|agua|Seus tentáculos queimam a todos, menos ao peixe-palhaço.
 anemona_verde|Anêmona-verde-gigante|A|coral|4-7|3|5|0|3cc87c,74e8a4,3cc87c,-,-|6,20|0|80|agua|Abriga algas nos tentáculos e vive em poças de maré do Pacífico.
 esponja_barril|Esponja-barril|A|coral|9-15|5|5|0|a84c3c,c46a54,a84c3c,-,-|18,31|0|250|agua|Filtra milhares de litros por dia e passa dos dois mil anos.
@@ -225,7 +225,7 @@ drosera_ruiva|Orvalhinha|P|sundew|3-5|1|4|0|d85040,e88058,a87040,-,-|4,34|.75|15
 drosofilo|Pinheiro-orvalhado|S|sundew|7-11|1|6|0|a8b85c,c86848,8a7a4c,-,-|-4,40|.15|30|carnivora|Uma raridade entre as que comem insetos: gosta de solo seco.
 pinguicula|Pinguícula|P|sundew|3-4|1|4|0|b8d870,d8ec98,a8c868,-,-|-20,28|.8|20|carnivora|Folhas engorduradas funcionam como papel pega-mosca.
 dioneia_rubra|Dioneia-vermelha|P|rosette|3-5|1|5|0|a83038,d84850,8a3c38,-,-|0,36|.7|40|carnivora|Variedade de cultivo que ficou toda rubra e segue caçando moscas.
-coral_v|Coral-órgão|A|coral|9-15|2|9|0|c8283c,68c8a0,c8283c,-,-|20,31|0|120|agua|Seus tubos vermelhos lembram os de um instrumento de igreja, com pólipos verdes na ponta.
+coral_v|Coral-órgão|A|coral|9-15|2|9|0|dc2c44,f45c64,dc2c44,-,-|20,31|0|120|agua|Seus tubos vermelhos lembram os de um instrumento de igreja, com pólipos verdes na ponta.
 alga_f|Alga filamentosa|A|grass|4-8|1|2|0|4c9a30,78c04c,4c9a30,-,-|1,34|0|4|agua|Fios verdes que cobrem pedras e alimentam caramujos e peixes.
 grama_esmeralda|Grama-esmeralda|T|grass|2-4|1|2|0|3f9434,62b04a,3f9434,-,-|4,42|.35|8|campo|A grama japonesa dos jardins brasileiros, fina e macia.
 grama_batatais|Grama-batatais|T|grass|3-6|1|3|0|6a9a3c,8cb450,6a9a3c,c8b070,-|2,44|.2|10|campo|Nativa da América do Sul, segura barrancos e resiste à seca.
@@ -303,7 +303,7 @@ coral_cerebro|Coral-cérebro|A|coral|5-8|5|4|0|a8a848,68a870,a8a848,-,-|20,31|0|
 coral_estrela|Coral-estrela|A|coral|5-9|4|5|0|4c9c84,e0a048,4c9c84,-,-|20,31|0|180|agua|Pólipos em forma de estrela que abrem à noite.
 coral_bolha|Coral-bolha|A|coral|4-7|4|4|0|d8e8d8,b8d8d0,d8e8d8,-,-|21,30|0|100|agua|De dia, bolhas; à noite, tentáculos.
 coral_martelo|Coral-martelo|A|coral|6-10|2|6|0|58c890,a0f0c0,58a078,-,-|21,30|0|100|agua|As pontas dos tentáculos parecem martelos.
-coral_chifre|Coral-chifre-de-veado|A|coral|12-20|1|10|0|4c80d0,90b8f0,4c80d0,-,-|21,30|0|100|agua|O coral que cresce mais rápido.
+coral_chifre|Coral-chifre-de-veado|A|coral|12-20|1|10|0|8a4ce0,b484f4,8a4ce0,-,-|21,30|0|100|agua|O coral que cresce mais rápido.
 coral_sol|Coral-sol|A|coral|4-7|2|5|0|f08820,f8c840,f08820,-,-|18,31|0|80|agua|Não precisa de luz. No Brasil é um invasor.
 coral_folha|Coral-folha|A|coral|6-10|2|9|0|a87ccc,d0a8e8,a87ccc,-,-|21,30|0|120|agua|Placas em camadas, como uma rosa de pedra.
 gorgonia|Gorgônia|A|coral|14-22|1|7|0|d85878,f088a0,d85878,-,-|18,30|0|60|agua|Balança de lado para a corrente e filtra o plâncton.

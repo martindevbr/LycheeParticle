@@ -84,7 +84,7 @@ fn land_make(line str, seed int) World {
 	s.season = int(o["season"] or 0.0)
 	s.time = o["time"] or 0.36
 	_relief(s, l)
-	if has(o, "blocks") { _terraces(s, l) }
+	if has(o, "blocks") && l.sea < s.h { _terraces(s, l) } else if has(o, "blocks") { _steps(s, l) }
 	_fill(s, l)
 	if has(o, "cliffs") { l.ground = cliffs_build(s, l.sea, seed) }
 	_settle_soil(s, l)
@@ -200,7 +200,7 @@ fn _fill(s World, l Land) {
 		soil := deep + int(noise1(float(x) / 31.0, n + 3) * float(deep) * 0.6)
 		// On a steep slope the rock comes to the light, the sand lies above and below it.
 		if firm[x] == 0 { soil = -5 } else { soil = min(soil, 1 + firm[x]) }
-		if has(o, "blocks") && l.top != l.rock { soil = min(soil, 5) }      // a thin cover on the steps
+		if has(o, "blocks") && l.sea < s.h && l.top != l.rock { soil = min(soil, 4) } else if has(o, "blocks") { soil = min(soil, 11) }      // a thin cover on the steps
 		beach := l.top == M_AREIA && l.sea < s.h && g > l.sea - 5
 		for y in g..s.h - 1 {
 			d := y - g
@@ -216,7 +216,8 @@ fn _fill(s World, l Land) {
 				shade = noise1(fold / 6.0, n + 21) * 0.6 + noise2(float(x) / 60.0, fold / 11.0, n + 23) * 0.4
 				v2 := noise2(float(x) / 9.0, float(y) / 7.0, n + 777)
 				if cave > 0.0 && noise2(float(x) / 34.0, float(y) / 17.0, n + 55) > 1.0 - cave && y < s.h - 6 { continue }
-				if v > 0.95 { id = M_CARVAO }
+				if has(o, "blocks") { id = l.rock }      // clean faces
+				else if v > 0.95 { id = M_CARVAO }
 				else if v < 0.03 { id = M_FERRUGEM }
 				else if v2 > 0.96 { id = M_QUARTZO }
 				else if v2 < 0.02 { id = 79 }
@@ -228,7 +229,7 @@ fn _fill(s World, l Land) {
 			if d >= soil { s.ph[i] = RIGID
 				if s.t[i] > 1000.0 { s.ph[i] = LIQUID } }
 			if id == l.rock && d >= soil + 5 && id != M_AREIA { paint(s, i, mix_color(mix_color(s.mats.c_solid[id], 0x1c1820, 0.18), s.mats.c_solid[id], shade * 1.4)) }
-			if has(o, "blocks") && (id == l.rock || id == M_CASCALHO) && s.ph[i] == RIGID { stone_face(s, x, y, n) }
+			if has(o, "blocks") && (id == l.rock || id == M_CASCALHO) && s.ph[i] == RIGID { stone_face(s, x, y, n, l.sea > s.h) }
 			if id == M_TERRA || id == M_HUMUS { s.ax[i] = int(o["wet"] or 34.0) }
 			if id == M_AGUA {
 				s.t[i] = -8.0
@@ -320,16 +321,32 @@ fn _depth(s World, l Land, x int) int {
 
 // Plants at random places that suit them; the count is for 1000 columns.
 // Under water a steep slope becomes steps of rock: each has a flat top on which corals can stand.
+// Dry land in steps: each stretch lies level, and a face of stone leads to the next.
+fn _steps(s World, l Land) {
+	high := 11
+	at := l.ground[0] / high
+	since := 0
+	for x in 0..s.w {
+		since += 1
+		y := l.ground[x]
+		if since > 14 && abs(y - (at * high + high / 2)) > high * 2 / 3 {
+			at = y / high
+			since = 0
+		}
+		l.ground[x] = clampi(at * high + high / 2, 14, s.h - 12)
+	}
+}
+
 fn _terraces(s World, l Land) {
 	was := make([]int, s.w)
 	for x in 0..s.w { was[x] = l.ground[x] }
 	x := 8
 	while x < s.w - 8 {
-		if was[x] < l.sea + 4 || abs(was[x + 6] - was[x - 6]) < 7 {
+		if was[x] < l.sea + 4 || abs(was[x + 6] - was[x - 6]) < 3 {
 			x += 1
 			continue
 		}
-		wide := 12 + rnd(s) % 9
+		wide := 16 + rnd(s) % 15
 		last := min(s.w - 8, x + wide)
 		at := (was[x] + was[last]) / 2
 		if at < l.sea + 6 { at = l.sea + 6 }
