@@ -37,13 +37,16 @@ export function makeOverlay(canvas, plants, under_, low) {
       const old = animals.get(id), a = old && old.sp === sp ? old : { sp, x, y, dir, size, go: 0, sink: 0, turn: 0, face: dir < 0 ? -1 : 1, ph: id * 1.7 % 6.28, seed: id * 1.7 % 10, own: [id * 0.618 % 1, id * 0.414 % 1, id * 0.732 % 1] };
       const far = Math.hypot(x - a.x, y - a.y) > 24;
       a.x0 = far ? x : a.xs ?? x; a.y0 = far ? y : a.ys ?? y;      // where it was last drawn
-      const speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, f.steps || gap / 16);      // for each step of the engine, so that slow motion has the same gait
+      const px0 = a.x, py0 = a.y, speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, f.steps || gap / 16);      // for each step of the engine, so that slow motion has the same gait
       if (f.steps !== 0) { if (Math.abs(x - a.x) > 0.01) a.run = Math.sign(x - a.x); a.want = clamp(speed / (0.02 * size + 0.02), 0, 1); a.tilt = clamp((y - a.y) / (Math.abs(x - a.x) + 0.06) * 0.5, -0.5, 0.5) * Math.min(1, speed * 14); }
       if (state === 2 && a.state !== 2 && old) a.bolt = 1;      // the start of a flight: one hard bend
       Object.assign(a, { hungry: mood & 1, keen: mood & 2, hooked: mood & 4, gasps: mood & 8, coat, angry: mood & 16, hides: mood & 32, x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age, stuck: does === 11, sings: does === 10, inside: does === 12, load: load || 0 });
-      const s = catalog.animals[sp] || { shape: "bug" };
+      const s = catalog.animals[sp] || { shape: "bug" }; if (f.steps !== 0) { a.mx = mix(a.mx || 0, far ? 0 : x - px0, 0.2); a.my = mix(a.my || 0, far ? 0 : y - py0, 0.2); }
       a.shape = s.birth === "m" && age < 0.15 && state !== 5 ? youngShape(s.shape, under(x, y)) : s.shape; stance(a, s, a.shape, cell);
       if (!a.hang && !a.flying && !a.water && (a.state === 4 && s.group === "ar" || size < 5 && s.group !== "solo" && !(a.want > 0.05) && cell(x, y + size * 0.3 + 1.5) === 5)) { if (!a.seat || a.seat.x !== a.x || a.seat.n !== plants.list) a.seat = { x: a.x, n: plants.list, at: plants.list ? perch(plants.list, a) : null }; if (a.seat.at) a.foot = a.seat.at[1]; } else a.seat = null;
+      // On a stem or a wall it holds on with all its feet and the head leads: up or down, not flat in the air.
+      const legs = !a.flying && !a.water && !a.dug && !a.hang && s.group !== "solo" && s.group !== "agua" && a.state !== 5, stem = legs && (a.cling || [5, 1].includes(cell(x, y)) || [5, 1].includes(cell(x - size * 0.3, y)) || [5, 1].includes(cell(x + size * 0.3, y))), v = Math.abs(a.my || 0), u = Math.abs(a.mx || 0);
+      if (!stem) a.up = 0; else if (v > 0.004 && v > u * 1.4) a.up = a.my < 0 ? 1 : -1; else if (u > 0.004 && u > v * 1.4) a.up = 0; else if (a.cling && u < 0.002) a.up = a.up || 1; if (a.up) { a.foot = null; a.slope = 0; a.seat = null; a.cling = true; }
       a.floor = ground(x, y, size + 6);
       next.set(id, a);
     }
@@ -74,7 +77,7 @@ export function makeOverlay(canvas, plants, under_, low) {
 
   function light(x, y, water) {
     const o = (clamp(y >> 2, 0, now.ch - 1) * now.cw + clamp(x >> 2, 0, now.cw - 1)) * 4, l = now.light, r = Math.sqrt(l[o] / 255);
-    return [0, 1, 2].map(k => Math.max(0.2, (ambient[k] * (0.64 + 0.36 * r) + sun[k] * r + l[o + 1 + k] / 255 * 1.45 + 0.165 + flash * 0.3)) * (water ? [0.72, 0.9, 1][k] : 1) * 1.02);
+    return [0, 1, 2].map(k => Math.max(0.2, (ambient[k] * (0.45 + 0.55 * r) + sun[k] * r + l[o + 1 + k] / 255 * 1.45 + 0.06 + 0.105 * r + flash * 0.3)) * (water ? [0.72, 0.9, 1][k] : 1) * 1.02);
   }
 
   // Crates, balls, wheels and what ties them; at(x, y, sx, sy, turn) sets the canvas, in cells.
@@ -141,7 +144,7 @@ export function makeOverlay(canvas, plants, under_, low) {
       g.globalAlpha = near; if (a.dug && px > 10) halo(X(x), Y(y), px, ratio);
       const bite = a.state === 1 && a.go < 0.4 && HUNTER.has(shape) ? Math.max(0, Math.sin(t * 5.5)) ** 8 * 0.1 : 0;      // a short lunge at the prey
       const flier = air && (shape === "bird" || shape === "parrot" || shape === "owl"), rests = flier ? glideOf(s.key, a.ph) : 0, sway = flier ? wave(buildOf(s.key).glide, a.ph) : 0, [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); if (a.stuck && !calm.matches) a.turn += Math.sin(t * 23) * 0.09 * Math.max(0, Math.sin(t * 1.7));      // it struggles by fits
-      a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt; let hx = 0, hy = 0;
+      a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt - (a.rise = mix(a.rise || 0, a.up || 0, ease(110))) * 1.42; let hx = 0, hy = 0;
       a.hung = mix(a.hung || 0, a.hooked ? a.water ? 0.4 : 1.25 : 0, ease(220)); if (a.hooked) { a.bend -= a.hung; const m = 0.42 * a.size * a.dir, turn = a.bend * a.dir; hx = m - m * Math.cos(turn); hy = -m * Math.sin(turn); }      // it hangs by its mouth
       place(x + a.side + hx + (bite + ax) * a.size * a.dir, y + a.sink + hy + (bob + ay + sway) * a.size, px * (stands ? 1 : a.face) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));

@@ -194,12 +194,23 @@ export async function makeRenderer(canvas) {
     for (let y = Math.max(1, y0 - 10); y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; hollow[i] = wall(i) ? Math.max(shade[i - 1], shade[i + 1], shade[i - w], shade[i + w]) : shade[i]; }      // up to under the edge of the walls
   }
 
+  // How much of the sky reaches each place, as in games of blocks: all of it in the open, less with every cell
+  // of earth, so that the ground is dark a little under its skin. Worked out on every second cell, by four sweeps.
+  let skyly = null, skyW = 0; const drift = new Map();      // clouds glide between two pictures of the engine
+  function findSky(pix) {
+    const W = w >> 1, H = h >> 1; if (!skyly || skyly.length !== W * H || skyW !== W) { skyly = new Float32Array(W * H); skyW = W; } const v = skyly, open_ = new Uint8Array(W).fill(1), keep = new Float32Array(W * H);
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const c = pix[(y * 2 * w + x * 2) * 4 + 3] >> 5; if (c === 1 && y > 1) open_[x] = 0; keep[i] = c === 1 ? 0.885 : c === 2 ? 0.97 : 0.955; v[i] = open_[x]; }
+    for (let turn = 0; turn < 2; turn++) {
+      for (let y = 1, i = W; y < H; y++) { for (let x = 0; x < W; x++, i++) { const a = Math.max(v[i - W], x ? v[i - 1] : 0) * keep[i]; if (a > v[i]) v[i] = a; } }
+      for (let y = H - 2; y >= 0; y--) for (let x = W - 1, i = y * W + x; x >= 0; x--, i--) { const a = Math.max(v[i + W], x < W - 1 ? v[i + 1] : 0) * keep[i]; if (a > v[i]) v[i] = a; }
+    }
+  }
   function upload(f) {
     if (f.w !== w || f.h !== h) resize(f);
     trunks = f.trunks; info = f.info; raw = f.pix[3] >> 5 === 7;
     if (!raw) { let deep = false; if (count % (w * h > 7e5 ? 6 : 3) === 0) { findDepth(f.pix); deep = true; } const grown = !line || line.w !== w || line.h !== h; const step = f.info.tick - lastTick; if (step < 0 || step > (moved ? 40 : 600) || grown && !f.info.grown) { settle = 3; moved = false; } lastTick = f.info.tick;      // another world, by its clock
       if (settle-- > 0 || grown) keepGround(f.pix, f.info.grown); if (grown) digging = null; if ((digging || grown || count % (w * h > 7e5 ? 30 : 18) === 1) && dig(f.pix, grown ? 1e9 : 2)) deep = true; if (leafForms(f.pix, forms, w, f.trunks?.boughs || [], count)) fresh = true; if (findChurn(f.pix, f.steps ?? 1)) deep = true; count++;
-      if (deep) { for (let i = 0, n = w * h; i < n; i++) both[i] = depth[i] | hollow[i] << 8 | churn[i] << 16; news = true; } }      // one texture: a card has 16 places
+      if (deep) { findSky(f.pix); for (let y = 0, i = 0; y < h; y++) { const row = Math.min((h >> 1) - 1, y >> 1) * skyW; for (let x = 0; x < w; x++, i++) both[i] = (depth[i] | hollow[i] << 8 | churn[i] << 16 | skyly[row + Math.min(skyW - 1, x >> 1)] * 255 << 24) >>> 0; } news = true; } }      // one texture: a card has 16 places
     const put = (n, fmt, W, H, format, type, data) => { gl.bindTexture(gl.TEXTURE_2D, tex[n]); const size = W + "x" + H; if (sizes[n] === size) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, format, type, data); else { sizes[n] = size; gl.texImage2D(gl.TEXTURE_2D, 0, fmt, W, H, 0, format, type, data); } };
     gl.activeTexture(gl.TEXTURE0);
     wetness = f.ambient?.wet || 0; heat = f.ambient?.heat || 0;
@@ -283,6 +294,7 @@ export async function makeRenderer(canvas) {
     if (!raw) drawTubes(cam, zoom, W, H);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, W, H); gl.useProgram(scene.p);
     for (let k = 0; k < names.length; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[names[k]]); gl.uniform1i(scene.at[names[k]], k); }
+    { const list = info.clouds || [], far = new Float32Array(36), more = new Float32Array(18); list.slice(0, 9).forEach((c, k) => { const o = drift.get(c[4]), x = o == null || Math.abs(o - c[0]) > 30 ? c[0] : o + (c[0] - o) * 0.06; drift.set(c[4], x); far.set([x, c[1], c[2], c[2] * 0.42], k * 4); more.set([c[3], c[4]], k * 2); }); if (drift.size > 40) drift.clear(); gl.uniform4fv(scene.at["uCloud[0]"], far); gl.uniform2fv(scene.at["uCloud2[0]"], more); gl.uniform1i(scene.at.uClouds, Math.min(9, list.length)); }
     one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", Math.max(-4, Math.min(4, info.wind || 0))); one("uHorizon", horizon); one("uLevel", level);
     gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", reef); one("uDark", place === "abismo" ? 1 : 0); one("uMoss", moss); one("uWet", wetness); one("uHeat", heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);

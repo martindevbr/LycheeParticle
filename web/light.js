@@ -88,7 +88,7 @@ void main() {
     // Moving water bends the light: what is seen through it sways by a dot or two.
     if (uDot > 1.5 && uIndoor < 0.5 && wetAt(k) > 0.6) { float py = float(k.y) / uZoom, sway = sin(py * 0.75 + uTime * 1.3 + noise(vec2(float(k.x) / uZoom * 0.12, py * 0.2)) * 5.0) * 0.9 + (noise(vec2(float(k.x) / uZoom * 0.3, py * 0.6 - uTime * 0.7)) - 0.5) * 1.4; ivec2 o = k + ivec2(int(round(sway)), 0); if (wetAt(o) > 0.6) k = o; }
   }
-  vec4 t = texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0); vec3 c = t.rgb * uSpan; vec4 own = art(k);
+  vec4 t = texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0); vec3 c = t.rgb * uSpan; vec4 own = art(k); { float top = max(c.r, max(c.g, c.b)); if (top > 1.0) c *= (1.0 + 0.30 * (1.0 - exp(1.0 - top))) / top * mix(vec3(1.0), vec3(1.0, 0.90, 0.62), t.a * smoothstep(1.0, 2.5, top) * step(c.b, c.r)); }      // the hottest fire is yellow, not a white hole
   if (uRaw > 0.5) { color = vec4(c * (1.0 - own.a) + own.rgb, 1.0); return; }
   vec2 p = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; bool inside = p.x > 0.0 && p.x < uSize.x && p.y > 0.0 && p.y < uSize.y; float wet = inside ? smoothstep(0.35, 0.85, textureLod(uMask, p / uSize, 0.0).a) : 0.0;
   if (uFx > 0.5 && inside) {
@@ -122,7 +122,9 @@ void main() {
   }
   // under water things take the colour of the water, more with the depth
   float under = 0.0; if (wet > 0.0) { vec4 l = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0); under = l.x > 0.0 ? max(0.0, p.y - l.x) : p.y * 0.4; }
-  own.rgb = mix(own.rgb, own.rgb * vec3(0.62, 0.90, 1.06) + vec3(0.0, 0.03, 0.07) * own.a, wet * (0.35 + 0.45 * smoothstep(0.0, 90.0, under)) * (1.0 - 0.45 * uSea));
+  // A coral stands half before water and half before rock: one colour for the whole of it, by the water around it.
+  float dip = wet; if (own.a > 0.0 && inside) dip = max(wet, smoothstep(0.04, 0.16, max(textureLod(uMask, p / uSize, 4.0).a, textureLod(uMask, (p - vec2(0.0, 12.0)) / uSize, 3.0).a)) * step(0.5, texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).x)); if (dip > wet) { float l5 = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).x; under = max(0.0, p.y - l5); if (under <= 0.0) dip = wet; }
+  own.rgb = mix(own.rgb, own.rgb * vec3(0.62, 0.90, 1.06) + vec3(0.0, 0.03, 0.07) * own.a, dip * (0.35 + 0.45 * smoothstep(0.0, 90.0, under)) * (1.0 - 0.45 * uSea));
   // what drifts in clear water: specks that sink, and here and there a string of bubbles
   if (uFx > 0.5 && wet > 0.5 && uIndoor < 0.5) for (int n = 0; n < 2; n++) {
     float f = float(n), cell_ = 26.0 - f * 9.0; vec2 q = vec2(k.x, -k.y) + vec2(uCam.x, uCam.y) * uZoom * (0.75 + f * 0.25) + vec2(sin(uTime * 0.23 + f) * 5.0, -uTime * (2.2 + f)); vec2 id = floor(q / cell_); float r = grain(id + f * 31.0); vec2 s = floor(fract(q / cell_) * cell_), spot = floor(vec2(grain(id + 3.0), grain(id + 7.0)) * (cell_ - 2.0));
@@ -137,7 +139,7 @@ void main() {
       vec2 g = at * uAirSize - 0.5, f = fract(g); vec4 air = vec4(0.0); float all4 = 0.0, me = wet - firm;
       for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1), a4 = (floor(g) + o + 0.5) / uAirSize; vec4 m = textureLod(uMask, (uCam + (vec2(a4.x, 1.0 - a4.y) - 0.5) * uView / uZoom) / uSize, 0.0); float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) * exp(-abs(smoothstep(0.35, 0.85, m.a) - m.r - me) * 5.0) + 1e-4; air += textureLod(uAir, a4, 0.0) * w; all4 += w; }
       air /= all4; c = c * (1.0 - air.a) + air.rgb; }
-  vec4 trail = textureLod(uTrail, at, 0.0); c += textureLod(uBloom, at, 0.0).rgb * 0.085 + trail.rgb * trail.a * 0.45 + struck;
+  vec4 trail = textureLod(uTrail, at, 0.0); vec3 halo = textureLod(uBloom, at, 0.0).rgb * 0.085; c += halo / (1.0 + 1.6 * max(halo.r, max(halo.g, halo.b))) * (1.0 - 0.75 * t.a) + trail.rgb * trail.a * 0.45 + struck;
   c *= clamp(pow(0.34 / max(0.02, texelFetch(uMeter, ivec2(0), 0).r), 0.22), 0.90, 1.20);      // the eye gets used to the dark and to glare
   c = mix(c, film(c), 0.86);
   if (uSea < 0.5) c = mix(c, c * mix(vec3(0.90, 1.12, 1.06), vec3(0.62, 0.84, 1.12), smoothstep(4.0, 110.0, under)), wet * (1.0 - uIndoor) * 0.8);
