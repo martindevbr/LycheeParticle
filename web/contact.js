@@ -37,7 +37,7 @@ export function makeContacts() {
     const i = ((y | 0) * w + (x | 0)) * 4, a = pix[i + 3], c = a >> 5, color = [pix[i], pix[i + 1], pix[i + 2]], energy = 0.5 * min(6, dens) * r * r * v * v / 5000; if (energy < 0.05) return;
     const throwOut = (type, n, push, size, life) => { for (let k = 0; k < n; k++) { const out = (random() * 2 - 1), rise = push * (0.35 + 0.65 * random() ** 2), tx = -ny, ty = nx, flat = out * rise * 0.85 + side * 0.25, m = 0.82 + random() * 0.36; add(type, x + tx * out * r * 0.7 + nx * 0.6, y + ty * out * r * 0.7 + ny * 0.6, tx * flat + nx * rise, ty * flat + ny * rise, size * (0.6 + random() * 0.8), color.map(q => min(255, q * m) | 0), life); } };
     if (c === 5) return throwOut(CHIP, min(10, 1 + sqrt(energy)), v * 0.35, 0.4, 1.4);
-    if (c === 1 && (a & 31) === 1) { throwOut(GRAIN, min(34, 2 + sqrt(energy) * 2.6), v * 0.55, 0.36, 2.2); throwOut(DUST, min(9, sqrt(energy)), v * 0.10, 1.3, 1.3); return; }
+    if (c === 1 && ((a & 31) === 1 || (a & 31) === 5)) { throwOut(GRAIN, min(34, 2 + sqrt(energy) * 2.6), v * 0.55, 0.36, 2.2); throwOut(DUST, min(9, sqrt(energy)), v * 0.10, 1.3, 1.3); return; }
     if (c === 1) { throwOut(DUST, min(7, sqrt(energy) * 0.8), v * 0.09, 1.1, 1.1); if (energy > 5) throwOut(GRAIN, min(9, sqrt(energy) * 0.7), v * 0.5, 0.24, 1.4); }
     if (steel && v > 45 && c === 1) for (let k = 0, n = min(16, v * 0.12); k < n; k++) { const out = random() * 2 - 1, u = v * (0.5 + random()); add(SPARK, x, y - 0.3, out * u + side * 0.4, -abs(1 - abs(out)) * u * 0.9, 0.13, null, 0.25 + random() * 0.3); }
   }

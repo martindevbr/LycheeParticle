@@ -21,7 +21,7 @@ void main() {
   bool solid = c == 1 || c == 6;
   if (uPart < 0.5) {
     a = vec4(c == 1, c == 6, c == 5, c == 2);                                  // what: solid, glass, leaf, liquid
-    b = solid ? vec4(t.rgb, c != 1 || (v & 31) == 2 ? 0.0 : (v & 31) == 1 ? 1.0 : 0.25) : vec4(0.0);  // colour of solids; loose grains 1, stone 1/4, metal 0
+    b = solid ? vec4(t.rgb, c != 1 || (v & 31) == 2 ? 0.0 : (v & 31) == 1 || (v & 31) == 5 ? 1.0 : 0.25) : vec4(0.0);  // colour of solids; loose grains 1, stone 1/4, metal 0
     d = c == 2 ? vec4(t.rgb, e) : vec4(0.0);                                   // colour of liquids, opacity
   } else {
     a = c == 4 ? vec4(t.rgb * (0.45 + 0.55 * e), 1.0) : vec4(0.0);             // what gives light
@@ -219,16 +219,21 @@ void main() {
       body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 2.0), rock);
     }
     float best = -1.0, rim = 0.0; vec3 stone = body;
+    // gravel is pebbles, every other powder is fine: nine specks to a cell, each with a shade of its own
     if (show > 0.01) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
       vec2 k = floor(p) + vec2(i, j); vec4 t = texelFetch(uPix, clamp(ivec2(k), ivec2(0), ivec2(uSize) - 1), 0);
-      int kind = int(t.a * 255.0 + 0.5); if (kind != 33 && !(kind == 32 && dune > 0.3)) continue;
-      vec2 h = hash2(k), q = p - k - 0.5 - (h - 0.5) * 0.7; float big = hash(k + 3.7), r = 0.30 + 0.26 * hash(k + 6.1) + 0.42 * smoothstep(0.80, 1.0, big), a = h.x * 6.28; bool shell = hash(k + 12.3) > 0.975; if (shell) r = 0.80;
-      q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; q.y *= 1.05 + 0.6 * h.y; float d = length(q) / r; if (shell) d = max(d, 0.55 + q.x / r * 0.9); rim = max(rim, 1.0 - smoothstep(1.0 - aa * 1.6, 1.0, d));
-      if (d < 1.0 && h.y > best) { best = h.y; vec2 n = (p - k - 0.5 - (h - 0.5) * 0.7) / r; float li = -n.x * 0.5 - n.y * 0.86;
-        float sandy = smoothstep(1.15, 1.5, t.r / max(t.b, 0.01)) * smoothstep(0.42, 0.6, t.r); vec3 own2 = t.rgb * mix(vec3(1.0), mix(vec3(1.17, 1.08, 0.88), vec3(1.0, 0.88, 0.72), smoothstep(0.55, 0.95, hash(k + 8.1))), sandy); own2 = mix(own2, vec3(dot(own2, vec3(0.4, 0.45, 0.15))) * vec3(1.16, 1.08, 0.94), sandy * (0.25 + 0.6 * hash(k + 4.4)));
-        if (shell) own2 = mix(vec3(0.95, 0.86, 0.78), vec3(0.86, 0.62, 0.55), h.x) * (0.86 + 0.16 * sin(atan(q.y, q.x + r * 0.9) * 22.0));
-        stone = own2 * (0.76 + 0.40 * h.x + 0.36 * li) + vec3(1.0, 0.9, 0.6) * sandy * step(0.93, hash(k + 1.9)) * (0.16 + 0.16 * sin(uTime * 1.3 + h.x * 40.0)) * (1.0 - 0.30 * smoothstep(0.72, 1.0, d)) + vec3(1.0, 0.97, 0.88) * pow(max(0.0, 1.0 - length(n + vec2(0.32, 0.40)) * 1.9), 2.0) * 0.38; }
+      if (int(t.a * 255.0 + 0.5) != 37) continue;
+      vec2 h = hash2(k), q = p - k - 0.5 - (h - 0.5) * 0.7; float r = 0.30 + 0.26 * hash(k + 6.1) + 0.42 * smoothstep(0.80, 1.0, hash(k + 3.7)), a = h.x * 6.28; vec2 n = q / r;
+      q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; q.y *= 1.05 + 0.6 * h.y; float d = length(q) / r; rim = max(rim, 1.0 - smoothstep(1.0 - aa * 1.6, 1.0, d));
+      if (d < 1.0 && h.y > best) { best = h.y; stone = t.rgb * (0.76 + 0.40 * h.x - 0.18 * n.x - 0.31 * n.y) + vec3(1.0, 0.97, 0.88) * pow(max(0.0, 1.0 - length(n + vec2(0.32, 0.40)) * 1.9), 2.0) * 0.38; }
     }
+    float fine = loose * smoothstep(1.5, 3.0, uZoom) * (1.0 - earth * 0.6), soft_ = clamp(aa * 1.5, 0.12, 0.9);
+    if (fine > 0.01) { vec2 f3 = p * 3.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 k = floor(f3) + vec2(i, j); vec2 of = (k + 0.5) / 3.0 + (hash2(k + 31.7) - 0.5) * 0.8; vec4 t = texelFetch(uPix, clamp(ivec2(floor(of)), ivec2(0), ivec2(uSize) - 1), 0);
+      int kind = int(t.a * 255.0 + 0.5); if (kind != 33 && !(kind == 32 && dune > 0.3)) continue;
+      vec2 h = hash2(k + 0.5); float d = length(f3 - k - 0.5 - (h - 0.5) * 0.8) / (0.42 + 0.26 * h.y), in_ = 1.0 - smoothstep(1.0 - soft_, 1.0 + soft_ * 0.4, d); if (in_ <= rim) continue;
+      rim = in_; float own_ = hash(floor(of) + 2.7); stone = t.rgb * (0.74 + 0.34 * h.x + 0.16 * own_) + step(0.965, hash(k + 1.9)) * 0.16;
+    } show = max(show, fine); }
     float grain = rim;
     body = mix(mix(body, body * (0.62 + 0.55 * noise(p * 5.0) + 0.20 * noise(p * 11.0)), show), stone * (1.0 - 0.3 * deep), grain * show);
     cover = max(cover * (1.0 - show * (1.0 - grain) * (1.0 - smoothstep(0.45, 0.8, solid))), grain * show);

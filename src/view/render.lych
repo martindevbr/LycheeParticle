@@ -24,6 +24,9 @@ struct Frame {
 	season int
 	until []int      // blocks: drawn at each picture up to this tick
 	sun_at int
+	murk []float     // how much the water of a chunk is clouded, 0 to 1, and by what colour
+	murk_c []int
+	cloudy int       // pictures for which there may still be clouds
 }
 
 fn frame_new(s World) Frame {
@@ -85,6 +88,11 @@ fn render(s World, f Frame) {
 	// The light of a pulse on a wire is short, and must go out again.
 	for i in s.pulses { for d in [-3, 3, -3 * w, 3 * w] { if i + d > 0 && i + d < s.n { f.until[_block_of(s, i + d)] = s.tick + 16 } } }
 	clear_list(f.blocks)
+	if len(f.murk) != s.cn {
+		f.murk = make([]float, s.cn)
+		f.murk_c = make([]int, s.cn)
+	}
+	if f.cloudy > 0 { f.cloudy -= 1 }
 	ready := len(s.quiet) == s.ch * s.bw
 	for b in 0..s.bn {
 		if !(f.whole || s.drawn[b] == 1 || s.awake[b] > 0 || s.warm[b] > 0 || f.until[b] >= s.tick || (b + f.turn) % ROUND == 0 || !ready || _lively(s, b)) { continue }
@@ -94,12 +102,72 @@ fn render(s World, f Frame) {
 		if b % s.bw == s.bw - 1 { x1 = w }
 		y1 := b / s.bw * 16 + 16
 		if b / s.bw == s.bh - 1 { y1 = s.h }
+		_murky(s, f, b)
 		for y in b / s.bw * 16..y1 { _draw(s, f, y * w + b % s.bw * 16, y * w + x1) }
 	}
 	if s.waving > 0 { _waves(s, f) }
 	_air(s, f)
 	f.whole = false
 	_small(s, f)
+}
+
+// A little of a dye or of soot colours much water: counts what hangs in each chunk of a block.
+fn _murky(s World, f Frame, b int) {
+	for k in 0..16 {
+		cx := b % s.bw * 4 + (k & 3)
+		cy := b / s.bw * 4 + (k >> 2)
+		if cx >= s.cw || cy >= s.ch { continue }
+		c := cy * s.cw + cx
+		n := 0.0
+		if s.n_water[c] > 0 { for y in cy * 4..cy * 4 + 4 { for i in y * s.w + cx * 4..y * s.w + cx * 4 + 4 {
+			a := s.ax[i]
+			if a <= 0 || a >= s.mats.n || s.m[i] != M_AGUA || s.ph[i] != LIQUID { continue }
+			if s.mats.tint[a] >= 0 {
+				n += 0.12
+				f.murk_c[c] = s.mats.tint[a]
+			}
+			else if s.mats.fl[a] & (F_ACID | F_BASE) != 0 {
+				n += 0.03
+				f.murk_c[c] = s.mats.c_liquid[a]
+			}
+		} } }
+		if n > 0.0 { f.cloudy = 200 }
+		else if f.cloudy == 0 && f.murk[c] == 0.0 { continue }
+		// It runs a little into the chunks around, so that no edge is seen.
+		around := 0.0
+		for o in [c - 1, c + 1, c - s.cw, c + s.cw] { if o >= 0 && o < s.cn && s.n_water[o] > 0 && f.murk[o] > 0.0 {
+			around += f.murk[o]
+			if n == 0.0 && f.murk[o] > f.murk[c] { f.murk_c[c] = f.murk_c[o] }
+		} }
+		f.murk[c] += (min(0.8, n) * 0.45 + around * 0.1375 - f.murk[c]) * 0.3
+		if f.murk[c] < 0.005 { f.murk[c] = 0.0 }
+	}
+}
+
+// The colour of water at a cell, smooth from chunk to chunk.
+fn _clouded(s World, f Frame, i int, c int) int {
+	x := i % s.w - 2
+	y := i / s.w - 2
+	cx := max(0, x >> 2)
+	cy := max(0, y >> 2)
+	u := float(x & 3) * 0.25 + 0.125
+	v := float(y & 3) * 0.25 + 0.125
+	k := 0.0
+	most := 0.0
+	dye := 0
+	for q in 0..4 {
+		at := min(s.ch - 1, cy + (q >> 1)) * s.cw + min(s.cw - 1, cx + (q & 1))
+		if f.murk[at] == 0.0 { continue }
+		a := u
+		if q & 1 == 0 { a = 1.0 - u }
+		if q >> 1 == 0 { a = a * (1.0 - v) } else { a = a * v }
+		a = a * f.murk[at]
+		k += a
+		if dye == 0 { dye = f.murk_c[at] } else { dye = mix_color(dye, f.murk_c[at], a / (most + a + 0.0001)) }
+		most += a
+	}
+	if k < 0.01 { return c }
+	return mix_color(c, dye, k)
 }
 
 fn clear_list(a []int) { while len(a) > 0 { pop(a) } }
@@ -161,10 +229,11 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 				extra = 14
 				a := s.ax[i]
 				if a > 0 && q.tint[a] >= 0 {
-					c = mix_color(c, q.tint[a], 0.6)
+					c = mix_color(c, q.tint[a], 0.3)
 					extra = 19
 				}
-				else if a > 0 && q.fl[a] & (F_ACID | F_BASE) != 0 { c = mix_color(c, q.c_liquid[a], 0.45) }      // a plume that fades as it spreads
+				else if a > 0 && q.fl[a] & (F_ACID | F_BASE) != 0 { c = mix_color(c, q.c_liquid[a], 0.3) }
+				if f.cloudy > 0 { c = _clouded(s, f, i, c) }
 			}
 			else if id == M_BRILHO_AZUL {
 				class = CLASS_GLOW
@@ -179,7 +248,10 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 			}
 		}
 		else {
-			if p == POWDER { extra = 1 } else if q.fl[id] & F_METAL != 0 { extra = 2 }
+			if p == POWDER {
+				extra = 1
+				if id == M_CASCALHO { extra = 5 }
+			} else if q.fl[id] & F_METAL != 0 { extra = 2 }
 			c = color_of(s, i, -1)
 			if c < 0 {
 				c = q.c_solid[id]

@@ -104,8 +104,8 @@ export function makeRenderer(canvas) {
   function findChurn(pix, steps) {
     if (!steps) return false; const keep = 0.90 ** Math.min(steps, 8) * 256 | 0; let from = -1, to = 0, much = 0;
     for (let i = 0, n = w * h, k = 3; i < n; i++, k += 4) {
-      const c = pix[k] >> 5, wet = c === 2 ? 1 : 0; let v = churn[i];
-      if (wet !== wasWet[i]) { wasWet[i] = wet; if (count && (wet || c === 0 || c === 3)) v = Math.min(255, v + 170); }
+      const c = pix[k] >> 5, is = c === 2 ? 1 : c === 0 || c === 3 ? 0 : 2; let v = churn[i];      // water, air, or a grain: only air beaten into water foams
+      if (is !== wasWet[i]) { if (count && is + wasWet[i] === 1) v = Math.min(255, v + 170); wasWet[i] = is; }
       if (v) { churn[i] = v * keep >> 8; if (from < 0) from = i; to = i; if (v > 90) much++; }
     }
     // it spreads softly, forth and back over the rows that have some
@@ -130,7 +130,7 @@ export function makeRenderer(canvas) {
     // pits closed, gentle valleys kept. Air below this line is a hollow, never the sky.
     const face = new Float32Array(w), a = new Float32Array(w), slide = (from, to, r, pick) => { for (let x = 0; x < w; x++) { let v = from[x]; for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) v = pick(v, from[k]); to[x] = v; } };
     for (let x = 0; x < w; x++) {      // two loose grains or water, or a solid that is broad there: trees have leaves below
-      let soft = 0, y = 2; for (; y < h; y++) { const v = at(y * w + x), c = v >> 5; soft = v === 33 || c === 2 ? soft + 1 : 0; if (soft === 2 && thick(x, y - 1) && (c === 2 || !leafy(x, y))) { y--; break; } if (c === 1 && broad(x, y) && thick(x, y) && !leafy(x, y)) break; }
+      let soft = 0, y = 2; for (; y < h; y++) { const v = at(y * w + x), c = v >> 5; soft = v === 33 || v === 37 || c === 2 ? soft + 1 : 0; if (soft === 2 && thick(x, y - 1) && (c === 2 || !leafy(x, y))) { y--; break; } if (c === 1 && broad(x, y) && thick(x, y) && !leafy(x, y)) break; }
       face[x] = y;
     }
     const row = []; for (let x = 0; x < w; x++) { row.length = 0; for (let k = Math.max(0, x - 10); k <= Math.min(w - 1, x + 10); k++) row.push(face[k]); row.sort((p, q) => p - q); const m = row[row.length >> 1]; a[x] = Math.abs(face[x] - m) > 3 ? m : face[x]; }
