@@ -1,6 +1,7 @@
 // The order of a tick. Each part is a module of its own; this file only calls them.
 import "core/world.lych"
 import "phys/weather.lych"
+import "phys/volcano.lych"
 import "phys/heat.lych"
 import "phys/move.lych"
 import "phys/chunks.lych"
@@ -31,6 +32,7 @@ fn sim_step(s World) {
 	s.tick += 1
 	if s.eclipse > 0 { s.eclipse -= 1 }
 	weather_step(s)
+	volcano_step(s)
 	heat_step(s)
 	move_step(s)
 	fall_step(s)
@@ -49,7 +51,7 @@ fn sim_step(s World) {
 		animals_step(s)
 		visit_step(s)
 	}
-	if s.tick % 60 == 0 { count_all(s) }
+	count_step(s)
 	if s.run_time && s.tick % int(DAY_TICKS * YEAR_DAYS / 4) == 0 { next_season(s) }
 }
 
@@ -58,13 +60,32 @@ fn next_season(s World) {
 	if s.swing > 0.2 { say(s, "estacao${s.season}", ["A primavera chegou: hora de florescer e de acasalar.", "O verão chegou.", "Outono: as folhas mudam de cor.", "Inverno: quem pode, dorme ou guarda energia."][s.season]) }
 }
 
+// A sixtieth of the world at each tick; the numbers of count are those of the last full round.
+fn count_step(s World) {
+	k := s.tick % 60
+	if k == 0 { s.tally = make([]int, len(s.count)) }
+	if len(s.tally) == 0 { return }
+	for i in s.h * k / 60 * s.w..s.h * (k + 1) / 60 * s.w { s.tally[s.m[i]] += 1 }
+	for c in s.cn * k / 60..s.cn * (k + 1) / 60 { if s.rad[c] > 0.0 { s.rad[c] = s.rad[c] * 0.96 } }
+	if k < 59 { return }
+	for id in 0..len(s.count) { s.count[id] = s.tally[id] }
+	_count_germs(s)
+}
+
+// All at once, for a world that was just made, loaded or made larger.
 fn count_all(s World) {
+	s.tally = make([]int, 0)
+	s.well_sum = 0
 	for i in 0..len(s.count) { s.count[i] = 0 }
 	for i in 0..s.n { s.count[s.m[i]] += 1 }
+	_count_germs(s)
+	for i, r in s.rad { if r > 0.0 { s.rad[i] = r * 0.96 } }
+}
+
+fn _count_germs(s World) {
 	if len(s.germ_pop) != len(s.germs) { s.germ_pop = make([]int, len(s.germs)) }
 	for i in 0..len(s.germ_pop) { s.germ_pop[i] = 0 }
 	for m in s.microbes { s.germ_pop[m.sp] += 1 }
-	for i, r in s.rad { if r > 0.0 { s.rad[i] = r * 0.96 } }
 }
 
 // Brings light, sums and temperatures of a world that was just filled up to date.

@@ -10,6 +10,7 @@ import "fly.lych"
 import "move.lych"
 
 const ROOF = 6           // a roof of pressed earth holds over so many cells
+const SAND_GAP = 2       // in sand only a way holds, not wider or not higher than this, whoever dug it
 const CHAMBER_ROOF = 18  // the roof of a nest that a landscape begins with
 const BIG = 6000         // a piece of so many cells is part of the landscape
 
@@ -103,6 +104,14 @@ struct Piece {
 
 fn _piece(s World, start int, first int, move bool) {
 	w := s.w
+	foot := -1
+	if move && len(s.rock) == w {
+		foot = _foot(s, start)
+		if foot > 0 && s.rock[foot] >= s.tick {
+			s.mark[start] = first + 1
+			return
+		}
+	}
 	s.marks += 1
 	now := s.marks * 2
 	p := Piece{cells: [start], x0: start % w, x1: start % w, y0: start / w, y1: start / w}
@@ -114,6 +123,10 @@ fn _piece(s World, start int, first int, move bool) {
 		at += 1
 		x := c % w
 		y := c / w
+		if at > BIG && move {
+			if len(s.rock) != w { s.rock = make([]int, w) }
+			if foot > 0 { s.rock[foot] = s.tick + 30 }
+		}
 		if s.held[c] == 1 || at > BIG {
 			_stays(s, p, now)
 			return
@@ -253,6 +266,34 @@ fn _drop_loaded(s World, p Piece, now int, load []int) {
 	_speed(s, p, v)
 	if v > 200 { _strike(s, p, now, v) }
 	if room < steps { _hit(s, p, now, v) }
+}
+
+// Goes down inside a block, around what is in its way, to the floor of the world and gives the column;
+// -1 when there is no short way. So a cell of a mountain knows at once that it is one, and the mountain
+// need not be measured again for each of them.
+fn _foot(s World, start int) int {
+	w := s.w
+	i := start
+	side := 1
+	aside := 0
+	for k in 0..1200 {
+		d := i + w
+		if d >= s.n - w { return i % w }
+		if s.ph[d] == RIGID && is_block(s, d) && _bound(s, i, d) {
+			i = d
+			aside = 0
+			continue
+		}
+		j := i + side
+		if s.ph[j] == RIGID && is_block(s, j) && _bound(s, i, j) && aside < 120 {
+			i = j
+			aside += 1
+			continue
+		}
+		if side < 0 { return -1 }
+		side = -1
+	}
+	return -1
 }
 
 fn _stays(s World, p Piece, now int) { for c in p.cells { s.mark[c] = now + 1 } }
@@ -729,13 +770,28 @@ fn _roofs(s World) {
 			if ph[i] != RIGID { continue }
 			under := ph[i + w]
 			if under == RIGID || under == POWDER || !_earth(s.m[i]) { continue }
-			if kept && s.held[i] == 1 { continue }
-			if _arch(s, i, 1) && _arch(s, i, -1) { continue }
+			if s.m[i] == M_AREIA {
+				if _gap(s, i + w, 1) <= SAND_GAP || _gap(s, i + w, w) <= SAND_GAP { continue }
+			}
+			else if kept && s.held[i] == 1 || _arch(s, i, 1) && _arch(s, i, -1) { continue }
 			s.ph[i] = POWDER
 			wake(s, i)
 		}
 		y -= 16
 	}
+}
+
+// How many cells of a hollow lie in line with this one, itself counted; looks no further than needed.
+fn _gap(s World, i int, step int) int {
+	n := 1
+	for side in [step, -step] {
+		j := i + side
+		while n <= SAND_GAP && j > 0 && j < s.n && s.ph[j] == GAS {
+			n += 1
+			j += side
+		}
+	}
+	return n
 }
 
 // Is there firm ground to this side, near enough and joined to the cell?
@@ -820,6 +876,18 @@ test "a ring falls with the snow in it, a chain on a beam stays" {
 		s.held[y * 96 + x] = 1 } }
 	_ticks(s, 100)
 	assert s.m[20 * 96 + 45] == M_GRANITO
+}
+
+test "sand holds over a narrow way, not over a hall" {
+	s := world_new(96, 64, 2)
+	for y in 20..63 { for x in 1..95 { put(s, y * 96 + x, M_AREIA, 20.0)
+		s.ph[y * 96 + x] = RIGID } }
+	for y in 40..42 { for x in 10..22 { clear(s, y * 96 + x) } }
+	for y in 40..43 { for x in 40..48 { clear(s, y * 96 + x) } }
+	hold_all(s)
+	_ticks(s, 200)
+	for x in 10..22 { assert s.ph[39 * 96 + x] == RIGID && s.ph[41 * 96 + x] == GAS }
+	assert s.ph[39 * 96 + 44] != RIGID && s.ph[42 * 96 + 44] == POWDER
 }
 
 test "glass breaks when it falls far, steel does not" {

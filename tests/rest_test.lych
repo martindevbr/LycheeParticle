@@ -16,8 +16,9 @@ test "a picture brought up to date is the same as one drawn from nothing" {
 			render(s, f)
 			n := picture_off(s, f)
 			for b in 0..s.bn { s.drawn[b] = 0 }
-			if n > s.n / 1000 { println("${key} picture ${k}: ${n} cells are old") }
-			assert n <= s.n / 1000
+			// A plant that dies takes its new colour within 16 pictures; all else shows at once.
+			if n > s.n / 300 { println("${key} picture ${k}: ${n} cells are old") }
+			assert n <= s.n / 300
 		}
 	}
 }

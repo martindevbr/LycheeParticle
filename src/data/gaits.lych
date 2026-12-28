@@ -23,7 +23,7 @@ grasshopper|jump|ck|50|190|2.6|0
 frog|jump|k|40|230|1.1|0
 lizard|dash|c|26|130|0|0
 salamander|walk|-|150|90|0|0
-mouse|dash|-|40|60|0|0
+mouse|dash|-|40|60|1.2|0
 squirrel|dash|cb|45|55|.5|0
 hedgehog|walk|h|200|60|0|0
 hen|walk|b|120|60|0|0

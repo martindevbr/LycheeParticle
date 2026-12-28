@@ -29,6 +29,9 @@ fn extend(s World, side str, cells int) bool {
 	if nw == s.w && nh == s.h { return false }
 	if side == "left" { o.dx = nw - s.w }
 	if side == "up" { o.dy = nh - s.h }
+	s.vent.x += o.dx
+	s.vent.y += o.dy
+	s.vent.deep += o.dy
 	uncover(s)
 	s.body = make([]int, 0)
 	_cells(s, o, nw, nh)

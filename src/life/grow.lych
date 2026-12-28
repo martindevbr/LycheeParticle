@@ -5,6 +5,7 @@ import "organs.lych"
 import "grow_special.lych"
 import "grow_herb.lych"
 import "grow_water.lych"
+import "grow_wood.lych"
 
 const OWNER = 4096        // World.ax of a plant cell is place in plants + species * OWNER
 
@@ -150,6 +151,7 @@ fn _advance(s World, k int, p Plant, f Flora, t Tip) bool {
 	t.left -= 1
 	sh := f.shape
 	if t.order == 8 { return strap_tip(s, k, p, t) }
+	if t.order == 12 { return frond_tip(s, k, p, f, t) }
 	if t.order == 9 {
 		t.x += fast_sin(t.a)
 		t.y -= fast_cos(t.a)
@@ -195,11 +197,6 @@ fn _advance(s World, k int, p Plant, f Flora, t Tip) bool {
 	}
 	if t.order == 4 {      // frond: rises, then bends down
 		grow_cell(s, k, p, int(t.x), int(t.y), M_FOLHA)
-		if sh == SH_PALM {
-			grow_cell(s, k, p, int(t.x), int(t.y) + 1, M_FOLHA)
-			if t.left & 1 == 0 { grow_cell(s, k, p, int(t.x), int(t.y) + 2, M_FOLHA) }
-			if f.leaf > 0 { grow_cell(s, k, p, int(t.x), int(t.y) - 1, M_FOLHA) }
-		}
 		t.x += fast_sin(t.a)
 		t.y -= fast_cos(t.a)
 		bend := 0.11
@@ -231,15 +228,10 @@ fn _trunk(s World, k int, p Plant, f Flora, t Tip) bool {
 	thick := t.thick * (1.0 - 0.45 * float(at) / float(h))
 	if sh == SH_CACTUS || sh == SH_PALM { thick = t.thick }
 	// The foot flares out into the roots.
-	flare := max(4, h / 9)
-	if is_form(f, P_ROOTS) { flare = h / 5 }
-	if at < flare && thick > 1.5 {
-		u := 1.0 - float(at) / float(flare)
-		thick += t.thick * 0.7 * u * u
-		if is_form(f, P_ROOTS) { thick += t.thick * 1.6 * u * u * u }      // buttresses
-	}
+	flare := flare_of(f, h)
 	ok := grow_bar(s, k, p, t.x, t.y, thick, id)
 	if !ok && at > 1 { return true }
+	if id == M_TRONCO && t.thick > 1.5 && (at == flare || t.left <= 0 && at < flare) { lay_foot(s, k, p, f, t, flare) }
 	x := int(t.x)
 	y := int(t.y)
 	if sh == SH_CONIFER {
@@ -279,10 +271,7 @@ fn _trunk(s World, k int, p Plant, f Flora, t Tip) bool {
 		if t.left <= 0 { flower(s, k, p, x, y - 2, 1, "botao") }
 	}
 	else if sh == SH_PALM {
-		if t.left <= 0 {
-			for q in 0..11 { grow_tip(p, t.x, t.y, (float(q) - 5.0) * 0.3 + between(s, -0.07, 0.07), f.spread - abs(q - 5) % 2 * f.spread / 5, 1.0, 4) }
-			if f.c_fruit >= 0 { bunch(s, k, p, x, y) }
-		}
+		if t.left <= 0 { palm_crown(s, k, p, f) }
 	}
 	else if sh == SH_UMBRELLA {
 		if t.left <= 0 || (at > h / 2 && at % 9 == 0 && !is_form(f, P_FLAT)) {
@@ -482,8 +471,41 @@ fn moss_holds(s World, i int) bool {
 	return false
 }
 
+// No lily where the water is deeper than its stalk is long, and only what likes it wet stands in water.
+fn _fits(s World, f Flora, x int, y int) bool {
+	if f.shape == SH_PAD { return water_over(s, x, y) < f.high }
+	if is_aquatic(f) || f.home == 'P' || !inside(s, x, y) { return true }
+	return !_wet_foot(s, x, y)
+}
+
+// Rows of water from (x, y) up; the plants in it count as water.
+fn water_over(s World, x int, y int) int {
+	n := 0
+	while y - n > 1 {
+		i := (y - n) * s.w + x
+		if s.ph[i] != LIQUID && s.m[i] != M_ALGA { break }
+		n += 1
+	}
+	return n
+}
+
+fn _wet_foot(s World, x int, y int) bool {
+	i := y * s.w + x
+	if s.m[i] == M_ALGA { return true }
+	for d in [0, -1, 1, -s.w] { if s.ph[i + d] == LIQUID && s.ph[i + d - s.w] == LIQUID { return true } }
+	return false
+}
+
+// Has a tree stood in water up to above its foot? Its roots get no air then.
+fn is_flooded(s World, p Plant, f Flora) bool {
+	i := (p.y - 2) * s.w + p.x
+	d := f.thick + 2
+	return p.y > 4 && p.x > d && p.x < s.w - d && s.ph[i - d] == LIQUID && s.ph[i + d] == LIQUID
+}
+
 // Full size at once, for landscapes. `part` of 1 is an adult.
 fn grow_now(s World, sp int, x int, y int, part float) int {
+	if !_fits(s, s.flora[sp], x, y) { return -1 }
 	k := plant_new(s, sp, x, y)
 	if k < 0 { return -1 }
 	most := 6000
@@ -526,7 +548,9 @@ test "every species grows" {
 	for i in 0..n {
 		s := world_new(160, 176, 4 + i)
 		for y in 150..175 { for x in 1..159 { put(s, y * 160 + x, M_TERRA, 20.0) } }
-		if is_aquatic(s.flora[i]) { for y in 90..150 { for x in 1..159 { put(s, y * 160 + x, M_AGUA, 20.0) } } }
+		deep := 60
+		if s.flora[i].shape == SH_PAD { deep = s.flora[i].high - 2 }
+		if is_aquatic(s.flora[i]) { for y in 150 - deep..150 { for x in 1..159 { put(s, y * 160 + x, M_AGUA, 20.0) } } }
 		k := grow_now(s, i, 80, 149, 1.0)
 		if k < 0 || len(s.plants[k].cells) < 1 { print("does not grow: ${s.flora[i].key}") }
 		assert k >= 0 && len(s.plants[k].cells) > 0

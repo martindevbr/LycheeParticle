@@ -4,6 +4,8 @@ import "organs.lych"
 import "bio.lych"
 import "topple.lych"
 import "drift.lych"
+import "grow_wood.lych"
+import "grow_herb.lych"
 import "../phys/light.lych"
 import "../phys/air.lych"
 
@@ -99,6 +101,7 @@ fn _live(s World, k int, p Plant, day float) {
 	if warm < f.cold { stress += (f.cold - warm) * 0.0015 }
 	if warm > f.hot { stress += (warm - f.hot) * 0.0015 }
 	stress += bad * 0.01
+	if f.home != 'P' && !aquatic && f.shape != SH_MOSS && is_flooded(s, p, f) { stress += 0.004 }
 	if p.water < 0.05 { stress += 0.006 }
 	stress += max(0.0, p.salt - 0.3) * 0.02 + p.metal * 0.012
 	p.salt = p.salt * 0.9985
@@ -183,6 +186,7 @@ fn _symptoms(s World, k int, p Plant, f Flora) {
 	n := 1 + len(p.leaves) / 60
 	color := -1
 	fall := false
+	palm := f.shape == SH_PALM      // its leaves are few and stay long
 	// The last days of a herb: its leaves dry from below.
 	old := f.life < 20.0 && float(p.age) > f.life * DAY_TICKS * 0.88
 	if old { color = 0xb8a060
@@ -201,6 +205,7 @@ fn _symptoms(s World, k int, p Plant, f Flora) {
 	if autumn { rare = 5 }
 	if len(s.flakes) > FLAKES * 2 / 3 { rare = rare * 3 }      // the others wait for their turn
 	c := chunk_at(s, p.x, clampi(p.y - int(p.size) * 3 / 4, 1, s.h - 2))
+	if palm { rare = rare * 8 }
 	gust := abs(s.vx[c]) + abs(s.vy[c]) - 0.5
 	if gust > 0.0 && !is_aquatic(f) { rare = max(2, int(float(rare) / (1.0 + gust * 60.0))) }
 	for q in 0..n {
@@ -210,13 +215,33 @@ fn _symptoms(s World, k int, p Plant, f Flora) {
 			if rnd(s) & 7 == 0 { paint(s, i, mix_color(f.c_leaf, color, 0.55 + 0.4 * rndf(s))) }
 		} else if s.v[i] > 255 && rnd(s) & 3 == 0 { s.v[i] = s.v[i] & 255 }
 		if autumn && rnd(s) & 3 == 0 { paint(s, i, autumn_color(s, i, f)) }
-		if fall && rnd(s) & 15 == 0 || rnd(s) % rare == 0 { _shed(s, i, f) }
+		if fall && rnd(s) & 15 == 0 || rnd(s) % rare == 0 {
+			// Rather one that no other hangs on.
+			for tries in 0..12 {
+				if owns(s, k, i) && s.m[i] == M_FOLHA && _shed(s, i, f, autumn && tries > 5) { break }
+				i = p.leaves[rnd(s) % len(p.leaves)]
+			}
+		}
 	}
 }
 
 // An old or dry leaf falls and becomes litter.
-fn _shed(s World, i int, f Flora) {
+fn _shed(s World, i int, f Flora, force bool) bool {
+	if !force && _bears(s, i) { return false }
 	let_go(s, i, K_LEAF, color_of(s, i, mix_color(f.c_leaf, f.c_leaf2, float(s.v[i] & 255) / 255.0)))
+	return true
+}
+
+// Do other parts of the plant hang on this cell? Then what is around it is in several pieces.
+fn _bears(s World, i int) bool {
+	k := s.ax[i] % OWNER
+	ring := [1, 1 - s.w, -s.w, -1 - s.w, -1, s.w - 1, s.w, s.w + 1]
+	own := make([]bool, 8)
+	for q, d in ring { own[q] = owns(s, k, i + d) }
+	n := 0
+	for q in 0..4 { a := q * 2
+		if !own[a] && (own[a + 1] || own[(a + 2) % 8]) { n += 1 } }
+	return n > 1
 }
 
 // Autumn and winter of a tree that stands bare then.
@@ -236,7 +261,7 @@ fn shake(s World, k int, n int) {
 	f := s.flora[p.sp]
 	for q in 0..n {
 		i := p.leaves[rnd(s) % len(p.leaves)]
-		if owns(s, k, i) && s.m[i] == M_FOLHA && !is_aquatic(f) { _shed(s, i, f) }
+		if owns(s, k, i) && s.m[i] == M_FOLHA && !is_aquatic(f) { _shed(s, i, f, false) }
 	}
 	for o in s.organs { if o.alive && o.plant == k && s.stages[o.stage].name == "maduro" { o.age += int(s.stages[o.stage].days * DAY_TICKS) } }
 }
@@ -266,7 +291,7 @@ fn plant_touched(s World, i int, j int) {
 		// Fallen fruit rots; sometimes its seed is left.
 		if s.m[i] == M_FRUTO && rnd(s) % 40 == 0 {
 			sp := s.ax[i]
-			if sp > 0 && rnd(s) & 3 == 0 { turn(s, i, M_SEMENTE)
+			if sp > 0 && rnd(s) & 1 == 0 { turn(s, i, M_SEMENTE)
 				s.ax[i] = sp } else { turn(s, i, M_ORGANICO) }
 		}
 		return
@@ -415,8 +440,17 @@ fn _bear(s World, k int, p Plant) {
 		ear(s, k, p, f, top % s.w, top / s.w)
 		return
 	}
+	if sh == SH_PALM {      // the next bunch, when the last one is over
+		if f.c_fruit < 0 || p.fruits > 0 && rnd(s) & 7 > 0 { return }
+		for j in p.cells { if owns(s, k, j) && s.m[j] == M_FRUTO { return } }
+		top := palm_top(s, k)
+		if len(top) == 0 { return }
+		p.fruits += 1
+		bunch(s, k, p, top[0], top[1])
+		return
+	}
 	// Only crowns bear here; what cacti, lilies and mimosas bear has its own place.
-	if sh != SH_BUSH && sh != SH_TREE && sh != SH_UMBRELLA && sh != SH_PALM && sh != SH_CONIFER && sh != SH_FERN { return }
+	if sh != SH_BUSH && sh != SH_TREE && sh != SH_UMBRELLA && sh != SH_CONIFER && sh != SH_FERN { return }
 	i := p.leaves[rnd(s) % len(p.leaves)]
 	if !owns(s, k, i) || s.m[i] != M_FOLHA || p.fruits >= 6 + len(p.leaves) / 20 { return }
 	x := i % s.w
@@ -444,7 +478,7 @@ fn seed_cell(s World, i int) {
 	t := s.t[i]
 	ok := false
 	firm := is_ground(s, i + s.w)
-	if is_aquatic(f) { ok = s.m[i - s.w] == M_AGUA && firm }
+	if is_aquatic(f) { ok = s.m[i - s.w] == M_AGUA && firm && (f.shape != SH_PAD || water_over(s, i % s.w, i / s.w - 1) < f.high) }
 	else if f.home == 'R' { ok = firm || f.shape == SH_MOSS && below == M_TRONCO }
 	else if f.home == 'D' { ok = (soil || (below == M_ORGANICO || below == M_MADEIRA) && firm) && s.sun[chunk_of(s, i)] < 0.75 }
 	else if f.home == 'S' { ok = soil || below == M_AREIA }

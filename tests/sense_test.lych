@@ -20,9 +20,12 @@ fn _night(key str, seed int) World {
 	s := scene_make(key, seed)
 	s.time = 0.7
 	bad := 0
+	// A leaf may fall away under a sleeper; it is awake a tick later. Looked at in every tick.
+	row := 0
 	for t in 0..4200 {
 		sim_step(s)
-		if t % 50 == 49 && _check(s) != "" { bad += 1 }
+		if _check(s) != "" { row += 1 } else { row = 0 }
+		if row == 3 { bad += 1 }
 	}
 	if bad > 0 { print(_check(s)) }
 	assert bad == 0

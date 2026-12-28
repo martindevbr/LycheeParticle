@@ -29,10 +29,6 @@ fn _site(s World, kind int, i int) bool {
 		for d in 1..9 { if s.ph[i + d * s.w] == LIQUID || d < 4 && !airy(s, i + d * s.w) || s.ph[i + d * s.w] == POWDER { return false } }
 		return true
 	}
-	if kind == NEST_TUBE {
-		for d in 1..5 { if s.ph[i + d * s.w] == LIQUID || s.ph[i + d * s.w] == POWDER { return false } }
-		return _trunk(s, i - 1) && airy(s, i + 1) && airy(s, i + 2) || _trunk(s, i + 1) && airy(s, i - 1) && airy(s, i - 2)
-	}
 	return s.ph[i + s.w] == POWDER && s.ph[i + 4 * s.w] == POWDER && s.ph[i - s.w] == GAS && s.ph[i + 1] != LIQUID && s.ph[i - 1] != LIQUID
 }
 
@@ -116,7 +112,6 @@ fn dry_way(s World, x0 float, x1 float, y float) bool {
 	return true
 }
 
-// Is what holds it still there?
 // A nest in the ground lies on the earth, not on the grass: it goes down with the earth, and up when it is buried.
 fn _settle(s World, n Nest) {
 	i := cell_at(s, n.x, n.y)
@@ -130,6 +125,7 @@ fn _settle(s World, n Nest) {
 	}
 }
 
+// Is what holds it still there?
 fn _stands_yet(s World, n Nest) bool {
 	i := cell_at(s, n.x, n.y)
 	if s.ph[i] == LIQUID { return false }
@@ -141,41 +137,176 @@ fn _stands_yet(s World, n Nest) bool {
 }
 
 // Colonies keep apart.
-fn _taken(s World, i int) bool {
-	for n in s.nests { if abs(n.x - float(i % s.w)) < 24.0 && abs(n.y - float(i / s.w)) < 24.0 { return true } }
+fn _taken(s World, i int, far float) bool {
+	for n in s.nests { if abs(n.x - float(i % s.w)) < far && abs(n.y - float(i / s.w)) < far { return true } }
 	return false
 }
 
-// The colony builds near where it is: first the place of its kind, else a hole in the ground.
-fn _found(s World, a Animal, f Fauna) int {
-	for round in 0..2 {
-		kind := f.house
-		if round == 1 { if kind > NEST_TUBE { return -1 }
-			kind = NEST_HOLE }
-		for q in 0..160 {
-			far := 90.0
-			if kind == NEST_HILL { far = 40.0 }
-			x := int(a.x + between(s, -far, far))
-			y := int(between(s, 6.0, float(s.h) - 10.0))
-			if x < 14 || x > s.w - 15 { continue }
-			i := y * s.w + x
-			if kind != NEST_TUBE {
-				// The eye goes down to the ground, or up to the branch.
-				if s.ph[i] != GAS { continue }
-				if kind >= NEST_HOLE { for d in 0..90 { if i < s.n - 9 * s.w && airy(s, i + s.w) { i += s.w } } }
-				else { for d in 0..40 { if i > 4 * s.w && s.ph[i - s.w] == GAS { i -= s.w } } }
-			}
-			if !_site(s, kind, i) || _taken(s, i) { continue }
-			made := Nest{sp: a.sp, kind: kind, x: float(i % s.w) + 0.5, y: float(i / s.w) + 0.5}
-			// It must be easy to reach through the air.
-			if kind == NEST_HILL && !dry_way(s, a.x, made.x, a.y) { continue }
-			if f.mode == FLY && _map(s, made) < s.cn / 6 { continue }
-			append(s.nests, made)
-			say(s, "colonia" + f.key, "${f.name}: a colônia fundou um ninho.")
-			return len(s.nests) - 1
+// Is there a trunk or a thick branch beside this cell of air, and room before it?
+fn _bark(s World, i int) bool {
+	for d in 1..7 { if s.ph[i + d * s.w] == LIQUID || s.ph[i + d * s.w] == POWDER { return false } }
+	return _trunk(s, i - 1) && airy(s, i + 1) && airy(s, i + 2) || _trunk(s, i + 1) && airy(s, i - 1) && airy(s, i - 2)
+}
+
+// The middle of all of this kind, so that nobody lives far from the nest.
+fn _middle(s World, a Animal) float {
+	x := 0.0
+	n := 0.0
+	for o in s.animals { if o.sp == a.sp { x += o.x
+		n += 1.0 } }
+	return x / max(1.0, n)
+}
+
+fn _many(s World, sp int) int {
+	n := 0
+	for a in s.animals { if a.sp == sp && a.state != 5 { n += 1 } }
+	return n
+}
+
+// How far all of them have to fly to it; dear when there is no way.
+fn _flight(s World, n Nest) float {
+	sum := 0.0
+	for o in s.animals {
+		if o.sp != n.sp || o.state == 5 { continue }
+		c := chunk_of(s, cell_at(s, o.x, o.y))
+		best := 500
+		for q in 0..9 {
+			e := c + q % 3 - 1 + (q / 3 - 1) * s.cw
+			if e >= 0 && e < s.cn && n.way[e] >= 0 { best = min(best, n.way[e]) }
 		}
+		sum += float(best)
+	}
+	return sum
+}
+
+// All good places in the trees within reach; one of them, rather a near one. -1: none.
+fn _in_tree(s World, a Animal, under bool) int {
+	// All the land at the start; later a swarm looks round where it is, a few places at a time.
+	mid := _middle(s, a)
+	far := 220.0
+	tries := 44
+	if s.tick > 1 {
+		mid = a.x
+		far = 60.0
+		tries = 4
+	}
+	from := max(14, int(mid - far))
+	to := min(s.w - 14, int(mid + far))
+	found := make([]int, 0)
+	for y in 6..s.h - 10 { for x in from..to {
+		i := y * s.w + x
+		if s.ph[i] != GAS { continue }
+		if under { if !_trunk(s, i - s.w) || !_site(s, NEST_COMB, i) { continue } }
+		else if !_bark(s, i) { continue }
+		if !_taken(s, i, 9.0) { append(found, i) }
+	} }
+	all := found
+	fine := _best_sites(s, found, under)
+	best := -1
+	near := 1.0e9
+	for q in 0..tries {
+		if len(found) == 0 { break }
+		// The finest places are no use when all of them have to fly far.
+		if q == tries / 2 {
+			if near < 20.0 * float(max(1, _many(s, a.sp))) { break }
+			near = near * 0.7
+		}
+		if q < tries / 2 { found = fine } else { found = all }
+		i := found[rnd(s) % len(found)]
+		made := Nest{sp: a.sp, x: float(i % s.w) + 0.5, y: float(i / s.w) + 0.5}
+		if _map(s, made) < s.cn / 6 { continue }
+		d := _flight(s, made)
+		if d >= near { continue }
+		near = d
+		best = i
+	}
+	return best
+}
+
+// High up, and combs out on a branch rather than against the trunk, when there are such places.
+fn _best_sites(s World, all []int, under bool) []int {
+	best := all
+	for rule in 0..3 {
+		some := make([]int, 0)
+		for i in best {
+			ok := true
+			if rule == 0 { for d in 1..16 { if i + d * s.w >= s.n || s.ph[i + d * s.w] == POWDER || s.ph[i + d * s.w] == LIQUID { ok = false } } }
+			if rule == 1 && under { for d in 1..5 { if _trunk(s, i - d) || _trunk(s, i + d) { ok = false } } }
+			if rule == 2 && under { for d in 1..5 { if _trunk(s, i + d * s.w - 3) || _trunk(s, i + d * s.w + 3) { ok = false } } }
+			if ok { append(some, i) }
+		}
+		if len(some) > 0 { best = some }
+	}
+	return best
+}
+
+fn _hole(s World, a Animal, f Fauna, kind int) int {
+	far := 90.0
+	if kind == NEST_HILL { far = 40.0 }
+	maps := 0
+	for q in 0..160 {
+		x := int(a.x + between(s, -far, far))
+		y := int(between(s, 6.0, float(s.h) - 10.0))
+		if x < 14 || x > s.w - 15 { continue }
+		i := y * s.w + x
+		if s.ph[i] != GAS { continue }
+		// The eye goes down to the ground.
+		for d in 0..90 { if i < s.n - 9 * s.w && airy(s, i + s.w) { i += s.w } }
+		if !_site(s, kind, i) || _taken(s, i, 16.0) { continue }
+		if kind == NEST_HILL { if !dry_way(s, a.x, float(i % s.w), a.y) { continue } }
+		else {
+			if s.tick > 1 && maps == 3 { return -1 }
+			maps += 1
+			if _map(s, Nest{x: float(i % s.w) + 0.5, y: float(i / s.w) + 0.5}) < s.cn / 6 { continue }
+		}
+		return i
 	}
 	return -1
+}
+
+// The colony builds near where it is, those of the trees under a thick branch or in a hollow trunk; only
+// where there are no trees do they take a hole in the ground.
+fn _found(s World, a Animal, f Fauna) int {
+	kind := f.house
+	i := -1
+	if kind == NEST_COMB || kind == NEST_PAPER { i = _in_tree(s, a, true) }
+	if i < 0 && kind <= NEST_TUBE {
+		i = _in_tree(s, a, false)
+		if i >= 0 && kind == NEST_COMB { kind = NEST_TUBE }
+	}
+	if i < 0 {
+		if kind <= NEST_TUBE { kind = NEST_HOLE }
+		i = _hole(s, a, f, kind)
+	}
+	if i < 0 { return -1 }
+	append(s.nests, Nest{sp: a.sp, kind: kind, x: float(i % s.w) + 0.5, y: float(i / s.w) + 0.5})
+	if s.tick == 1 { _begin_at_home(s, s.nests[len(s.nests) - 1]) }
+	say(s, "colonia" + f.key, "${f.name}: a colônia fundou um ninho.")
+	return len(s.nests) - 1
+}
+
+// The bees of a new landscape begin at home, not scattered over the land.
+fn _begin_at_home(s World, n Nest) {
+	if s.fauna[n.sp].mode != FLY || _many(s, n.sp) < 3 { return }
+	for b in s.animals {
+		if b.sp != n.sp || b.state == 5 || abs(b.x - n.x) + abs(b.y - n.y) < 40.0 { continue }
+		b.x = n.x
+		b.y = n.y
+		b.wait = rnd(s) % 300
+		_enter(b, n)
+	}
+}
+
+// The landscape begins with the nests of those that live in it.
+fn first_nests(s World) {
+	for a in s.animals {
+		f := s.fauna[a.sp]
+		if f.house == 0 || f.mode != FLY || nest_at(s, a.sp) >= 0 { continue }
+		k := -1
+		for try in 0..5 { if k < 0 { k = _found(s, a, f) } }
+		if k < 0 { continue }
+		s.nests[k].stock = 6.0
+	}
 }
 
 fn nests_step(s World) {
@@ -209,7 +340,7 @@ fn leave(a Animal) {
 fn home_nest(s World, a Animal, f Fauna) int {
 	k := nest_at(s, a.sp)
 	if k >= 0 { return k }
-	if is_larva(s, a) || rnd(s) % 6 != 0 { return -1 }
+	if is_larva(s, a) || rnd(s) % 12 != 0 { return -1 }
 	return _found(s, a, f)
 }
 
@@ -231,7 +362,13 @@ fn colony_life(s World, a Animal, f Fauna) bool {
 		}
 		return true
 	}
-	stay := s.time < 0.25 || s.time > 0.69 || bad_weather(s)
+	// Who is far away sets out earlier.
+	far := near
+	if len(n.way) == s.cn { far = max(far, float(n.way[chunk_of(s, cell_at(s, a.x, a.y))]) * 4.0) }
+	stay := s.time < 0.25 || s.time > 0.69 || s.time > 0.45 && far > (0.77 - s.time) * DAY_TICKS * 0.13 || bad_weather(s)
+	// Hatched in the dark near the nest: straight in.
+	if stay && !at_home(a) && near < 16.0 && age01(s, a) < 0.06 { _enter(a, n)
+		return true }
 	if at_home(a) {
 		a.state = 4
 		if a.e < 0.95 && n.stock > 0.02 {
@@ -249,7 +386,9 @@ fn colony_life(s World, a Animal, f Fauna) bool {
 	}
 	if !stay && a.load < 5 && a.preg != 1 { return false }
 	// Too late: it clings to a stem until the morning.
-	if (s.time > 0.795 || s.time < 0.25) && (near > 16.0 || a.state == 4 || abs(a.vx) + abs(a.vy) < 0.03 && rnd(s) % 3 == 0) { return false }
+	late := 0.795
+	if age01(s, a) < 0.08 { late = 0.9 }
+	if (s.time > late || s.time < 0.25) && (near > 16.0 || a.state == 4 || abs(a.vx) + abs(a.vy) < 0.03 && rnd(s) % 3 == 0) { return false }
 	_fly_home(s, a, f, n, near)
 	return true
 }
@@ -303,6 +442,14 @@ fn _fly_home(s World, a Animal, f Fauna, n Nest, near float) {
 	}
 	if near < 30.0 && a.aim != SLIP { a.act = ACT_LAND
 		a.wait = 200 }
+}
+
+// To another animal through a dense wood, by the map of the air round it.
+fn way_to(s World, a Animal, x float, y float) {
+	n := Nest{x: x, y: y}
+	_map(s, n)
+	_follow_way(s, a, n)
+	a.think = 30
 }
 
 // Leaves are in the way: over a place from which the goal is seen, or over two such places.

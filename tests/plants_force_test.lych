@@ -1,4 +1,5 @@
 // Weight and force: every trunk that is cut falls over as wood, ripe fruit drops, a blast breaks stalks.
+import "../src/life/drift.lych"
 import "plant_kit.lych"
 import "../src/save.lych"
 
@@ -70,6 +71,7 @@ fn _drops(sp int) str {
 		sim_step(s)
 		if t % 5 != 0 { continue }
 		for c in (i / s.w + 3) * s.w..s.n { if (s.m[c] == M_FRUTO || s.m[c] == M_SEMENTE) && s.ph[c] == POWDER { return "" } }
+		if seed_kind(s.flora[sp]) >= 0 { for f in s.flakes { if f.sp == sp && f.kind == seed_kind(s.flora[sp]) { return "" } } }      // it sails far
 	}
 	if o.alive { return "the ripe fruit hangs on" }
 	return "no fruit on the ground"

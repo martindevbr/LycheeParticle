@@ -51,6 +51,8 @@ labels   [[x, y, text], ...]            new formulas to float over the place; th
 bolts    [x, y, x, y, -1, -1, ...]      new lightning, -1 between two
 news     [text, ...]                    new messages for the log
 stats    null, or every 30 frames: {animals: {key: n}, microbes: {key: n}, plants: n, o2, co2, water, mean temp as t, fissions, births, deaths}
+palms    null, or with stats: [[plant, [x, y, x, y, ...], ...], ...]   plant: the number of `owners`; then one line for each frond, from
+         the top of the trunk along its arch to the tip as far as it is there, a point every 3 cells (the middle of a cell is .5)
 probe    null, or the answer to `probe`: {title, formula, lines: [text, ...], color}
 ```
 

@@ -12,7 +12,10 @@ fn weather_step(s World) {
 	}
 	_evaporate(s)
 	_clouds(s)
-	if s.spring > 0 && s.tick % 8 == 0 { _well_up(s) }
+	if s.spring > 0 {
+		_gauge(s)
+		if s.tick % 8 == 0 { _well_up(s) }
+	}
 	if s.spring > 0 { _run_off(s) }
 	if s.weather >= 2 { _forced(s) }
 	if s.weather == 4 && rnd(s) % 260 == 0 { lightning(s, rnd(s) % s.w, 0) }
@@ -68,13 +71,17 @@ fn springs(s World) {
 	s.spring_y = top
 }
 
+// Counts the water, a few rows at each tick, and knows every 240 ticks how much is missing.
+fn _gauge(s World) {
+	k := s.tick % 240
+	if k == 0 { s.well_sum = 1 }           // one more than the cells; 0 until a round starts at its first row
+	if s.well_sum == 0 { return }
+	for i in s.h * k / 240 * s.w..s.h * (k + 1) / 240 * s.w { if s.m[i] == M_AGUA && s.ph[i] == LIQUID { s.well_sum += 1 } }
+	if k == 239 { s.wells = clampi(s.spring - s.well_sum + 1, 0, 60) }
+}
+
 fn _well_up(s World) {
 	if s.sealed || s.gravity < 0.05 { return }
-	if s.tick % 240 == 0 {
-		n := 0
-		for i in 0..s.n { if s.m[i] == M_AGUA && s.ph[i] == LIQUID { n += 1 } }
-		s.wells = clampi(s.spring - n, 0, 60)
-	}
 	if s.wells <= 0 { return }
 	// At the bed of a pond, seen as one more cell at its surface.
 	for try in 0..12 {
@@ -231,6 +238,7 @@ test "ground water keeps a pond" {
 	for x in 1..95 { clear(s, 40 * 96 + x) }
 	for k in 0..2400 {
 		s.tick += 1
+		_gauge(s)
 		_well_up(s)
 	}
 	n := 0

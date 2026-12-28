@@ -158,8 +158,8 @@ bem_te_vi|Bem-te-vi|A|bird|besouro,fruto,cigarra,mosca|8.7|.8|85|3|10|2,42|f0d02
 joao_barro|João-de-barro|A|bird|formiga,minhoca,besouro|8.1|.65|70|3|8|-4,40|b06c3c,e8c8a0|ar|Dso0|O casal constrói uma casa de lama com quarto e corredor.
 pardal|Pardal|A|bird|semente,organico,pulgao|7.2|.75|65|4|5|-25,42|8a6844,c8b8a0|ar|Dgo0|Acompanha a humanidade desde o começo da agricultura.
 canario|Canário-da-terra|A|bird|semente,folha|6.6|.75|65|3|9|4,40|f8d018,e87818|ar|Dgo0|O macho canta de madrugada para defender o território.
-tie_sangue|Tiê-sangue|A|bird|fruto,mosca,borboleta|7.9|.75|70|3|9|12,36|e01818,181414|ar|Dgo0|Só existe na Mata Atlântica. A fêmea é parda.
-uirapuru|Uirapuru|A|bird|formiga,aranha,cupim|6.1|.6|60|2|7|20,35|7a5434,c87848|ar|Dso2|Segue formigas-de-correição para apanhar os insetos que fogem.
+tie_sangue|Tiê-sangue|A|bird|fruto,mosca,borboleta,mosquito,semente|7.9|.75|70|3|9|12,36|e01818,181414|ar|Dgo0|Só existe na Mata Atlântica. A fêmea é parda.
+uirapuru|Uirapuru|A|bird|formiga,aranha,cupim,mosquito,fruto|6.1|.6|60|2|7|20,35|7a5434,c87848|ar|Dso2|Segue formigas-de-correição para apanhar os insetos que fogem.
 pica_pau|Pica-pau-de-banda-branca|A|bird|larva_serra,formiga,cupim,fruto|8.7|.7|75|3|12|6,38|1c1818,e82418|ar|Dso0|Bate no tronco vinte vezes por segundo sem ferir o cérebro.
 chapim|Chapim-real|A|bird|semente,pulgao,mariposa_seda,aranha|6.4|.75|65|5|4|-40,32|f0dc40,20304c|ar|Dgo0|No inverno esconde e lembra centenas de sementes.
 cruza_bico|Cruza-bico|A|bird|semente|7.4|.8|70|3|6|-45,25|c83828,6a4840|ar|Dgo3|As pontas tortas se cruzam para abrir pinhas. Cria até no inverno.

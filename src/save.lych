@@ -51,7 +51,7 @@ struct Save {
 	version int
 	w int
 	h int
-	set []float    // gravity temp time wind swing season weather clock sealed tick spring spring_y wells
+	set []float    // gravity temp time wind swing season weather clock sealed tick spring spring_y wells, x y wide next flow out deep of the vent
 	made [][]int   // element numbers of the compounds, from Mats.known on
 	cells []int    // runs: count, material, phase, ax, temperature, colour
 	fields [][]int // o2 co2 hum nut org abx in hundredths
@@ -72,7 +72,7 @@ struct Save {
 
 fn save_world(s World) str {
 	b := Save{version: SAVE_VERSION, w: s.w, h: s.h}
-	b.set = [s.gravity, s.base_temp, s.time, s.wind, s.swing, float(s.season), float(s.weather), float_of(s.run_time), float_of(s.sealed), float(s.tick), float(s.spring), float(s.spring_y), float(s.wells)]
+	b.set = [s.gravity, s.base_temp, s.time, s.wind, s.swing, float(s.season), float(s.weather), float_of(s.run_time), float_of(s.sealed), float(s.tick), float(s.spring), float(s.spring_y), float(s.wells), float(s.vent.x), float(s.vent.y), float(s.vent.wide), float(s.vent.next), float(s.vent.flow), float(s.vent.out), float(s.vent.deep)]
 	for i in s.mats.known..s.mats.n { append(b.made, [s.mats.cat[i], s.mats.an[i]]) }
 	uncover(s)
 	i := 0
@@ -224,6 +224,11 @@ fn load_world(text str) ?World {
 		s.spring = int(b.set[10])
 		s.spring_y = int(b.set[11])
 		if len(b.set) > 12 { s.wells = int(b.set[12]) }
+		if len(b.set) > 19 && b.set[15] > 0.0 && s.w > 160 && s.h > 90 { s.vent = Vent{
+			x: clampi(int(clampf(b.set[13], 0.0, 9999.0)), 50, s.w - 50), y: clampi(int(clampf(b.set[14], 0.0, 9999.0)), 30, s.h - 20),
+			wide: clampi(int(clampf(b.set[15], 0.0, 99.0)), 0, 30), next: int(clampf(b.set[16], 0.0, 1.0e10)),
+			flow: int(clampf(b.set[17], -60.0, 60.0)), out: clampi(int(clampf(b.set[18], 0.0, 1.0e6)), 0, 99999), deep: int(clampf(b.set[19], 0.0, 9999.0))
+		} }
 	}
 	cover_first(s)
 	chunks_all(s)

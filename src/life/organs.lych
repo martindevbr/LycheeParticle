@@ -59,7 +59,12 @@ fn organs_step(s World) {
 fn organs_bloom(s World) {
 	for o in s.organs {
 		st := s.stages[o.stage]
-		if !o.alive || st.name != "botao" && st.name != "crescendo" { continue }
+		if !o.alive { continue }
+		if st.name != "botao" && st.name != "crescendo" {
+			// So that some fruit is about to fall and some flowers to fade.
+			if st.organ == "fruto" || st.organ == "flor" { o.age = int(st.days * DAY_TICKS * rndf(s)) }
+			continue
+		}
 		if rnd(s) % 4 > 0 {
 			next := st.next
 			if next >= 0 && s.stages[next].name == "espera" { continue }
@@ -259,7 +264,9 @@ fn _to_fruit(s World, o Organ, f Flora) {
 	for i in o.cells { if _mine(s, o, i) && s.m[i] == M_FRUTO { append(seeds, i) } }
 	keep := 2
 	if len(seeds) > 0 { keep = 1 }
+	few := len(o.cells) <= keep
 	while len(o.cells) > keep { _petal(s, o) }
+	if few && f.c_flower >= 0 && len(o.cells) > 0 { take_off(s, o.cells[0], K_PETAL, f.c_flower, s.plants[o.plant].sp) }
 	if len(seeds) > 0 { o.cells = seeds }
 	for i in o.cells { if _mine(s, o, i) { s.m[i] = M_FRUTO } }
 	o.pollen = 0
@@ -285,9 +292,11 @@ fn _drop(s World, o Organ, p Plant, with_seed bool) {
 		kind := -1
 		f := s.flora[p.sp]
 		if seed { kind = seed_kind(f) }
-		else if fruit && first && f.high >= 16 { kind = K_FRUIT }
+		// A ripe fruit falls as a whole with its seed in it; a faded flower sheds its last petal.
+		if kind < 0 && fruit && first && f.high >= 8 { kind = K_FRUIT }
+		if kind < 0 && !fruit && !seed && first && !is_aquatic(f) { kind = K_PETAL }
 		if kind >= 0 {
-			if kind != K_FRUIT { c = 0xe8dcc0 }
+			if kind == K_WING || kind == K_TUFT { c = 0xe8dcc0 }
 			if take_off(s, i, kind, c, p.sp) {
 				clear(s, i)
 				first = false

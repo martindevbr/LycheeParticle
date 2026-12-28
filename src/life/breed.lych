@@ -62,6 +62,11 @@ fn children(s World, m Animal, f Fauna, x float, y float) {
 	for q in 0..n {
 		if len(s.animals) >= MAX_ANIMALS { return }
 		c := animal_new(s, m.sp, x + between(s, -1.5, 1.5), y)
+		// The young lie side by side, not on top of each other.
+		if f.mode == WALK || f.birth == 'm' {
+			far := x + (float(q) - float(n - 1) * 0.5) * max(1.2, f.size * 0.5)
+			if far > 4.0 && far < float(s.w) - 5.0 && s.ph[cell_at(s, far, y)] == s.ph[cell_at(s, x, y)] { c.x = far }
+		}
 		c.size = _gene(s, m.size, m.father[0], k)
 		c.spd = _gene(s, m.spd, m.father[1], k)
 		c.sight = _gene(s, m.sight, m.father[2], k)

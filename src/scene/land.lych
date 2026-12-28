@@ -103,8 +103,10 @@ fn _relief(s World, l Land) {
 	rough := o["rough"] or 1.0
 	l.sea = int((o["sea"] or 2.0) * float(s.h))
 	n := l.seed * 17
+	lake := make([]bool, 0)
 	for x in 0..s.w {
 		u := float(x)
+		basin := false
 		v := noise1(u / 170.0, n) * 0.62 + noise1(u / 58.0, n + 1) * 0.26 * rough + noise1(u / 19.0, n + 2) * 0.12 * rough
 		y := base + (v - 0.5) * 2.0 * amp
 		// Left and right shores, a mountain, a deep.
@@ -123,9 +125,37 @@ fn _relief(s World, l Land) {
 			hw := (o["lakew"] or 60.0) * (0.7 + hash01(q, n + 10) * 0.6)
 			d := abs(u - cx) / hw
 			if d < 1.0 { y += (1.0 - d * d) * (o["lakeh"] or 24.0) }
+			if d < 1.2 { basin = true }
 		}
 		if has(o, "flat") { y = base + (y - base) * (1.0 - o["flat"]) }
 		append(l.ground, clampi(int(y), 14, s.h - 12))
+		append(lake, basin)
+	}
+	if !_sandy(s, l) { _slump(s, l, lake) }
+}
+
+// Lets the ground slide before there is any, by the rules of phys/move.lych: sand down to 2 in 3, wet
+// earth around a lake to 1 : 1, other earth stands two high. So a landscape rests from the first tick.
+fn _slump(s World, l Land, lake []bool) {
+	g := l.ground
+	sand := l.top == M_AREIA || l.under == M_AREIA
+	for round in 0..600 {
+		moved := false
+		for x in 5..s.w - 5 {
+			for side in [-1, 1] {
+				drop := g[x + side] - g[x]
+				if drop > 2 || drop > 1 && (sand || lake[x]) {
+					g[x] = g[x] + 1
+					g[x + side] = g[x + side] - 1
+					moved = true
+				} else if sand && drop > 0 && g[x + side * 2] > g[x] && g[x + side * 3] > g[x] + 2 {
+					g[x] = g[x] + 1
+					g[x + side * 3] = g[x + side * 3] - 1
+					moved = true
+				}
+			}
+		}
+		if !moved { return }
 	}
 }
 

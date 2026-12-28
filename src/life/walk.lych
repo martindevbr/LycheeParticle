@@ -50,6 +50,7 @@ fn move_animal(s World, a Animal, f Fauna) {
 	mode := mode_of(s, a)
 	if mode != FLY { _rhythm(s, a, f) }
 	if mode == SWIM && !(f.floor && !is_larva(s, a)) { swim(s, a, f, k) }
+	else if mode == FLY && a.prey == 0 && a.act != ACT_EAT && !free_cell(s, cell_at(s, a.x, a.y)) && _squeeze(s, a) { a.ground = false }
 	else if mode == FLY { fly(s, a, f, k) }
 	// What lives in the earth swims to the shore like all others when it falls in.
 	else if mode == BURROW && s.ph[cell_at(s, a.x, a.y + foot_of(s, a))] != LIQUID { burrow(s, a, f, k) }
@@ -59,8 +60,40 @@ fn move_animal(s World, a Animal, f Fauna) {
 	// It turns round only when it really goes the other way.
 	least := min(0.02, k * 0.2) + k * 0.12
 	if mode == FLY { least = 0.02 + k * 0.28 }
-	if a.vx > least { a.dir = 1 }
-	else if a.vx < -least { a.dir = -1 }
+	if mode == SWIM { least = 0.04 + k * 0.15 }
+	way := a.dir
+	if a.vx > least { way = 1 }
+	else if a.vx < -least { way = -1 }
+	if way != a.dir { _turned(s, a, f, mode, way) }
+}
+
+// Nobody runs up and down one spot: small fliers face one way while they dance, and who has turned three
+// times in a short while gives up what it wanted, stops and looks round, or swims on the way it goes.
+fn _turned(s World, a Animal, f Fauna, mode int, way int) {
+	since := s.tick - a.turned
+	if mode == FLY && since < 80 && (f.size < 3.5 || abs(a.vx) < 0.15) { return }
+	a.dir = way
+	a.turned = s.tick
+	if since > 110 { a.turns = 0
+		return }
+	a.turns += 1
+	if a.turns < 3 || a.act != ACT_GO || a.state == 4 || f.way == CREEP || mode == FLY && a.prey > 0 { return }
+	a.turns = 0
+	a.aim = 0
+	if a.prey > 0 { a.hunt = -200 }
+	a.prey = 0
+	if mode == WALK {
+		a.state = 0
+		a.act = ACT_STILL
+		a.wait = 70 + rnd(s) % 80
+		a.tx = a.x
+		a.vx = 0.0
+	} else {
+		if a.state != 3 { a.state = 0 }
+		if f.social && mode == SWIM || a.x < 40.0 && way < 0 || a.x > float(s.w) - 40.0 && way > 0 { return }
+		a.tx = clampf(a.x + float(way) * f.sight * 0.7, 8.0, float(s.w) - 8.0)
+		a.think = 50
+	}
 }
 
 // Trips and stops. Who flees, hunts by running or carries eggs does not stop.
@@ -92,8 +125,9 @@ fn _rhythm(s World, a Animal, f Fauna) {
 // The row that carries the feet at x: from a knee above to a knee below the row they are in now.
 // -1: a wall; -2: it goes down further.
 fn _floor_row(s World, f Fauna, x float, row int, up int, down int) int {
+	row = clampi(row, 1, s.h - 2)
 	c := clampi(int(x), 1, s.w - 2)
-	if stops(s, f, clampi(row, 1, s.h - 2) * s.w + c) {
+	if stops(s, f, row * s.w + c) {
 		for u in 1..up + 1 { if row - u > 1 && !stops(s, f, (row - u) * s.w + c) { return row - u + 1 } }
 		return -1
 	}
@@ -105,7 +139,7 @@ fn _floor_row(s World, f Fauna, x float, row int, up int, down int) int {
 }
 
 fn _squeeze(s World, a Animal) bool {
-	for d in 1..5 { for q in 0..4 {
+	for d in 1..14 { for q in 0..4 {
 		cx := float([0, a.dir, -a.dir, 0][q])
 		cy := float([-1, 0, 0, 1][q])
 		if !free_cell(s, cell_at(s, a.x + cx * float(d), a.y + cy * float(d))) { continue }
@@ -139,7 +173,7 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	}
 	// Snails and slugs cannot swim: they sink, hold their breath and creep up the bank.
 	// A root or earth has grown or fallen where it stands: it squeezes out by the shortest way.
-	if f.mode == WALK && a.act != ACT_STRIKE && !free_cell(s, i) && _squeeze(s, a) { return }
+	if a.act != ACT_STRIKE && !free_cell(s, i) && _squeeze(s, a) { return }
 	below := f.floor || f.home == 'B' && f.shape == "crab" || f.climbs && f.way == CREEP && f.size > 2.0
 	if wet && below && f.home != 'B' && f.mode == WALK { k = k * 2.2 }      // no time to stroll
 	if wet && !below {
@@ -160,9 +194,14 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	}
 	ledge := 0.8
 	if a.vx < 0.0 { ledge = -0.8 }
-	if !stands(s, a, f) && (a.vx == 0.0 || !stops(s, f, cell_at(s, a.x + ledge, a.y + foot + 1.0)) || stops(s, f, cell_at(s, a.x, a.y - foot))) {
-		row := _floor_row(s, f, a.x, int(a.y + foot), 1, 2)
-		if row > 0 { a.y += min(0.5, max(0.0, float(row) - foot - 0.05 - a.y)) }
+	// On a twig over the ground it stays on the twig.
+	under := _floor_row(s, f, a.x, int(a.y + foot), 1, 2)
+	propped := under > 0 && float(under) - foot - 0.05 > a.y && !free_cell(s, cell_at(s, a.x, min(a.y + 0.5, float(under) - foot - 0.05)))
+	if propped { a.y += clampf(float(int(min(a.y + 0.5, float(under) - foot - 0.05))) - foot - 0.05 - a.y, -0.4, 0.0) }
+	if !propped && !stands(s, a, f) && (a.vx == 0.0 || !stops(s, f, cell_at(s, a.x + ledge, a.y + foot + 1.0)) || stops(s, f, cell_at(s, a.x, a.y - foot))) {
+		row := under
+		// Down to the floor, or up when its feet are in a step or a thin twig.
+		if row > 0 { a.y += clampf(float(row) - foot - 0.05 - a.y, -0.4, 0.5) }
 		else if f.climbs && _wall(s, a, f, foot) != 0 { _wall_walk(s, a, f, k, foot) }
 		else {
 			a.act = ACT_AIR
@@ -190,7 +229,7 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	if want == 0.0 && abs(a.vx) < 0.01 { a.vx = 0.0 }
 	if a.vx == 0.0 { 
 		row := _floor_row(s, f, a.x, int(a.y + foot), 3, 1)
-		if row > 0 { a.y += clampf(float(row) - foot - 0.05 - a.y, -0.4, 0.4) }
+		if row > 0 && !propped { a.y += clampf(float(row) - foot - 0.05 - a.y, -0.4, 0.4) }
 		return
 	}
 	side := 1
@@ -200,7 +239,7 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	down := step + 1
 	if f.climbs { step += 1 }
 	row := _floor_row(s, f, nx, int(a.y + foot), step, down)
-	if (nx < 5.0 || nx > float(s.w) - 5.0) && (a.tx - a.x) * float(side) > 0.0 {
+	if (nx < 5.0 && side < 0 || nx > float(s.w) - 5.0 && side > 0) && (a.tx - a.x) * float(side) > 0.0 {
 		_turn_back(s, a, side)
 		return
 	}
@@ -254,11 +293,14 @@ fn _turn_back(s World, a Animal, side int) {
 		return }
 	a.tx = clampf(a.x - float(side) * between(s, 10.0, 40.0), 8.0, float(s.w) - 8.0)
 	a.aim = 0
+	hunts := a.prey > 0 || a.e < 0.45
 	// No way to that prey: leaves it alone for some seconds.
 	if a.prey > 0 { a.hunt = -300 }
 	a.prey = 0
 	a.act = ACT_STILL
 	a.wait = 12
+	// A wall on this side and one on the other: it sits down in between.
+	if !hunts && s.tick - a.turned < 200 && a.turned > 0 { a.wait = 120 + rnd(s) % 120 }
 	a.think = max(a.think, 16)
 	if a.state == 1 { a.state = 0 }
 }

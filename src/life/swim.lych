@@ -45,6 +45,8 @@ fn swim(s World, a Animal, f Fauna, k float) {
 	c := chunk_of(s, i)
 	nx := a.x + a.vx + clampf(s.vx[c] * 0.05, -0.2, 0.2)
 	ny := a.y + a.vy + clampf(s.vy[c] * 0.05, -0.2, 0.2)
+	// A current that presses it against a wall does not hold it there.
+	if (nx - a.x) * a.vx <= 0.0 && !wet_cell(s, cell_at(s, nx + (nx - a.x) / max(0.001, abs(nx - a.x)) * half, a.y)) { nx = a.x + a.vx }
 	if nx < a.x { side = -1.0 } else { side = 1.0 }
 	if wet_cell(s, cell_at(s, nx + side * half, a.y)) || !wet_cell(s, cell_at(s, a.x + side * half, a.y)) && wet_cell(s, cell_at(s, nx, a.y)) && s.tick % 3 == 0 { a.x = nx }
 	else { a.vx = a.vx * 0.5 }
@@ -74,7 +76,7 @@ fn _steer(a Animal, k float, ease float) {
 // A few strokes, then a glide; between two trips it hangs in the water.
 fn _push(s World, a Animal, f Fauna, k float, t int, hard float) {
 	beat := t % (f.go + f.rest * (4 + a.id % 5) / 6)
-	rest := (t / 400 + a.id * 7) % 5 == 0 && a.state == 0
+	rest := (t / 400 + a.id * 7) % 5 == 0 && a.state == 0 && a.x > 14.0 && a.x < float(s.w) - 14.0
 	if beat < f.go && !rest { _steer(a, k * hard, 0.06) }
 	else {
 		drag := 0.984

@@ -42,6 +42,7 @@ fn animals_step(s World) {
 	if s.tick % 30 == 0 { count_animals(s) }
 	mend_halls(s)
 	if len(s.webs) > 0 { webs_step(s) }
+	if s.tick == 1 { first_nests(s) }
 	if len(s.nests) > 0 { nests_step(s) }
 }
 

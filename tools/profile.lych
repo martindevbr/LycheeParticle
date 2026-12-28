@@ -92,7 +92,7 @@ fn _tick(s World, c Clock) {
 	_lap(c, 15)
 	visit_step(s)
 	_lap(c, 16)
-	if s.tick % 60 == 0 { count_all(s) }
+	count_step(s)
 	_lap(c, 17)
 }
 

@@ -11,8 +11,40 @@ import "gallery.lych"
 import "webs.lych"
 import "colony.lych"
 import "burrow.lych"
+import "fly.lych"
 
 fn think(s World, a Animal, f Fauna) {
+	_decide(s, a, f)
+	_steady(s, a, f)
+}
+
+// Who has just turned round does not turn again for a mere whim: it goes on, or stops for a while first.
+fn _steady(s World, a Animal, f Fauna) {
+	since := s.tick - a.turned
+	if since >= 220 || a.turned == 0 || a.state > 1 || a.prey > 0 || a.act != ACT_GO || a.load > 0 { return }
+	// To food it may turn once, and from the edge of the world always.
+	if a.state == 1 && (a.turns == 0 || f.way == CREEP) || a.x < 26.0 || a.x > float(s.w) - 26.0 || f.social && f.mode == SWIM { return }
+	d := a.tx - a.x
+	if d * float(a.dir) > -1.0 { return }
+	mode := mode_of(s, a)
+	if mode == WALK {
+		if s.ph[cell_at(s, a.x, a.y)] == LIQUID && f.home != 'B' && f.home != 'W' { return }
+		a.act = ACT_STILL
+		a.wait = 230 - since
+		a.state = 0
+		a.aim = 0
+		a.tx = a.x
+		return
+	}
+	if mode == BURROW || a.state != 0 { return }
+	// Straight on, when the way is open there.
+	x := a.x - d
+	if x < 12.0 || x > float(s.w) - 12.0 { return }
+	if clear_way(s, a.x, a.y, x, a.ty, mode == SWIM) { a.tx = x }
+	else if mode == SWIM && f.way != PULSE { a.tx = a.x + float(a.dir) * 2.0 }
+}
+
+fn _decide(s World, a Animal, f Fauna) {
 	a.think = 10 + rnd(s) % 10
 	if a.aim == SLIP && mode_of(s, a) == FLY { a.aim = 0 }
 	if a.act == ACT_STUCK { return }
@@ -72,6 +104,7 @@ fn think(s World, a Animal, f Fauna) {
 		return
 	}
 	if a.state == 4 { a.state = 0 }
+	if a.act == ACT_STILL && _make_room(s, a, f, mode) { return }
 	// On its way to a seat, or sitting on it.
 	if a.act == ACT_LAND && a.wait > 0 { return }
 	if mode == FLY && a.act == ACT_STILL && a.wait > 0 && a.preg != 1 && (a.e > 0.4 || a.wait > f.rest * 2) { return }
@@ -284,6 +317,32 @@ fn _brood(s World, a Animal, f Fauna) bool {
 	return false
 }
 
+// Two on the same spot: the younger one moves a little.
+fn _make_room(s World, a Animal, f Fauna, mode int) bool {
+	if a.state != 0 || f.way == FIXED || mode == SWIM && !f.floor || a.preg == 1 { return false }
+	near := length(s, a) * 0.5
+	for o in s.animals {
+		dx := a.x - o.x
+		if dx > near || dx < -near || o.id >= a.id || abs(a.y - o.y) > near || o.state == 5 || o.act == ACT_HOME { continue }
+		// On the way it looks, so that it need not turn for it.
+		side := float(a.dir)
+		if mode == FLY {
+			if is_nestling(s, a, f) { a.x += side * 0.3
+				return false }
+			a.wait = 0
+			return false
+		}
+		a.act = ACT_GO
+		a.wait = 60
+		a.aim = 0
+		a.tx = clampf(a.x + side * (length(s, a) * between(s, 1.0, 2.5) + 1.5), 6.0, float(s.w) - 6.0)
+		a.ty = a.y
+		a.think = 25
+		return true
+	}
+	return false
+}
+
 // The males sing in the dark, sitting still, for some time and then again: that brings the females.
 fn _call(s World, a Animal, f Fauna) bool {
 	if a.sex != 1 || a.e < 0.4 || !a.ground || a.state != 0 || age01(s, a) < YOUNG || s.time > 0.24 && s.time < 0.77 { return false }
@@ -463,9 +522,10 @@ fn _with_mother(s World, a Animal, f Fauna) bool {
 		}
 		a.thirst = max(0.0, a.thirst - 0.1)
 	}
-	if d < f.size { return false }
+	if d < f.size * 1.6 { return false }
 	a.state = 0
-	a.tx = m.x
+	// Each has its own place beside her.
+	a.tx = m.x + float(a.id * 7 % 9 - 4) * f.size * 0.35
 	a.ty = m.y
 	return d < 160.0
 }
@@ -529,7 +589,9 @@ fn _seek_mate(s World, a Animal, f Fauna, now bool) bool {
 	a.tx = o.x
 	a.ty = o.y
 	d := abs(o.x - a.x) + abs(o.y - a.y)
-	if f.mode == FLY && !a.ground && d > f.size * 1.2 + 5.0 && !clear_way(s, a.x, a.y, o.x, o.y, false) { round_to(s, a, o.x, o.y) }
+	if f.mode == FLY && !a.ground && d > f.size * 1.2 + 5.0 && !clear_way(s, a.x, a.y, o.x, o.y, false) {
+		if f.brood { way_to(s, a, o.x, o.y) } else { round_to(s, a, o.x, o.y) }
+	}
 	// What is fixed to the ground leaves it to the water.
 	if d < f.size * 1.2 + 5.0 || f.way == FIXED && (now || s.tick % 7 == 0) {
 		if now {
@@ -583,10 +645,19 @@ fn _with_group(s World, a Animal, f Fauna) bool {
 	if n < 2 { return false }
 	k := 1.0
 	if dir < 0 { k = -1.0 }
+	// When they are not of one mind, each stays on its way.
+	if abs(dir) * 3 < n { k = float(a.dir) }
 	a.tx = mx / float(n) + k * f.sight * 0.8 + between(s, -f.size, f.size)
 	a.ty = my / float(n) + between(s, -f.size, f.size) * 0.6
-	if a.tx < 12.0 || a.tx > float(s.w) - 12.0 || !wet_cell(s, cell_at(s, clampf(a.x + k * 14.0, 2.0, float(s.w) - 3.0), a.y)) {
+	if a.tx < 12.0 || a.tx > float(s.w) - 12.0 || _bank(s, a, k) {
+		// A pool hardly longer than itself: it hangs there, and does not turn from bank to bank.
+		if _bank(s, a, -k) {
+			a.tx = a.x + float(a.dir) * 2.0
+			return true
+		}
+		if a.dir != -int(k) { a.turned = s.tick }
 		a.dir = -int(k)
+		a.think = 36
 		a.vx = a.vx * 0.5
 		a.tx = clampf(a.x - k * 60.0, 12.0, float(s.w) - 12.0)
 	}
@@ -597,6 +668,8 @@ fn _with_group(s World, a Animal, f Fauna) bool {
 	_keep_apart(s, a, f)
 	return true
 }
+
+fn _bank(s World, a Animal, k float) bool { return !wet_cell(s, cell_at(s, clampf(a.x + k * 14.0, 2.0, float(s.w) - 3.0), a.y)) }
 
 // Swimmers of other kinds leave each other room: the target moves away from the nearest one.
 fn _keep_apart(s World, a Animal, f Fauna) bool {

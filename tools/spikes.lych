@@ -1,0 +1,155 @@
+// Which ticks take much longer than the others, and what they do. Each world runs five times and the best
+// time of each tick counts, so that other programs do not show.
+//   lychee run tools/spikes.lych SCENE|big [TICKS]
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/extend.lych"
+import "../src/core/world.lych"
+import "../src/view/render.lych"
+import "../src/view/state.lych"
+import "../src/phys/weather.lych"
+import "../src/phys/heat.lych"
+import "../src/phys/move.lych"
+import "../src/phys/chunks.lych"
+import "../src/phys/air.lych"
+import "../src/phys/light.lych"
+import "../src/phys/electric.lych"
+import "../src/phys/nuclear.lych"
+import "../src/phys/bodies.lych"
+import "../src/chem/react.lych"
+import "../src/life/plants.lych"
+import "../src/life/hold.lych"
+import "../src/life/organs.lych"
+import "../src/life/microbes.lych"
+import "../src/life/animals.lych"
+import "../src/phys/fall.lych"
+import "../src/life/visit.lych"
+
+extern "kernel32.dll" "QueryPerformanceCounter" fn perf_count(out ptr) int
+extern "kernel32.dll" "QueryPerformanceFrequency" fn perf_freq(out ptr) int
+extern "clock" "micros" fn page_micros() int
+
+const PARTS = "weather heat move fall react electric rays bodies chunks air light plants hold organs microbes animals visit rest render info"
+
+struct Clock {
+	a []int
+	freq int
+	last int
+	at []float
+	worst []float
+}
+
+fn _now(c Clock) int {
+	if os_name() == "wasm" { return page_micros() }
+	if os_name() == "windows" { perf_count(c.a)
+		return c.a[0] * 1000000 / c.freq }
+	return time_ms() * 1000
+}
+
+fn _lap(c Clock, k int) {
+	t := _now(c)
+	d := float(t - c.last)
+	c.at[k] += d
+	c.last = t
+}
+
+fn _tick(s World, c Clock) {
+	c.last = _now(c)
+	s.tick += 1
+	if s.eclipse > 0 { s.eclipse -= 1 }
+	weather_step(s)
+	_lap(c, 0)
+	heat_step(s)
+	_lap(c, 1)
+	move_step(s)
+	_lap(c, 2)
+	fall_step(s)
+	_lap(c, 3)
+	react_step(s)
+	_lap(c, 4)
+	electric_step(s)
+	_lap(c, 5)
+	rays_step(s)
+	_lap(c, 6)
+	bodies_step(s)
+	_lap(c, 7)
+	chunks_step(s)
+	_lap(c, 8)
+	air_step(s)
+	_lap(c, 9)
+	light_step(s)
+	_lap(c, 10)
+	plants_step(s)
+	_lap(c, 11)
+	hold_step(s)
+	_lap(c, 12)
+	organs_step(s)
+	_lap(c, 13)
+	microbes_step(s)
+	_lap(c, 14)
+	animals_step(s)
+	_lap(c, 15)
+	visit_step(s)
+	_lap(c, 16)
+	count_step(s)
+	_lap(c, 17)
+}
+
+fn _mix(h int, x int) int { return ((h ^ (x & 0xffffffff)) * 16777619) & 0x3fffffffff }
+
+fn _hash(s World) str {
+	a := 2166136261
+	for i in 0..s.n { a = _mix(_mix(_mix(a, s.m[i]), s.ph[i]), s.ax[i]) }
+	t := 2166136261
+	for i in 0..s.n { t = _mix(t, int(s.t[i] * 4096.0)) }
+	c := 2166136261
+	for f in [s.p, s.vx, s.vy, s.o2, s.co2, s.hum, s.nut, s.org, s.sun, s.lr, s.lg, s.lb, s.trans] { for x in f { c = _mix(c, int(x * 65536.0)) } }
+	return "cells ${a} heat ${t} chunks ${c} seed ${s.seed} animals ${len(s.animals)} microbes ${len(s.microbes)}"
+}
+
+fn profile_world(key str, seed int) World {
+	if key != "big" { return scene_make(key, seed) }
+	s := scene_make("floresta", seed)
+	while extend(s, "right", 512) {}
+	while extend(s, "up", 256) {}
+	return s
+}
+
+fn main() {
+	key := args()[0]
+	n := 240
+	if len(args()) > 1 { n = parse_int(args()[1]) or 240 }
+	names := split(PARTS, " ")
+	best := make([]float, n * 18, 1.0e12)
+	for run in 0..5 {
+		s := profile_world(key, 1)
+		for k in 0..120 { sim_step(s) }
+		c := Clock{a: [0], at: make([]float, 20), worst: make([]float, 20), freq: 1}
+		if os_name() == "windows" { perf_freq(c.a)
+			c.freq = c.a[0] }
+		for t in 0..n {
+			for k in 0..18 { c.at[k] = 0.0 }
+			_tick(s, c)
+			for k in 0..18 { best[t * 18 + k] = min(best[t * 18 + k], c.at[k]) }
+		}
+	}
+	mean := make([]float, 19)
+	for t in 0..n { for k in 0..18 {
+		mean[k] += best[t * 18 + k] / float(n)
+		mean[18] += best[t * 18 + k] / float(n)
+	} }
+	over := 0
+	top := 0.0
+	for t in 0..n {
+		v := 0.0
+		for k in 0..18 { v += best[t * 18 + k] }
+		top = max(top, v)
+		if v < mean[18] * 1.3 { continue }
+		over += 1
+		if over > 12 { continue }
+		o := "tick ${t + 121}: ${int(v)} us,"
+		for k in 0..18 { if best[t * 18 + k] - mean[k] > mean[18] * 0.08 { o += " ${names[k]} ${int(best[t * 18 + k])} (mean ${int(mean[k])})" } }
+		println(o)
+	}
+	println("${key}: mean ${int(mean[18])} us, longest ${int(top)} (${int(top * 100.0 / mean[18])}%), ${over} of ${n} ticks over 130%")
+}

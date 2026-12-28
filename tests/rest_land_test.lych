@@ -1,0 +1,47 @@
+// The ground of every landscape rests from the first tick: nothing begins steeper than it can lie. Without
+// life, because animals that dig throw up heaps and trees drop seeds.
+import "../src/commands.lych"
+import "../src/sim.lych"
+import "../src/scene/land.lych"
+import "../src/life/gallery.lych"
+
+const GROUND = "granito calcario argila basalto cascalho carvao ferrugem quartzo"
+
+// From above the first cell of soil or stone in each column with two more right under it: seeds, litter,
+// trunks and crumbs that lie on the grass are no ground.
+fn _ground(s World) []int {
+	rock := make([]bool, s.mats.n)
+	for key in split(GROUND, " ") { rock[s.mats.by_key[key]] = true }
+	out := make([]int, s.w)
+	for x in 0..s.w {
+		n := 0
+		y := 1
+		while y < s.h - 1 && n < 3 {
+			i := y * s.w + x
+			firm := s.ph[i] == POWDER || s.ph[i] == RIGID
+			if firm && (is_soil(s, i) && s.m[i] != M_ORGANICO || s.m[i] == M_AGUA || rock[s.m[i]]) { n += 1 } else { n = 0 }
+			y += 1
+		}
+		out[x] = y - n
+	}
+	return out
+}
+
+test "the ground of all landscapes, beaches and the sea bed too, does not slide" {
+	bad := make([]str, 0)
+	for line in scene_lines() {
+		key := split(line, "|")[0]
+		for seed in 1..4 {
+			s := scene_make(key, seed)
+			s.life_on = false
+			was := _ground(s)
+			for t in 0..300 { sim_step(s) }
+			now := _ground(s)
+			n := 0
+			for x in 2..s.w - 2 { if abs(was[x] - now[x]) > 1 { n += 1 } }
+			if n > 6 { append(bad, "${key} ${seed}: ${n} columns moved") }
+		}
+	}
+	for b in bad { println(b) }
+	assert len(bad) == 0
+}

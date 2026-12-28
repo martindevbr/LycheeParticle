@@ -6,6 +6,7 @@ import "../life/body.lych"
 import "../life/microbes.lych"
 import "../life/grow.lych"
 import "../phys/bodies.lych"
+import "../phys/volcano.lych"
 import "land.lych"
 import "tanks.lych"
 import "drop.lych"
@@ -109,12 +110,17 @@ fn _volcano(s World) {
 	s.wind = 0.3
 	cx := w / 2 + 40
 	sea := h * 60 / 100
+	rim := h * 18 / 100
+	lake := rim + 18
 	for x in 1..w - 1 {
 		d := abs(x - cx)
 		n := noise1(float(x) / 40.0, 3) * 22.0 + noise1(float(x) / 11.0, 4) * 6.0
 		top := h * 80 / 100 - int(n)
-		if d < 260 { top = min(top, h * 18 / 100 + int(float(d) * 0.86 + n * 0.5)) }
-		if d < 16 { top = h * 23 / 100 }
+		// The flanks, and between their edges the open bowl of the crater; the rim is lower on the right.
+		if d < 270 { top = min(top, rim + int(max(0.0, float(d - 36)) * 0.98 + n * 0.4 * clampf(float(d - 30) / 30.0, 0.0, 1.0))) }
+		if x > cx && d < 60 { top += 8 - max(0, d - 36) / 3 }
+		if d < 37 { top = max(top, lake - (d - 20) * (d - 20) / 14) }
+		if d < 21 { top = lake + 3 + (20 - d) * 7 / 20 }
 		for y in top..h - 1 {
 			i := y * w + x
 			id := M_BASALTO
@@ -126,14 +132,17 @@ fn _volcano(s World) {
 		for y in sea..top { put(s, y * w + x, M_AGUA, 22.0) }
 	}
 	// Chamber and chimney.
-	for y in h * 24 / 100..h - 3 {
-		r := 5 + int(noise1(float(y) / 13.0, 8) * 5.0)
+	for y in lake..lake + 11 { for x in cx - 20..cx + 21 { if s.m[y * w + x] == M_AR { put(s, y * w + x, M_BASALTO, 1240.0) } } }
+	volcano_new(s, cx, lake, 20, h * 72 / 100)
+	for y in lake + 4..h - 3 {
+		r := 6
 		if y > h * 72 / 100 { r = 12 + (y - h * 72 / 100) * 2 }
 		for x in cx - min(r, 90)..cx + min(r, 90) { put(s, y * w + x, M_BASALTO, 1350.0) }
 	}
 	for k in 0..5 { block(s, M_AQUECEDOR, cx - 60 + k * 28, h - 4, cx - 56 + k * 28, h - 3, 400.0) }
-	for q in 0..160 {
+	for q in 0..240 {
 		x := 8 + rnd(s) % (w - 16)
+		if q % 3 > 0 { x = cx + (118 + rnd(s) % 74) * (q % 3 * 2 - 3) }      // most of them on the lower slopes
 		y := 2
 		while y < h - 2 && s.m[y * w + x] == M_AR { y += 1 }
 		if s.m[y * w + x] == M_TERRA { grow_now(s, plant_of(s, ["grama", "palmeira", "samambaia", "capim"][rnd(s) % 4]), x, y - 1, 1.0) }

@@ -176,7 +176,7 @@ fn web_life(s World, a Animal, f Fauna, awake bool) bool {
 	return true
 }
 
-fn _to(a Animal, x float, y float, v float) float {
+fn _to(s World, a Animal, x float, y float, v float) float {
 	dx := x - a.x
 	dy := y - a.y
 	d := sqrt(dx * dx + dy * dy)
@@ -186,8 +186,15 @@ fn _to(a Animal, x float, y float, v float) float {
 		a.vy = dy / d * k
 	} else { a.vx = 0.0
 		a.vy = 0.0 }
-	a.x += a.vx
-	a.y += a.vy
+	// Threads end at the ground.
+	if free_cell(s, cell_at(s, a.x + a.vx, a.y + a.vy + foot_of(s, a))) || !free_cell(s, cell_at(s, a.x, a.y)) {
+		a.x += a.vx
+		a.y += a.vy
+	}
+	else {
+		if free_cell(s, cell_at(s, a.x + a.vx, a.y)) { a.x += a.vx }
+		a.y -= 0.1
+	}
 	return d
 }
 
@@ -210,7 +217,7 @@ fn web_move(s World, a Animal, f Fauna, k float) bool {
 		if abs(w.x1 - a.tx) < abs(w.x0 - a.tx) { x = w.x1
 			y = w.y1 }
 		a.act = ACT_GO
-		if _to(a, x, y, v) < 1.0 { w.on = false }
+		if _to(s, a, x, y, v) < 1.0 { w.on = false }
 		return true
 	}
 	if a.act == ACT_EAT && a.wait > 0 {
@@ -221,7 +228,7 @@ fn web_move(s World, a Animal, f Fauna, k float) bool {
 	if a.prey > 0 && has(s.by_id, a.prey) {
 		o := s.by_id[a.prey]
 		if a.act != ACT_STRIKE { a.act = ACT_GO }
-		if abs(o.x - a.x) + abs(o.y - a.y) > 1.5 { _to(a, o.x, o.y, v * 1.5) }
+		if abs(o.x - a.x) + abs(o.y - a.y) > 1.5 { _to(s, a, o.x, o.y, v * 1.5) }
 		return true
 	}
 	x := mx
@@ -239,7 +246,7 @@ fn web_move(s World, a Animal, f Fauna, k float) bool {
 		}
 		v = max(v, 0.3)
 	}
-	if _to(a, x, y, v) < 0.3 && w.age >= WEB_MADE {
+	if _to(s, a, x, y, v) < 0.3 && w.age >= WEB_MADE {
 		a.act = ACT_STILL
 		a.wait = max(a.wait, 2)
 		a.vx = 0.0

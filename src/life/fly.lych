@@ -18,6 +18,7 @@ fn fly(s World, a Animal, f Fauna, k float) {
 		_sit(s, a, f, k)
 		return
 	}
+	if a.act == ACT_STILL && a.wait == 0 && a.state != 4 { a.act = ACT_GO }      // nothing to sit on here
 	// One that cannot fly yet, or sleeps, comes down.
 	if a.state == 4 || is_nestling(s, a, f) {
 		a.state = 0

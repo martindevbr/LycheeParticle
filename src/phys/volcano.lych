@@ -1,0 +1,168 @@
+// A crater with a lake of lava. Magma keeps the chimney hot and the lake full; its surface cools to a
+// dark crust that breaks open here and there. Smoke rises all the time. Now and then a burst throws
+// lumps in arcs over the rim, and a tongue of lava runs down one flank until it is rock.
+import "../core/world.lych"
+import "fly.lych"
+
+const MAGMA = 1240.0
+const MOST_OUT = 900         // cells of new rock around a crater; then it only throws lumps back into itself
+const LONG = 60             // cells of a tongue of lava
+const REST = 1300            // ticks between two bursts, and up to half as much again
+
+fn volcano_new(s World, x int, y int, wide int, deep int) { s.vent = Vent{x: x, y: y, wide: wide, deep: deep, next: s.tick + 260} }
+
+fn volcano_step(s World) {
+	v := s.vent
+	if v.wide <= 0 { return }
+	// The heat from below: one row of the lake and a few of the chimney.
+	_feed(s, v, v.y + 2 + s.tick % 10)
+	for k in 0..4 { _feed(s, v, v.y + 12 + (s.tick * 4 + k) % max(1, s.h - 15 - v.y)) }
+	_lake(s, v)
+	if s.tick % 9 == 0 { _smoke(s, v, 1) }
+	if s.tick >= v.next { _burst(s, v) }
+	if v.flow != 0 && s.tick % 4 == 0 { _overflow(s, v) }
+	if s.tick % 240 == 0 && v.out > 0 { v.out -= 1 }        // wind and rain wear it down
+}
+
+// Half of the width of what is molten in a row: the bowl of the lake, the chimney, the chamber.
+fn _half(v Vent, y int) int {
+	if y >= v.deep { return min(90, 12 + (y - v.deep) * 2) }
+	return max(5, v.wide - max(0, y - v.y - 3) * 3)
+}
+
+fn _feed(s World, v Vent, y int) {
+	if y < 2 || y > s.h - 4 { return }
+	half := _half(v, y)
+	for x in max(2, v.x - half - 7)..min(s.w - 2, v.x + half + 8) {
+		i := y * s.w + x
+		if s.m[i] != M_BASALTO { continue }
+		far := abs(x - v.x) - half
+		// The rock around takes the heat away, or the lake would melt its way through the mountain.
+		// Both stay clear of the melting point between two visits, so the wall can rest.
+		if far > 0 { s.t[i] = 1040.0 - 10.0 * float(far) } else { s.t[i] = MAGMA }
+	}
+}
+
+// The first cell from above in a column of the lake that is no gas.
+fn _top(s World, v Vent, x int) int {
+	i := (v.y - 9) * s.w + x
+	for k in 0..24 {
+		if s.ph[i] != GAS { return i }
+		i += s.w
+	}
+	return i
+}
+
+fn _lake(s World, v Vent) {
+	w := s.w
+	for k in 0..2 {
+		x := v.x - v.wide + rnd(s) % (2 * v.wide + 1)
+		i := _top(s, v, x)
+		y := i / w
+		id := s.m[i]
+		if y > v.y && s.m[i - w] == M_AR && (id == M_BASALTO || id == M_OBSIDIANA) {
+			put(s, i - w, M_BASALTO, MAGMA)
+			s.ph[i - w] = LIQUID
+		}
+		else if y < v.y - 1 && (id == M_BASALTO || id == M_OBSIDIANA || id == M_CINZA) && s.mv[i] < s.tick - 20 { clear(s, i) }
+		// What falls in melts again.
+		else if s.ph[i] == POWDER && s.mv[i] < s.tick - 20 {
+			if id == M_BASALTO { s.ph[i] = LIQUID
+				s.t[i] = MAGMA } else { clear(s, i) }
+			wake(s, i)
+		}
+		// The surface gives its heat to the sky.
+		else if s.ph[i] == LIQUID && id == M_BASALTO { s.t[i] = s.t[i] - 48.0 }
+	}
+	if rnd(s) % 26 != 0 { return }
+	// A bubble comes up, the crust breaks.
+	x := v.x - v.wide + 3 + rnd(s) % (2 * v.wide - 5)
+	i := _top(s, v, x)
+	if i / w > v.y + 4 { return }
+	r := 2 + rnd(s) % 3
+	for dy in 0..3 { for dx in -r..r + 1 {
+		j := i + dy * w + dx
+		if s.ph[j] == GAS || s.m[j] != M_BASALTO && s.m[j] != M_OBSIDIANA || abs(j % w - v.x) > v.wide { continue }
+		s.m[j] = M_BASALTO
+		s.ph[j] = LIQUID
+		s.t[j] = MAGMA + 40.0
+	} }
+	wake(s, i)
+	if s.ph[i - w] == GAS { throw_cell(s, i, (rndf(s) - 0.5) * 0.5, -0.8 - rndf(s) * 0.7) }
+	_smoke(s, v, 2)
+}
+
+fn _smoke(s World, v Vent, n int) {
+	for k in 0..n {
+		i := (v.y - 4 - rnd(s) % 4) * s.w + v.x + rnd(s) % (v.wide + 1) - v.wide / 2
+		if s.m[i] != M_AR { continue }
+		if rnd(s) & 3 == 0 { put(s, i, M_AGUA, 180.0)
+			s.ph[i] = GAS } else { put(s, i, M_FUMACA, 220.0) }
+		wake(s, i)
+	}
+}
+
+fn _burst(s World, v Vent) {
+	v.next = s.tick + REST + rnd(s) % (REST / 2)
+	full := v.out >= MOST_OUT
+	for k in 0..10 + rnd(s) % 7 {
+		x := v.x - v.wide / 2 + rnd(s) % (v.wide + 1)
+		i := _top(s, v, x)
+		if s.m[i] != M_BASALTO && s.m[i] != M_OBSIDIANA || s.ph[i - s.w] != GAS { continue }
+		s.m[i] = M_BASALTO
+		s.ph[i] = POWDER                 // a lump that glows, flies and rolls
+		s.t[i] = 1040.0
+		far := 0.35 + rndf(s) * 1.05
+		if full { far = 0.1 }
+		if rnd(s) & 1 == 0 { far = -far }
+		throw_cell(s, i, far, -1.9 - rndf(s) * 1.1)
+		if !full && abs(far) > 0.6 { v.out += 1 }
+	}
+	for k in 0..5 {
+		i := (v.y - 5 - k) * s.w + v.x - 4 + rnd(s) % 9
+		if s.m[i] != M_AR { continue }
+		put(s, i, M_CINZA, 160.0)
+		s.ph[i] = POWDER
+		throw_cell(s, i, (rndf(s) - 0.5) * 2.0, -2.0 - rndf(s) * 2.0)
+	}
+	_smoke(s, v, 14)
+	if !full && rnd(s) % 3 > 0 { v.flow = LONG * (1 - (rnd(s) & 1) * 2) }
+	say(s, "vulcao", "O vulcão cospe pedras em brasa. Entre um acesso e outro, ele descansa.")
+}
+
+// The tongue grows by a cell at its front, over the rim and down the flank: under its own crust the lava
+// stays hot up to there. flow counts down to 0, below 0 it runs to the left.
+fn _overflow(s World, v Vent) {
+	side := 1
+	if v.flow < 0 { side = -1 }
+	left := abs(v.flow)
+	v.flow -= side
+	rim := 0
+	high := s.h
+	for d in v.wide..v.wide + 24 {
+		y := _ground(s, v, v.x + d * side)
+		if y <= high {
+			high = y
+			rim = d
+		}
+	}
+	// All of the tongue glows while it is fed; then it cools from red to black.
+	for d in rim..rim + LONG - left {
+		i := _ground(s, v, v.x + d * side) * s.w + clampi(v.x + d * side, 1, s.w - 2)
+		for j in [i, i + s.w] { if j < s.n && s.m[j] == M_BASALTO && s.ph[j] == RIGID { s.t[j] = max(s.t[j], 1080.0) } }
+	}
+	x := v.x + (rim + LONG - left) * side
+	if x < 2 || x > s.w - 3 { return }
+	i := (_ground(s, v, x) - 1) * s.w + x
+	if s.m[i] != M_AR { return }
+	put(s, i, M_BASALTO, MAGMA + 60.0)
+	s.ph[i] = LIQUID
+	v.out += 1
+}
+
+// The first row from above in a column that is no gas.
+fn _ground(s World, v Vent, x int) int {
+	y := max(2, v.y - 40)
+	while y < s.h - 2 && s.ph[y * s.w + clampi(x, 1, s.w - 2)] == GAS { y += 1 }
+	return y
+}

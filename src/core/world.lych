@@ -83,6 +83,8 @@ struct Animal {
 	hunt int         // ticks of the chase so far; below 0 out of breath
 	trail float      // ants: where the food is, 0 unknown
 	load int         // ants: material it carries home; bees: flowers since the last visit to the nest
+	turned int       // tick of its last turn, and how many short ones before it
+	turns int
 }
 
 struct Web {
@@ -284,6 +286,17 @@ struct Fell {
 	at []int         // where the cells are now, -1 when there was no room
 }
 
+// A lake of lava that is fed from below; wide is 0 when there is none.
+struct Vent {
+	x int
+	y int            // the row of its surface
+	wide int         // half of its width
+	deep int         // the row where the chimney opens into the chamber of magma
+	next int         // tick of the next burst
+	flow int         // cells that a tongue of lava has still to go, below 0 to the left
+	out int          // cells that came out and lie around it
+}
+
 struct World {
 	w int
 	h int
@@ -421,6 +434,10 @@ struct World {
 	thaw []float
 	boils []float
 	drawn []int      // blocks: 1 changed since the last picture
+	tally []int      // materials counted so far (sim.lych)
+	well_sum int     // cells of water counted so far (phys/weather.lych)
+	vent Vent        // the crater of a volcano (phys/volcano.lych)
+	rock []int       // columns: the tick up to which the piece that stands on the floor there is known to be landscape (phys/fall.lych)
 }
 
 fn world_new(w int, h int, seed int) World {

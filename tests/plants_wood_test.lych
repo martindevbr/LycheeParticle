@@ -1,0 +1,120 @@
+// Fronds of palms, feet of trees on slopes, water plants in deep water, and what flies off a plant.
+import "plant_kit.lych"
+import "../src/life/grow_wood.lych"
+import "../src/life/drift.lych"
+import "../src/life/plants.lych"
+import "../src/view/state.lych"
+
+test "each palm has 9 to 13 thin fronds with sky between them" {
+	bad := 0
+	for sp, f in flora_new() {
+		if f.shape != SH_PALM { continue }
+		for seed in 1..4 {
+			s := habitat(sp, seed)
+			k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+			p := s.plants[k]
+			top := palm_top(s, k)
+			n := 0
+			for i in own_cells(s, k) { if s.m[i] == M_FOLHA { n += 1 } }
+			// Cells in the half disc that the crown spans.
+			disc := float(f.spread * f.spread) * 1.57
+			count := len(split(palm_lines(s), "[")) - 3
+			why := ""
+			if count < 9 || count > 13 { why = "${count} fronds" }
+			if float(n) > disc * 0.75 && f.spread > 11 { why = "a lump: ${n} leaves in ${int(disc)}" }
+			if f.c_fruit >= 0 && heads_of(s, k) != 1 { why = "no bunch under the crown" }
+			for o in s.organs { if o.alive && o.plant == k && o.y <= top[1] { why = "the fruit is above the crown" } }
+			if why != "" { println("${f.key} ${seed}: ${why}")
+				bad += 1 }
+		}
+	}
+	assert bad == 0
+}
+
+fn _slope(sp int, seed int, dir int) World {
+	s := habitat(sp, seed)
+	g := ground_of(s)
+	for x in 1..s.w - 1 {
+		top := g + clampi((x - s.w / 2) * dir / 2, -18, 18)
+		for y in 1..s.h - 1 {
+			i := y * s.w + x
+			if y < top { clear(s, i) } else { put(s, i, M_TERRA, s.base_temp)
+				s.ax[i] = 60 }
+		}
+	}
+	return s
+}
+
+test "on a slope the foot of every tree follows the ground" {
+	bad := 0
+	for sp, f in flora_new() {
+		if !is_wood(f) || f.thick < 2 || is_aquatic(f) || is_form(f, P_STILT) { continue }
+		for dir in [-1, 1] {
+			s := _slope(sp, 3, dir)
+			k := grow_now(s, sp, s.w / 2, ground_of(s) - 1, 1.0)
+			if k < 0 { println("${f.key} does not grow on a slope")
+				bad += 1
+				continue }
+			p := s.plants[k]
+			over := 0
+			low := 0
+			for i in own_cells(s, k) {
+				if s.m[i] != M_TRONCO || i / s.w < p.y - 3 || abs(i % s.w - p.x) > f.thick * 2 { continue }
+				low += 1
+				if s.ph[i + s.w] == GAS { over += 1 }
+			}
+			if over > 1 || low == 0 { println("${f.key} ${dir}: ${over} of ${low} cells of the foot over air")
+				bad += 1 }
+			q := measure(s, k)
+			if q.loose > 0 { println("${f.key} ${dir}: ${q.loose} loose")
+				bad += 1 }
+		}
+	}
+	assert bad == 0
+}
+
+test "lilies grow only where their stalk reaches the surface, trees not in water" {
+	for sp, f in flora_new() {
+		if f.shape != SH_PAD && f.key != "jucara" && f.key != "ipe" { continue }
+		for deep in [f.high - 3, f.high + 6] {
+			s := habitat(sp, 2)
+			g := ground_of(s)
+			for y in 1..g { for x in 1..s.w - 1 { clear(s, y * s.w + x) } }
+			for y in max(3, g - deep)..g { for x in 1..s.w - 1 { put(s, y * s.w + x, M_AGUA, 20.0) } }
+			k := grow_now(s, sp, s.w / 2, g - 1, 1.0)
+			if f.shape == SH_PAD && deep < f.high {
+				assert k >= 0
+				assert measure(s, k).high <= f.high + 1
+			} else { assert k < 0 }
+		}
+	}
+}
+
+// What the page has seen when it asks for a frame every other tick.
+fn _seen(key str) []int {
+	out := make([]int, 6)
+	s := scene_make(key, 1)
+	last := make(map[int]bool)
+	for t in 0..int(DAY_TICKS) {
+		sim_step(s)
+		if t % 2 == 1 { continue }
+		text := info(s, false, "")
+		at := find(text, "\"falling\":[") + 11
+		end := find(text, ",\"labels\"") - 1
+		if end <= at { continue }
+		for part in split(text[at..end], "],[") {
+			v := split(replace(replace(part, "[", ""), "]", ""), ",")
+			id := parse_int(v[4]) or 0
+			if !has(last, id) { last[id] = true
+				out[parse_int(v[2]) or 0] += 1 }
+		}
+	}
+	return out
+}
+
+test "in a day the page is told of leaves, petals, seeds and fruit" {
+	sum := make([]int, 6)
+	for n in parallel_map(["fazenda", "floresta", "jardim"], key => _seen(key)) { for q, v in n { sum[q] += v } }
+	println("leaves ${sum[0]} petals ${sum[1]} winged ${sum[2]} tufts ${sum[3]} fruit ${sum[5]}")
+	assert sum[0] > 200 && sum[1] > 40 && sum[2] > 0 && sum[3] > 0 && sum[5] > 5
+}

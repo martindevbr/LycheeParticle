@@ -13,7 +13,9 @@ fn daylight(s World) float {
 }
 
 fn light_step(s World) {
-	if s.tick & 7 == 0 { _sunbeams(s) }
+	// The sun comes down through the world in eight ticks, an eighth of it in each.
+	k := s.tick & 7
+	_sunbeams(s, s.ch * k / 8, s.ch * (k + 1) / 8)
 	if s.tick & 1 == 0 { _lamps(s) }
 }
 
@@ -39,19 +41,19 @@ fn _lamps(s World) {
 }
 
 fn light_all(s World) {
-	_sunbeams(s)
+	_sunbeams(s, 0, s.ch)
 	s.lit = make([]int, s.ch, GLOWS)
 	for k in 0..12 { _lamps(s) }
 }
 
-fn _sunbeams(s World) {
+fn _sunbeams(s World, from int, to int) {
 	cw := s.cw
 	slope := clampf((s.time - 0.5) * 3.0, -0.8, 0.8)
 	k := abs(slope)
 	step := 1
 	if slope < 0.0 { step = -1 }
-	for x in 0..cw { s.sun[x] = 1.0 }
-	for cy in 1..s.ch {
+	if from == 0 { for x in 0..cw { s.sun[x] = 1.0 } }
+	for cy in max(1, from)..to {
 		for cx in 0..cw {
 			c := cy * cw + cx
 			up := c - cw

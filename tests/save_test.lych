@@ -73,5 +73,6 @@ test "webs and nests are kept, and move with a world that grows" {
 	old := s.nests
 	for q in 0..130 { sim_step(b) }
 	// Others may found a new one, but these stand where they stood.
-	for n in old { assert len(filter(b.nests, q => q.sp == n.sp && q.x == n.x + 48.0 && q.y == n.y + 48.0)) == 1 }
+	// (one in the ground goes up or down with the earth).
+	for n in old { assert len(filter(b.nests, q => q.sp == n.sp && q.x == n.x + 48.0 && abs(q.y - n.y - 48.0) < 9.0)) == 1 }
 }
