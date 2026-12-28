@@ -4,14 +4,15 @@
 import { TAU, sin, cos, css, rgb, blend, dark, pale, chance, mk, oval } from "./paint.js";
 import { grain, N } from "./grain.js";
 
-const kept = new Map();
+// All pictures together get ROOM bytes; those not used for the longest time go first.
+const kept = new Map(), ROOM = 72e6; let bytes = 0, uses = 0;
 export function sheet(key, w, h, f, scale = 2) {
   let s = kept.get(key);
-  if (s) return s;
-  if (kept.size > 420) kept.clear();
+  if (s) { s.used = ++uses; return s; }
+  if (bytes > ROOM) for (const [k, o] of [...kept].sort((a, b) => a[1].used - b[1].used)) { kept.delete(k); bytes -= o.bytes; if (bytes < ROOM * 0.75) break; }
   const c = mk(w * scale, h * scale), x = c.getContext("2d"); x.scale(scale, scale); x.translate(w / 2, h / 2); f(x);
   const half = c => { const d = mk(c.width >> 1, c.height >> 1), q = d.getContext("2d"); q.imageSmoothingQuality = "high"; q.drawImage(c, 0, 0, d.width, d.height); return d; }, a = half(c), b = half(a);
-  kept.set(key, s = { w, h, mips: [c, a, b], scale }); return s;
+  kept.set(key, s = { w, h, mips: [c, a, b], scale, used: ++uses, bytes: c.width * c.height * 5.3 }); bytes += s.bytes; return s;
 }
 const level = (s, m) => { const k = Math.hypot(m.a, m.b) / s.scale; return s.mips[k > 0.55 ? 0 : k > 0.26 ? 1 : 2]; };
 export function lay(g, s, x = 0, y = 0) { g.drawImage(level(s, g.getTransform()), x - s.w / 2, y - s.h / 2, s.w, s.h); }

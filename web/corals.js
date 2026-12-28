@@ -70,8 +70,9 @@ export function makeCorals() {
   const SIZES = [4, 8, 16, 28, 44]; let turn = 0;
   function draw(g, z, ratio, box, t, light, still) {
     const px = z * ratio, size = SIZES.find(s => s >= px * 0.85) || 44, until = performance.now() + 7;
-    let spent = 0; turn++; for (const c of list) {
-      const m = 3; if (c.x + c.right + m < box.left || c.x + c.left - m > box.right || c.y - c.tall - m > box.bottom || c.y + 2 < box.top) continue;
+    let spent = 0, room = 0; turn++; for (const c of list) room += (c.kept ? c.kept.p.width * c.kept.p.height : 0) + (c.film ? c.film.p.width * c.film.p.height : 0);
+    for (const c of list) {
+      const m = 3; if (c.x + c.right + m < box.left || c.x + c.left - m > box.right || c.y - c.tall - m > box.bottom || c.y + 2 < box.top) { if (room > 14e6 && (c.kept || c.film)) { room -= c.kept ? c.kept.p.width * c.kept.p.height : 0; c.kept = c.film = null; } continue; }
       const lit = light(c.x, c.y - c.tall * 0.6, true), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), step = c.step = Math.abs(f * 10 - (c.step ?? -9)) > 0.8 ? Math.round(f * 10) : c.step;
       const day = q => css(blend([12, 32, 58], blend(q, [22, 82, 104], 0.05), Math.min(1.12, 0.58 + step * 0.066))), form = FORMS[c.form];
       if (form.live && px > 5) {      // they wave slowly: each has a picture that is painted again in turn, some for each picture of the page

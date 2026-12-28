@@ -1,9 +1,10 @@
 // The form of the leaves of trees and bushes, by the name of the species, for the shader: one small number
 // per cell of a crown. 0 oval, 1 needles, 2 narrow, 3 lobed, 4 feathers of small leaflets, 5 round, 6 strips,
-// 7 none: the ribbed green body of a cactus.
+// 7 none: the ribbed green body of a cactus, 8 small bell flowers: a crown in blossom.
 import { each, owned, speciesOf } from "./species.js";
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const FORMS = [[/pinheiro|abeto|sequoia|araucaria|alecrim|urze|cipreste|larico/, 1], [/salgueiro|eucalipto|mangueira|oliveira|pessegueiro|bambu|lavanda|soja|cha$|jasmim/, 2], [/carvalho|bordo|videira|figueira$|algodo|mandioca|abobora|melancia|hibisco|mamoeiro|maracuja|tomateiro|manjerona/, 3], [/jacaranda|pau-brasil|flamboyant|acacia|jatoba|barbatimao|juca|cedro-rosa|aroeira|samambaia|alfafa|grao-de-bico|lentilha|amendoim|creosoto/, 4], [/ginkgo|alamo|betula|pata-de|ipe|juazeiro|hortensia|petunia|begonia|couve|alface|espinafre|mangue/, 5]];
+const BLOSSOM = /^(jacaranda|ipe|flamboyant)/;
 const kept = new Map();
 function formOf(p) { let f = kept.get(p.key); if (f === undefined) kept.set(p.key, f = FORMS.find(([re]) => re.test(plain(p.name)))?.[1] ?? SHAPES[p.shape] ?? 0); return f; }
 const SHAPES = { palm: 6, cactus: 7, conifer: 1, willow: 2, umbrella: 4, mimosa: 4 }, WOODY = new Set(["tree", "bush", "fern", ...Object.keys(SHAPES)]);
@@ -22,7 +23,7 @@ const SLICES = 12, ROUND = 30;
 export function leafForms(pix, out, w, rows, count) {
   const at = count % ROUND; if (count && at >= SLICES) return false;
   const B = 16, sure = owned(), h = out.length / 4 / w, raw = new Uint32Array(pix.buffer, pix.byteOffset, w * h), leaf = i => raw[i] >>> 29 === 5 && raw[i] >>> 24 !== 191, bands = Math.ceil(h / B), part = count ? Math.ceil(bands / SLICES) : bands, y0 = at * part * B, yEnd = Math.min(h, y0 + part * B); if (y0 < h) out.fill(0, y0 * w * 4, yEnd * w * 4);
-  if (sure) { for (let i = y0 * w; i < yEnd * w; i++) if (leaf(i)) { const s = speciesOf(i); if (s) out[i * 4] = formOf(s); } }
+  if (sure) { for (let i = y0 * w; i < yEnd * w; i++) if (leaf(i)) { const s = speciesOf(i); if (s) out[i * 4] = BLOSSOM.test(s.key) && pix[i * 4 + 1] < Math.max(pix[i * 4], pix[i * 4 + 2]) * 0.96 ? 8 : formOf(s); } }
   else for (let y = y0; y < yEnd; y += B) for (let x = 0; x < w; x += B) {
     const y1 = Math.min(h, y + B), x1 = Math.min(w, x + B), votes = new Map(); let any = false;
     for (let j = y; j < y1; j++) for (let i = j * w + x; i < j * w + x1; i++) if (leaf(i)) { const l = greens(pix, i, raw[i] & 0xffffff); any = true; votes.set(l, (votes.get(l) || 0) + 1); }

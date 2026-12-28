@@ -47,10 +47,21 @@ export function zoom(f, x = S.box.w / 2, y = S.box.h / 2) {
 }
 export function fitWorld() { S.cam.z = limits().fit; S.cam.x = S.world.w / 2; S.cam.y = S.world.h / 2; keepInside(); aim(); }
 // The first look at a world is close, so that a small fish is as long as a finger: where most animals are.
+// Scenes with one main subject say here what to show: `zoom` alone is how near the usual search looks; `glow` looks
+// at the top of what glows; `wide` shows all that was built, from wall to wall.
+const SUBJECT = { gota: { zoom: 27 }, petri: { zoom: 36 }, sopa: { zoom: 60 }, vulcao: { glow: 5.4 }, reator: { wide: 1 }, playground: { wide: 1 }, circuito: { wide: 1 }, siderurgica: { wide: 1 }, laboratorio: { wide: 1 } };
+function lookAtSubject({ glow, wide }) {
+  const { w, h } = S.world, { pix } = S.frame, { cam } = S;
+  if (wide) { cam.z = phone() ? limits().fill : S.box.w / w; cam.x = w / 2; cam.y = h - S.box.h / cam.z / 2; }
+  if (glow) { let i = 0, n = 0, x = 0; while (i < w * h && pix[i * 4 + 3] >> 5 !== 4) i++; const y = i / w | 0; if (y >= h) return false; for (; i < Math.min(h, y + 12) * w; i++) if (pix[i * 4 + 3] >> 5 === 4) { n++; x += i % w; } cam.z = Math.max(limits().fill, phone() ? glow * 0.6 : glow); cam.x = x / n; cam.y = y + S.box.h / cam.z * 0.10; }
+  keepInside(); aim(); return true;
+}
 export function firstLook(bedAt) {
-  const { w, h } = S.world, z = S.cam.z = Math.max(limits().fill, S.scene === "gota" ? 27 : S.scene === "petri" ? 36 : phone() ? 6 : 9.3), W = S.box.w / z, H = S.box.h / z, m = S.frame.microbes;
+  const subject = SUBJECT[S.scene]; if (subject && !subject.zoom && lookAtSubject(subject)) return;
+  const { w, h } = S.world, z = S.cam.z = Math.max(limits().fill, subject?.zoom || (phone() ? 6 : 9.3)), W = S.box.w / z, H = S.box.h / z, m = S.frame.microbes;
   // where nothing walks, look where the microbes are
-  const list = S.info.animals.length ? S.info.animals : Array.from({ length: Math.min(600, m.length / 6 | 0) }, (_, k) => [0, m[k * 6], (m[k * 6 + 2] | m[k * 6 + 3] << 8) / 32, (m[k * 6 + 4] | m[k * 6 + 5] << 8) / 64]);
+  let list = S.info.animals.length ? S.info.animals : Array.from({ length: Math.min(600, m.length / 6 | 0) }, (_, k) => [0, m[k * 6], (m[k * 6 + 2] | m[k * 6 + 3] << 8) / 32, (m[k * 6 + 4] | m[k * 6 + 5] << 8) / 64]);
+  if (!S.info.animals.length) { const swim = list.filter(a => S.frame.pix[((a[3] | 0) * w + (a[2] | 0)) * 4 + 3] >> 5 === 2); if (swim.length > 5) list = swim; }      // not those inside the rock
   if (list.length < 3) {      // a built scene without life: all of it, around what was built
     const { fit, fill } = limits(); S.cam.z = Math.min(fill, fit * 1.5); let n = 0, x = 0, y = 0; for (let i = 0; i < w * h; i += 7) if (S.frame.pix[i * 4 + 3] >> 5) { n++; x += i % w; y += i / w | 0; }
     S.cam.x = n ? x / n : w / 2; S.cam.y = n ? y / n : h / 2; keepInside(); aim(); return;
@@ -58,7 +69,7 @@ export function firstLook(bedAt) {
   // of each column: leaves well above the ground, water over the ground
   const tall = new Uint16Array(w + 1), wet = new Uint16Array(w + 1), { pix } = S.frame; for (let x = 0; x < w; x++) { const y = bedAt(x) | 0, kind = d => y - d < 0 || y - d >= h ? 0 : pix[((y - d) * w + x) * 4 + 3] >> 5; let n = 0; for (let d = 12; d < 60; d += 3) if (kind(d) === 5) n++; tall[x + 1] = tall[x] + (n > 1); wet[x + 1] = wet[x] + (kind(3) === 2); }
   let best = [w / 2, h / 2], most = -1;
-  for (let x = Math.min(w, W) / 2; x <= w - Math.min(w, W) / 2 + 1; x += 12) for (let y = Math.min(h, H) / 2; y <= h - Math.min(h, H) / 2 + 1; y += 10) {
+  for (let x = Math.min(w, W) / 2; x <= w - Math.min(w, W) / 2 + 1; x += Math.min(12, W / 5)) for (let y = Math.min(h, H) / 2; y <= h - Math.min(h, H) / 2 + 1; y += Math.min(10, H / 5)) {
     let n = 0; const kinds = new Set();
     for (const a of list) { const dx = Math.abs(a[2] - x) / W * 2, dy = Math.abs(a[3] - y) / H * 2; if (dx < 0.92 && dy < 0.85) { n += 1 - 0.4 * dx - 0.3 * dy; kinds.add(a[1]); } }
     n = Math.min(n, S.info.animals.length ? 16 : 600) + kinds.size * 3;

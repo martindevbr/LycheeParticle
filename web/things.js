@@ -19,7 +19,7 @@ function board(kind, hx, hy) {
     for (const x of [0, W - e]) { g.fillStyle = "#9c7446"; g.fillRect(x, 0, e, H); g.strokeStyle = "rgba(36,18,6,.55)"; g.lineWidth = 1.5; g.strokeRect(x + 0.7, 0.7, e - 1.4, H - 1.4); for (let r = 0; r < rows; r++) nail(x + e / 2, (r + 0.5) * each); }
   } else for (const x of [W * 0.05, W * 0.95]) nail(x, H / 2);
   g.strokeStyle = "rgba(30,14,4,.6)"; g.lineWidth = 2; g.strokeRect(1, 1, W - 2, H - 2);
-  kept.set(key, c); return c;
+  if (kept.size > 60) kept.clear(); kept.set(key, c); return c;
 }
 
 export function drawBox(g, kind, hx, hy, angle) {

@@ -23,6 +23,7 @@ export function makeOverlay(canvas, plants, under_) {
 
   function push(f, time) {
     if (before && (f.w !== now.w || f.h !== now.h)) { animals.clear(); labels = []; now = null; }
+    if (S.scene !== scene) { scene = S.scene; poses.clear(); kept = 0; }      // other animals live there
     before = now; now = f;
     gap = clamp(mix(gap, time - at, 0.2), 8, 120); at = time;
     const i = f.info, next = new Map();
@@ -53,6 +54,12 @@ export function makeOverlay(canvas, plants, under_) {
     sun = [s, mix(0.95, 0.62, dusk) * s, mix(0.86, 0.38, dusk) * s];
   }
 
+  // A long fish at a bank is shown further out in the water, by as much of it as would stick in the ground.
+  const LONG = new Set(["fish", "predfish", "shark", "whale", "dolphin", "ray", "eel"]);
+  function clear(a) {
+    const half = a.size * 0.7, step = Math.max(0.5, half / 6); let l = 0, r = 0; for (let d = step; d <= half; d += step) { if (!r && cell(a.x + d, a.y) === 1) r = half - d + step; if (!l && cell(a.x - d, a.y) === 1) l = half - d + step; }
+    return l && r ? (l - r) / 2 : l - r;
+  }
   const cell = (x, y) => { x |= 0; y |= 0; return x < 0 || y < 0 || x >= now.w || y >= now.h ? 0 : now.pix[(y * now.w + x) * 4 + 3] >> 5; };
   const under = (x, y) => cell(x, y) === 2;
   // How far below its middle an animal of the land finds the ground, or null in the air.
@@ -95,7 +102,7 @@ export function makeOverlay(canvas, plants, under_) {
       a.go = mix(a.go, a.state === 4 ? 0 : air || leap ? 1 : a.want || 0, ease(a.want > a.go ? 160 : 420));
       a.face = clamp(a.face + Math.sign((leap && a.run || a.dir) - a.face) * ms / (leap ? 60 : swims ? 210 : 125), -1, 1);      // in a leap the head leads the arc
        a.turn = mix(a.turn, leap ? a.tilt * 2.2 : swims || air || a.dug ? a.tilt || 0 : a.foot != null && !a.hang ? a.slope * a.dir : 0, ease(leap ? 90 : 260));
-      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : 0, ease(120)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) + (1 - Math.abs(a.face)) * (a.own[1] < 0.5 ? 0.9 : -0.9) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260));
+      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : LONG.has(shape) && a.water ? clear(a) : 0, ease(260)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) + (1 - Math.abs(a.face)) * (a.own[1] < 0.5 ? 0.9 : -0.9) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260));
       if (!calm.matches && !still) a.ph = (a.ph + ms / 1000 * TAU * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24)) % (TAU * 5);
       if (!seen(x, y, a.size)) continue;
       if (!a.pic && !a.desk && spent > 8) continue;      // first pictures are slow: a few for each frame
@@ -143,14 +150,14 @@ export function makeOverlay(canvas, plants, under_) {
   // A light wash of colour, so that no two of a shoal look the same.
   const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", "rgba(255,255,255,0)", "rgba(120,190,230,.13)", "rgba(255,244,220,.15)"];
   // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
-  const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), NIGHT = "18,44,74", ROOM = 36e6; let kept = 0;      // kept: pixels in all the pictures
+  const SHOAL = new Set(["fish", "predfish", "tadpole", "shrimp", "bird", "mouse", "frog"]), poses = new Map(), NIGHT = "18,44,74", ROOM = 18e6; let kept = 0, scene = "";      // kept: pixels in all the pictures
   function small(a, s, pose, go, size, shade) {
     const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, steps = e > 128 ? 16 : e > 64 ? 12 : 8, phase = (pose.ph / TAU % 1) * steps | 0, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = e > 64 ? Math.round(pose.fear) : 0, glide = Math.round(pose.glide), bend = e > 128 ? Math.round(pose.bend * 3.4) / 3.4 : e > 64 ? Math.round(pose.bend * 2.4) / 2.4 : 0, kin = SHOAL.has(pose.shape) && e > 64 ? [1, 2, 3, 2, 4][pose.kin] : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
     const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear}${glide} ${lamp} ${bend} ${kin}`;
     let p = poses.get(key);
     if (!p && a.pic && spent > ENOUGH) p = a.pic;
     if (!p) timed(() => {
-      if (kept > ROOM) for (const [k, o] of poses) { poses.delete(k); kept -= o.body.width ** 2 * (o.shade ? 2 : 1); if (kept < ROOM * 0.7) break; }
+      if (kept > ROOM) for (const [k, o] of poses) { poses.delete(k); kept -= o.body.width ** 2 * (o.shade ? 1.25 : 1); if (kept < ROOM * 0.7) break; }
       const c = document.createElement("canvas"); c.width = c.height = e; const k = c.getContext("2d"); k.setTransform(e / 1.5, 0, 0, e / 1.5, e / 2, e / 2); drawAnimal(k, s, { ...pose, go: pace / 2, ph: (phase + 0.5) / steps * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) });
       if (kin !== 2) { k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-atop"; k.fillStyle = KIN[kin]; k.fillRect(0, 0, e, e); }
       poses.set(key, p = { body: c }); kept += e * e;
@@ -158,7 +165,7 @@ export function makeOverlay(canvas, plants, under_) {
     a.pic = p;
     g.drawImage(p.body, -0.75, -0.75, 1.5, 1.5);
     if (shade > 0.04) {
-      if (!p.shade) { kept += p.body.width ** 2; const c = p.shade = document.createElement("canvas"); c.width = c.height = p.body.width; const k = c.getContext("2d"); k.drawImage(p.body, 0, 0); k.globalCompositeOperation = "source-in"; k.fillStyle = `rgb(${NIGHT})`; k.fillRect(0, 0, c.width, c.width); }
+      if (!p.shade) { kept += p.body.width ** 2 / 4; const c = p.shade = document.createElement("canvas"); c.width = c.height = p.body.width >> 1; const k = c.getContext("2d"); k.drawImage(p.body, 0, 0, c.width, c.width); k.globalCompositeOperation = "source-in"; k.fillStyle = `rgb(${NIGHT})`; k.fillRect(0, 0, c.width, c.width); }
       g.globalAlpha = shade; g.drawImage(p.shade, -0.75, -0.75, 1.5, 1.5); g.globalAlpha = 1;
     }
   }

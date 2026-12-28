@@ -20,7 +20,7 @@ export function makeTrunks() {
 
   // With the owners from the engine each plant is one group and nothing has to be guessed.
   function readOwned(f) {
-    const { pix, w, h } = f, n = w * h, of = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n), pegs = []; let print = 7;
+    const { pix, w, h } = f, n = w * h, n0 = n, of = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n), pegs = []; let print = 7;
     for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] === WOOD) { const o = ownerOf(i); if (!o || buried(pix, i, o)) continue; let g = of.get(o); if (!g) { const p = speciesOf(i); of.set(o, g = p && WOODY.has(p.shape) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p) { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
     // short brown stems of a tree that stand on the ground: the roots of a mangrove that breathe
     for (let i = n - w - 1, a = i * 4 + 3; i > 5 * w; i--, a -= 4) if (pix[a] >> 5 === 5 && pix[a - 3] > pix[a - 2] && pix[a + 4 * w] >> 5 === 1 && ownerOf(i)) { const p = speciesOf(i); if (!p || p.shape !== "tree") continue; const o = ownerOf(i), q = [i]; while (q.length < 6 && pix[a - 4 * w * q.length] >> 5 === 5 && ownerOf(i - w * q.length) === o) q.push(i - w * q.length); if (q.length < 5) { pegs.push([q, p]); print = Math.imul(print, 31) + i | 0; } }
@@ -28,7 +28,8 @@ export function makeTrunks() {
     for (const g of [...of.values()].filter(g => g.p && g.cells.length).sort((a, b) => b.low - a.low)) {
       const left = new Set(g.cells), parts = []; for (const s of g.cells) { if (!left.delete(s)) continue; const q = [s]; for (let k = 0; k < q.length; k++) for (const d of near) if (left.delete(q[k] + d)) q.push(q[k] + d); parts.push(q); }
       parts.sort((a, b) => b.length - a.length); parts.forEach((q, n) => {      // the largest piece is the trunk; what is loose joins it, or is a short root that breathes above the mud
-        if (q.length < 5 && n && !peg(q, g.p, pix, w, h)) return; for (const i of q) { cells.push(i); was.push(raw[i]); } if (q.length > 4) tree(q, g.p, pix, w, h, drawn); for (const i of q) drawn.add(i);
+        if (q.length < 5 && n && !peg(q, g.p, pix, w, h)) return; for (const i of q) { cells.push(i); was.push(raw[i]); } const low = Math.max(...q), lost = n && q.length < 40 && low + w < n0 && pix[(low + w) * 4 + 3] >> 5 !== 1;      // a bit of a bough whose join is under the leaves would be a stub in the air
+        if (q.length > 4 && !lost) tree(q, g.p, pix, w, h, drawn); for (const i of q) drawn.add(i);
       });
     }
     for (const [q, p] of pegs) if (peg(q, p, pix, w, h)) for (const i of q) { cells.push(i); was.push(raw[i]); }
@@ -104,9 +105,13 @@ export function makeTrunks() {
       line.forEach((o, k) => { if (!o.r) { o.r = r[k]; o.x = P[k][0]; o.y = P[k][1]; } }); const ends = !root || line.length > 2; if (ends) r[r.length - 1] *= 0.55;
       if (root) P[0][1] = Math.max(P[0][1] + STEP / 2 + 0.5, Math.min(low + 1.8, P[0][1] + r[0] * 1.2));      // the foot reaches the lowest wood, also on a slope
       if (root && r[0] > 2.5) P[0][0] = P[1][0] = (P[0][0] + P[1][0]) / 2;      // and a wide one stands level
-      if (root || trunk) { if (p.shape === "conifer") axes.push({ x: P.map(q => q[0]), y: P.map(q => q[1]), top: P[P.length - 1][1], foot: P[0][1] }); }
-      if (root && r[0] > 0.8 && stands(P[0], r[0], pix, w, h)) for (const side of [-1, 1]) for (const o of [0.55, 1]) {      // roots run out from the foot
-        const R = Math.min(r[0], 2.6), y = P[0][1], x = P[0][0] + side * (r[0] - R); strip([[x + side * R * 0.35 * o, y - R * 2.1 * o], [x + side * R * 0.9 * o, y - R * 0.7 * o], [x + side * R * (1.0 + o * 0.6), y + 0.1], [x + side * R * (1.3 + o * 1.3), y + 0.9]], [R * 0.45, R * 0.38, R * 0.26, 0.12], slot, 0);
+      if (root || trunk) { if (p.shape === "conifer") axes.push({ p, owner: owned() ? ownerOf(group[0]) : 0, x: P.map(q => q[0]), y: P.map(q => q[1]), top: P[P.length - 1][1], foot: P[0][1] }); }
+      if (root && r[0] > 0.8 && stands(P[0], r[0], pix, w, h)) {
+        const under = x => { x |= 0; for (let y = P[0][1] - 5 | 0; y < P[0][1] + 8; y++) { if (x < 0 || x >= w || y < 0 || y >= h) return null; const a = pix[(y * w + x) * 4 + 3]; if (a >> 5 === 1 && a !== WOOD) return y; } return null; }, R = Math.min(r[0], 2.6), first = P[0][1];
+        const mid = under(P[0][0]); const gap = pix[(Math.min(h - 1, first + 0.6 | 0) * w + (P[0][0] | 0)) * 4 + 3] >> 5; if (mid !== null && mid > first + 0.5 && (gap === 0 || gap === 3)) { P.unshift([P[0][0], mid + 1]); r.unshift(r[0] * 1.05); }      // where the soil has slid away the foot goes on down
+        for (const side of [-1, 1]) for (const o of [0.55, 1]) {      // roots run out from the foot, each down to the ground on its side
+          const y = first, x = P[0][0] + side * (r[0] - R), X = x + side * R * (1.3 + o * 1.3), to = under(X), end = to === null ? y + 0.9 : to + 0.6, drop = end - y - 0.9; strip([[x + side * R * 0.35 * o, y - R * 2.1 * o], [x + side * R * 0.9 * o, y - R * 0.7 * o + drop * 0.25], [x + side * R * (1.0 + o * 0.6), y + 0.1 + drop * 0.65], [X, end]], [R * 0.45, R * 0.38, R * 0.28, 0.12], slot, 0);
+        }
       }
       const n = P.length - 1, R = r[n]; if (ends && R > 0.7 && n > 0) { const l = Math.hypot(P[n][0] - P[n - 1][0], P[n][1] - P[n - 1][1]) || 1, u = (P[n][0] - P[n - 1][0]) / l, v = (P[n][1] - P[n - 1][1]) / l; for (const [far, wide] of [[0.5, 0.85], [0.85, 0.55], [1, 0.15]]) { P.push([P[n][0] + u * R * far, P[n][1] + v * R * far]); r.push(R * wide); } }      // a thick end is round
       strip(P, r, slot, root ? 0.5 * Math.min(1, 2.2 / r[0]) : 0);
@@ -129,7 +134,7 @@ export function makeTrunks() {
   }
 
   // Fresh wood is looked for now and then, and at once when many of its cells have moved (a tree that falls).
-  function step(f, due) { let lost = 0; if (!due && cells.length) { const raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4); for (let k = 0; k < cells.length; k += 5) if (raw[cells[k]] !== was[k]) lost += 5; due = lost > cells.length * 0.02 + 6; } if (due) { read(f); hang(f); } }
+  function step(f, due) { let lost = 0; if (!due && cells.length) { const raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4); for (let k = 0; k < cells.length; k += 5) if (raw[cells[k]] !== was[k]) lost += 5; due = lost > cells.length * 0.02 + 6; } if (due) { read(f); if (owned()) { boughs = []; fill = []; } else hang(f); } return due; }
   // The boughs of conifers, row by row: how far they reach from the trunk, and the gaps in them to be closed.
   function hang(f) {
     const { pix, w, h } = f, raw = new Uint32Array(pix.buffer, pix.byteOffset, w * h), leaf = i => raw[i] >>> 29 === 5 && raw[i] >>> 24 !== 191 && needles(pix, i, raw[i]); boughs = []; fill = [];
@@ -144,5 +149,5 @@ export function makeTrunks() {
   function hide(all, raw) { for (let k = 0; k < cells.length; k++) { const i = cells[k]; if (raw[i] !== was[k]) continue; let to = 0; for (let q = 0; q < 8; q++) if (raw[i + BESIDE[q]] >>> 29 === 2) { to = raw[i + BESIDE[q]]; break; }
     if (!to) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && i * 0.618 % 1 < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
     for (let k = 0; k < fill.length; k += 2) { const c = raw[fill[k]] >>> 29; if ((c === 0 || c === 1 && all[fill[k]] === 0) && raw[fill[k + 1]] >>> 29 === 5) all[fill[k]] = raw[fill[k + 1]]; } }
-  return { step, hide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get mesh() { return { data, used, palette, version }; } };
+  return { step, hide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get axes() { return axes; }, get mesh() { return { data, used, palette, version }; } };
 }
