@@ -11,7 +11,7 @@ test "the turf is not hollow" {
 		dug := s.dug
 		for t in 0..2400 {
 			sim_step(s)
-			if t % 600 == 599 { assert widest_hollow(s, SHALLOW) <= HALL + 2 }
+			if t % 600 == 599 { assert widest_hollow(s, SHALLOW) <= HALL + 1 }
 		}
 		// The digging of a whole day may fall into its first hours: at most one percent of the earth.
 		assert (s.dug - dug) * 100 <= soil

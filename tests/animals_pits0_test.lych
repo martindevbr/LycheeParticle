@@ -1,0 +1,4 @@
+// No pit opens in the land: after half a day nothing wider than 6 and deeper than 6 cells is new.
+import "animal_pits.lych"
+
+test "no open pits, part 0" { assert pits(0, 7) == 0 }

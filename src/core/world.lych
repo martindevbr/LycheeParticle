@@ -381,6 +381,7 @@ struct World {
 	spring int       // cells of water that ground water keeps here, 0 for none
 	spring_y int     // and the highest row it reaches
 	wells int        // cells still to come
+	heirs []int      // animals of each species with most of their life before them
 	flakes []Flake   // leaves, petals and seeds in the air (life/drift.lych)
 	flown int        // how many so far; the page knows each by its number
 }

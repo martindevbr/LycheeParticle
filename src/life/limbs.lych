@@ -30,6 +30,8 @@ fn is_held(s World, a Animal) bool {
 
 // Can one that goes on foot or climbs get at that animal? Up in the air it cannot, on a leaf a climber can.
 fn in_reach(s World, a Animal, f Fauna, o Animal) bool {
+	// What is on the wing is taken when it passes close by, not run after.
+	if !o.ground && o.state != 5 && s.fauna[o.sp].mode == FLY && abs(o.x - a.x) > f.size * 2.0 + f.jump * 2.0 + 6.0 { return false }
 	if a.y - o.y < f.size * 0.8 + 6.0 + f.jump { return true }
 	return f.climbs && (is_held(s, o) || on_wood(s, o))
 }
@@ -39,7 +41,7 @@ fn on_wood(s World, a Animal) bool {
 	i := cell_at(s, a.x, a.y)
 	for q in 0..5 {
 		j := i + q - 2
-		if s.m[j] >= M_CAULE && s.m[j] <= M_FRUTO && s.ph[j] == RIGID { return true }
+		if s.m[j] >= M_CAULE && s.m[j] <= M_ALGA && s.ph[j] == RIGID { return true }
 	}
 	return false
 }
@@ -119,17 +121,41 @@ fn airy(s World, i int) bool { return s.ph[i] == GAS || is_herb(s, i) }
 
 fn wet_cell(s World, i int) bool { return s.ph[i] == LIQUID || s.ph[i] == RIGID && s.m[i] == M_ALGA }
 
-// Nothing in the way of a straight line, looked at every second cell.
+// Nothing in the way of a straight line. The body is wider than a line, so it may not slip between two leaves.
 fn clear_way(s World, x0 float, y0 float, x1 float, y1 float, wet bool) bool {
 	dx := x1 - x0
 	dy := y1 - y0
-	n := int(max(abs(dx), abs(dy)) * 0.5)
+	n := int(max(abs(dx), abs(dy))) + 1
 	for k in 1..n {
 		i := cell_at(s, x0 + dx * float(k) / float(n), y0 + dy * float(k) / float(n))
 		if wet { if !wet_cell(s, i) { return false } }
 		else if !airy(s, i) { return false }
 	}
 	return true
+}
+
+// Shut in among leaves: the shortest way to the open, straight in one of eight directions. False: none.
+fn way_out(s World, a Animal) bool {
+	best := 99
+	for q in 0..8 {
+		cx := [1, 1, 0, -1, -1, -1, 0, 1][q]
+		cy := [0, -1, -1, -1, 0, 1, 1, 1][q]
+		open := 0
+		for d in 1..26 {
+			i := cell_at(s, a.x + float(cx * d), a.y + float(cy * d))
+			if airy(s, i) { open += 1 } else { open = 0 }
+			if !free_cell(s, i) || s.ph[i] == LIQUID { break }
+			if open >= 5 {
+				if d < best {
+					best = d
+					a.tx = a.x + float(cx * d)
+					a.ty = a.y + float(cy * d)
+				}
+				break
+			}
+		}
+	}
+	return best < 99
 }
 
 // ---- seats ----

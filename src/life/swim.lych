@@ -11,6 +11,7 @@ fn swim(s World, a Animal, f Fauna, k float) {
 		return
 	}
 	if a.act == ACT_AIR { a.act = ACT_GO }
+	a.ground = false
 	half := length(s, a) * 0.35
 	// Turns before the wall, not at it.
 	side := 1.0
@@ -93,7 +94,8 @@ fn _pulse(s World, a Animal, k float, t int) {
 		a.vx += clampf((a.tx - a.x) * 0.02, -1.0, 1.0) * k * 0.05
 	}
 	a.vx = a.vx * 0.975
-	a.vy = a.vy * 0.97 + 0.0022
+	// Sinks slower the smaller it is: one stroke in two holds the height.
+	a.vy = a.vy * 0.97 + max(0.0003, k * 0.01)
 }
 
 // Swims up below an insect and bursts through the surface: feed.lych says when.

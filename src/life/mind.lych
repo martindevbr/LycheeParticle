@@ -11,6 +11,7 @@ import "gallery.lych"
 
 fn think(s World, a Animal, f Fauna) {
 	a.think = 10 + rnd(s) % 10
+	if a.aim == SLIP && mode_of(s, a) == FLY { a.aim = 0 }
 	if a.state == 5 || a.act == ACT_AIR || a.act == ACT_STRIKE || a.act == ACT_HOVER && a.prey > 0 && f.mode == SWIM { return }
 	if a.hunt < 0 { a.hunt = min(0, a.hunt + 15) }
 	if a.e > 0.9 { a.full = true }
@@ -66,6 +67,7 @@ fn think(s World, a Animal, f Fauna) {
 	if a.thirst > 0.5 && _seek_water(s, a, f) { return }
 	if can_breed(s, a, f) && _seek_mate(s, a, f, false) { return }
 	if !a.full && a.e < 0.9 {
+		if f.lures && _lure(s, a, f) { return }
 		// One who is chasing goes on, but not for ever.
 		if a.prey > 0 && has(s.by_id, a.prey) {
 			o := s.by_id[a.prey]
@@ -92,6 +94,19 @@ fn think(s World, a Animal, f Fauna) {
 		if a.state == 1 && a.aim > 0 && a.act == ACT_GO && still_food(s, a, f) && rnd(s) % 20 != 0 { return }
 		if a.trail > 0.0 && f.way == TRAIL && a.e > 0.3 && _on_trail(s, a, f) { return }
 		if seek_food(s, a, f) {
+			// Who lies in wait lets it come near and does not move before.
+			if f.way == WAIT && a.prey > 0 && a.e > 0.2 {
+				o := s.by_id[a.prey]
+				if abs(o.x - a.x) + abs(o.y - a.y) > f.size * 3.0 + 8.0 {
+					if a.act == ACT_GO { a.wait = 0 }
+					if o.x > a.x { a.dir = 1 } else { a.dir = -1 }
+					a.state = 0
+					a.prey = 0
+					a.tx = a.x
+					a.ty = a.y
+					return
+				}
+			}
 			a.state = 1
 			if a.prey > 0 && a.hunt == 0 { a.hunt = 1 }
 			return
@@ -104,6 +119,43 @@ fn think(s World, a Animal, f Fauna) {
 	if f.way == TRAIL && _on_trail(s, a, f) { return }
 	if f.social && mode == SWIM && !f.floor && _with_group(s, a, f) { return }
 	_wander(s, a, f, mode)
+}
+
+// Hangs still with its light on: prey near by comes to look, and is taken when it is before the mouth.
+fn _lure(s World, a Animal, f Fauna) bool {
+	near := 1.0e9
+	found := 0
+	for o in s.animals {
+		if index_in(f.prey, o.sp) < 0 || o.state == 5 { continue }
+		d := abs(o.x - a.x) + abs(o.y - a.y)
+		if d > f.sight { continue }
+		if d < near {
+			near = d
+			found = o.id
+		}
+		if o.state == 0 || o.state == 1 && o.prey == 0 {
+			o.tx = a.x + float(a.dir) * f.size * 0.5
+			o.ty = a.y
+			o.think = max(o.think, 16)
+			if o.act == ACT_STILL { o.act = ACT_GO
+				o.wait = 60 }
+		}
+	}
+	if found == 0 || near > 16.0 { return false }
+	o := s.by_id[found]
+	a.state = 0
+	a.aim = 0
+	if near < f.size * 1.3 + 3.0 {
+		a.prey = found
+		follow(s, a, o)
+	} else {
+		a.prey = 0
+		a.tx = a.x
+		a.ty = a.y
+		if o.x > a.x { a.dir = 1 } else { a.dir = -1 }
+	}
+	say(s, "isca" + f.key, "${f.name} acendeu a isca: a presa vem até a luz.")
+	return true
 }
 
 // Goes after its prey, and strikes when it is near enough.
@@ -220,6 +272,8 @@ fn _danger(s World, a Animal, f Fauna) bool {
 		if dy > near || dy < -near { continue }
 		g := s.fauna[o.sp]
 		if g.mode == SWIM && f.mode != SWIM && abs(dx) + abs(dy) > 5.0 { continue }      // unseen under the water
+		// Sees only the light, or only a stone, a twig, a leaf: who lies in wait is not known until it moves.
+		if (g.lures || g.way == WAIT && (o.act == ACT_STILL || o.act == ACT_CROUCH)) && abs(dx) + abs(dy) > g.size { continue }
 		if len(g.prey) == 0 || g.way == FIXED || index_in(g.prey, a.sp) < 0 { continue }
 		// One that is full or after something else can come closer.
 		d := abs(dx) + abs(dy)
@@ -286,6 +340,7 @@ fn _rest(s World, a Animal, f Fauna) {
 
 fn _go_ashore(s World, a Animal) bool {
 	y := int(a.y)
+	while y > 5 && s.ph[y * s.w + int(a.x)] == LIQUID && s.ph[(y - 1) * s.w + int(a.x)] == LIQUID { y -= 1 }      // looks from the surface
 	for d in 2..70 {
 		for side in 0..2 {
 			x := int(a.x) + d * (side * 2 - 1)
@@ -372,17 +427,22 @@ fn _seek_water(s World, a Animal, f Fauna) bool {
 
 fn _seek_mate(s World, a Animal, f Fauna, now bool) bool {
 	// Song, light and scent call from further away than the eye sees.
-	see := f.sight * a.sight * 1.6 + 70.0
+	see := f.sight * a.sight * 1.6 + 110.0
 	best := 0.0
 	found := 0
 	for o in s.animals {
-		if o.sp != a.sp || o.sex == a.sex || abs(o.x - a.x) > see || !can_breed(s, o, f) { continue }
+		if o.sp != a.sp || o.id == a.id || o.sex == a.sex && !f.both || abs(o.x - a.x) > see || !can_breed(s, o, f) { continue }
 		// The bigger and the healthier is preferred.
 		v := o.size * o.hp / (20.0 + abs(o.x - a.x) + abs(o.y - a.y))
 		if v > best {
 			best = v
 			found = o.id
 		}
+	}
+	// Alone, a slug or snail fertilises itself late in life; aphids need no male at all.
+	if f.both && f.shape != "worm" && age01(s, a) > 0.5 && can_breed(s, a, f) && (found == 0 || abs(s.by_id[found].x - a.x) > 40.0) {
+		mate(s, a, a, f)
+		return false
 	}
 	if found == 0 { return false }
 	o := s.by_id[found]
@@ -391,8 +451,9 @@ fn _seek_mate(s World, a Animal, f Fauna, now bool) bool {
 	a.tx = o.x
 	a.ty = o.y
 	d := abs(o.x - a.x) + abs(o.y - a.y)
+	if f.mode == FLY && !a.ground && d > f.size * 1.2 + 5.0 && !clear_way(s, a.x, a.y, o.x, o.y, false) { _way_round(s, a, o) }
 	// What is fixed to the ground leaves it to the water.
-	if d < f.size * 1.2 + 5.0 || f.way == FIXED && s.tick % 7 == 0 {
+	if d < f.size * 1.2 + 5.0 || f.way == FIXED && (now || s.tick % 7 == 0) {
 		if now {
 			a.state = 0
 			o.state = 0
@@ -419,6 +480,19 @@ fn _seek_mate(s World, a Animal, f Fauna, now bool) bool {
 	// The other one comes too, or at least waits.
 	if o.act == ACT_LAND || o.state == 4 && _awake(s, f) { o.act = ACT_GO }
 	return true
+}
+
+// Leaves are between the two: over a place from which it sees the other.
+fn _way_round(s World, a Animal, o Animal) {
+	for q in 0..14 {
+		x := clampf(a.x + between(s, -30.0, 30.0), 8.0, float(s.w) - 8.0)
+		y := clampf(a.y + between(s, -26.0, 20.0), 6.0, float(s.h) - 6.0)
+		if !clear_way(s, a.x, a.y, x, y, false) || q < 10 && !clear_way(s, x, y, o.x, o.y, false) { continue }
+		a.tx = x
+		a.ty = y
+		a.think = 40
+		return
+	}
 }
 
 // Keeps with its own kind: near the middle of the neighbours but not on top of them.

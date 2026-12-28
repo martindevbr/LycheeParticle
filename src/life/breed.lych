@@ -13,7 +13,16 @@ fn full(s World) bool {
 
 // Who lives only for days has young in all seasons, or its kind would be gone before the next spring.
 fn can_breed(s World, a Animal, f Fauna) bool {
+	if a.sp < len(s.heirs) && !room_for(s, f, s.heirs[a.sp]) { return false }
 	return a.e > 0.6 && a.thirst < 0.7 && a.cool == 0 && a.preg == 0 && a.sick == 0 && a.hp > 0.7 && age01(s, a) > YOUNG && (f.season == 9 || f.season == s.season || f.life < 6.0)
+}
+
+// Each kind has its own share of food and nests. In a crowded world the common ones have no young,
+// the rare ones still do. The old do not count: their place is soon free (heirs: those with
+// most of their life before them, and the litters on their way).
+fn room_for(s World, f Fauna, heirs int) bool {
+	if heirs >= most_of(s, f) || len(s.animals) >= s.n / 260 { return false }
+	return !full(s) || heirs <= max(3, most_of(s, f) / 4)
 }
 
 fn mate(s World, a Animal, b Animal, f Fauna) {
@@ -26,10 +35,7 @@ fn mate(s World, a Animal, b Animal, f Fauna) {
 	b.cool = rest + rnd(s) % 600
 	mother.father = [father.size, father.spd, father.sight, float(father.taste)]
 	mother.e -= 0.2
-	n := 0
-	if a.sp < len(s.pop) { n = s.pop[a.sp] }
-	// In a crowded world only the rare ones still have young, so that no kind is lost to the common ones.
-	if n >= most_of(s, f) || full(s) && (n > max(4, most_of(s, f) / 3) || len(s.animals) * 4 > s.n / 130) { return }
+	if a.sp < len(s.heirs) { s.heirs[a.sp] += f.litter }
 	if f.birth == 'v' { mother.preg = int(min(1.0, f.life * 0.04) * DAY_TICKS) }
 	else { mother.preg = int(clampf(f.life * 0.01, 0.03, 0.12) * DAY_TICKS) }      // the eggs ripen
 }

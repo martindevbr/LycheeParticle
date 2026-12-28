@@ -211,7 +211,7 @@ monarca|Borboleta-monarca|A|butterfly|flor|5.5|.5|60|5|4|4,38|f07818,181414|ar|D
 borboleta_coruja|Borboleta-coruja|A|butterfly|fruto,organico|6.6|.4|45|4|4|14,38|7a5c3c,e8c050|ar|Csm9|As manchas das asas parecem os olhos de uma ave noturna.
 lagarta|Borboleta-da-couve|A|butterfly|folha,flor|4|.4|45|7|3|0,36|f8f8ec,282828|ar|Dsm0|Suas lagartas verdes comem repolhos inteiros.
 mariposa|Mariposa-atlas|A|butterfly|flor|6.9|.35|45|5|2|14,38|b85828,f0c890|ar|Nsm9|Adulta não tem boca funcional e gasta o que guardou como lagarta.
-mariposa_seda|Bicho-da-seda|A|butterfly|folha|4|.12|25|8|2|8,36|f4ecdc,c8b898|ar|Nsm0|O casulo é um único fio de até 900 metros.
+mariposa_seda|Bicho-da-seda|A|butterfly|folha|4|.2|25|8|2|8,36|f4ecdc,c8b898|ar|Nsm0|O casulo é um único fio de até 900 metros.
 esfinge|Mariposa-esfinge|A|hummingbird|flor|4.4|1|65|4|3|10,40|7a7060,e898a0|ar|Csm1|Paira diante das flores com uma língua mais longa que o corpo.
 lagarta_artica|Mariposa-do-ártico|A|butterfly|folha,musgo|3.6|.25|30|4|14|-60,20|7a4a28,d8b880|ar|Dsm1|Congela inteira a cada inverno e leva sete anos para ser adulta.
 traca|Traça-dos-livros|L|centipede|organico,madeira|1.9|.35|20|3|4|10,36|a8acb0,d8dce0|terra|Nso9|Mais antiga que os insetos com asas. Come papel e cola.

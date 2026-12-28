@@ -1,0 +1,49 @@
+// Looks for new open pits in the scenes (animals_pits*_test.lych).
+import "../src/commands.lych"
+import "../src/sim.lych"
+import "../src/scene/land.lych"
+
+// The first earth or stone from above in each column; plants and litter do not count.
+fn _tops(s World) []int {
+	out := make([]int, s.w)
+	for x in 0..s.w {
+		y := 1
+		while y < s.h - 1 {
+			i := y * s.w + x
+			if (s.ph[i] == POWDER || s.ph[i] == RIGID) && (s.m[i] < M_RAIZ || s.m[i] > M_CORAL) && s.m[i] != M_ORGANICO { break }
+			y += 1
+		}
+		out[x] = y
+	}
+	return out
+}
+
+// The widest place that lies more than 6 cells lower than it did.
+fn _pit(was []int, now []int) int {
+	best := 0
+	run := 0
+	for x in 2..len(was) - 2 {
+		if now[x] - was[x] > 6 { run += 1 } else { run = 0 }
+		best = max(best, run)
+	}
+	return best
+}
+
+// How many scenes of this part have a pit after half a day.
+fn pits(part int, parts int) int {
+	bad := 0
+	for k, line in scene_lines() {
+		// The beach of a sea scene is sand on a slope: another matter.
+		if k % parts != part || contains(line, " sea=") { continue }
+		key := split(line, "|")[0]
+		s := scene_make(key, 7)
+		was := _tops(s)
+		// Only land: sand under water slides as it likes.
+		for x in 0..s.w { if s.ph[(was[x] - 1) * s.w + x] == LIQUID { was[x] = s.h } }
+		for t in 0..3600 { sim_step(s) }
+		wide := _pit(was, _tops(s))
+		if wide > 6 { println("${key}: a pit ${wide} wide")
+			bad += 1 }
+	}
+	return bad
+}

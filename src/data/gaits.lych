@@ -9,7 +9,7 @@
 // way in the water: stroke bursts and glides; pulse a jellyfish; jet a squid; hover upright; snake along the floor
 // way in the earth: burrow
 // habits: c climbs, f lives on the floor of the water, h hides in itself instead of fleeing, s runs on the water,
-//   b looks after its brood, n lives on nectar, t also sits on trunks, i dives for fish, - none
+//   b looks after its brood, n lives on nectar, t also sits on trunks, i dives for fish, l lures its prey with a light, v has young without a male, - none
 // go, rest: ticks of a trip and of the stop after it (60 are a second); jump: height in lengths of the body
 // sit: how many of 100 trips through the air end on a seat, or of 100 pauses in the water on the floor
 fn data_gaits() str {
@@ -71,10 +71,10 @@ molecrab|burrow|-|50|110|0|0
 barata|dash|c|60|60|0|0
 patinador|dash|s|14|70|0|0
 formiga_leao|wait|-|30|600|0|0
-pulgao|creep|c|200|500|0|0
+pulgao|creep|cv|200|500|0|0
 opiliao|walk|c|160|80|0|0
 acaro|creep|c|200|120|0|0
-saltadora|jump|c|40|150|2.5|0
+saltadora|jump|c|40|150|6|0
 bicho_pau|creep|c|160|420|0|0
 camaleao|creep|c|160|240|0|0
 diabo_espinhoso|walk|-|130|120|0|0
@@ -104,8 +104,8 @@ triops|stroke|-|30|30|0|0
 lula_vampira|jet|-|16|110|0|0
 nautilo|jet|-|12|70|0|0
 peixe_pedra|wait|f|50|500|0|0
-peixe_sapo|wait|f|60|420|0|0
-diabo_negro|stroke|-|20|260|0|0
+peixe_sapo|wait|fl|60|420|0|0
+diabo_negro|stroke|l|20|260|0|0
 coridora|snake|-|70|60|0|0
 cascudo|wait|f|60|240|0|0
 saltador_lodo|jump|-|50|160|.8|0

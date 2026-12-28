@@ -171,6 +171,9 @@ fn _seek_cells(s World, a Animal, f Fauna, bits int, see float, best float) bool
 		y := int(a.y + between(s, -r, r) * 0.7)
 		if !inside(s, x, y) { continue }
 		i := y * s.w + x
+		// The eye goes on to what lies below that air, or that water.
+		for d in 0..14 { if i < s.n - 2 * s.w && (s.ph[i] == GAS || f.mode != FLY && f.mode != WALK && s.ph[i] == LIQUID || f.floor && s.ph[i] == LIQUID) { i += s.w } else { break } }
+		y = i / s.w
 		if s.m[i] >= len(s.bio) { continue }
 		e := s.bio[s.m[i]].eat & bits
 		if e == 0 { continue }

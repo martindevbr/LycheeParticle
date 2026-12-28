@@ -68,6 +68,7 @@ fn _rhythm(s World, a Animal, f Fauna) {
 		return
 	}
 	if a.state != 0 && a.state != 1 { return }
+	if f.home != 'B' && f.mode == WALK && !f.skates && s.ph[cell_at(s, a.x, a.y)] == LIQUID { return }      // out of the water first
 	rest := f.rest * (50 + rnd(s) % 100) / 100
 	if a.state == 1 { rest = rest / 3 }
 	if rest < 4 || f.mode == SWIM && !f.floor && f.way != HOVER { return }
@@ -92,6 +93,20 @@ fn _floor_row(s World, f Fauna, x float, row int, up int, down int) int {
 	return -2
 }
 
+fn _squeeze(s World, a Animal) bool {
+	for d in 1..5 { for q in 0..4 {
+		cx := float([0, a.dir, -a.dir, 0][q])
+		cy := float([-1, 0, 0, 1][q])
+		if !free_cell(s, cell_at(s, a.x + cx * float(d), a.y + cy * float(d))) { continue }
+		a.x += cx * 0.25
+		a.y += cy * 0.25
+		a.vx = 0.0
+		a.vy = 0.0
+		return true
+	} }
+	return false
+}
+
 fn _walk(s World, a Animal, f Fauna, k float) {
 	size := length(s, a)
 	foot := size * 0.3
@@ -99,22 +114,37 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 	larva := is_larva(s, a)
 	wet := s.ph[i] == LIQUID && !f.skates
 	if a.act == ACT_AIR {
+		caught := a.wait > 60      // comes down with it in its mouth, and eats
 		if airborne(s, a, f) {
 			a.act = ACT_STILL
+			if caught { a.act = ACT_EAT
+				a.wait = 60
+				return }
 			a.wait = 10 + rnd(s) % 14
 			if a.state == 2 { a.wait = 3 }
 		}
 		else if wet && !f.floor && a.vy > 0.0 { a.act = ACT_GO }
 		return
 	}
-	below := f.floor || f.home == 'B' && f.shape == "crab"
+	// Snails and slugs cannot swim: they sink, hold their breath and creep up the bank.
+	// A root or earth has grown or fallen where it stands: it squeezes out by the shortest way.
+	if f.mode == WALK && a.act != ACT_STRIKE && !free_cell(s, i) && _squeeze(s, a) { return }
+	below := f.floor || f.home == 'B' && f.shape == "crab" || f.climbs && f.way == CREEP && f.size > 2.0
+	if wet && below && f.home != 'B' && f.mode == WALK { k = k * 2.2 }      // no time to stroll
 	if wet && !below {
 		_paddle(s, a, f, k, foot)
 		return
 	}
-	climber := (f.climbs || larva) && !below
+	climber := f.climbs || larva          // snails and crabs of the sea climb weeds as others climb herbs
 	if climber && !f.skates && on_wood(s, a) && (a.state == 4 || a.ty < a.y - 2.0 && abs(a.tx - a.x) < 7.0 || !stands(s, a, f)) {
+		// Crickets leap out of the grass too, and do not wade through it.
+		if f.way == JUMP && !larva && abs(a.tx - a.x) > 7.0 && a.ty > a.y - 8.0 && _jumper(s, a, f, a.tx - a.x, false) { return }
 		_climb(s, a, f, k)
+		return
+	}
+	// Half way up a step: goes on up.
+	if f.climbs && a.turn < 0.0 && a.act == ACT_GO && !stands(s, a, f) && _wall(s, a, f, foot) != 0 {
+		_wall_walk(s, a, f, k, foot)
 		return
 	}
 	ledge := 0.8
@@ -208,6 +238,7 @@ fn _walk(s World, a Animal, f Fauna, k float) {
 
 fn _turn_back(s World, a Animal, side int) {
 	a.vx = 0.0
+	if a.act == ACT_EAT { return }
 	if a.state == 6 || a.state == 3 && a.aim > 0 { a.tx = a.x
 		return }
 	a.tx = clampf(a.x - float(side) * between(s, 10.0, 40.0), 8.0, float(s.w) - 8.0)
@@ -299,6 +330,7 @@ fn _climb(s World, a Animal, f Fauna, k float) {
 // Sits, gathers itself and leaps. True when nothing else is to be done now.
 fn _jumper(s World, a Animal, f Fauna, dx float, wet bool) bool {
 	if a.state == 4 || a.act == ACT_EAT || a.act == ACT_COURT || a.act == ACT_STRIKE { return false }
+	above := a.state == 1 && a.prey > 0 && a.y - a.ty > 2.0      // its prey sits higher up
 	if a.act == ACT_CROUCH {
 		a.vx = 0.0
 		if a.wait > 0 { return true }
@@ -306,13 +338,14 @@ fn _jumper(s World, a Animal, f Fauna, dx float, wet bool) bool {
 		high := f.jump * between(s, 0.6, 1.0)
 		if a.state == 2 { high = f.jump }
 		else { high = high * clampf(abs(dx) / far, 0.35, 1.0) }
+		if above { high = clampf(a.y - a.ty + 1.0, high, f.jump) }
 		if wet { high = high * 0.5 }
 		leap(s, a, clampf(dx, -far, far), high)
 		return true
 	}
 	if a.act != ACT_GO { return false }
 	// Short ways and the way to a leaf it walks, as crickets and spiders do.
-	if a.state != 2 && abs(dx) < f.size * 1.5 + 2.0 || f.climbs && a.state != 2 && a.id % 3 == a.wait / 64 % 3 { return false }
+	if a.state != 2 && !above && abs(dx) < f.size * 1.5 + 2.0 || f.climbs && a.state != 2 && a.id % 3 == a.wait / 64 % 3 { return false }
 	a.vx = 0.0
 	a.act = ACT_CROUCH
 	a.wait = 7

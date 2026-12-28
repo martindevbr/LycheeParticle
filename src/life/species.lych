@@ -59,6 +59,8 @@ const ACT_HOVER = 7      // stands in the air
 const ACT_COURT = 8      // before its mate
 const ACT_BROOD = 9      // sits on its eggs or feeds its young
 
+const SLIP = -2          // Animal.aim of a flier that slips out between leaves
+
 const R_LIGHT = 0
 const R_ROT = 1
 const R_FIX = 2
@@ -110,6 +112,8 @@ struct Fauna {
 	nectar bool
 	trunks bool
 	dives bool
+	lures bool
+	both bool        // each one is male and female: snails, slugs, worms
 	fasts bool      // cold-blooded hunters live for weeks on one meal
 }
 
@@ -185,6 +189,8 @@ fn _gait(f Fauna, gaits map[str]str) {
 	f.nectar = contains(p[2], "n")
 	f.trunks = contains(p[2], "t")
 	f.dives = contains(p[2], "i")
+	f.lures = contains(p[2], "l")
+	f.both = one_of(f.shape, "snail slug worm") || contains(p[2], "v")
 	f.fasts = contains(" frog lizard snake salamander turtle croc spider scorpion mantis centipede ", " " + f.shape + " ")
 }
 

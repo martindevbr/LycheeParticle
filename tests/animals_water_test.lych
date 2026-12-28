@@ -28,9 +28,35 @@ test "what lives on land or in the earth swims ashore" {
 		for t in 0..900 {
 			sim_step(s)
 			if a.ground && s.ph[cell_at(s, a.x, a.y)] != LIQUID { ashore = true }
-			if a.hp > 0.0 && s.ph[cell_at(s, a.x, a.y - foot_of(s, a) - 1.0)] == LIQUID { under += 1 }
+			if !ashore && a.hp > 0.0 && s.ph[cell_at(s, a.x, a.y - foot_of(s, a) - 1.0)] == LIQUID { under += 1 }
 		}
 		if a.hp <= 0.0 || under > 200 || !ashore { println("${key}: hp ${a.hp}, ${under} ticks under water, at ${a.x}, ${a.y}") }
 		assert a.hp > 0.0 && under <= 200 && ashore
+	}
+}
+
+test "snails and slugs creep up the bank" {
+	s := scene_make("campo", 1)
+	best := 0
+	at := 0
+	for y in s.h / 3..s.h - 8 {
+		run := 0
+		for x in 2..s.w - 2 {
+			if s.ph[y * s.w + x] == LIQUID && s.ph[(y - 1) * s.w + x] == GAS { run += 1 } else { run = 0 }
+			if run > best { best = run
+				at = y * s.w + x - run / 2 }
+		}
+	}
+	for key in ["caracol", "lesma"] {
+		n := len(s.animals)
+		animal_add(s, fauna_find(s.fauna, key), float(at % s.w), float(at / s.w + 3))
+		a := s.animals[n]
+		out := -1
+		for t in 0..1100 {
+			sim_step(s)
+			if out < 0 && a.ground && s.ph[cell_at(s, a.x, a.y)] != LIQUID { out = t }
+		}
+		if out < 0 { println("${key}: hp ${a.hp} at ${a.x}, ${a.y}") }
+		assert out > 0 && a.hp > 0.5
 	}
 }

@@ -37,6 +37,11 @@ fn fly(s World, a Animal, f Fauna, k float) {
 		if a.wait == 0 { _give_up(s, a) }
 	}
 	inside := !airy(s, i) && s.ph[i] != LIQUID
+	if a.aim == SLIP {
+		if d < 1.0 || a.act != ACT_GO { a.aim = 0
+			a.think = 0 }
+		else { inside = true }
+	}
 	v := k
 	if a.act == ACT_LAND { v = min(k, d * 0.07 + 0.08) }
 	if a.act == ACT_HOVER || a.act == ACT_EAT || a.act == ACT_COURT || a.act == ACT_BROOD { v = 0.0 }
@@ -116,7 +121,7 @@ fn fly(s World, a Animal, f Fauna, k float) {
 		ease = 0.11
 	}
 	// Keeps clear of what is before it.
-	if a.act != ACT_LAND && a.act != ACT_EAT {
+	if a.act != ACT_LAND && a.act != ACT_EAT && a.aim != SLIP {
 		side := 1.0
 		if a.vx < 0.0 { side = -1.0 }
 		ahead := cell_at(s, a.x + side * (f.size * 0.5 + abs(a.vx) * 9.0), a.y)
@@ -145,8 +150,8 @@ fn fly(s World, a Animal, f Fauna, k float) {
 	a.vy += (wy - a.vy) * ease
 	if inside {
 		// Among leaves it creeps and slips through.
-		a.vx = clampf(a.vx, -0.18, 0.18)
-		a.vy = clampf(a.vy, -0.18, 0.18)
+		a.vx = clampf(a.vx, -0.13, 0.13)
+		a.vy = clampf(a.vy, -0.13, 0.13)
 	}
 	_glide(s, a, f, d, inside)
 }
@@ -169,7 +174,7 @@ fn _glide(s World, a Animal, f Fauna, d float, inside bool) {
 			a.vx = -a.vx * 0.2
 			if a.act == ACT_LAND { _give_up(s, a) }
 			// Another way, one that is free.
-			if a.prey == 0 && a.act == ACT_GO { _look_round(a) }
+			if a.prey == 0 && a.act == ACT_GO { _look_round(s, a) }
 			if a.prey > 0 && rnd(s) & 15 == 0 { a.prey = 0
 				a.hunt = -200
 				a.think = 0 }
@@ -179,7 +184,7 @@ fn _glide(s World, a Animal, f Fauna, d float, inside bool) {
 		below := cell_at(s, a.x, ny + foot)
 		if a.vy > 0.0 && !free_cell(s, below) || !_open(s, a, f, cell_at(s, a.x, ny), d, inside) {
 			a.vy = 0.0
-			if a.act == ACT_GO && a.prey == 0 { _look_round(a) }
+			if a.act == ACT_GO && a.prey == 0 { _look_round(s, a) }
 			if a.act == ACT_GO && a.prey > 0 && rnd(s) & 31 == 0 { a.prey = 0
 				a.hunt = -200
 				a.think = 0 }
@@ -190,8 +195,24 @@ fn _glide(s World, a Animal, f Fauna, d float, inside bool) {
 	}
 }
 
-fn _look_round(a Animal) {
-	if a.state != 0 { return }
+fn _slip(s World, a Animal) {
+	if !way_out(s, a) { return }
+	a.aim = SLIP
+	a.act = ACT_GO
+	a.prey = 0
+	a.think = 200
+}
+
+// Blocked: thinks again, and when leaves are all around it slips out between them.
+fn _look_round(s World, a Animal) {
+	if a.aim == SLIP { a.aim = 0
+		a.think = 0
+		return }
+	if a.state != 0 && rnd(s) & 15 != 0 { return }
+	shut := 0
+	for q in 0..4 { if !airy(s, cell_at(s, a.x + [3.0, -3.0, 0.0, 0.0][q], a.y + [0.0, 0.0, 3.0, -3.0][q])) { shut += 1 } }
+	if shut >= 2 || rnd(s) & 15 == 0 { _slip(s, a)
+		return }
 	a.tx = a.x
 	a.ty = a.y
 	a.think = min(a.think, 3)
@@ -201,9 +222,18 @@ fn _give_up(s World, a Animal) {
 	a.act = ACT_GO
 	a.wait = 0
 	a.aim = 0
-	a.think = 0
-	a.tx = a.x - a.vx * 40.0
+	// First back out of the corner, then it looks for another place.
+	a.think = 20 + rnd(s) % 20
+	side := 1.0
+	if a.tx > a.x { side = -1.0 }
+	a.tx = a.x + side * 14.0
 	a.ty = a.y - 8.0
+	for q in 0..10 {
+		if clear_way(s, a.x, a.y, a.tx, a.ty, false) { return }
+		a.tx = a.x + between(s, -16.0, 16.0)
+		a.ty = a.y + between(s, -14.0, 14.0)
+	}
+	_slip(s, a)
 }
 
 fn _arrive(s World, a Animal, f Fauna) {

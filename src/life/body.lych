@@ -163,7 +163,8 @@ fn _feel(s World, a Animal, f Fauna) bool {
 	if mode == SWIM && !wet && s.n_water[c] < 3 && f.home != 'B' && !one_of(f.shape, "whale dolphin seal") { hurt += 0.012 }
 	if mode != SWIM && f.home != 'B' && wet {
 		head := cell_at(s, a.x, a.y - length(s, a) * 0.3 - 1.0)
-		if s.ph[head] == LIQUID { hurt += 0.012 }
+		// Snails and slugs shut their lung and last much longer.
+		if s.ph[head] == LIQUID { if f.climbs && f.way == CREEP { hurt += 0.0012 } else { hurt += 0.012 } }
 	}
 	if is_larva(s, a) && wet && !f.nymph { hurt += 0.006 }
 	if mode == BURROW && s.ph[i] == GAS && s.n_gas[c] > 15 { hurt += 0.0004 }

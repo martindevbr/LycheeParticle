@@ -2,4 +2,4 @@
 // are in the files beside this one; what is wrong with a species is printed.
 import "animal_kit.lych"
 
-test "all animals are lifelike, part 0" { assert go_through(0, 8) == 0 }
+test "all animals are lifelike, part 0" { assert go_through(0, 8, 0) == 0 }

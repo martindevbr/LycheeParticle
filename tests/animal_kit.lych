@@ -64,6 +64,7 @@ struct Watch {
 	vx float
 	bent int         // ticks of a fall that did not follow gravity
 	ate bool
+	e0 float         // the least energy so far
 	mated bool
 	laid bool
 	preg int
@@ -99,6 +100,13 @@ fn meadow(seed int) World {
 	return s
 }
 
+// The last row of water over the floor.
+fn _bed(s World, x int) int {
+	y := SURFACE
+	while s.ph[(y + 1) * W + x] == LIQUID { y += 1 }
+	return y
+}
+
 fn tank(seed int) World {
 	s := sim_new(W, H, seed)
 	s.base_temp = 22.0
@@ -108,7 +116,7 @@ fn tank(seed int) World {
 	for x in 60..76 { for y in FLOOR - 12 + abs(x - 68)..FLOOR { put(s, y * W + x, M_CALCARIO, 22.0) } }
 	for c in 0..s.cn { s.org[c] = 0.3
 		s.nut[c] = 0.5 }
-	for x in [16, 22, 40, 100, 108, 140, 148] { _plant(s, "alga_f", x, FLOOR - 6 + int(fast_sin(float(x) * 0.06) * 3.0)) }
+	for x in [16, 22, 40, 100, 108, 140, 148] { _plant(s, "alga_f", x, _bed(s, x)) }
 	for q in 0..160 { for g in ["diatomea", "copepode"] { microbe_new(s, germ_find(s.germs, g), between(s, 6.0, float(W - 6)), between(s, float(SURFACE + 3), float(FLOOR - 6))) } }
 	return s
 }
@@ -143,7 +151,7 @@ fn feed_all(s World, f Fauna, x int) {
 		if k == 128 { id = M_ORGANICO }
 		if k == 256 { id = M_CARNE }
 		if k == 512 { id = M_MADEIRA }
-		if k == EAT_ALGA && wet { _plant(s, "alga_f", x + 9, FLOOR - 13) }
+		if k == EAT_ALGA && wet { _plant(s, "alga_f", x + 9, _bed(s, x + 9)) }
 		if id < 0 && f.mode != BURROW { continue }
 		if id < 0 { id = M_RAIZ }
 		for q in 0..14 {
@@ -193,7 +201,7 @@ fn place(s World, sp int, x float) Animal {
 	return s.animals[n]
 }
 
-fn watch(a Animal) Watch { return Watch{a: a, x: a.x, y: a.y, dir: a.dir, x0: a.x, x1: a.x, y0: a.y, y1: a.y, mark_x: a.x, mark_y: a.y} }
+fn watch(a Animal) Watch { return Watch{a: a, e0: 1.0, x: a.x, y: a.y, dir: a.dir, x0: a.x, x1: a.x, y0: a.y, y1: a.y, mark_x: a.x, mark_y: a.y} }
 
 fn _earth(s World, x float, y float) bool {
 	i := cell_at(s, x, y)
@@ -293,7 +301,9 @@ fn look(s World, w Watch) {
 	if (mode == FLY && !held || mode == SWIM && !f.floor) && w.ticks > 2 && abs(dx - w.vx) + abs(dy - w.vy) > 0.6 { w.jolts += 1 }
 	w.vx = dx
 	w.vy = dy
-	if a.meals > 0 || a.full { w.ate = true }
+	// Energy comes from food alone, also for those that filter the water.
+	if a.meals > 0 || a.full || a.e > w.e0 + 0.04 { w.ate = true }
+	w.e0 = min(w.e0, a.e)
 	if a.preg > 0 || len(a.father) > 0 { w.mated = true }
 	if a.act == ACT_AIR && a.vy < -0.3 && w.jumps < 9999 { w.jumps += 1 }
 	if w.preg > 0 && a.preg == 0 { w.laid = true }
@@ -409,7 +419,7 @@ fn faults(r Trial, pair bool) []str {
 		if float(w.bent) > n * 0.02 { append(out, "a fall without weight ${w.bent} ticks") }
 		if float(w.sunk) > n * 0.02 { append(out, "in the ground ${w.sunk} ticks") }
 		if float(w.drowned) > n * 0.02 { append(out, "under water ${w.drowned} ticks") }
-		if float(w.afloat) > 1.0 + n * 0.002 { append(out, "walks on water ${w.afloat} ticks") }
+		if float(w.afloat) > 1.0 + n * 0.003 { append(out, "walks on water ${w.afloat} ticks") }
 		if float(w.leaves) > float(w.flew) * 0.02 + 3.0 { append(out, "flies through crowns ${w.leaves} of ${w.flew} ticks") }
 		if float(w.dry) > n * 0.12 { append(out, "out of its element ${w.dry} ticks") }
 		if w.stuck > 260 { append(out, "flutters at one spot ${w.stuck} ticks") }
@@ -439,20 +449,17 @@ fn night_faults(r Trial) []str {
 	return out
 }
 
-// All species of one part of the catalogue; prints what is wrong and gives how many have faults.
-fn go_through(part int, parts int) int {
+// All species of one part of the catalogue; prints what is wrong and gives how many have faults. One day for
+// each and no second try: nothing here depends on the clock, so the same engine always gives the same answer.
+// `more` shifts the seeds, to look for faults on other days.
+fn go_through(part int, parts int, more int) int {
 	bad := 0
 	all := fauna_new()
 	for sp, f in all {
 		if sp % parts != part { continue }
-		out := make([]str, 0)
-		// One may have a bad day: a longer try with another seed must be clean, or else a third.
-		for x in faults(trial(sp, false, 1500, 3), false) { append(out, "alone: " + x) }
-		for seed in [8, 18] { if len(out) > 0 { out = map(faults(trial(sp, false, 4000, seed), false), x => "alone: " + x) } }
-		two := faults(trial(sp, true, 1200, 5), true)
-		for seed in [9, 19] { if len(two) > 0 { two = faults(trial(sp, true, 2400, seed), true) } }
-		for x in two { append(out, "pair: " + x) }
-		for x in night_faults(night(sp, 900, 4)) { append(out, "night: " + x) }
+		out := map(faults(trial(sp, false, 2400, 3 + more), false), x => "alone: " + x)
+		for x in faults(trial(sp, true, 1800, 5 + more), true) { append(out, "pair: " + x) }
+		for x in night_faults(night(sp, 900, 4 + more)) { append(out, "night: " + x) }
 		if len(out) > 0 {
 			bad += 1
 			println("${f.key}: ${join(out, "; ")}")

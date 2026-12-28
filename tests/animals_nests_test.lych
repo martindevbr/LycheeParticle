@@ -1,0 +1,19 @@
+// Every landscape begins with nests of narrow ways, and they are still narrow after ten seconds:
+// no funnel under the turf where a wall or a roof gave way.
+import "../src/commands.lych"
+import "../src/sim.lych"
+import "../src/life/gallery.lych"
+import "../src/scene/land.lych"
+
+test "the nests of every scene stay narrow" {
+	bad := make([]str, 0)
+	for line in scene_lines() {
+		key := split(line, "|")[0]
+		s := scene_make(key, 3)
+		if widest_hollow(s, SHALLOW) > HALL || widest_hollow(s, 40) > HALL + 1 { append(bad, "${key} at the start") }
+		for t in 0..600 { sim_step(s) }
+		if widest_hollow(s, SHALLOW) > HALL || widest_hollow(s, 40) > HALL + 1 { append(bad, "${key} after 10 s") }
+	}
+	for b in bad { println(b) }
+	assert len(bad) == 0
+}

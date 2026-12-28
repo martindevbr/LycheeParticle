@@ -43,9 +43,13 @@ fn animals_step(s World) {
 
 fn count_animals(s World) {
 	if len(s.pop) != len(s.fauna) { s.pop = make([]int, len(s.fauna)) }
-	for i in 0..len(s.pop) { s.pop[i] = 0 }
+	if len(s.heirs) != len(s.fauna) { s.heirs = make([]int, len(s.fauna)) }
+	for i in 0..len(s.pop) { s.pop[i] = 0
+		s.heirs[i] = 0 }
 	for a in s.animals {
 		s.pop[a.sp] += 1
+		if age01(s, a) < 0.55 { s.heirs[a.sp] += 1 }
+		if a.preg > 0 { s.heirs[a.sp] += s.fauna[a.sp].litter }
 		if !has(s.by_id, a.id) { s.by_id[a.id] = a }       // set free by a trap
 	}
 }
@@ -55,6 +59,7 @@ fn _arrive(s World, a Animal, f Fauna) {
 	if a.state == 5 || a.state == 4 { return }
 	t := s.tick + a.id
 	size := length(s, a)
+	if a.act == ACT_STRIKE && (a.state != 1 || a.prey == 0) { a.act = ACT_GO }      // lost sight of it
 	if a.state == 1 && a.prey > 0 && !is_larva(s, a) { _hunt(s, a, f, size, t) }
 	else if a.act == ACT_EAT {
 		if a.wait == 0 { _mouthful(s, a, f, size) }
@@ -150,6 +155,8 @@ fn _hunt(s World, a Animal, f Fauna, size float, t int) {
 		a.ty = o.y
 	}
 	if f.mode == FLY && s.ph[cell_at(s, o.x, o.y + 2.0)] != GAS { a.ty = o.y - foot_of(s, a) }
+	// In the middle of its leap it takes what it meets.
+	if a.act == ACT_AIR && f.way == JUMP && d < size * 0.6 + length(s, o) * 0.5 + 1.5 && t % 3 == 0 && bite(s, a, f, size) && a.prey == 0 { a.wait = 200 }
 	if a.act == ACT_AIR || a.act == ACT_EAT { return }
 	reach := size * 0.6 + length(s, o) * 0.4 + 3.0
 	if f.shape == "frog" { reach += 3.0 }

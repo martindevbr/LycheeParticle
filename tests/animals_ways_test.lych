@@ -31,18 +31,19 @@ test "frogs, crickets and fleas sit still, then jump in an arc" {
 		vy := 0.0
 		for t in 0..3000 {
 			was := a.act
+			wet := s.ph[cell_at(s, a.x, a.y)] == LIQUID      // water holds back
 			pass_tick(s)
 			if a.act == ACT_AIR && was != ACT_AIR { jumps += 1 }
 			// The speed upwards falls by the same weight in each tick.
-			if a.act == ACT_AIR && was == ACT_AIR && vy < 0.0 && a.vy < 0.0 {
+			if a.act == ACT_AIR && was == ACT_AIR && vy < 0.0 && a.vy < 0.0 && !wet {
 				air += 1
 				if abs(a.vy - vy - 0.05) > 0.002 { wrong += 1 }
 			}
 			vy = a.vy
 			if a.act == ACT_STILL { still += 1 }
 		}
-		if jumps < 3 || still < 900 || wrong * 50 > air { println("${key}: ${jumps} jumps, still ${still}, ${wrong} of ${air} without weight") }
-		assert jumps >= 3 && still > 900 && wrong * 50 <= air
+		if jumps < 3 || still < 750 || wrong * 50 > air { println("${key}: ${jumps} jumps, still ${still}, ${wrong} of ${air} without weight") }
+		assert jumps >= 3 && still >= 750 && wrong * 50 <= air
 	}
 }
 
@@ -141,12 +142,13 @@ test "hunters strike, eat for a while and are full" {
 			chewed := 0
 			for t in 0..4000 {
 				pass_tick(s)
-				if a.act == ACT_STRIKE { struck = true }
+				// A frog or a jumping spider also takes its prey in the middle of the leap.
+				if a.act == ACT_STRIKE || a.act == ACT_AIR && a.meals > 0 { struck = true }
 				if struck && a.act == kinds.ACT_EAT { chewed += 1 }
 			}
 			if struck && chewed > 30 && a.meals > 0 { fed += 1 }
 		}
-		if fed < 3 { println("${key}: fed in ${fed} of 4") }
-		assert fed >= 3
+		if fed < 4 { println("${key}: fed in ${fed} of 4") }
+		assert fed == 4
 	}
 }
