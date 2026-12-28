@@ -30,7 +30,7 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
 ```
 w, h (cells), tick, time (0 midnight .. 0.5 noon), day (daylight 0..1), season 0..3 (spring summer autumn winter),
 weather 0 natural 1 clear 2 rain 3 snow 4 storm, wind, gravity, temp (base °C), sealed, clock, swing (how much the seasons matter here, 0..1)
-animals  [[id, species, x, y, dir, size, state, sick, age01, act, vy, ground, load], ...]   x, y: middle; size: length in cells now;
+animals  [[id, species, x, y, dir, size, state, sick, age01, act, vy, ground, load, mood], ...]   x, y: middle; size: length in cells now;
          state 0 wander 1 eat 2 flee 3 mate 4 sleep 5 egg 6 drink; age01 < 0.15 is young, larva where the species has birth "m"
          act: 0 goes, 1 stands or sits still, 2 crouches before a jump, 3 in the air by its weight alone (jump, fall, leap of a fish),
          4 eats, 5 strikes at prey, 6 flies to its seat, 7 hovers, 8 courts, 9 broods or feeds its young,
@@ -42,6 +42,8 @@ webs     [[x0, y0, x1, y1, kind, age, hurt], ...]   from hold to hold; kind 0 or
          to x1, y1, then the spiral from the rim to the middle); hurt 0 whole .. 1 gone (holes)
 nests    [[x, y, kind, species, stock], ...]   one for each species; 1 combs under a branch, 2 paper ball under a branch, 3 hollow trunk with a
          wax tube, 4 hole in the ground, 5 hill of ants; x, y: the entrance; stock: honey up to 20, crumbs up to 40
+         mood: 1 hungry + 2 after food or bait that was given + 4 on the hook + 8 without air in the water
+hook     null, or [x, y, id of the fish on it or 0, pull 0..1]
 bodies   [[kind, x, y, r, angle, half length, half height (0 for a ball), id, id of the one it is tied to or 0], ...]
 ties     [[x0, y0, x1, y1, joint, kind of body], ...]   0 rope or chain, 1 hinge (nothing to draw), 2 spring, 3 rope of a pulley
 falling  [[x, y, kind, colour, number], ...]   what has just let go, sent for its first 30 ticks; the page lets it sail, the engine lays
@@ -59,7 +61,7 @@ ghost    only after `ghost`: a plant {key, cells: [dx, dy, colour, what, ...]}, 
 probe    null, or the answer to `probe`: {title, formula, lines: [text, ...], color}
 ```
 
-- `catalog`: `{materials: [{key, name, formula, group, form, color, desc}], presets: [{key, name, group, color, desc}], elements: [{z, sym, name, fam, desc, gas, color}], plants: [{key, name, group, shape, color, c1, c3 (leaves), stem, desc}], animals: [{key, name, group, shape, c1, c2, birth, size, desc}], microbes: [{key, name, role, color, size, desc}], bodies: [name], scenes: [{key, name, desc}]}`. Colours are `"#rrggbb"`. Elements are materials too, with their symbol as key.
+- `catalog`: `{materials: [{key, name, formula, group, form, color, desc, facts}], presets: [{key, name, group, color, desc, facts}], elements: [{z, sym, name, fam, desc, gas, color, facts}], plants: [{key, name, group, shape, color, c1, c3 (leaves), stem, desc}], animals: [{key, name, group, shape, c1, c2, birth, size, desc}], microbes: [{key, name, role, color, size, desc}], bodies: [name], body_facts: [facts], body_shapes: [text, the JSON that `ghost` gives], scenes: [{key, name, desc}]}`. Colours are `"#rrggbb"`. Elements are materials too, with their symbol as key. `facts` is a list of a few words: weight, floats or sinks, melts, burns.
 
 ## To the engine
 
@@ -76,6 +78,9 @@ tool NAME R X Y DX DY       held tools, once per frame: heat cool stir wind spar
 plant KEY X Y               animal KEY N X Y        microbe KEY N X Y        body KIND X Y
 grab X Y / drag X Y / drop  a body or an animal
 click X Y                   toggles a switch, touches a plant
+feed N X Y                  throws N grains of what the animals near by eat; they smell it and come
+hook X Y                    a hook on a line hangs there, sent again whenever the hand moves; a hungry fish bites and pulls
+hook off                    takes it in and lets go of what hangs on it
 event NAME X Y              raio meteoro terremoto tornado vulcao tsunami eclipse praga
 set NAME VALUE              gravity temp wind weather season time clock(0/1) sealed(0/1) life(0/1)
 view NAME                   normal temp pressao o2 co2 nutrientes ph radiacao luz umidade eletrica toxinas

@@ -1,6 +1,8 @@
 // What is at a place, in words, for the magnifying glass of the page.
 import "std/json"
 import "../core/world.lych"
+import "../phys/solid.lych"
+import "../phys/bodies.lych"
 import "../life/body.lych"
 import "../life/bio.lych"
 import "../life/grow.lych"
@@ -47,9 +49,24 @@ fn probe(s World, x int, y int) str {
 		}
 	}
 	if who > 0 && has(s.by_id, who) { return _animal(s, s.by_id[who]) }
+	for b in s.bodies { if depth_in(b, float(x) + 0.5, float(y) + 0.5, fast_cos(b.a), fast_sin(b.a)) > 0.0 { return _body(s, b) } }
 	near := _microbe(s, x, y)
 	if s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL && s.ax[i] % OWNER < len(s.plants) && s.plants[s.ax[i] % OWNER].alive { return _plant_info(s, i) }
 	return _cell(s, i, near)
+}
+
+fn _body(s World, b Body) str {
+	area := 3.1416 * b.r * b.r
+	if b.hx > 0.0 { area = 4.0 * b.hx * b.hy }
+	mass := area * b.dens * (1.0 - b.burnt)
+	weight := "${num(mass)} g"
+	if mass >= 1000.0 { weight = "${num(mass / 1000.0)} kg" }
+	lines := ["Material: ${lower(s.mats.name[b.mat])}", "Peso: ${weight} por centímetro de espessura", "Densidade: ${num(b.dens)} g/cm³", "Temperatura: ${num(b.t)} °C"]
+	speed := sqrt(b.vx * b.vx + b.vy * b.vy)
+	if speed > 0.05 { append(lines, "Velocidade: ${num(speed)} células por passo") } else { append(lines, "Parado") }
+	if b.wet > 0.02 { append(lines, "${percent(min(1.0, b.wet))} dentro do líquido") }
+	if b.fire > 0 { append(lines, "Pegando fogo") }
+	return json_encode(Probe{title: body_name(b.kind), formula: "", lines: lines, color: hex(s.mats.c_solid[b.mat]), key: ""})
 }
 
 fn _microbe(s World, x int, y int) str {

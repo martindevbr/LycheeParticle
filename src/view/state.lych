@@ -8,6 +8,7 @@ import "../life/grow_wood.lych"
 import "../scene/land.lych"
 import "../scene/labs.lych"
 import "probe.lych"
+import "ghost.lych"
 
 fn _r(x float) str {
 	k := int(x * 100.0)
@@ -35,9 +36,15 @@ fn info(s World, stats bool, probe_text str) str {
 		if a.sick > 0 { sick = 1 }
 		ground := 0
 		if a.ground { ground = 1 }
-		append(xs, "[${a.id},${a.sp},${_r(a.x)},${_r(a.y)},${a.dir},${_r(length(s, a))},${a.state},${sick},${_r(age01(s, a))},${a.act},${_r(a.vy)},${ground},${a.load}]")
+		mood := 0
+		if a.e < 0.32 { mood += 1 }
+		if a.keen > s.tick { mood += 2 }
+		if s.hook.on && s.hook.fish == a.id { mood += 4 }
+		if s.fauna[a.sp].mode == SWIM && s.o2[chunk_of(s, cell_at(s, a.x, a.y))] < 0.4 { mood += 8 }
+		append(xs, "[${a.id},${a.sp},${_r(a.x)},${_r(a.y)},${a.dir},${_r(length(s, a))},${a.state},${sick},${_r(age01(s, a))},${a.act},${_r(a.vy)},${ground},${a.load},${mood}]")
 	}
 	append(out, ",\"animals\":[${join(xs, ",")}]")
+	if s.hook.on { append(out, ",\"hook\":[${_r(s.hook.x)},${_r(s.hook.y)},${s.hook.fish},${_r(s.hook.pull)}]") }
 	xs = make([]str, 0)
 	for w in s.webs { append(xs, "[${_r(w.x0)},${_r(w.y0)},${_r(w.x1)},${_r(w.y1)},${w.kind},${w.age},${_r(w.hurt)}]") }
 	append(out, ",\"webs\":[${join(xs, ",")}]")
@@ -91,6 +98,7 @@ struct CatMat {
 	form int
 	color str
 	desc str
+	facts []str
 }
 
 struct CatElement {
@@ -101,6 +109,7 @@ struct CatElement {
 	desc str
 	gas bool
 	color str
+	facts []str
 }
 
 struct CatLife {
@@ -133,6 +142,8 @@ struct Catalog {
 	animals []CatLife
 	microbes []CatLife
 	bodies []str
+	body_facts [][]str
+	body_shapes []str      // as `ghost` gives them
 	scenes []CatScene
 }
 
@@ -142,12 +153,56 @@ fn _look(q Mats, i int) str {
 	return hex(q.c_solid[i])
 }
 
+// Weight and nature of a material in a few words, the ones that say how it will behave.
+fn facts_of(s World, id int) []str {
+	q := s.mats
+	out := make([]str, 0)
+	if q.form[id] == GAS {
+		g := q.gdens[id]
+		if g < 0.0011 { append(out, "sobe no ar") } else if g > 0.0014 { append(out, "desce no ar") }
+	} else {
+		append(out, "${two(q.dens[id])} g/cm³")
+		if q.dens[id] < 1.0 { append(out, "boia") } else if q.dens[id] > 1.0 { append(out, "afunda") }
+	}
+	if q.form[id] == RIGID && q.hard[id] < 50000.0 { if q.brit[id] { append(out, "quebra") } else { append(out, "não estilhaça") } }
+	if q.fl[id] & F_BURNS != 0 && q.ign[id] < NEVER { append(out, "queima a ${thousands(q.ign[id])} °C") }
+	if q.form[id] != GAS && q.mp[id] < NEVER && q.mp[id] > 25.0 { append(out, "funde a ${thousands(q.mp[id])} °C") }
+	if q.fl[id] & F_CONDUCT != 0 { append(out, "conduz") }
+	return out
+}
+
+fn body_facts(s World, kind int) []str {
+	p := split(split(data_bodies(), "\n")[kind], "|")
+	dens := parse_float(p[2]) or 1.0
+	out := [lower(s.mats.name[s.mats.by_key[p[1]]]), "${two(dens)} g/cm³"]
+	if dens < 0.0011 { append(out, "sobe no ar") } else if dens < 1.0 { append(out, "boia") } else { append(out, "afunda") }
+	if (parse_float(p[3]) or 0.0) >= 0.5 { append(out, "quica") }
+	return out
+}
+
+fn two(x float) str {
+	k := int(x * 100.0 + 0.5)
+	if k == 0 { return "menos de 0,01" }
+	if k % 10 == 0 { return num(x) }
+	if k % 100 < 10 { return "${k / 100},0${k % 100}" }
+	return "${k / 100},${k % 100}"
+}
+
+fn thousands(x float) str {
+	k := int(x + 0.5)
+	if k < 1000 { return "${k}" }
+	r := k % 1000
+	if r < 10 { return "${k / 1000}.00${r}" }
+	if r < 100 { return "${k / 1000}.0${r}" }
+	return "${k / 1000}.${r}"
+}
+
 fn catalog(s World) str {
 	q := s.mats
 	c := Catalog{}
 	for i in 119..q.n {
 		if q.name[i] == "" { continue }
-		append(c.materials, CatMat{key: q.key[i], name: q.name[i], formula: subscript(q.formula[i]), group: q.group[i], form: q.form[i], color: _look(q, i), desc: q.desc[i]})
+		append(c.materials, CatMat{key: q.key[i], name: q.name[i], formula: subscript(q.formula[i]), group: q.group[i], form: q.form[i], color: _look(q, i), desc: q.desc[i], facts: facts_of(s, i)})
 	}
 	for line in split(data_presets(), "\n") {
 		p := split(line, "|")
@@ -155,11 +210,11 @@ fn catalog(s World) str {
 		t := parse_float(p[3]) or 0.0
 		color := hex(q.c_solid[id])
 		if phase_at(q, id, t) == LIQUID { color = hex(q.c_liquid[id]) }
-		append(c.presets, CatMat{key: p[0], name: p[1], formula: subscript(q.formula[id]), group: p[4], color: color, desc: p[5]})
+		append(c.presets, CatMat{key: p[0], name: p[1], formula: subscript(q.formula[id]), group: p[4], color: color, desc: p[5], facts: facts_of(s, id)})
 	}
 	for z in 1..119 {
 		e := q.chem.el[z]
-		append(c.elements, CatElement{z: z, sym: e.sym, name: e.name, fam: e.fam, desc: q.desc[z], gas: q.form[z] == GAS, color: _look(q, z)})
+		append(c.elements, CatElement{z: z, sym: e.sym, name: e.name, fam: e.fam, desc: q.desc[z], gas: q.form[z] == GAS, color: _look(q, z), facts: facts_of(s, z)})
 	}
 	shapes := ["grass", "stalk", "tree", "conifer", "palm", "bush", "fern", "cactus", "kelp", "mushroom", "moss", "coral", "willow", "umbrella", "rosette", "sundew", "pitcher", "mimosa", "pad"]
 	for f in s.flora {
@@ -175,7 +230,11 @@ fn catalog(s World) str {
 	}
 	roles := ["light", "rot", "fix", "ferment", "methane", "chemo", "hunt", "graze", "tough", "virus", "germ"]
 	for g in s.germs { append(c.microbes, CatLife{key: g.key, name: g.name, role: roles[g.role], color: hex(g.color), size: g.size, desc: g.desc}) }
-	for k in 0..KINDS { append(c.bodies, body_name(k)) }
+	for k in 0..KINDS {
+		append(c.bodies, body_name(k))
+		append(c.body_facts, body_facts(s, k))
+		append(c.body_shapes, ghost_shape(s, "body", "${k}", 0, 0))
+	}
 	for line in scene_lines() {
 		p := split(line, "|")
 		append(c.scenes, CatScene{key: p[0], name: p[1], desc: p[9]})
