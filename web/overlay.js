@@ -35,7 +35,7 @@ export function makeOverlay(canvas, plants, under_) {
       const old = animals.get(id), a = old && old.sp === sp ? old : { sp, x, y, dir, size, go: 0, sink: 0, turn: 0, face: dir < 0 ? -1 : 1, ph: id * 1.7 % 6.28, seed: id * 1.7 % 10, own: [id * 0.618 % 1, id * 0.414 % 1, id * 0.732 % 1] };
       const far = Math.hypot(x - a.x, y - a.y) > 24;
       a.x0 = far ? x : a.xs ?? x; a.y0 = far ? y : a.ys ?? y;      // where it was last drawn
-      const speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, gap / 16);
+      const speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, f.steps || gap / 16);      // for each step of the engine, so that slow motion has the same gait
       if (f.steps !== 0) { if (Math.abs(x - a.x) > 0.01) a.run = Math.sign(x - a.x); a.want = clamp(speed / (0.02 * size + 0.02), 0, 1); a.tilt = clamp((y - a.y) / (Math.abs(x - a.x) + 0.06) * 0.5, -0.5, 0.5) * Math.min(1, speed * 14); }
       if (state === 2 && a.state !== 2 && old) a.bolt = 1;      // the start of a flight: one hard bend
       Object.assign(a, { hungry: mood & 1, keen: mood & 2, hooked: mood & 4, gasps: mood & 8, coat, angry: mood & 16, hides: mood & 32, x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age, stuck: does === 11, sings: does === 10, inside: does === 12, load: load || 0 });
@@ -115,20 +115,26 @@ export function makeOverlay(canvas, plants, under_) {
 
     let count = 0; spent = 0; const ms = clamp(time - painted, 0, 60), ease = t => 1 - Math.exp(-ms / t); painted = time;
     for (const a of animals.values()) {
-      const x = a.xs = mix(a.x0, a.x, f), y = a.ys = mix(a.y0, a.y, f), px = a.size * z, s = catalog.animals[a.sp];
+      const xWas = a.xs ?? a.x0, yWas = a.ys ?? a.y0, x = a.xs = mix(a.x0, a.x, f), y = a.ys = mix(a.y0, a.y, f), px = a.size * z, s = catalog.animals[a.sp];
       if (!s || a.inside) continue;
       const shape = a.shape, form = shapeFor(shape), swims = WATER.has(shape) && (s.group === "agua" || shape !== s.shape), air = a.flying, leap = swims && !a.water && (a.state === 1 || cell(a.x, a.y + a.size * 0.4 + 1.5) === 0);
       const loose = !swims && !air && !a.water && !a.dug && !a.cling && a.foot == null, feet = a.hang ? -form.foot : form.foot;
       a.go = mix(a.go, a.state === 4 ? 0 : air || leap ? 1 : a.want || 0, ease(a.want > a.go ? 160 : 420));
       a.face = leap && a.run || a.dir;      // it turns round at once; in a leap the head leads the arc
        a.turn = mix(a.turn, leap ? a.tilt * 2.2 : swims || air || a.dug ? a.tilt || 0 : a.foot != null && !a.hang ? a.slope * a.dir : 0, ease(leap ? 90 : 260));
-      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : LONG.has(shape) && a.water ? clear(a) : 0, ease(260)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260)); a.bolt = (a.bolt || 0) * Math.exp(-ms / 150); if (swims) { a.curve = clamp(a.curve + a.bolt * 0.5 * (a.own[1] < 0.5 ? 1 : -1) + (a.hooked ? Math.sin(clock * 19 + a.seed) * 0.5 : 0), -1.2, 1.2); if (a.hooked) a.go = Math.max(a.go, 0.9); else if (a.keen) a.go = Math.max(a.go, 0.35); }
+      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : LONG.has(shape) && a.water ? clear(a) : 0, ease(260)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size + (a.seat?.at ? 0 : 0.45 + (a.state === 4 ? 0.045 * a.size : 0)) : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260)); a.bolt = (a.bolt || 0) * Math.exp(-ms / 150); if (swims) { a.curve = clamp(a.curve + a.bolt * 0.5 * (a.own[1] < 0.5 ? 1 : -1) + (a.hooked ? Math.sin(clock * 19 + a.seed) * 0.5 : 0), -1.2, 1.2); if (a.hooked) a.go = Math.max(a.go, 0.9); else if (a.keen) a.go = Math.max(a.go, 0.35); }
       if (a.lift > 0.5) a.fell = 1; else if (!loose) a.fell = (a.fell || 0) * Math.exp(-ms / 110);
-      if (!calm.matches && !still) a.ph = (a.ph + ms / 1000 * TAU * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24)) % (TAU * 5);
+      // Who walks or crawls turns its legs by the way it makes, never by the clock; a fish beats its tail so, too,
+      // and sculls a little at rest. Wings follow the clock.
+      if (!calm.matches && !still) {
+        const way = Math.min(a.size, Math.hypot(x - xWas, y - yWas)), walks = !swims && !air && !loose && !a.water || swims && CRAWLS.has(shape) && a.floor != null && a.floor < a.size * 0.7;
+        const turns = air || leap || loose ? ms / 1000 * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24) : Math.min(ms / 1000 * 5, way / (a.size * (walks ? STRIDE[shape] || 0.29 : 0.62))) + (walks ? 0 : ms / 1000 * form.slow * 0.6);
+        a.ph = (a.ph + TAU * turns) % (TAU * 5);
+      }
       if (!seen(x, y, a.size)) continue;
       const buried = a.size < 3.5 && !a.water && !air && (a.dug || cell(x, y - a.size - 1) === 1 && cell(x, y + a.size + 1) === 1 && cell(x, y - a.size - 4) === 1), near = buried ? clamp((px - 15) / 13, 0, 1) : 1; if (near < 0.02) continue;      // small life inside the earth, and its eggs, is seen only from near
       const t = calm.matches ? a.seed : clock + a.seed, lit = light(x, y, a.water);
-      if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 14) shadow(X(x), Y(y + a.floor), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * 0.5 + 5), 0, 1), ratio);
+      if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 7) shadow(X(x + a.side), Y(y + a.floor + 0.4), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * (swims ? 1 : 0.5) + 5), 0, 1), ratio, a.foot != null ? a.slope : 0, now.info.time ?? 0.5, Math.max(lit[0], lit[1], lit[2]));
       const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
       g.globalAlpha = near; if (a.dug && px > 10) halo(X(x), Y(y), px, ratio);
       const bite = a.state === 1 && a.go < 0.4 && HUNTER.has(shape) ? Math.max(0, Math.sin(t * 5.5)) ** 8 * 0.1 : 0;      // a short lunge at the prey
@@ -196,16 +202,22 @@ export function makeOverlay(canvas, plants, under_) {
     lay(p.body); if (shade <= 0.04) return;
     const whole = g.globalAlpha; g.globalAlpha = shade * whole; lay(p.dark); g.globalAlpha = whole;
   }
+  // How far, in lengths of its body, an animal gets with one turn of its legs or one wave of its body.
+  const STRIDE = { mouse: 0.41, squirrel: 0.41, hedgehog: 0.41, bird: 0.31, hen: 0.31, owl: 0.31, spider: 0.25, worm: 0.34, caterpillar: 0.30, snail: 0.34, slug: 0.34, centipede: 0.22 }, CRAWLS = new Set("crab lobster isopod snail slug worm star shrimp axolotl salamander octopus".split(" "));
   let blot = null, gloom = null;
   // Dark earth around who digs, so that it reads against the brown.
   function halo(x, y, px, ratio) {
     if (!gloom) { gloom = document.createElement("canvas"); gloom.width = gloom.height = 96; const k = gloom.getContext("2d"), r = k.createRadialGradient(48, 48, 6, 48, 48, 48); r.addColorStop(0, "rgba(20,10,6,.62)"); r.addColorStop(0.55, "rgba(20,10,6,.4)"); r.addColorStop(1, "rgba(20,10,6,0)"); k.fillStyle = r; k.fillRect(0, 0, 96, 96); }
     g.setTransform(ratio, 0, 0, ratio, 0, 0); g.drawImage(gloom, x - px * 0.66, y - px * 0.42 + px * 0.08, px * 1.32, px * 0.84);
   }
-  function shadow(x, y, px, near, ratio) {
+  // On the ground under it: a wide soft one that the sun pushes to the other side, and a dark core where the feet stand.
+  function shadow(x, y, px, near, ratio, slope, hour, lit) {
     if (near < 0.05) return;
     if (!blot) { blot = document.createElement("canvas"); blot.width = 128; blot.height = 32; const k = blot.getContext("2d"); k.scale(1, 0.25); const r = k.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, "rgba(6,14,18,.8)"); r.addColorStop(0.5, "rgba(6,14,18,.36)"); r.addColorStop(1, "rgba(6,14,18,0)"); k.fillStyle = r; k.fillRect(0, 0, 128, 128); }
-    const w = px * (0.62 + 0.3 * (1 - near)); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.globalAlpha = near * 0.62; g.drawImage(blot, x - w / 2, y - w * 0.085, w, w * 0.17); g.globalAlpha = 1;
+    const day = clamp(Math.sin((hour - 0.25) * TAU) * 3, 0, 1), away = clamp(Math.cos((hour - 0.25) * TAU), -1, 1) * day, w = px * (0.86 + 0.4 * (1 - near) + 0.3 * Math.abs(away)), core = px * 0.56, dim = clamp(0.35 + lit * 0.65, 0.35, 1), cs = Math.cos(slope), sn = Math.sin(slope);
+    g.setTransform(ratio * cs, ratio * sn, -ratio * sn, ratio * cs, x * ratio, y * ratio);
+    g.globalAlpha = near * (0.30 + 0.28 * day) * dim; g.drawImage(blot, -w / 2 + away * px * 0.2, -w * 0.035, w, w * 0.15);
+    g.globalAlpha = near ** 3 * 0.62 * dim; g.drawImage(blot, -core / 2, -core * 0.05, core, core * 0.13); g.globalAlpha = 1;
   }
 
   // Microbes are too small for the naked eye: they show from very near, in scenes about them, or inside

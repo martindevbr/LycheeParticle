@@ -10,7 +10,14 @@ export const bone = (key, c, w0, w1, o = {}) => sheet("bone " + key, 112, Math.m
 }, { round: Math.max(3, w0 * 0.95), gloss: o.gloss ?? 0.6 }));
 export function put(g, b, x0, y0, x1, y1, w = 1) { const m = g.getTransform(), l = Math.hypot(x1 - x0, y1 - y0) / 100; g.translate((x0 + x1) / 2, (y0 + y1) / 2); g.rotate(Math.atan2(y1 - y0, x1 - x0)); g.scale(l, w); lay(g, b); g.setTransform(m); }
 // One step: the foot stands while the body passes, then is lifted forward. Returns [shift, lift].
-export const gait = (ph, go, reach, lift) => [cos(ph) * reach * go, Math.max(0, sin(ph)) * lift * go];
+// One step of a leg: [forward, up]. For six tenths of the turn the foot stands and the body passes over it at an
+// even pace, then it is lifted and swings to the front. overlay.js turns ph by the way the animal has made
+// (STRIDE), so that a foot on the ground stays on its place.
+export const DUTY = 0.6, REACH = 1.6;
+export const gait = (ph, go, reach, lift) => {
+  const u = ((ph / 6.28319) % 1 + 1) % 1, much = Math.min(1, go * 2), v = (u - DUTY) / (1 - DUTY), far = reach * REACH * much;
+  return u < DUTY ? [far * (1 - 2 * u / DUTY), 0] : [far * (v * v * (3 - 2 * v) * 2 - 1), sin(v * Math.PI) * lift * much];
+};
 
 // w, h half the shell; y its middle; legs [upper, lower half width, knee height, first foot, distance of feet]; claw size
 const CRABS = {

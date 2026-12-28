@@ -29,7 +29,7 @@ function blur(a, W, H, r) {      // two boxes in each direction
 // grain: fine surface of grain.js, rough: how deep it is, irid: a second colour that shows where the body curves.
 export function relief(x, [l, t, r, b], paint, o = {}) {
   const pad = Math.min(26, (o.round || 22) * 0.8); l -= pad; t -= pad; r += pad; b += pad;      // room for the light to fade
-  const k = x.getTransform().a, fw = Math.ceil((r - l) * k), fh = Math.ceil((b - t) * k), c = mk(fw, fh), q = c.getContext("2d", { willReadFrequently: true });
+  const k = Math.abs(x.getTransform().a), fw = Math.ceil((r - l) * k), fh = Math.ceil((b - t) * k), c = mk(fw, fh), q = c.getContext("2d", { willReadFrequently: true });
   q.setTransform(k, 0, 0, k, -l * k, -t * k); q.lineCap = q.lineJoin = "round"; paint(q); q.setTransform(1, 0, 0, 1, 0, 0);
   const R = (o.round || 22) * k, [cx, cy, W, H] = painted(q.getImageData(0, 0, fw, fh).data, fw, fh, Math.ceil(R)); if (!W) return;      // only the painted part is worked on
   const im = q.getImageData(cx, cy, W, H), d = im.data, a = new Float32Array(W * H), depth = (o.depth ?? 1) * 2 * R;
