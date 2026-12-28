@@ -360,6 +360,10 @@ struct Cloud {
 	rains bool
 	seed float       // its own shape
 	grey float       // how dark it is, 0 to 1.4
+	soot float       // what it took up from below: soot and ash, sour gases, radioactive dust
+	sour float
+	hot float
+	seeded int       // it rains at least until this tick
 }
 
 struct World {

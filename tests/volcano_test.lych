@@ -35,6 +35,7 @@ test "the crater stays open, the lake stays molten, plants live on its slopes" {
 	for seed in 1..3 {
 		last := [0, 7200, 2400][seed]
 		s := scene_make("vulcao", seed)
+		s.weather = 1      // a clear sky: showers would wake the slopes, and this is about the volcano
 		sim_step(s)
 		plants := _green(s)
 		assert plants >= 5

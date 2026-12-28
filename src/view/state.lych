@@ -29,7 +29,7 @@ fn tie_lines(s World) str {
 
 fn _clouds(s World) str {
 	xs := make([]str, 0)
-	for c in s.clouds { append(xs, "[${_r(c.x)},${_r(c.y)},${_r(c.wide)},${_r(c.grey)},${_r(c.seed)}]") }
+	for c in s.clouds { append(xs, "[${_r(c.x)},${_r(c.y)},${_r(c.wide)},${_r(c.grey)},${_r(c.seed)},${int(float_of(c.rains || s.weather == 2 || s.weather == 4))},${_r(share(c, c.soot))},${_r(share(c, c.sour))}]") }
 	return join(xs, ",")
 }
 

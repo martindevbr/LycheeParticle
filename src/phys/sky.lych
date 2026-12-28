@@ -3,6 +3,7 @@
 import "../core/world.lych"
 import "light.lych"
 import "heat.lych"
+import "fallout.lych"
 
 const MOST_CLOUDS = 9
 const HEAVY = 1.5      // water for each cell of width with which a cloud begins to rain
@@ -12,7 +13,7 @@ fn has_sky(s World) bool { return !s.sealed && s.w >= 320 && s.gravity > 0.05 &&
 
 fn _born(s World, x float, wet float) {
 	wide := between(s, 34.0, 88.0)
-	append(s.clouds, Cloud{x: x, y: between(s, 0.05, 0.17) * float(s.h), wide: wide, water: wide * wet, rains: false, seed: rndf(s) * 100.0, grey: 0.0})
+	append(s.clouds, Cloud{x: x, y: between(s, 0.05, 0.17) * float(s.h), wide: wide, water: wide * wet, rains: false, seed: rndf(s) * 100.0, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, seeded: 0})
 }
 
 fn sky_first(s World) {
@@ -29,7 +30,7 @@ fn _shades(s World) {
 	for cx in 0..s.cw { s.cover[cx] = 0.0 }
 	for c in s.clouds {
 		half := c.wide * 0.5
-		thick := min(0.48, 0.20 + 0.22 * c.water / (c.wide * HEAVY))
+		thick := min(0.48, 0.20 + 0.22 * c.water / (c.wide * HEAVY) + 0.2 * share(c, c.soot))
 		for cx in clampi(int(c.x - half) / 4, 0, s.cw)..clampi(int(c.x + half) / 4 + 1, 0, s.cw) {
 			d := (float(cx) * 4.0 + 2.0 - c.x) / half
 			s.cover[cx] = max(s.cover[cx], thick * min(1.0, (1.0 - d * d) * 1.8))
@@ -53,11 +54,13 @@ fn sky_step(s World) {
 		}
 		if s.weather >= 2 && c.water < c.wide * HEAVY * 1.2 { c.water += 0.25 }
 		if s.weather >= 2 && c.wide < 120.0 { c.wide += 0.04 }      // called for by hand: wet air comes from beyond
-		_drink(s, c)
+		for q in 0..4 { _drink(s, c) }
+		if c.wide < 40.0 && s.weather != 1 && c.water > c.wide { c.wide += 0.05 }
+		_taste(s, c)
 		full := c.water / (c.wide * HEAVY)
 		if full > 1.0 { c.rains = true }
-		if full < 0.35 && s.weather < 2 { c.rains = false }
-		c.grey += (clampf(full, 0.0, 1.0) + float_of(s.weather == 4) * 0.5 - c.grey) * 0.012
+		if full < 0.35 && s.weather < 2 && (s.tick > c.seeded || c.water < 2.0) { c.rains = false }
+		c.grey += (clampf(full, 0.0, 1.0) + float_of(s.weather == 4) * 0.5 + share(c, c.soot) * 0.6 - c.grey) * 0.012
 		if c.wide < 14.0 || c.x > float(s.w) + c.wide || c.x < 0.0 - c.wide { out = k }
 	}
 	// One leaves the world, another comes in on the side of the wind.
@@ -75,8 +78,79 @@ fn sky_step(s World) {
 		if s.weather >= 2 { x = rndf(s) * float(s.w) }      // they gather over the land
 		_born(s, x, between(s, 0.15, 0.8))
 	}
+	_gather(s)
 	if s.tick & 7 == 0 || len(s.cover) != s.cw { _shades(s) }
 	_warmth(s)
+}
+
+// How much of the water in it is something else, 0 to 1.
+fn share(c Cloud, much float) float { return clampf(much * 3.0 / (c.water + c.wide * 0.4), 0.0, 1.0) }
+
+// What rises into a cloud, or falls through it, goes into it: smoke makes it dark, gases of sulphur, nitrogen
+// and chlorine make it sour, steam feeds it. Great heat eats it. Salt, iodide and dry ice are the seeds that
+// make it rain before its time.
+fn _taste(s World, c Cloud) {
+	for q in 0..5 {
+		x := int(c.x + (rndf(s) - 0.5) * c.wide)
+		y := 2 + rnd(s) % max(3, int(c.y + c.wide * 0.12))
+		if x < 2 || x > s.w - 3 || y > s.h - 4 { continue }
+		i := y * s.w + x
+		at := chunk_of(s, i)
+		if s.fallout[at] > 0.01 {
+			c.hot = min(c.wide, c.hot + s.fallout[at] * 0.4)
+			s.fallout[at] = s.fallout[at] * 0.8
+		}
+		if s.t[i] > 150.0 {
+			c.water = max(0.0, c.water - 0.5)
+			c.wide -= 0.03
+		}
+		id := s.m[i]
+		if id == M_AR { continue }
+		if s.ph[i] == GAS {
+			if id == M_FUMACA || id == M_GAS_VULC {
+				c.soot = min(c.wide, c.soot + 1.0)
+				say(s, "nuvem_fuligem", "A fumaça entrou na nuvem: ela escureceu e vai trazer chuva preta.")
+			}
+			else if id == M_SO2 || id == M_NO2 || id == M_HCL {
+				c.sour = min(c.wide, c.sour + 1.0)
+				say(s, "nuvem_acida", "Gases ácidos se dissolveram na nuvem: a chuva dela vai cair ácida.")
+			}
+			else if id == M_AGUA { c.water += 1.0 }
+			else { continue }
+			clear(s, i)
+		}
+		else if s.ph[i] == POWDER && id != M_AGUA {
+			if id == M_CINZA || id == M_FULIGEM { c.soot = min(c.wide, c.soot + 1.0) }
+			else if id == M_SAL || id == M_IODETO || s.t[i] < -40.0 {
+				if c.water > c.wide * 0.3 {
+					c.rains = true
+					c.seeded = s.tick + 900
+					say(s, "semear", "Os cristais juntaram a água da nuvem em gotas: ela começou a chover.")
+				}
+			}
+			else { continue }
+			clear(s, i)
+		}
+	}
+}
+
+// Drops carry away what the cloud took up.
+fn tainted(s World, x int, i int) {
+	for c in s.clouds {
+		if abs(c.x - float(x)) > c.wide * 0.5 { continue }
+		if s.ph[i] == LIQUID {
+			if rndf(s) < share(c, c.sour) { s.ax[i] = M_VINAGRE } else if rndf(s) < share(c, c.soot) { s.ax[i] = M_FULIGEM }
+		}
+		c.sour = max(0.0, c.sour - share(c, c.sour) * 0.7)
+		c.soot = max(0.0, c.soot - share(c, c.soot) * 0.7)
+		if c.hot > 0.05 {
+			q := min(0.12, c.hot * 0.05)
+			c.hot -= q
+			fallout_at(s, i, q)
+			say(s, "chuva_quente", "Chuva radioativa: a nuvem está devolvendo a poeira que pegou no alto.")
+		}
+		return
+	}
 }
 
 // Vapour high up under it becomes part of it.
@@ -103,6 +177,25 @@ fn _warmth(s World) {
 		if s.t[i] > 60.0 { continue }
 		s.t[i] = s.t[i] + (day * (0.24 - held) + (1.0 - day) * (held - 0.24)) * 1.2
 	}
+}
+
+// The height at which drops leave the lowest cloud over a column.
+fn cloud_base(s World, x int) int {
+	y := 3.0
+	for c in s.clouds { if abs(c.x - float(x)) < c.wide * 0.5 { y = max(y, c.y + c.wide * 0.05) } }
+	return clampi(int(y), 3, s.h / 2)
+}
+
+// Much vapour under an empty piece of sky becomes a new cloud there.
+fn _gather(s World) {
+	if s.weather == 1 || len(s.clouds) >= MOST_CLOUDS { return }
+	cx := rnd(s) % s.cw
+	at := (rnd(s) % max(3, s.ch / 4) + 1) * s.cw + cx
+	if s.hum[at] < 1.7 { return }
+	x := float(cx * 4 + 2)
+	for c in s.clouds { if abs(c.x - x) < c.wide * 0.5 + 20.0 { return } }
+	s.hum[at] -= 1.0
+	append(s.clouds, Cloud{x: x, y: between(s, 0.06, 0.17) * float(s.h), wide: 26.0, water: 1.0, rains: false, seed: rndf(s) * 100.0, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, seeded: 0})
 }
 
 // A place under a cloud that rains, or -1. Heavy ones are met more often.
@@ -132,7 +225,7 @@ fn _day(w int) World {
 test "a cloud throws its shadow on the ground below and nowhere else" {
 	s := _day(480)
 	s.sky = 1
-	append(s.clouds, Cloud{x: 120.0, y: 16.0, wide: 80.0, water: 90.0, rains: false, seed: 1.0, grey: 0.0})
+	append(s.clouds, Cloud{x: 120.0, y: 16.0, wide: 80.0, water: 90.0, rains: false, seed: 1.0, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, seeded: 0})
 	for k in 0..64 {
 		s.tick += 1
 		sky_step(s)
@@ -163,7 +256,7 @@ test "clouds go with the wind and others take their place" {
 test "vapour goes into a cloud, and a full one rains under itself" {
 	s := _day(480)
 	s.sky = 1
-	append(s.clouds, Cloud{x: 200.0, y: 16.0, wide: 60.0, water: 10.0, rains: false, seed: 1.0, grey: 0.0})
+	append(s.clouds, Cloud{x: 200.0, y: 16.0, wide: 60.0, water: 10.0, rains: false, seed: 1.0, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, seeded: 0})
 	assert rain_place(s) == -1
 	for c in 0..s.cw * 10 { s.hum[c] = 3.0 }
 	before := sum(s.hum) + cloud_water(s)
@@ -178,4 +271,63 @@ test "a tank and a small world have no clouds" {
 	s := world_new(192, 96, 3)
 	sky_step(s)
 	assert len(s.clouds) == 0 && len(s.cover) == 0
+}
+
+test "vapour under a blue sky makes a cloud" {
+	s := _day(480)
+	s.sky = 1
+	for c in 0..s.cw * 10 { s.hum[c] = 3.0 }
+	for k in 0..200 { _gather(s) }
+	assert len(s.clouds) > 0
+}
+
+fn _over(water float) World {
+	s := _day(480)
+	s.sky = 1
+	append(s.clouds, Cloud{x: 200.0, y: 24.0, wide: 80.0, water: water, rains: false, seed: 1.0, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, seeded: 0})
+	return s
+}
+
+fn _breathe(s World, id int, ph int, n int) {
+	for k in 0..n {
+		for q in 0..60 {
+			i := (6 + rnd(s) % 24) * s.w + 170 + rnd(s) % 60
+			put(s, i, id, 20.0)
+			s.ph[i] = ph
+		}
+		_taste(s, s.clouds[0])
+	}
+}
+
+test "smoke and sour gases go into a cloud and come down with its rain" {
+	for kind in [M_FUMACA, M_SO2] {
+		s := _over(60.0)
+		_breathe(s, kind, GAS, 120)
+		c := s.clouds[0]
+		n := 0
+		for k in 0..40 {
+			put(s, 80 * s.w + 200, M_AGUA, 10.0)
+			tainted(s, 200, 80 * s.w + 200)
+			if kind == M_SO2 && s.ax[80 * s.w + 200] == M_VINAGRE || kind == M_FUMACA && s.ax[80 * s.w + 200] == M_FULIGEM { n += 1 }
+		}
+		println("kind ${kind}: soot ${c.soot}, sour ${c.sour}, ${n} of 40 drops")
+		assert n > 8
+	}
+}
+
+test "salt seeds a cloud, fire eats it, dust of a reactor comes down again" {
+	s := _over(50.0)
+	_breathe(s, M_SAL, POWDER, 20)
+	assert s.clouds[0].rains
+	h := _over(50.0)
+	for y in 2..34 { for x in 150..250 { h.t[y * h.w + x] = 600.0 } }
+	for k in 0..200 { _taste(h, h.clouds[0]) }
+	assert h.clouds[0].water < 10.0
+	r := _over(50.0)
+	for c in 0..r.cw * 8 { r.fallout[c] = 1.0 }
+	for k in 0..60 { _taste(r, r.clouds[0]) }
+	assert r.clouds[0].hot > 1.0
+	i := 100 * r.w + 200
+	for k in 0..10 { tainted(r, 200, i) }
+	assert r.fallout[chunk_of(r, i)] > 0.2
 }
