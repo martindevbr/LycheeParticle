@@ -91,9 +91,9 @@ test "lilies grow only where their stalk reaches the surface, trees not in water
 }
 
 // What the page has seen when it asks for a frame every other tick.
-fn _seen(key str) []int {
+fn _seen(key str, seed int) []int {
 	out := make([]int, 6)
-	s := scene_make(key, 1)
+	s := scene_make(key, seed)
 	last := make(map[int]bool)
 	for t in 0..int(DAY_TICKS) {
 		sim_step(s)
@@ -114,7 +114,7 @@ fn _seen(key str) []int {
 
 test "in a day the page is told of leaves, petals, seeds and fruit" {
 	sum := make([]int, 6)
-	for n in parallel_map(["fazenda", "floresta", "jardim"], key => _seen(key)) { for q, v in n { sum[q] += v } }
+	for n in parallel_map([0, 1, 2, 3], k => _seen(["fazenda", "floresta", "jardim", "fazenda"][k], 1 + k / 3)) { for q, v in n { sum[q] += v } }
 	println("leaves ${sum[0]} petals ${sum[1]} winged ${sum[2]} tufts ${sum[3]} fruit ${sum[5]}")
 	assert sum[0] > 200 && sum[1] > 40 && sum[2] > 0 && sum[3] > 0 && sum[5] > 5
 }
