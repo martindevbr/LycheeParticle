@@ -176,34 +176,45 @@ fn _reactor(s World) {
 	many(s, "besouro", 4, 100, h - 40, 130, h - 26)
 }
 
+// A bench of brick with the devices on it, one wire above them all; below it a bath that splits salt water, and
+// beside it a lamp that lives on the sun.
 fn _circuit(s World) {
 	w := s.w
 	h := s.h
+	top := h - 90
+	bus := top - 60
 	box(s, M_TIJOLO, 1, h - 16, w - 2, h - 2, 20.0)
-	y := h / 3
-	box(s, M_BATERIA, 24, y - 6, 34, y + 6, 20.0)
-	box(s, M_FIO, 35, y, w - 40, y + 1, 20.0)
-	box(s, M_INTERRUPTOR, 60, y - 1, 66, y + 2, 20.0)
+	box(s, M_TIJOLO, 18, top, w - 60, top + 4, 20.0)
+	for x in [18, 134, 254, w - 66] { box(s, M_TIJOLO, x, top + 5, x + 6, h - 17, 20.0) }
+	box(s, M_BATERIA, 28, top - 14, 44, top - 1, 20.0)
+	box(s, M_FIO, 36, bus, 37, top - 15, 20.0)
+	box(s, M_FIO, 36, bus, w - 69, bus + 1, 20.0)
+	box(s, M_INTERRUPTOR, 60, bus - 1, 66, bus + 2, 20.0)
 	for k in 0..5 {
-		x := 96 + k * 60
-		box(s, M_FIO, x, y + 2, x + 1, y + 40, 20.0)
+		x := 92 + k * 62
 		id := [M_LAMPADA, M_RESISTENCIA, M_VENTILADOR, M_NEON_L, M_RESFRIADOR][k]
-		box(s, id, x - 6, y + 41, x + 7, y + 48, 20.0)
+		box(s, M_FIO, x, bus + 2, x + 1, top - 9, 20.0)
+		if k == 1 { box(s, id, x - 5, top - 8, x + 40, top - 1, 20.0) } else { box(s, id, x - 7, top - 8, x + 8, top - 1, 20.0) }
 	}
-	vessel(s, M_VIDRO, 140, y + 12, 172, y + 40, 0, 0.0, 20.0)
 	// Water that the resistor heats.
-	vessel(s, M_ACO, 144, y + 49, 170, y + 78, M_AGUA, 0.6, 20.0)
+	vessel(s, M_ACO, 164, top - 36, 194, top - 9, M_AGUA, 0.6, 20.0)
+	// The charge goes off at the end of the wire, behind a second switch.
+	box(s, M_INTERRUPTOR, w - 84, bus - 1, w - 78, bus + 2, 20.0)
+	box(s, M_FIO, w - 70, bus + 2, w - 69, top - 3, 20.0)
+	box(s, M_DETONADOR, w - 71, top - 2, w - 68, top - 1, 20.0)
 	// Splitting salt water.
-	box(s, M_BATERIA, 24, h - 70, 32, h - 62, 20.0)
-	box(s, M_FIO, 33, h - 67, 56, h - 66, 20.0)
-	vessel(s, M_VIDRO, 48, h - 62, 104, h - 17, M_AGUA, 0.8, 20.0)
-	for i in 0..s.n { if s.m[i] == M_AGUA && s.ph[i] == LIQUID && i % w < 110 { s.ax[i] = M_SAL } }
-	box(s, M_FIO, 55, h - 66, 56, h - 30, 20.0)
-	box(s, M_SOLAR, w - 120, h - 70, w - 80, h - 67, 20.0)
-	box(s, M_FIO, w - 100, h - 66, w - 99, h - 40, 20.0)
-	box(s, M_LAMPADA, w - 106, h - 40, w - 93, h - 34, 20.0)
-	box(s, M_DETONADOR, w - 36, y, w - 34, y + 1, 20.0)
-	box(s, M_INTERRUPTOR, w - 48, y - 1, w - 42, y + 2, 20.0)
+	box(s, M_BATERIA, 36, h - 30, 50, h - 17, 20.0)
+	box(s, M_FIO, 42, h - 72, 43, h - 31, 20.0)
+	box(s, M_FIO, 42, h - 72, 78, h - 71, 20.0)
+	box(s, M_TIJOLO, 54, h - 70, 58, h - 17, 20.0)      // a post under the wire: it would tip the battery over
+	vessel(s, M_VIDRO, 64, h - 62, 122, h - 17, M_AGUA, 0.8, 20.0)
+	for y in h - 62..h - 17 { for x in 64..122 { if s.m[y * w + x] == M_AGUA { s.ax[y * w + x] = M_SAL } } }
+	box(s, M_FIO, 77, h - 70, 78, h - 26, 20.0)
+	// A lamp of its own for the sun.
+	box(s, M_TIJOLO, w - 38, h - 32, w - 26, h - 17, 20.0)
+	box(s, M_LAMPADA, w - 38, h - 40, w - 26, h - 33, 20.0)
+	box(s, M_FIO, w - 33, h - 96, w - 32, h - 41, 20.0)
+	box(s, M_SOLAR, w - 52, h - 100, w - 13, h - 97, 20.0)
 }
 
 fn _petri(s World) {

@@ -55,3 +55,32 @@ test "an explosion is told to the page and blackens what stands around it" {
 	println("blackened ${x}")
 	assert x > 40
 }
+
+test "corals of a reef stand on level ground" {
+	for seed in 1..4 {
+		s := scene_make("recife", seed)
+		n := 0
+		bad := 0
+		for p in s.plants {
+			if !p.alive || s.flora[p.sp].shape != SH_CORAL { continue }
+			n += 1
+			// Rock or sand, or the colony itself, lies below both sides of its foot.
+			for d in [-3, 3] { if s.ph[(p.y + 3) * s.w + clampi(p.x + d, 1, s.w - 2)] == LIQUID { bad += 1 } }
+		}
+		println("seed ${seed}: ${n} corals, ${bad} feet in open water")
+		assert n > 10 && bad * 12 <= n
+	}
+}
+
+test "nothing of the circuit falls down" {
+	s := scene_make("circuito", 1)
+	was := make([]int, s.n)
+	n := 0
+	for i in 0..s.n { if s.ph[i] == RIGID { was[i] = s.m[i]
+		n += 1 } }
+	for k in 0..200 { sim_step(s) }
+	gone := 0
+	for i in 0..s.n { if was[i] > 0 && (s.ph[i] != RIGID || s.m[i] != was[i]) { gone += 1 } }
+	println("${gone} of ${n} moved")
+	assert gone < 80
+}

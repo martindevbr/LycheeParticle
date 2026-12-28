@@ -85,6 +85,16 @@ fn _plants_at(s World, list str) {
 		x := parse_int(kv[1]) or 0
 		if sp < 0 || x < 3 || x > s.w - 4 { continue }
 		y := _floor(s, x)
+		if s.flora[sp].shape == SH_CORAL && s.m[y * s.w + x] == M_CALCARIO {      // a ledge for it to stand on
+			half := max(3, s.flora[sp].spread * 2 / 3)
+			for q in max(2, x - half)..min(s.w - 2, x + half + 1) { for d in 0..7 - abs(q - x) / 3 {
+				i := (y + d) * s.w + q
+				if y + d < s.h - 3 && s.ph[i] == LIQUID {
+					put(s, i, M_CALCARIO, s.base_temp)
+					paint(s, i, mix_color(0x54484a, 0xa89488, noise2(float(q) / 3.0, float(y + d) / 2.6, 5)))
+				}
+			} }
+		}
 		if s.ph[(y - 1) * s.w + x] == LIQUID { grow_now(s, sp, x, y - 1, 1.0) }
 	}
 }

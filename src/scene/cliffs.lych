@@ -125,23 +125,23 @@ fn cliffs_build(s World, sea int, seed int) []int {
 			y += high
 		}
 	}
-	// plates, two to four over each other
+	// Plates, one or two over each other: thick where they grow out of the wall, thin at the free end.
 	for k in 0..len(ends) / 3 {
 		if rnd(s) % 4 == 0 { continue }
 		tip := clampi(ends[k * 3] + ends[k * 3 + 2] * 9, 2, s.w - 3)
 		over := ends[k * 3 + 1] - 6
 		if over < 2 || !_open(s, tip, over) || !_open(s, clampi(ends[k * 3] + ends[k * 3 + 2] * 2, 2, s.w - 3), over) || !_open(s, tip, over + 12) { continue }      // it needs open water around it
 		color := PLATES[rnd(s) % len(PLATES)]
-		for q in 0..2 + rnd(s) % 3 {
-			y := ends[k * 3 + 1] + q * 6
-			long := 8 + rnd(s) % 9
-			for row in 0..3 { for n in -2..long - row * 3 {
+		for q in 0..1 + rnd(s) % 2 {
+			y := ends[k * 3 + 1] + q * 9
+			long := 11 + rnd(s) % 5 - q * 3
+			for row in 0..5 { for n in -2..long - row * row {
 				px := ends[k * 3] + n * ends[k * 3 + 2]
 				if px < 2 || px > s.w - 3 || y + row > s.h - 4 { continue }
 				i := (y + row) * s.w + px
 				if !_open(s, px, y + row) { continue }
 				put(s, i, M_GRANITO, clampf(s.base_temp, 3.0, 28.0))
-				_smooth(s, i, _shade(color, 1.22 - 0.30 * float(row)))
+				_smooth(s, i, _shade(color, 1.24 - 0.16 * float(row)))
 			} }
 		}
 	}

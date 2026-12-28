@@ -84,6 +84,7 @@ fn land_make(line str, seed int) World {
 	s.season = int(o["season"] or 0.0)
 	s.time = o["time"] or 0.36
 	_relief(s, l)
+	if has(o, "blocks") { _terraces(s, l) }
 	_fill(s, l)
 	if has(o, "cliffs") { l.ground = cliffs_build(s, l.sea, seed) }
 	_settle_soil(s, l)
@@ -167,8 +168,10 @@ fn _sandy(s World, l Land) bool { return l.top == M_AREIA && l.sea < s.h && has(
 // the next such place is. A step of a column or two may slide.
 fn _firm(s World, l Land) []int {
 	far := make([]int, s.w, 99)
-	if !_sandy(s, l) { return far }
+	if !_sandy(s, l) && !has(l.opts, "blocks") { return far }
 	run := 0
+	least := 6
+	if has(l.opts, "blocks") { least = 0 }      // the edge of a step is bare rock
 	for x in 1..s.w {
 		steep := false
 		if x < s.w - 1 { for k in 1..6 {
@@ -177,7 +180,7 @@ fn _firm(s World, l Land) []int {
 		} }
 		if steep { run += 1
 			continue }
-		if run > 6 { for k in x - run..x { far[k] = 0 } }
+		if run > least { for k in x - run..x { far[k] = 0 } }
 		run = 0
 	}
 	for x in 1..s.w { far[x] = min(far[x], far[x - 1] + 1) }
@@ -197,6 +200,7 @@ fn _fill(s World, l Land) {
 		soil := deep + int(noise1(float(x) / 31.0, n + 3) * float(deep) * 0.6)
 		// On a steep slope the rock comes to the light, the sand lies above and below it.
 		if firm[x] == 0 { soil = -5 } else { soil = min(soil, 1 + firm[x]) }
+		if has(o, "blocks") && l.top != l.rock { soil = min(soil, 5) }      // a thin cover on the steps
 		beach := l.top == M_AREIA && l.sea < s.h && g > l.sea - 5
 		for y in g..s.h - 1 {
 			d := y - g
@@ -315,6 +319,31 @@ fn _depth(s World, l Land, x int) int {
 }
 
 // Plants at random places that suit them; the count is for 1000 columns.
+// Under water a steep slope becomes steps of rock: each has a flat top on which corals can stand.
+fn _terraces(s World, l Land) {
+	was := make([]int, s.w)
+	for x in 0..s.w { was[x] = l.ground[x] }
+	x := 8
+	while x < s.w - 8 {
+		if was[x] < l.sea + 4 || abs(was[x + 6] - was[x - 6]) < 7 {
+			x += 1
+			continue
+		}
+		wide := 12 + rnd(s) % 9
+		last := min(s.w - 8, x + wide)
+		at := (was[x] + was[last]) / 2
+		if at < l.sea + 6 { at = l.sea + 6 }
+		for q in x..last { l.ground[q] = at }
+		x = last
+	}
+}
+
+// A colony is as flat below as the place it stands on.
+fn _level(l Land, x int, half int) bool {
+	for q in x - half..x + half + 1 { if q < 1 || q >= len(l.ground) - 1 || abs(l.ground[q] - l.ground[x]) > 1 { return false } }
+	return true
+}
+
 fn _sow(s World, l Land) {
 	taken := make([]int, s.w)
 	for kv in key_counts(l.plants) {
@@ -338,6 +367,11 @@ fn _sow(s World, l Land) {
 			else if depth > 0 { continue }
 			room := 0
 			if f.high > 30 { room = max(4, f.spread / 2) } else if f.high > 9 { room = 3 }
+			if f.shape == SH_CACTUS { room = f.spread + 3 }      // arms of two must not grow together
+			if f.shape == SH_CORAL {
+				if !_level(l, x, 3) { continue }
+				room = max(4, f.spread / 2 + 2)
+			}
 			free := true
 			for q in x - room..x + room + 1 { if q > 0 && q < s.w && taken[q] >= 1 + f.high / 12 { free = false } }
 			if !free || !(_ground_ok(s, f, s.m[g * s.w + x])) { continue }
