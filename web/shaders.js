@@ -68,17 +68,25 @@ float caustic(vec2 p, float t) { return 2.2 * min(textureLod(uNet, p * 0.0137 + 
 ${SURFACE}
 ${BARK}
 float grey, dusk;
-uniform vec4 uCloud[9]; uniform vec2 uCloud2[9]; uniform int uClouds;
-// How thick the clouds are at a place: a heap of round tops on a flat base, its edge eaten by a noise.
-vec2 heaps(vec2 p, float lod) {
-  float best = 0.0, dark = 0.0, all6 = 1e-4; vec2 q = p * vec2(0.0068, 0.0092) + vec2(uTime * 0.00035, 0.0);
-  float big = textureLod(uNet, q, lod).g, fine = textureLod(uNet, q * 3.1 + 0.3, lod + 0.6).g;
+uniform vec4 uCloud[9]; uniform vec4 uCloud2[9]; uniform int uClouds;
+// A cloud is a heap of round billows on a flat base, small ones on the large ones. Each billow is a ball: where the
+// balls lie over each other the nearest gives the direction of the surface, and with it the light. What comes back:
+// the cover, the height above the base; the direction in face6, and what is in the cloud in kind6 (grey, soot, sour).
+vec3 face6, kind6;
+vec2 heaps(vec2 p) {
+  vec2 q = p * vec2(0.0068, 0.0082) + vec2(uTime * 0.00035, 0.0); float big = textureLod(uNet, q, 0.0).g - 0.5, fine = textureLod(uNet, q * 2.7 + 0.3, 0.0).g - 0.5, tiny = textureLod(uNet, q * 6.3 + 0.7, 0.5).g - 0.5;
+  float cover = 0.0, sum = 1e-4, rise = 0.0; face6 = vec3(0.0); kind6 = vec3(0.0);
   for (int k = 0; k < uClouds * uGo; k++) {
-    vec4 b = uCloud[k]; vec2 d = (p - b.xy) / b.zw; if (abs(d.x) > 0.75 || abs(d.y) > 1.1) continue; float s = uCloud2[k].y, body = 0.0;
-    for (int j = 0; j < 5 * uGo; j++) { float f = float(j), u = (f - 2.0) * 0.17, h = fract(s * (3.7 + f * 1.9)), r = 0.17 + 0.13 * h * (1.0 - abs(f - 2.0) * 0.22); vec2 m = vec2((d.x - u - (h - 0.5) * 0.06) / r, (d.y + r * 0.75 * (1.2 - abs(f - 2.0) * 0.3)) / (r * 1.9)); body += exp(-dot(m, m) * 1.5); }
-    float base = 1.0 - smoothstep(0.02, 0.22, d.y + (fine - 0.5) * 0.30), v = body * base * (0.55 + 0.95 * big) - 0.42 + (fine - 0.5) * 0.75; best = max(best, v); v = max(v, 0.0); dark += v * uCloud2[k].x; all6 += v;
+    vec4 b = uCloud[k]; vec2 d = (p - b.xy) / b.z; if (abs(d.x) > 0.66 || d.y > 0.24 || d.y < -0.62) continue; vec4 own = uCloud2[k];
+    d += vec2(big, fine) * 0.085 + vec2(fine, tiny) * 0.050 + vec2(tiny, -tiny) * 0.022; float full = 0.0;
+    for (int j = 0; j < 14 * uGo; j++) {
+      float f = float(j), h1 = fract(own.y * 1.37 + f * 0.618), h2 = fract(own.y * 2.91 + f * 0.755), u = (f + 0.5) / 14.0 * 2.0 - 1.0, bell = 1.0 - u * u, r = (0.070 + 0.085 * bell) * (0.75 + 0.6 * h1);
+      vec2 at6 = vec2(u * 0.40 + (h2 - 0.5) * 0.05, 0.085 - r * 0.72 - bell * h2 * (0.10 + 0.16 * h1)), m = (d - at6) / r; float s = 1.0 - dot(m, m); if (s <= 0.0) continue;
+      float front = sqrt(s) * r + h1 * 0.05, w = exp(front * 42.0); full = max(full, s); face6 += vec3(m, sqrt(s)) * w; sum += w;
+    }
+    float base = 1.0 - smoothstep(0.045, 0.125, d.y + fine * 0.05), here = smoothstep(0.02, 0.42, full + (fine + tiny) * 0.75) * smoothstep(0.0, 0.16, full) * base; if (here > cover) { cover = here; rise = clamp((0.09 - d.y) / 0.34, 0.0, 1.0); kind6 = own.xzw; }
   }
-  return vec2(best, dark / all6);
+  face6 = normalize(face6 / sum + vec3(big * 0.5 + fine * 0.9, fine * 0.5 + tiny * 0.9, 0.15)); return vec2(cover, rise);
 }
 vec3 backdrop(vec2 p, vec2 px) {
   vec2 v = px / uView;
@@ -109,15 +117,14 @@ vec3 backdrop(vec2 p, vec2 px) {
   vec3 lit = mix(mix(vec3(0.17, 0.22, 0.30), vec3(0.94, 0.95, 0.93), day), mix(vec3(0.66, 0.36, 0.42), vec3(1.0, 0.74, 0.58), smoothstep(0.0, 0.35, day)), dusk * 0.75) * (1.0 - grey * 0.42);
   c = mix(c, lit * (0.93 + clamp(sunny, -0.16, 0.12) * 1.0), veil);
   vec2 heap = vec2(0.0); if (uClouds > 0) {
-    vec2 q5 = p, to6 = normalize((day > 0.35 ? mid - orbit : mid + orbit) * uView - px + 0.001); heap = heaps(q5, 0.0);
-    if (heap.x > 0.0) {      // light comes from the sun or the moon: bright where less cloud lies on its way, a silver edge against it
-      float way6 = heaps(q5 + to6 * 5.0, 1.0).x, far6 = heaps(q5 + to6 * 13.0, 2.0).x, above6 = heaps(q5 - vec2(0.0, 7.0), 1.5).x, thick = clamp(heap.x * 1.3, 0.0, 1.0), lit6 = max(exp(-(way6 * 0.9 + far6 * 0.8)), 0.92 * exp(-above6 * 1.5)), near6 = exp(-(day > 0.35 ? d : m) * 4.0), storm = clamp(heap.y, 0.0, 1.4);
-      vec3 bright = mix(vec3(0.22, 0.28, 0.40), mix(vec3(1.10, 1.09, 1.05), vec3(1.15, 0.78, 0.58), dusk * 0.8), day), shade6 = mix(vec3(0.060, 0.085, 0.150), mix(vec3(0.60, 0.69, 0.80), vec3(0.50, 0.40, 0.50), dusk * 0.8), day);
-      vec3 own6 = mix(shade6, bright, lit6 * (1.0 - 0.42 * storm)) * (1.0 - 0.40 * storm * thick); own6 += bright * near6 * (1.0 - smoothstep(0.0, 0.35, heap.x)) * 0.9;
-      heap.x = smoothstep(0.0, 0.16, heap.x) * (0.94 - 0.25 * (1.0 - thick) * (1.0 - storm)); c = mix(c, own6 + uFlash * 0.5 * storm, heap.x); }
+    heap = heaps(p); if (heap.x > 0.004) {      // the side to the sun or the moon is bright, valleys between billows and the base are grey, thin borders shine
+      vec2 to6 = normalize((day > 0.35 ? mid - orbit : mid + orbit) * uView - px + 0.001); float near6 = exp(-(day > 0.35 ? d : m) * 3.4), storm = clamp(kind6.x, 0.0, 1.4), turned = dot(face6, normalize(vec3(to6 * 0.62 + vec2(0.0, -0.55), 0.42))), lit6 = smoothstep(-0.35, 0.95, turned) * mix(0.42, 1.0, smoothstep(0.0, 0.62, heap.y)), hollow6 = 0.80 + 0.20 * face6.z;
+      vec3 bright = mix(vec3(0.23, 0.29, 0.42), mix(vec3(1.13, 1.12, 1.09), vec3(1.20, 0.80, 0.58), dusk * 0.85), day), shade6 = mix(vec3(0.050, 0.070, 0.125), mix(vec3(0.47, 0.57, 0.70), vec3(0.44, 0.33, 0.45), dusk * 0.85), day);
+      vec3 own6 = mix(shade6, bright, lit6 * (1.0 - 0.38 * storm)) * hollow6 * (1.0 - 0.36 * storm * (1.0 - 0.6 * heap.y)); own6 *= mix(vec3(1.0), vec3(0.30, 0.28, 0.27), clamp(kind6.y, 0.0, 1.0) * 0.85) * mix(vec3(1.0), vec3(0.98, 0.86, 0.52), clamp(kind6.z, 0.0, 1.0) * 0.8);
+      own6 += bright * near6 * (1.0 - smoothstep(0.1, 0.8, heap.x)) * 0.8; heap.x *= 0.97; c = mix(c, own6 + uFlash * 0.5 * storm, heap.x); }
     veil = max(veil, heap.x);
   }
-  if (night > 0.02) { float sea = noise(v * k * 90.0) * 0.6 + noise(v * k * 190.0) * 0.4; c = mix(c, vec3(0.90, 0.93, 0.90) * (0.84 + 0.24 * smoothstep(0.35, 0.65, sea)), smoothstep(0.029, 0.026, m) * night * (1.0 - grey) * (1.0 - veil * 0.45)); c += vec3(0.42, 0.55, 0.72) * (exp(-m * 7.0) * 0.30 + exp(-m * 2.2) * 0.12) * night * (1.0 - grey); }
+  if (night > 0.02) { float sea = noise(v * k * 90.0) * 0.6 + noise(v * k * 190.0) * 0.4; c = mix(c, vec3(0.90, 0.93, 0.90) * (0.84 + 0.24 * smoothstep(0.35, 0.65, sea)), smoothstep(0.029, 0.026, m) * night * (1.0 - grey) * (1.0 - max(veil * 0.45, heap.x * 0.96))); c += vec3(0.42, 0.55, 0.72) * (exp(-m * 7.0) * 0.30 + exp(-m * 2.2) * 0.12) * night * (1.0 - grey); }
   c += vec3(1.0, 0.55, 0.25) * dusk * exp(-d * 2.6) * 0.30 * (1.0 - grey);
   // the far land: hills, a middle distance and a near line, each deeper in colour and quicker to pass
   for (int n = 0; n < uGo * 3; n++) {
@@ -336,11 +343,11 @@ void main() {
       body *= 1.0 - 0.34 * clamp(textureLod(uMask, uv - vec2(0.0, 7.0) / uSize, 3.0).b * 1.3 + textureLod(uMask, uv - vec2(0.0, 20.0) / uSize, 4.2).b * 0.8, 0.0, 1.0) * top_ * uDay;
     }
     if (cliff > 0.5) tone = mix(tone, vec3(1.0) * mix(0.42, 1.0, uDay) * mix(vec3(0.74, 0.82, 0.94), vec3(1.04), cast_) * mix(1.0, seen5, 0.55) + lamp, 0.8);
-    vec3 lit3 = body * max(tone, vec3(0.050, 0.054, 0.075));
+    vec3 lit3 = body * max(tone, vec3(0.185, 0.190, 0.235));
     lit3 = mix(lit3, lit3 * 0.80 + sky * (0.55 * clamp(lit, 0.0, 1.0) + 0.10 * tile.g) * (0.35 + 0.65 * uDay), uWet * (1.0 - glass) * (1.0 - smoothstep(0.5, 4.0, under)));      // rain leaves a dark shine
     if (glass > 0.01) {
       float sheen = pow(0.5 + 0.5 * sin((p.x * 0.7 + p.y) * 0.16), 12.0) * 0.10 + clamp(lit, 0.0, 1.0) * 0.2 + 0.10;
-      lit3 = mix(lit3, mix(c, vec3(0.86, 0.95, 0.95) * sky, 0.16) + sheen * sky, glass);
+      lit3 = mix(lit3, mix(c, vec3(0.86, 0.95, 0.95) * sky, 0.16) + sheen * sky, glass * (1.0 - smoothstep(0.35, 0.70, textureLod(uMask, uv, 4.0).r)));      // a crystal deep in the rock has no sky behind it
     }
     if (glass < 0.99) {
       float sunny = direct * cast_ * (0.35 + 0.65 * sun) * bare, edge_ = 1.0 - nrm.z; vec2 out3 = -slope_ / max(length(slope_), 0.001);
