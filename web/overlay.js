@@ -25,7 +25,7 @@ export function makeOverlay(canvas, plants, under_) {
 
   function push(f, time) {
     if (before && (f.w !== now.w || f.h !== now.h)) { animals.clear(); labels = []; now = null; }
-    if (S.scene !== scene) { scene = S.scene; poses.clear(); kept = 0; }      // other animals live there
+    if (S.scene !== scene) { scene = S.scene; poses.clear(); looks.clear(); kept = 0; }      // other animals live there
     before = now; now = f;
     gap = clamp(mix(gap, time - at, 0.2), 8, 120); at = time;
     const i = f.info, next = new Map();
@@ -146,19 +146,19 @@ export function makeOverlay(canvas, plants, under_) {
   let busy = 0;
   const crowd = (cam, W, H) => { let n = 0; for (const a of animals.values()) if (a.size * cam.z > 40 && Math.abs(a.x - cam.x) * cam.z < W / 2 && Math.abs(a.y - cam.y) * cam.z < H / 2) n++; return n < 7 ? n : 9; };
   // Painting an animal is dear: painters do it apart (studio.js). An animal is shown as it was last painted until
-  // its new picture comes; one that has none yet appears with its first. Without painters all of them together get
+  // its new picture comes; one that has none yet borrows the last one of its species, and its own is ordered at once. Without painters all of them together get
   // a few ms for each picture of the page.
   const ENOUGH = 1.6; let spent = 0, turn = 0;
-  const room = () => alone() ? spent < ENOUGH : free();
+  const looks = new Map(), room = a => alone() ? spent < ENOUGH || !shows(a) : free() || !shows(a), shows = a => a.pic || a.desk?.bench;      // looks: a picture of each species
   const timed = f => { const t = performance.now(); f(); spent += performance.now() - t; };
   const lay = p => g.drawImage(p, -0.75, -0.75, 1.5, 1.5);
   // Near animals are painted anew again and again, each on a picture of its own that can be darkened alone.
   function live(a, s, pose, size, shade) {
     const e = Math.min(900, Math.ceil(size * 1.5 / 32) * 32), d = a.desk ||= { bench: null, at: -9, busy: false };
-    if (!d.busy && room() && (d.at < 0 || turn - d.at > 1 + Math.min(4, busy >> 1))) {
+    if (!d.busy && room(a) && (d.at < 0 || turn - d.at > 1 + Math.min(4, busy >> 1))) {
       d.busy = true; d.at = turn; timed(() => order({ s, pose, e, wash: KIN[pose.kin], shade }, p => { d.busy = false; if (!p) return; d.bench?.close?.(); d.bench = p.body; }));
     }
-    if (d.bench) { a.pic = null; lay(d.bench); } else if (a.pic) kept_(a.pic, shade);
+    if (d.bench) { a.pic = null; lay(d.bench); } else borrowed(a, s, shade);
   }
   const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", null, "rgba(120,190,230,.13)", "rgba(255,244,220,.15)"];
   // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
@@ -167,7 +167,7 @@ export function makeOverlay(canvas, plants, under_) {
     const pace = go > 0.55 ? 2 : go > 0.12 ? 1 : 0, e = size > 60 ? 224 : size > 26 ? 128 : 64, steps = e > 128 ? 16 : e > 64 ? 12 : 8, phase = (pose.ph / TAU % 1) * steps | 0, up = pose.fly > 0.5 ? 1 : 0, loose = pose.air > 0.5 ? 1 : 0, fear = e > 64 ? Math.round(pose.fear) : 0, glide = Math.round(pose.glide), bend = e > 128 ? Math.round(pose.bend * 3.4) / 3.4 : e > 64 ? Math.round(pose.bend * 2.4) / 2.4 : 0, kin = SHOAL.has(pose.shape) && e > 64 ? [1, 2, 3, 2, 4][pose.kin] : 2, lamp = pose.shape === "firefly" ? (pose.t * 2.4 / TAU % 1) * 12 | 0 : -1;
     const mode = pose.state === 3 || pose.state === 6 ? 0 : pose.state, key = `${s.key} ${pose.shape} ${mode} ${pace} ${phase} ${e} ${up}${loose}${+pose.wet}${+pose.hang} ${fear}${glide} ${lamp} ${bend} ${kin}`;
     const p = poses.get(key);
-    if (!p && !asked.has(key) && room()) {
+    if (!p && !asked.has(key) && room(a)) {
       asked.add(key); const { px, ...rest } = pose;
       timed(() => order({ s, e, wash: kin === 2 ? null : KIN[kin], apart: true, pose: { ...rest, go: pace / 2, ph: (phase + 0.5) / steps * TAU, t: lamp >= 0 ? (lamp + 0.5) / 12 * TAU / 2.4 : WATER.has(pose.shape) ? phase : 0.9, fly: up, air: loose, fear, glide, bend, px: Math.min(size, e / 1.5) } }, p => {
         asked.delete(key); if (!p) return;
@@ -175,10 +175,11 @@ export function makeOverlay(canvas, plants, under_) {
         poses.set(key, { body: p.body, dark: p.dark, e }); kept += e * e * 1.25;
       }));
     }
-    if (p) { a.pic = p; if (a.desk && !a.desk.busy) { a.desk.bench?.close?.(); a.desk = null; } }
-    if (a.pic) kept_(a.pic, shade); else if (a.desk?.bench) lay(a.desk.bench);
+    if (p) { a.pic = p; looks.set(s.key + pose.shape, p); if (a.desk && !a.desk.busy) { a.desk.bench?.close?.(); a.desk = null; } }
+    if (!a.pic && a.desk?.bench) lay(a.desk.bench); else borrowed(a, s, shade);
   }
-  function kept_(p, shade) {
+  function borrowed(a, s, shade) { const p = a.pic || looks.get(s.key + a.shape); if (p) shaded(p, shade); }
+  function shaded(p, shade) {
     lay(p.body); if (shade <= 0.04) return;
     const whole = g.globalAlpha; g.globalAlpha = shade * whole; lay(p.dark); g.globalAlpha = whole;
   }
