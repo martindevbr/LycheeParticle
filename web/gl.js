@@ -2,6 +2,7 @@
 // paints the window. Two small things are worked out here because a shader cannot: how deep each
 // cell of liquid lies, and where the ground begins in each column (caves are below it).
 import { QUAD, PREP, SCENE } from "./shaders.js";
+import { ownerOf } from "./species.js";
 import { BAKE } from "./bakes.js";
 import { TUBES } from "./bark.js";
 import { FLOATS } from "./trunks.js";
@@ -100,18 +101,18 @@ export function makeRenderer(canvas) {
 
   // The first cell of thick ground from above, without what is narrow (trunks, posts).
   function findGround(pix) {
+    const at = i => ownerOf(i) ? 0 : pix[i * 4 + 3], thick = (x, y) => { let n = 0; for (let k = 0; k < 14 && y + k < h; k++) { const c = at((y + k) * w + x) >> 5; if (c === 1 || c === 2) n++; } return n > 5 || y + 14 > h; }, broad = (x, y) => { let n = 0; for (let k = Math.max(0, x - 10); k <= Math.min(w - 1, x + 10); k++) { const c = at(y * w + k) >> 5; if (c === 1 || c === 2) n++; } return n > 14; }, leafy = (x, y) => { for (let k = 1; k < 26 && y + k < h; k++) if (at((y + k) * w + x) >> 5 === 5) return true; return false; };
     const top = new Float32Array(w), wide = new Float32Array(w), R = 16;
     for (let x = 0; x < w; x++) {
       let run = 0, y = 0;
-      for (; y < h && run < 10; y++) run = pix[(y * w + x) * 4 + 3] >> 5 === 1 ? run + 1 : 0;
+      for (; y < h && run < 10; y++) run = at(y * w + x) >> 5 === 1 ? run + 1 : 0;
       top[x] = run >= 10 ? y - 10 : h;
     }
     // The face of the earth and of ponds as if no gallery opened in it: trunks are left out, shafts and steep
     // pits closed, gentle valleys kept. Air below this line is a hollow, never the sky.
     const face = new Float32Array(w), a = new Float32Array(w), slide = (from, to, r, pick) => { for (let x = 0; x < w; x++) { let v = from[x]; for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) v = pick(v, from[k]); to[x] = v; } };
-    const at = i => pix[i * 4 + 3], broad = (x, y) => { let n = 0; for (let k = Math.max(0, x - 10); k <= Math.min(w - 1, x + 10); k++) { const c = at(y * w + k) >> 5; if (c === 1 || c === 2) n++; } return n > 14; }, leafy = (x, y) => { for (let k = 1; k < 26 && y + k < h; k++) if (at((y + k) * w + x) >> 5 === 5) return true; return false; };
     for (let x = 0; x < w; x++) {      // two loose grains or water, or a solid that is broad there: trees have leaves below
-      let soft = 0, y = 2; for (; y < h; y++) { const v = at(y * w + x), c = v >> 5; soft = v === 33 || c === 2 ? soft + 1 : 0; if (soft === 2 && (c === 2 || !leafy(x, y))) { y--; break; } if (c === 1 && broad(x, y) && !leafy(x, y)) break; }
+      let soft = 0, y = 2; for (; y < h; y++) { const v = at(y * w + x), c = v >> 5; soft = v === 33 || c === 2 ? soft + 1 : 0; if (soft === 2 && thick(x, y - 1) && (c === 2 || !leafy(x, y))) { y--; break; } if (c === 1 && broad(x, y) && thick(x, y) && !leafy(x, y)) break; }
       face[x] = y;
     }
     const row = []; for (let x = 0; x < w; x++) { row.length = 0; for (let k = Math.max(0, x - 10); k <= Math.min(w - 1, x + 10); k++) row.push(face[k]); row.sort((p, q) => p - q); const m = row[row.length >> 1]; a[x] = Math.abs(face[x] - m) > 3 ? m : face[x]; }

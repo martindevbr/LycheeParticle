@@ -236,7 +236,7 @@ void main() {
 
   // trunks and branches
   vec2 sunAt = vec2(-cos((uHour - 0.25) * 6.28318) * 0.9, -0.85);      // towards the sun
-  vec4 wood_ = bark(p, sunAt, sky * (0.62 + 0.38 * sun), lamp); if (wood_.a > 0.0) wood_.a *= 1.0 - smoothstep(0.62, 1.0, soft(uMask, uv, 1.3).r + (noise(p * 1.7) - 0.5) * 0.35);      // the foot goes into the soil without an edge
+  vec4 wood_ = bark(p, sunAt, sky * (0.62 + 0.38 * sun), lamp); if (wood_.a > 0.0) wood_.a *= (1.0 - smoothstep(0.62, 1.0, soft(uMask, uv, 1.3).r + (noise(p * 1.7) - 0.5) * 0.35)) * (1.0 - smoothstep(1.2, 2.8, under + (noise(p * 1.1) - 0.5) * 1.2) * smoothstep(0.40, 0.62, soft(uMask, uv, 2.6).r));      // the foot goes into the soil without an edge, and stays out of the galleries under it
   if (wood_.a > 0.0) c = mix(c, wood_.rgb * mix(vec3(1.0), vec3(0.45, 0.75, 0.85), smoothstep(0.0, 24.0, cubic(uDepth, p).r * 255.0)), wood_.a);
 
   // leaves: many small lit ones over the cells of a crown

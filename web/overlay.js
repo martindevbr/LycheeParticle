@@ -110,19 +110,20 @@ export function makeOverlay(canvas, plants, under_) {
       a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : LONG.has(shape) && a.water ? clear(a) : 0, ease(260)); a.sink = mix(a.sink, a.foot != null ? a.foot - feet * a.size : 0, ease(120)); a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) + (1 - Math.abs(a.face)) * (a.own[1] < 0.5 ? 0.9 : -0.9) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260));
       if (!calm.matches && !still) a.ph = (a.ph + ms / 1000 * TAU * mix(form.slow, form.fast, a.go) * clamp(1.5 - a.size * 0.05, 0.8, 1.4) * (0.88 + a.own[0] * 0.24)) % (TAU * 5);
       if (!seen(x, y, a.size)) continue;
+      const buried = a.size < 3.5 && !a.water && !air && (a.dug || cell(x, y - a.size - 1) === 1 && cell(x, y + a.size + 1) === 1 && cell(x, y - a.size - 4) === 1), near = buried ? clamp((px - 15) / 13, 0, 1) : 1; if (near < 0.02) continue;      // small life inside the earth, and its eggs, is seen only from near
       if (!a.pic && !a.desk && spent > 8) continue;      // first pictures are slow: a few for each frame
       const t = calm.matches ? a.seed : clock + a.seed, lit = light(x, y, a.water), narrow = Math.abs(a.face) < 0.18 ? 0.18 * (a.face < 0 ? -1 : 1) : a.face;
       if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 14) shadow(X(x), Y(y + a.floor), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * 0.5 + 5), 0, 1), ratio);
       const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
-      if (a.dug && px > 10) halo(X(x), Y(y), px, ratio);
+      g.globalAlpha = near; if (a.dug && px > 10) halo(X(x), Y(y), px, ratio);
       const bite = a.state === 1 && a.go < 0.4 && HUNTER.has(shape) ? Math.max(0, Math.sin(t * 5.5)) ** 8 * 0.1 : 0;      // a short lunge at the prey
       const flier = air && (shape === "bird" || shape === "parrot" || shape === "owl"), rests = flier ? glideOf(s.key, a.ph) : 0, sway = flier ? wave(buildOf(s.key).glide, a.ph) : 0, [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); if (a.stuck && !calm.matches) a.turn += Math.sin(t * 23) * 0.09 * Math.max(0, Math.sin(t * 1.7));      // it struggles by fits
       a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt;
       place(x + a.side + (bite + ax) * a.size * a.dir, y + a.sink + (bob + ay + sway) * a.size, px * (stands ? 1 : narrow) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
-      const shade = clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.own[0] * 5 | 0, px };
+      const shade = buried ? 0.34 : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.own[0] * 5 | 0, px };
       if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { a.desk = null; small(a, s, pose, a.go, px * ratio, shade); }
-      a.song = mix(a.song || 0, a.sings ? 1 : 0, ease(300)); if (a.song > 0.03 && px > 12) { place(x + a.side, y + a.sink, px * Math.sign(a.face || 1), px); drawCall(g, shape === "frog", a.song, calm.matches ? 0.6 : t, s.c2, shade, px); }
+      g.globalAlpha = 1; a.song = mix(a.song || 0, a.sings ? 1 : 0, ease(300)); if (a.song > 0.03 && px > 12) { place(x + a.side, y + a.sink, px * Math.sign(a.face || 1), px); drawCall(g, shape === "frog", a.song, calm.matches ? 0.6 : t, s.c2, shade, px); }
       if (a.load && s.shape === "ant" && px > 8) { const c = catalog.materials[a.load]?.color; if (c) { place(x + a.size * 0.52 * a.dir, y + a.sink - a.size * 0.04, px, px); g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 0.13, 0.1, 0.4, 0, 7); g.fill(); g.fillStyle = `rgba(14,34,58,${shade})`; g.fill(); } }
     }
 
@@ -174,7 +175,7 @@ export function makeOverlay(canvas, plants, under_) {
     g.drawImage(p.body, -0.75, -0.75, 1.5, 1.5);
     if (shade > 0.04) {
       if (!p.shade) { kept += p.body.width ** 2 / 4; const c = p.shade = document.createElement("canvas"); c.width = c.height = p.body.width >> 1; const k = c.getContext("2d"); k.drawImage(p.body, 0, 0, c.width, c.width); k.globalCompositeOperation = "source-in"; k.fillStyle = `rgb(${NIGHT})`; k.fillRect(0, 0, c.width, c.width); }
-      g.globalAlpha = shade; g.drawImage(p.shade, -0.75, -0.75, 1.5, 1.5); g.globalAlpha = 1;
+      const whole = g.globalAlpha; g.globalAlpha = shade * whole; g.drawImage(p.shade, -0.75, -0.75, 1.5, 1.5); g.globalAlpha = whole;
     }
   }
   let blot = null, gloom = null;

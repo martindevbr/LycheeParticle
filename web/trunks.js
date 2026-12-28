@@ -96,12 +96,14 @@ export function makeTrunks() {
     };
     for (const o of nodes) if (!o.up) follow(o, null); if (joint) for (const l of lines) if (l.root) { l.root = false; l.trunk = true; l.line.unshift({ ...joint, n: l.line[0].n, r: Math.max(0.5, l.line[0].n / STEP / 2) }); }
     const under = arches.length ? Math.min(...arches.map(a => a[4])) - 1 : 1e9;
+    lines.reverse();      // each trunk before its limbs, which start inside it
     for (const { line, root, trunk } of lines) {
       if (!root && !trunk && line.every(o => o.y > under)) continue;      // the rest of an arch that another plant cuts off
       if (!root && !trunk && line.length < 6) { const a = line[0], b = line[line.length - 1]; if (Math.hypot(b.x - a.x, b.y - a.y) < 4.5 + (a.r || a.n / STEP / 2)) continue; }      // a lump on the side of a thick bough, not a branch
+      const fork = !root && !trunk && line[0].up?.r ? line[0] : null; if (fork) line.unshift({ x: fork.up.x, y: fork.up.y, n: Math.min(fork.n, line[1].n), r: fork.r });      // a limb leaves along the trunk and bends out of it
       let r = line.map(o => Math.max(0.42, o.n / STEP / 2)); r = r.map((v, k) => [r[Math.max(0, k - 1)], v, r[Math.min(r.length - 1, k + 1)]].sort((a, b) => a - b)[1]);
-      if (!root) r[0] = Math.min(line[0].r || 9, r[1] * 1.15); if (root && r.length > 3) r[0] = Math.max(r[1], Math.min(r[0], r[1] * 1.3));
-      for (let k = 1; k < r.length; k++) r[k] = Math.min(r[k], r[k - 1]); for (let t = 0; t < 3; t++) r = r.map((v, k) => k && k < r.length - 1 ? (r[k - 1] + 2 * v + r[k + 1]) / 4 : v);
+      if (!root) r[0] = Math.min(line[0].r || 9, r[1] * 1.15); if (fork) { const own = Math.max(0.42, line[2].n / STEP / 2); r[1] = Math.min(fork.r, own * 1.12); r[0] = r[1] * 0.8; } if (root && r.length > 3) r[0] = Math.max(r[1], Math.min(r[0], r[1] * 1.3));
+      for (let k = fork ? 2 : 1; k < r.length; k++) r[k] = Math.min(r[k], r[k - 1]); for (let t = 0; t < 3; t++) r = r.map((v, k) => k && k < r.length - 1 ? (r[k - 1] + 2 * v + r[k + 1]) / 4 : v);
       let P = line.map(o => [o.x, o.y]); for (let t = 0; t < 4; t++) P = P.map((q, k) => k && k < P.length - 1 ? [(P[k - 1][0] + 2 * q[0] + P[k + 1][0]) / 4, (P[k - 1][1] + 2 * q[1] + P[k + 1][1]) / 4] : q);
       line.forEach((o, k) => { if (!o.r) { o.r = r[k]; o.x = P[k][0]; o.y = P[k][1]; } }); const ends = !root || line.length > 2; if (ends) r[r.length - 1] *= 0.55;
       // The foot ends on the ground at its left and at its right separately, as a slope wants it.
