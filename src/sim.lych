@@ -2,6 +2,7 @@
 import "core/world.lych"
 import "phys/weather.lych"
 import "phys/volcano.lych"
+import "phys/meteor.lych"
 import "phys/heat.lych"
 import "phys/move.lych"
 import "phys/chunks.lych"
@@ -33,6 +34,7 @@ fn sim_step(s World) {
 	if s.eclipse > 0 { s.eclipse -= 1 }
 	weather_step(s)
 	volcano_step(s)
+	meteors_step(s)
 	heat_step(s)
 	move_step(s)
 	fall_step(s)

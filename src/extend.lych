@@ -249,6 +249,10 @@ fn _things(s World, o _Shift) {
 		m.x += dx
 		m.y += dy
 	}
+	for m in s.meteors {
+		m.x += dx
+		m.y += dy
+	}
 	for b in s.bodies {
 		b.x += dx
 		b.y += dy

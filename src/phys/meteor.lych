@@ -1,0 +1,96 @@
+// A stone from the sky: it comes in aslant as a ball of fire that leaves flames and smoke behind, and only where
+// it strikes are there the blast, the crater, the wave and the glowing iron that rains down around.
+import "../core/world.lych"
+import "blast.lych"
+import "fly.lych"
+
+const METEOR_SPEED = 5.0       // cells per tick
+
+// Aimed so that it strikes near column x.
+fn meteor_new(s World, x int) {
+	if len(s.meteors) >= 6 { return }
+	x0 := clampi(x, 6, s.w - 7)
+	y := 6
+	while y < s.h - 4 && s.ph[y * s.w + x0] == GAS { y += 1 }
+	side := 1.0
+	if x0 < s.w / 2 { side = -1.0 }
+	lean := min(0.5, float(x0) * 0.8 / float(y))
+	if side > 0.0 { lean = min(0.5, float(s.w - x0) * 0.8 / float(y)) }
+	n := sqrt(1.0 + lean * lean)
+	append(s.meteors, Meteor{x: float(x0) + side * lean * float(y - 4), y: 4.0, vx: -side * lean / n, vy: 1.0 / n})
+}
+
+fn meteors_step(s World) {
+	if len(s.meteors) == 0 { return }
+	left := make([]Meteor, 0)
+	for m in s.meteors { if !_flies(s, m) { append(left, m) } }
+	s.meteors = left
+}
+
+fn _near(s World, x float, y float) int { return clampi(int(y), 1, s.h - 2) * s.w + clampi(int(x), 1, s.w - 2) }
+
+// One tick of its way; true when it has struck.
+fn _flies(s World, m Meteor) bool {
+	for k in 0..int(METEOR_SPEED) {
+		m.x += m.vx
+		m.y += m.vy
+		x := clampi(int(m.x), 5, s.w - 6)
+		y := clampi(int(m.y), 4, s.h - 5)
+		if s.ph[y * s.w + x] != GAS || y >= s.h - 5 {
+			_strikes(s, x, y, m)
+			return true
+		}
+	}
+	x := clampi(int(m.x), 5, s.w - 6)
+	y := clampi(int(m.y), 4, s.h - 5)
+	for dy in -3..4 { for dx in -3..4 {
+		i := (y + dy) * s.w + x + dx
+		if dx * dx + dy * dy > 10 || s.ph[i] != GAS || i < s.w || i >= s.n - s.w { continue }
+		put(s, i, M_FOGO, 2400.0)
+		s.ax[i] = 8 + rnd(s) % 14
+	} }
+	for q in 0..3 {
+		i := _near(s, m.x - m.vx * (5.0 + float(q)) + between(s, -2.0, 2.0), m.y - m.vy * (5.0 + float(q)))
+		if s.ph[i] == GAS && i > s.w { put(s, i, M_FUMACA, 500.0) }
+	}
+	warm_xy(s, x, y)
+	return false
+}
+
+fn _strikes(s World, x int, y int, m Meteor) {
+	wet := s.ph[y * s.w + x] == LIQUID
+	explode(s, x, y, 130.0)
+	heat_circle(s, x, y, 26, 1500.0, 2600.0)
+	if wet {
+		splash(s, x, y, 6.0, 9)
+		for side in [-1, 1] { push_wave(s, x + side * 14, y, 1.2) }
+	}
+	// What is left of it: drops of glowing iron, most of them thrown on the way it came.
+	for k in 0..70 {
+		i := _near(s, float(x) + between(s, -6.0, 6.0), float(y) + between(s, -7.0, 1.0))
+		if i < s.w || i >= s.n - s.w || s.ph[i] != GAS { continue }
+		put(s, i, 26, 1900.0)
+		throw_cell(s, i, m.vx * 2.0 + between(s, -3.0, 3.0), between(s, -5.0, -1.5))
+	}
+	say(s, "meteoro${s.tick}", "Um meteoro caiu.")
+}
+
+test "a meteor crosses the sky, strikes and leaves nothing hanging" {
+	s := world_new(160, 160, 4)
+	for y in 130..159 { for x in 1..159 { put(s, y * 160 + x, M_AREIA, 20.0) } }
+	fly_ready(s)
+	meteor_new(s, 60)
+	meteors_step(s)
+	assert len(s.meteors) == 1 && s.meteors[0].y < 15.0
+	iron := 0
+	for id in s.m { if id == 26 { iron += 1 } }
+	assert iron == 0
+	for k in 0..60 { meteors_step(s) }
+	assert len(s.meteors) == 0
+	for i, id in s.m { if id == 26 {
+		iron += 1
+		assert i / 160 > 100
+	} }
+	assert iron > 10
+	assert s.m[132 * 160 + 60] != M_AREIA || s.t[132 * 160 + 60] > 500.0
+}

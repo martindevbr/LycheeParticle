@@ -297,6 +297,13 @@ struct Vent {
 	out int          // cells that came out and lie around it
 }
 
+struct Meteor {
+	x float
+	y float
+	vx float         // its way, of length 1
+	vy float
+}
+
 struct World {
 	w int
 	h int
@@ -438,6 +445,7 @@ struct World {
 	well_sum int     // cells of water counted so far (phys/weather.lych)
 	vent Vent        // the crater of a volcano (phys/volcano.lych)
 	rock []int       // columns: the tick up to which the piece that stands on the floor there is known to be landscape (phys/fall.lych)
+	meteors []Meteor // on their way down (phys/meteor.lych)
 }
 
 fn world_new(w int, h int, seed int) World {
