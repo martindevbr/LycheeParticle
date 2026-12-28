@@ -160,10 +160,11 @@ export function makeRenderer(canvas) {
   // How dark the open cells below the natural line are. The light of the sky falls from row to row and spreads a
   // little to the sides, as walls let it: a wide pit stays bright, a shaft or the place under a roof fades softly.
   // It is long work for a large world, so it runs in slices of 2 ms (`digging`), and what is shown stays the last result.
-  let digging = null;
+  let digging = null, classes = new Uint8Array(0);
   function dig(pix, ms) { digging ||= findHollows(pix); const end = performance.now() + ms; while (performance.now() < end) if (digging.next().done) { digging = null; return true; } return false; }
-  function* findHollows(pix) {
-    const wall = i => { const c = pix[i * 4 + 3] >> 5; return c === 1 || c === 6; }, face = line.face, REACH = 2; shade.fill(0);
+  function* findHollows(pix) {      // from a copy: between two slices the picture goes back to the engine
+    if (classes.length !== w * h) classes = new Uint8Array(w * h); for (let i = 0, k = 3; i < classes.length; i++, k += 4) classes[i] = pix[k];
+    const wall = i => { const c = classes[i] >> 5; return c === 1 || c === 6; }, face = line.face, REACH = 2; shade.fill(0);
     let y0 = h; for (let x = 0; x < w; x++) y0 = Math.min(y0, face[x] | 0); y0 = Math.max(1, y0 - 2);
     let above = new Float32Array(w + 4).fill(1), here = new Float32Array(w + 4).fill(1), soft = new Float32Array(w + 4);
     for (let y = y0; y < h; y++) {
@@ -171,7 +172,7 @@ export function makeRenderer(canvas) {
       for (let x = 0; x < w; x++) here[x + REACH] = wall(y * w + x) ? 0 : y < face[x] + 1 ? 1 : (above[x] + above[x + 1] + above[x + 2] + above[x + 3] + above[x + 4]) / 5;
       here[0] = here[1] = here[2]; here[w + 2] = here[w + 3] = here[w + 1];
       for (let t = 0; t < 2; t++) { soft.set(here); for (let x = 0; x < w; x++) if (!wall(y * w + x)) { const a = soft[x + 1], b = soft[x + 2], c = soft[x + 3]; here[x + 2] = ((x && !wall(y * w + x - 1) ? a : b) + 2 * b + (x < w - 1 && !wall(y * w + x + 1) ? c : b)) / 4; } }      // and sideways, between the walls
-      for (let x = 0; x < w; x++) { const i = y * w + x; if (y > face[x] && !wall(i) && pix[i * 4 + 3] >> 5 !== 2) shade[i] = Math.min(1, (1 - here[x + 2]) * 1.25) * 255; }
+      for (let x = 0; x < w; x++) { const i = y * w + x; if (y > face[x] && !wall(i) && classes[i] >> 5 !== 2) shade[i] = Math.min(1, (1 - here[x + 2]) * 1.25) * 255; }
       [above, here] = [here, above];
     }
     // a pocket of any size that no open way joins to the sky is a hollow too, when earth closes it in
@@ -179,8 +180,8 @@ export function makeRenderer(canvas) {
     const spread = function* () { while (n) { if (++turns % 4096 === 0) yield; const i = stack[--n], x = i % w; if (x) go(i - 1); if (x < w - 1) go(i + 1); if (i >= w) go(i - w); if (i + w < w * h) go(i + w); } }; yield* spread();
     for (let s = Math.max(0, y0 - 10) * w; s < w * h; s++) {
       if (s % 8192 === 0) yield;
-      if (open[s] || wall(s)) continue; const from = []; let earth = 0, edge = 0; go(s); while (n) { const i = stack[--n], x = i % w; from.push(i); for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, i - w, i + w]) { if (j < 0 || j >= w * h) continue; if (wall(j)) { edge++; if (pix[j * 4 + 3] === 33 || j / w > face[j % w] - 1) earth++; } else go(j); } }
-      if (earth * 2 >= edge) for (const i of from) if (pix[i * 4 + 3] >> 5 !== 2) shade[i] = 255;
+      if (open[s] || wall(s)) continue; const from = []; let earth = 0, edge = 0; go(s); while (n) { const i = stack[--n], x = i % w; from.push(i); for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, i - w, i + w]) { if (j < 0 || j >= w * h) continue; if (wall(j)) { edge++; if (classes[j] === 33 || j / w > face[j % w] - 1) earth++; } else go(j); } }
+      if (earth * 2 >= edge) for (const i of from) if (classes[i] >> 5 !== 2) shade[i] = 255;
     }
     yield; hollow.fill(0);
     for (let y = Math.max(1, y0 - 10); y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; hollow[i] = wall(i) ? Math.max(shade[i - 1], shade[i + 1], shade[i - w], shade[i + w]) : shade[i]; }      // up to under the edge of the walls
