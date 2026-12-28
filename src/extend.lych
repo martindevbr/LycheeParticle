@@ -293,6 +293,8 @@ fn _things(s World, o _Shift) {
 		l.x += o.dx
 		l.y += o.dy
 	}
+	for c in s.clouds { c.x += dx }
+	s.cover = make([]float, 0)
 	s.pulses = _moved(s.pulses, s, o)
 	s.bolts = make([]int, 0)
 	s.tornado_x += dx

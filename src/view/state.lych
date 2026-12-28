@@ -27,6 +27,12 @@ fn tie_lines(s World) str {
 	return join(xs, ",")
 }
 
+fn _clouds(s World) str {
+	xs := make([]str, 0)
+	for c in s.clouds { append(xs, "[${_r(c.x)},${_r(c.y)},${_r(c.wide)},${_r(c.grey)},${_r(c.seed)}]") }
+	return join(xs, ",")
+}
+
 fn info(s World, stats bool, probe_text str) str {
 	out := make([]str, 0)
 	append(out, "{\"w\":${s.w},\"h\":${s.h},\"tick\":${s.tick},\"time\":${s.time},\"day\":${_r(daylight(s))},\"season\":${s.season},\"weather\":${s.weather},\"wind\":${_r(s.wind)},\"gravity\":${_r(s.gravity)},\"temp\":${_r(s.base_temp)},\"sealed\":${s.sealed},\"clock\":${s.run_time},\"swing\":${_r(s.swing)},\"pace\":${_r(s.pace)}")
@@ -67,7 +73,7 @@ fn info(s World, stats bool, probe_text str) str {
 	xs = make([]str, 0)
 	for l in s.labels { append(xs, "[${l.x},${l.y},${json_quote(l.text)}]") }
 	append(out, ",\"labels\":[${join(xs, ",")}]")
-	append(out, ",\"bolts\":${json_encode(s.bolts)},\"booms\":${json_encode(s.booms)},\"news\":${json_encode(s.news)}")
+	append(out, ",\"bolts\":${json_encode(s.bolts)},\"booms\":${json_encode(s.booms)},\"clouds\":[${_clouds(s)}],\"news\":${json_encode(s.news)}")
 	if len(s.grown) == 2 { append(out, ",\"grown\":${json_encode(s.grown)}") }
 	s.grown = make([]int, 0)
 	s.labels = make([]Label, 0)

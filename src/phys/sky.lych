@@ -1,0 +1,181 @@
+// Clouds: bodies of water in the sky. They take up the vapour that rises to them, go with the wind, throw a
+// shadow on all that lives and lies below, and when they are full they rain until they are light again.
+import "../core/world.lych"
+import "light.lych"
+import "heat.lych"
+
+const MOST_CLOUDS = 9
+const HEAVY = 1.5      // water for each cell of width with which a cloud begins to rain
+
+// Is there an open sky that is wide enough? Tanks, slides and small worlds have none.
+fn has_sky(s World) bool { return !s.sealed && s.w >= 320 && s.gravity > 0.05 && s.sky > 0 }
+
+fn _born(s World, x float, wet float) {
+	wide := between(s, 34.0, 88.0)
+	append(s.clouds, Cloud{x: x, y: between(s, 0.05, 0.17) * float(s.h), wide: wide, water: wide * wet, rains: false, seed: rndf(s) * 100.0, grey: 0.0})
+}
+
+fn sky_first(s World) {
+	s.clouds = make([]Cloud, 0)
+	s.sky = 1
+	n := 1 + s.w / 210
+	if s.base_temp > 31.0 { n = n / 2 + 1 }      // hot dry lands have few
+	for k in 0..n { _born(s, (float(k) + rndf(s)) * float(s.w) / float(n), between(s, 0.2, 0.9)) }
+}
+
+// How much of the sun is held back over a column of chunks, 0 to 0.48 (more would be night for the plants).
+fn _shades(s World) {
+	if len(s.cover) != s.cw { s.cover = make([]float, s.cw) }
+	for cx in 0..s.cw { s.cover[cx] = 0.0 }
+	for c in s.clouds {
+		half := c.wide * 0.5
+		thick := min(0.48, 0.20 + 0.22 * c.water / (c.wide * HEAVY))
+		for cx in clampi(int(c.x - half) / 4, 0, s.cw)..clampi(int(c.x + half) / 4 + 1, 0, s.cw) {
+			d := (float(cx) * 4.0 + 2.0 - c.x) / half
+			s.cover[cx] = max(s.cover[cx], thick * min(1.0, (1.0 - d * d) * 1.8))
+		}
+	}
+}
+
+fn sky_step(s World) {
+	if s.sky == 0 && !s.sealed && s.w >= 320 && s.weather != 1 { sky_first(s) }
+	if !has_sky(s) {
+		if len(s.cover) > 0 { s.cover = make([]float, 0) }
+		return
+	}
+	speed := 0.012 + s.wind * 0.05
+	out := -1
+	for k, c in s.clouds {
+		c.x += speed * (0.8 + c.y / float(s.h))
+		if s.weather == 1 {      // a clear sky dries them up
+			c.water -= 0.05
+			c.wide -= 0.03
+		}
+		if s.weather >= 2 && c.water < c.wide * HEAVY * 1.2 { c.water += 0.25 }
+		if s.weather >= 2 && c.wide < 120.0 { c.wide += 0.04 }      // called for by hand: wet air comes from beyond
+		_drink(s, c)
+		full := c.water / (c.wide * HEAVY)
+		if full > 1.0 { c.rains = true }
+		if full < 0.35 && s.weather < 2 { c.rains = false }
+		c.grey += (clampf(full, 0.0, 1.0) + float_of(s.weather == 4) * 0.5 - c.grey) * 0.012
+		if c.wide < 14.0 || c.x > float(s.w) + c.wide || c.x < 0.0 - c.wide { out = k }
+	}
+	// One leaves the world, another comes in on the side of the wind.
+	if out >= 0 {
+		last := pop(s.clouds)
+		if out < len(s.clouds) { s.clouds[out] = last }
+	}
+	want := 1 + s.w / 210
+	if s.weather >= 2 { want = min(MOST_CLOUDS, 2 + s.w / 100) }
+	often := 500
+	if s.weather >= 2 { often = 40 }
+	if s.weather != 1 && len(s.clouds) < want && rnd(s) % often == 0 {
+		x := -30.0
+		if speed < 0.0 { x = float(s.w) + 30.0 }
+		if s.weather >= 2 { x = rndf(s) * float(s.w) }      // they gather over the land
+		_born(s, x, between(s, 0.15, 0.8))
+	}
+	if s.tick & 7 == 0 || len(s.cover) != s.cw { _shades(s) }
+	_warmth(s)
+}
+
+// Vapour high up under it becomes part of it.
+fn _drink(s World, c Cloud) {
+	if c.water > c.wide * HEAVY * 1.6 { return }
+	cx := int(c.x + (rndf(s) - 0.5) * c.wide) / 4
+	if cx < 0 || cx >= s.cw { return }
+	at := (rnd(s) % max(3, s.ch / 4) + 1) * s.cw + cx
+	if s.hum[at] < 0.3 { return }
+	q := s.hum[at] * 0.25
+	s.hum[at] -= q
+	c.water += q
+}
+
+// By day the sun warms the ground and a cloud keeps it cool; by night it holds the warmth in.
+fn _warmth(s World) {
+	day := daylight(s)
+	for k in 0..s.w / 80 + 1 {
+		x := rnd(s) % (s.w - 4) + 2
+		held := s.cover[x / 4]
+		y := 2
+		while y < s.h - 3 && s.ph[y * s.w + x] == GAS { y += 1 }
+		i := y * s.w + x
+		if s.t[i] > 60.0 { continue }
+		s.t[i] = s.t[i] + (day * (0.24 - held) + (1.0 - day) * (held - 0.24)) * 1.2
+	}
+}
+
+// A place under a cloud that rains, or -1. Heavy ones are met more often.
+fn rain_place(s World) int {
+	if len(s.clouds) == 0 { return -1 }
+	c := s.clouds[rnd(s) % len(s.clouds)]
+	if !c.rains && s.weather < 2 || c.water < 1.0 { return -1 }
+	x := int(c.x + (rndf(s) + rndf(s) - 1.0) * c.wide * 0.42)
+	if x < 2 || x > s.w - 3 { return -1 }
+	c.water -= 1.0
+	return x
+}
+
+fn cloud_water(s World) float {
+	x := 0.0
+	for c in s.clouds { x += c.water }
+	return x
+}
+
+fn _day(w int) World {
+	s := world_new(w, 160, 7)
+	s.time = 0.5
+	for x in 1..w - 1 { for y in 120..158 { put(s, y * w + x, M_TERRA, 20.0) } }
+	return s
+}
+
+test "a cloud throws its shadow on the ground below and nowhere else" {
+	s := _day(480)
+	s.sky = 1
+	append(s.clouds, Cloud{x: 120.0, y: 16.0, wide: 80.0, water: 90.0, rains: false, seed: 1.0, grey: 0.0})
+	for k in 0..64 {
+		s.tick += 1
+		sky_step(s)
+		light_step(s)
+	}
+	row := s.cw * 28
+	assert s.sun[row + 30] < 0.75
+	assert s.sun[row + 95] > 0.9
+}
+
+test "clouds go with the wind and others take their place" {
+	s := _day(480)
+	s.wind = 2.0
+	sky_first(s)
+	x := s.clouds[0].x
+	for k in 0..200 {
+		s.tick += 1
+		sky_step(s)
+	}
+	assert s.clouds[0].x > x + 10.0
+	for k in 0..20000 {
+		s.tick += 1
+		sky_step(s)
+	}
+	assert len(s.clouds) >= 1 && len(s.clouds) <= MOST_CLOUDS
+}
+
+test "vapour goes into a cloud, and a full one rains under itself" {
+	s := _day(480)
+	s.sky = 1
+	append(s.clouds, Cloud{x: 200.0, y: 16.0, wide: 60.0, water: 10.0, rains: false, seed: 1.0, grey: 0.0})
+	assert rain_place(s) == -1
+	for c in 0..s.cw * 10 { s.hum[c] = 3.0 }
+	before := sum(s.hum) + cloud_water(s)
+	for k in 0..400 { _drink(s, s.clouds[0]) }
+	assert abs(sum(s.hum) + cloud_water(s) - before) < 0.1 && s.clouds[0].water > 60.0
+	s.clouds[0].rains = true
+	x := rain_place(s)
+	assert x > 165 && x < 235
+}
+
+test "a tank and a small world have no clouds" {
+	s := world_new(192, 96, 3)
+	sky_step(s)
+	assert len(s.clouds) == 0 && len(s.cover) == 0
+}

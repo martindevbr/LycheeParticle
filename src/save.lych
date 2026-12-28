@@ -64,6 +64,7 @@ struct Save {
 	held ?[]int        // runs: how many cells, held or not
 	late ?[][]int      // tox rad in hundredths
 	more ?[]float      // pace quake eclipse next_id births deaths fissions
+	sky ?[]float       // x y wide water rains seed grey for each cloud
 	home ?[]int        // of a drop: how many microbes of each species belong there
 	poses ?[]float     // turn aim act left for each microbe
 	webs ?[][]float    // x0 y0 x1 y1 kind age hurt owner on off
@@ -96,6 +97,11 @@ fn save_world(s World) str {
 	}
 	b.late = late
 	b.more = [s.pace, float(s.quake), float(s.eclipse), float(s.next_id), float(s.births), float(s.deaths), float(s.fissions)]
+	if s.sky > 0 {
+		xs := make([]float, 0)
+		for c in s.clouds { for v in [c.x, c.y, c.wide, c.water, float_of(c.rains), c.seed, c.grey] { append(xs, v) } }
+		b.sky = xs
+	}
 	if len(s.held) == s.n {
 		runs := make([]int, 0)
 		k := 0
@@ -205,6 +211,13 @@ fn load_world(text str) ?World {
 	_homes(s, b)
 	_bodies(s, b)
 	s.tick = int(clampf(b.set[9], 0.0, 1.0e10))
+	if xs := b.sky {
+		s.sky = 1
+		for k in 0..min(12, len(xs) / 7) {
+			o := k * 7
+			append(s.clouds, Cloud{x: clampf(xs[o], -400.0, float(s.w) + 400.0), y: clampf(xs[o + 1], 0.0, float(s.h)), wide: clampf(xs[o + 2], 10.0, 200.0), water: clampf(xs[o + 3], 0.0, 2000.0), rains: xs[o + 4] > 0.0, seed: clampf(xs[o + 5], 0.0, 100.0), grey: clampf(xs[o + 6], 0.0, 2.0)})
+		}
+	}
 	if m := b.more { if len(m) >= 7 {
 		s.pace = clampf(m[0], 0.1, 4.0)
 		s.quake = int(clampf(m[1], 0.0, 10000.0))

@@ -27,6 +27,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how a kind of animal moves | its line in `src/data/gaits.lych`; the code is in `walk`, `fly`, `swim`, `burrow` and `limbs.lych` of `src/life/` |
 | change boxes, ropes, machines | kinds in `src/data/bodies.lych`, `src/phys/bodies.lych`; contacts and joints in `solid.lych`; drawing in `web/things.js` |
 | change how water levels, leaks through plants | `_calm`, `_vessels`, `through_plants` in `src/phys/move.lych`; ground water in `weather.lych` |
+| change clouds: their water, wind, shadow and rain | `src/phys/sky.lych`; drawn by `heaps()` in `web/shaders.js` |
 | change what falls when it loses its hold | `src/phys/fall.lych`; trees and stalks in `src/life/topple.lych` |
 | change the crater, lava lake and bursts | `src/phys/volcano.lych` |
 | change the meteor | `src/phys/meteor.lych` |

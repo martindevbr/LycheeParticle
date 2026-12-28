@@ -424,6 +424,7 @@ Este arquivo lista o que do mundo real pode ser simulado no LycheeParticle: `[x]
 - [x] Dia e noite com luz solar variando `src/phys/light.lych` `src/phys/weather.lych`
 - [x] Estações mudam a temperatura do ar e as cores das folhas `src/phys/heat.lych` `src/view/render.lych`
 - [x] Nuvens onde o vapor se acumula no alto `src/phys/air.lych` `src/phys/weather.lych`
+- [x] Nuvens com água própria, que andam com o vento, fazem sombra e chovem embaixo de si `src/phys/sky.lych`
 - [x] Chuva quando a nuvem passa do limite, neve no frio `src/phys/weather.lych`
 - [x] Clima forçado: limpo, chuva, neve ou tempestade `src/phys/weather.lych`
 - [x] Vento configurável que empurra ar, pós, líquidos e gases `src/phys/air.lych` `src/phys/move.lych`

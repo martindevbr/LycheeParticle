@@ -352,6 +352,16 @@ struct Hook {
 	rest int         // ticks until the next one dares
 }
 
+struct Cloud {
+	x float          // its middle; y counts from the top
+	y float
+	wide float
+	water float      // in cells of water
+	rains bool
+	seed float       // its own shape
+	grey float       // how dark it is, 0 to 1.4
+}
+
 struct World {
 	w int
 	h int
@@ -511,6 +521,9 @@ struct World {
 	mutants int
 	dread []float    // chunks: how much the animals shun this place, 0 to 1 (life/wits.lych)
 	booms []int      // x, y, power of each explosion since the last picture
+	sky int          // 1 when it has had its first clouds
+	clouds []Cloud
+	cover []float    // columns of chunks: how much of the sun the clouds hold back (phys/sky.lych)
 }
 
 fn world_new(w int, h int, seed int) World {

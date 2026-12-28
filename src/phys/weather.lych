@@ -4,6 +4,7 @@ import "../core/world.lych"
 import "heat.lych"
 import "light.lych"
 import "blast.lych"
+import "sky.lych"
 
 fn weather_step(s World) {
 	if s.run_time {
@@ -11,6 +12,7 @@ fn weather_step(s World) {
 		if s.time >= 1.0 { s.time -= 1.0 }
 	}
 	_evaporate(s)
+	sky_step(s)
 	_clouds(s)
 	if s.spring > 0 {
 		_gauge(s)
@@ -18,7 +20,7 @@ fn weather_step(s World) {
 	}
 	if s.spring > 0 { _run_off(s) }
 	if s.weather >= 2 { _forced(s) }
-	if s.weather == 4 && rnd(s) % 260 == 0 { lightning(s, rnd(s) % s.w, 0) }
+	if s.weather == 4 && rnd(s) % 260 == 0 { lightning(s, _under_cloud(s), 0) }
 	if s.tornado > 0 { _tornado(s) }
 	if s.quake > 0 { _shake(s) }
 }
@@ -102,16 +104,31 @@ fn _well_up(s World) {
 // Rain where a high chunk holds more vapour than cold air can.
 fn _clouds(s World) {
 	if s.weather == 1 { return }
+	if has_sky(s) {
+		for k in 0..s.w / 200 + 1 { if rnd(s) % 5 == 0 {
+			x := rain_place(s)
+			if x > 0 { _drop(s, x, 3 + rnd(s) % 5) }
+		} }
+	}
 	top := max(3, s.ch / 5)
 	for k in 0..s.cw / 24 + 1 {
 		cx := rnd(s) % s.cw
 		cy := rnd(s) % top + 1
 		c := cy * s.cw + cx
-		if s.hum[c] < 1.7 || s.n_gas[c] < 12 { continue }
+		if s.hum[c] < 1.7 + float_of(len(s.clouds) > 0) * 0.8 || s.n_gas[c] < 12 { continue }
 		_drop(s, cx * 4 + rnd(s) % 4, cy * 4 + rnd(s) % 4)
 		s.hum[c] -= 1.0
 		if s.hum[c] > 5.0 && rnd(s) % 900 == 0 { lightning(s, cx * 4, 0) }
 	}
+}
+
+// Rain and lightning come out of the clouds, where there are any.
+fn _under_cloud(s World) int {
+	if len(s.clouds) > 0 {
+		c := s.clouds[rnd(s) % len(s.clouds)]
+		return clampi(int(c.x + (rndf(s) - 0.5) * c.wide * 0.9), 2, s.w - 3)
+	}
+	return rnd(s) % (s.w - 4) + 2
 }
 
 fn _drop(s World, x int, y int) {
@@ -150,7 +167,7 @@ fn _forced(s World) {
 	if s.weather == 4 { often = 4 }
 	for k in 0..s.w / 220 + 1 {
 		if rnd(s) % often != 0 { continue }
-		x := rnd(s) % (s.w - 4) + 2
+		x := _under_cloud(s)
 		i := 3 * s.w + x
 		if s.m[i] != M_AR { continue }
 		put(s, i, M_AGUA, 10.0)
@@ -214,7 +231,7 @@ fn _shake(s World) {
 
 // How much water there is in all forms, in cells.
 fn water_sum(s World) float {
-	x := sum(s.hum)
+	x := sum(s.hum) + cloud_water(s)
 	for i in 0..s.n { if s.m[i] == M_AGUA { x += 1.0 } }
 	return x
 }

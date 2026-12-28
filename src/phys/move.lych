@@ -772,7 +772,8 @@ fn _liquid(s World, i int, x int, y int, g float) {
 }
 
 fn _gas(s World, i int, x int, y int, g float) {
-	if y <= 2 && !s.sealed && s.m[i] != M_AGUA {
+	// The world has no lid: smoke and flames thin out on their way up and are gone before its edge.
+	if y < 20 && !s.sealed && s.m[i] != M_AGUA && (y <= 2 || rnd(s) % (3 + y) == 0) {
 		clear(s, i)
 		return
 	}

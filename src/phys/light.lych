@@ -53,7 +53,13 @@ fn _sunbeams(s World, from int, to int) {
 	k := abs(slope)
 	step := 1
 	if slope < 0.0 { step = -1 }
-	if from == 0 { for x in 0..cw { s.sun[x] = 1.0 } }
+	if from == 0 {
+		held := len(s.cover) == cw
+		for x in 0..cw {
+			s.sun[x] = 1.0
+			if held { s.sun[x] = 1.0 - s.cover[x] }
+		}
+	}
 	for cy in max(1, from)..to {
 		for cx in 0..cw {
 			c := cy * cw + cx
