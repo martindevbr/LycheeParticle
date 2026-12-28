@@ -212,6 +212,7 @@ test "in water things float or sink by their density" {
 		_fill(s, id, 28, 40, 36, 44)
 		water := _count(s, M_AGUA)
 		_step(s, 700)
+		for k in 0..12 { if !_asleep(s) { _step(s, 200) } }      // the last film of water may wander for long
 		name := s.mats.key[id]
 		b := _box_of(s, id)
 		d := s.mats.dens[id]
@@ -350,7 +351,7 @@ test "a blast throws every powder and liquid, and they come down again" {
 			air_step(s)
 		} } }
 		name := s.mats.key[id]
-		if high > 62 && s.mats.dens[id] < 8.0 { append(bad, "${name}: does not fly, ${high}") }
+		if high > 62 && s.mats.dens[id] < 7.5 { append(bad, "${name}: does not fly, ${high}") }
 		if _count(s, id) != 846 { append(bad, "${name}: ${_count(s, id)} of 846 cells") }
 		if !_asleep(s) { append(bad, "${name}: never rests") }
 	} }

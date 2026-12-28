@@ -4,6 +4,11 @@
 // cells; they are drawn (view/render.lych) and rock what floats, the water itself does not move.
 import "../core/world.lych"
 
+// The pull of the earth for all that falls: 0.18 cells per tick², 648 cells/s², when a cell is some 15 mm wide.
+// Cells and pieces count in 1/256 cell: PULL times the gravity (9.8) for each tick. Bodies: WEIGHT in bodies.lych.
+const PULL = 4.7
+const ARC = 1.4              // throws are given for a weaker pull: so much faster they reach as high as before
+
 const WAVE_LONG = 500        // ticks for which waves run on after the last blow
 
 fn fly_ready(s World) {
@@ -22,8 +27,8 @@ fn fly_ready(s World) {
 fn throw_cell(s World, i int, vx float, vy float) bool {
 	if s.ph[i] != POWDER && s.ph[i] != LIQUID { return false }
 	if s.ph[i - s.w] != GAS && s.ph[i - 1] != GAS && s.ph[i + 1] != GAS { return false }
-	s.vel[i] = int(clampf(vy, -7.0, 6.0) * 256.0)
-	s.veh[i] = int(clampf(vx, -6.0, 6.0) * 256.0)
+	s.vel[i] = int(clampf(vy * ARC, -10.0, 9.0) * 256.0)
+	s.veh[i] = int(clampf(vx * ARC, -9.0, 9.0) * 256.0)
 	s.mv[i] = s.tick
 	wake(s, i)
 	return true
@@ -42,7 +47,7 @@ fn whole_steps(s World, v int) int {
 // One tick of the arc. Gives the speed with which it struck something, 0 while it is under way.
 fn fly_cell(s World, i int, x int, y int, g float) int {
 	w := s.w
-	v := s.vel[i] + int(g * 2.6)
+	v := s.vel[i] + int(g * PULL)
 	h := s.veh[i] * 63 / 64
 	if s.mats.dens[s.m[i]] < 0.9 {
 		h = h * 14 / 16

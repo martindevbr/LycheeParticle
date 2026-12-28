@@ -1,0 +1,214 @@
+// Everything has its weight: it falls by v = g t, strikes with its energy, goes down slopes, and what
+// is heavier than the water does not hang in it.
+import "../src/sim.lych"
+import "../src/commands.lych"
+import "../src/core/world.lych"
+import "../src/phys/bodies.lych"
+import "../src/phys/fall.lych"
+
+// Air over a floor of the material that nothing moves; the floor begins at row 200.
+fn _ground(floor int) World {
+	s := sim_new(320, 240, 5)
+	s.life_on = false
+	for y in 200..239 { for x in 1..319 { put(s, y * 320 + x, floor, 20.0) } }
+	hold_all(s)
+	return s
+}
+
+fn _run(s World, n int) { for k in 0..n { sim_step(s) } }
+
+fn _cells(s World, id int) int {
+	n := 0
+	for m in s.m { if m == id { n += 1 } }
+	return n
+}
+
+// Ticks until a body has fallen 100 cells.
+fn _drop(kind int) int {
+	s := _ground(M_BASALTO)
+	body_new(s, kind, 160.0, 50.0)
+	for t in 1..600 {
+		sim_step(s)
+		if s.bodies[0].y >= 150.0 { return t }
+	}
+	return 600
+}
+
+// Ticks until the lowest cell of a lump has fallen 100 cells.
+fn _drop_cells(id int) int {
+	s := _ground(M_BASALTO)
+	for x in 150..154 { put(s, 50 * 320 + x, id, 20.0) }
+	for t in 1..900 {
+		sim_step(s)
+		for y in 150..200 { for x in 100..210 { if s.m[y * 320 + x] == id { return t } } }
+	}
+	return 900
+}
+
+test "all that is dense falls 100 cells by v = g t, light things later" {
+	due := sqrt(2.0 * 100.0 / WEIGHT)
+	for kind in [1, 3, 4] {
+		t := float(_drop(kind))
+		println("${body_name(kind)}: ${t} ticks, due ${due}")
+		assert abs(t - due) < due * 0.15
+	}
+	for key in ["areia", "agua", "granito"] {
+		q := sim_new(64, 48, 1)
+		t := float(_drop_cells(q.mats.by_key[key]))
+		println("${key}: ${t} ticks")
+		assert abs(t - due) < due * 0.18
+	}
+	assert _drop(6) > _drop(1) + 3      // a beach ball
+	assert _drop(5) > 300               // the balloon does not come down
+	assert _drop_cells(M_CINZA) > 60    // ash
+}
+
+test "a crater is deeper the higher the ball fell from, and no grain is lost" {
+	was := 0.0
+	for high in [15, 60, 140] {
+		s := _ground(M_BASALTO)
+		for y in 160..200 { for x in 1..319 { put(s, y * 320 + x, M_AREIA, 20.0) } }
+		n := _cells(s, M_AREIA)
+		body_new(s, 1, 160.0, float(156 - high))
+		_run(s, 500)
+		deep := s.bodies[0].y + 4.0 - 160.0
+		rim := 0
+		for y in 100..160 { for x in 1..319 { if s.m[y * 320 + x] == M_AREIA { rim += 1 } } }
+		println("from ${high}: ${deep} deep, ${rim} grains above the old ground")
+		assert deep > was + 1.0 && rim > 4
+		assert _cells(s, M_AREIA) == n
+		was = deep
+	}
+}
+
+test "a stone that falls into sand digs itself in" {
+	s := _ground(M_BASALTO)
+	for y in 160..200 { for x in 1..319 { put(s, y * 320 + x, M_AREIA, 20.0) } }
+	for y in 20..28 { for x in 156..164 { put(s, y * 320 + x, M_GRANITO, 20.0) } }
+	n := _cells(s, M_AREIA)
+	_run(s, 500)
+	low := 0
+	for y in 0..200 { for x in 100..220 { if s.m[y * 320 + x] == M_GRANITO { low = y } } }
+	println("stone down to row ${low}")
+	assert low >= 162 && _cells(s, M_AREIA) == n
+}
+
+// Cells of a plate of the material that a ball leaves in one piece.
+fn _plate(id int, kind int, high float) int {
+	s := _ground(M_BASALTO)
+	for y in 160..162 { for x in 120..200 { put(s, y * 320 + x, id, 20.0) } }
+	hold_all(s)
+	body_new(s, kind, 160.0, 160.0 - high)
+	_run(s, 200)
+	n := 0
+	for i, m in s.m { if m == id && s.ph[i] == RIGID { n += 1 } }
+	return n
+}
+
+test "a hard blow breaks glass and ice, a gentle touch breaks nothing" {
+	q := sim_new(64, 48, 1)
+	for key in ["vidro", "gelo_seco", "madeira", "aco"] {
+		id := q.mats.by_key[key] or 0
+		if id == 0 || phase_at(q.mats, id, 20.0) != RIGID { continue }
+		println("${key}: soft ${_plate(id, 1, 6.0)}, hard ${_plate(id, 1, 110.0)}, cork ${_plate(id, 0, 110.0)} of 160")
+	}
+	assert _plate(M_VIDRO, 1, 6.0) == 160
+	assert _plate(M_VIDRO, 1, 110.0) < 156
+	assert _plate(M_ACO, 1, 110.0) == 160
+}
+
+// A slope of cells that falls to the right wall; how far a body gets down it, sideways.
+fn _down(id int, deg float, kind int, ticks int) float {
+	s := _ground(M_BASALTO)
+	slope := tan(deg * 3.14159 / 180.0)
+	for x in 1..300 { for y in max(20, 199 - int(float(300 - x) * slope))..200 {
+		put(s, y * 320 + x, id, 20.0)
+		if id == M_TERRA { s.ax[y * 320 + x] = 40 }
+	} }
+	hold_all(s)
+	x0 := 300.0 - min(200.0, 150.0 / slope)
+	body_new(s, kind, x0, 199.0 - (300.0 - x0) * slope - 9.0)
+	_run(s, ticks)
+	return s.bodies[0].x - x0
+}
+
+test "balls roll down gentle slopes, a box holds at 10 degrees and slides at 45" {
+	for id in [M_BASALTO, M_TERRA] {
+		for deg in [10.0, 15.0] {
+			go := _down(id, deg, 1, 200)
+			println("steel on ${deg}: ${go}")
+			assert go > 60.0
+		}
+		assert abs(_down(id, 10.0, 7, 300)) < 6.0
+		assert _down(id, 45.0, 7, 150) > 60.0
+	}
+	assert _down(M_BASALTO, 5.0, 1, 200) > 40.0
+	assert abs(_down(M_BASALTO, 0.01, 1, 300)) < 1.0
+}
+
+test "painted balls of powder do not hang in a lake" {
+	for key in ["terra", "areia", "humus", "cascalho", "organico", "argila"] {
+		a := app_new()
+		a.s = sim_new(320, 160, 7)
+		s := a.s
+		s.life_on = false
+		for y in 130..159 { for x in 1..319 { put(s, y * 320 + x, M_BASALTO, 20.0) } }
+		for y in 50..130 { for x in 1..319 { put(s, y * 320 + x, M_AGUA, 20.0) } }
+		hold_all(s)
+		id := s.mats.by_key[key]
+		command(a, "paint ${key} - 0 12 160 80 160 80")
+		_run(s, 700)
+		hang := 0
+		for i in 320..s.n - 640 { if s.m[i] == id && s.ph[i] == POWDER && s.ph[i + 320] >= LIQUID && s.ph[i + 320] != RIGID && s.ph[i + 640] >= LIQUID && s.ph[i + 640] != RIGID { hang += 1 } }
+		println("${key}: ${hang} hang")
+		assert hang < 6
+	}
+}
+
+test "water on both sides of a heap finds one level: sand soon, earth slowly, clay hardly" {
+	left := make([]int, 0)
+	for id in [M_CASCALHO, M_AREIA, M_TERRA, M_ARGILA] {
+		s := sim_new(256, 128, 7)
+		s.life_on = false
+		for x in 1..255 { for y in 100..127 { put(s, y * 256 + x, M_BASALTO, 20.0) } }
+		for y in 20..100 { for x in 1..255 {
+			if y >= 50 && abs(x - 128) < y - 44 { put(s, y * 256 + x, id, 20.0) }
+			else if x < 128 && y >= 80 || x > 128 && y >= 58 { put(s, y * 256 + x, M_AGUA, 20.0) }
+		} }
+		_run(s, 4000)
+		lv := [0, 0]
+		for q, x in [8, 247] { for y in 1..100 { if s.ph[y * 256 + x] == LIQUID && s.ph[(y + 1) * 256 + x] == LIQUID { lv[q] = y
+			break } } }
+		println("${s.mats.key[id]}: rows ${lv[0]} and ${lv[1]}, they began at 80 and 58")
+		append(left, lv[0] - lv[1])
+	}
+	assert left[0] < 7 && left[1] < 8
+	assert left[2] < 18 && left[2] > left[1]
+	assert left[3] > 18
+}
+
+test "in water the denser lies lower" {
+	s := _ground(M_BASALTO)
+	for y in 80..200 { for x in 1..319 { put(s, y * 320 + x, M_AGUA, 20.0) } }
+	for q, kind in [1, 3, 0] { body_new(s, kind, 60.0 + 90.0 * float(q), 120.0) }
+	_run(s, 600)
+	assert s.bodies[0].y > 190.0
+	assert s.bodies[1].y < 86.0 && s.bodies[2].y < s.bodies[1].y      // cork floats higher than wood
+}
+
+test "cold light and heavy water go in among the water" {
+	for key in ["brilho_azul", "agua_pesada"] {
+		a := app_new()
+		a.s = sim_new(160, 96, 7)
+		s := a.s
+		s.life_on = false
+		for x in 1..159 { for y in 40..95 { put(s, y * 160 + x, M_AGUA, 20.0) } }
+		command(a, "paint ${key} - 0 5 80 55 80 55")
+		id := s.mats.by_key[key]
+		_run(s, 600)
+		core := 0
+		for i in 160..s.n - 160 { if s.m[i] == id && s.m[i - 1] == id && s.m[i + 1] == id && s.m[i - 160] == id && s.m[i + 160] == id { core += 1 } }
+		println("${key}: ${core} cells inside a lump")
+		assert core < 8
+	}
+}

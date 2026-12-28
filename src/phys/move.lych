@@ -451,21 +451,26 @@ fn _sift(s World, i int, x int, y int) bool {
 	return false
 }
 
+// The last speed of a grain or a drop in the air, in 1/256 cell per tick: it grows with the root of its density.
+fn _last_speed(s World, i int) int {
+	if s.ph[i] == LIQUID { return 1900 }
+	return clampi(int(1650.0 * sqrt(s.mats.dens[s.m[i]])), 500, 3000)
+}
+
 // Down through gas, faster and faster. 256 is one cell per tick.
 fn _fall(s World, i int, x int, y int, g float) {
-	v := min(256, int(g * 60.0))
+	v := min(160, int(g * 60.0))
+	if s.mats.dens[s.m[i]] < 0.8 { v = min(256, int(g * 60.0)) }
 	if s.mv[i] == s.tick - 1 { v = max(v, s.vel[i]) }
-	v += int(g * 2.6)
-	most := 1500
-	if s.ph[i] == LIQUID { most = 1100 }
-	else if s.mats.dens[s.m[i]] < 1.2 { most = 700 }
+	v += int(g * PULL)
+	most := _last_speed(s, i)
 	if v > most { v = most }
 	n := v >> 8
 	if rnd(s) & 255 < v & 255 { n += 1 }
 	j := i
 	for k in 0..n { if s.ph[j + s.w] == GAS { j += s.w } else {
 		_land(s, i, v)
-		if v > 460 && s.ph[j + s.w] == LIQUID { _plop(s, j + s.w, i, v) }
+		if v > 640 && s.ph[j + s.w] == LIQUID { _plop(s, j + s.w, i, v) }
 		break
 	} }
 	if j != i { _go(s, i, j, x, y) } else {
@@ -499,7 +504,7 @@ fn _plop(s World, at int, i int, v int) {
 // What cannot stand a blow goes off: nitroglycerine.
 fn _land(s World, i int, v int) {
 	id := s.m[i]
-	if v > 640 && s.mats.boom[id] > 20.0 && s.mats.ign[id] < 60.0 {
+	if v > 900 && s.mats.boom[id] > 20.0 && s.mats.ign[id] < 60.0 {
 		s.t[i] = max(s.t[i], s.mats.ign[id] + 60.0)
 		warm_xy(s, i % s.w, i / s.w)
 	}
@@ -671,6 +676,98 @@ fn _in_wall(s World, i int, side int) bool {
 	return true
 }
 
+// Running water takes a grain of the bed with it, one cell on; it lies down where the stream is slow. The deeper
+// the water, the less of its pull reaches the bed.
+fn _scour(s World, i int, side int) {
+	d := i + s.w
+	for k in 0..4 {
+		if d >= s.n - s.w { return }
+		if s.ph[d] != LIQUID { break }
+		d += s.w
+	}
+	o := d - s.w + side
+	if !_carries(s, d) || s.ph[o] != LIQUID && s.ph[o] != GAS { return }
+	swap_cells(s, d, o)
+	wake(s, d)
+	wake(s, o)
+}
+
+// Sand, silt, earth and ash go, but none that roots or grass hold.
+fn _carries(s World, d int) bool {
+	if s.ph[d] != POWDER { return false }
+	id := s.m[d]
+	if !is_sandy(id) && id != M_TERRA && id != M_HUMUS && id != M_ARGILA && id != M_CINZA { return false }
+	for o in [d - 1, d + 1, d + s.w, d - s.w] { if s.ph[o] == RIGID { return false } }
+	return true
+}
+
+// What mixes with water and stays itself goes in among it, until no lump is left.
+fn _mingles(s World, i int) bool {
+	id := s.m[i]
+	same := 0
+	for o in [i - s.w, i - 1, i + 1, i + s.w] { if s.m[o] == id { same += 1 } }
+	if same < 2 && s.ph[i - s.w] != GAS { return false }
+	j := near4(s, i, rnd(s))
+	if s.ph[j] != LIQUID || s.m[j] != M_AGUA { return false }
+	swap_cells(s, i, j)
+	s.mv[i] = s.tick
+	s.mv[j] = s.tick
+	wake(s, j)
+	wake(s, i)
+	return true
+}
+
+const HEAP = 72              // so far water finds its way through a heap
+
+// How well water seeps through a heap of it: gravel at once, sand soon, earth slowly, clay almost not.
+fn _seeps(s World, i int) float {
+	if s.ph[i] != POWDER { return 0.0 }
+	id := s.m[i]
+	if id == M_CASCALHO || id == M_CARVAO { return 3.0 }
+	if is_sandy(id) { return 1.0 }
+	if id == M_TERRA || id == M_HUMUS || id == M_ORGANICO || id == M_CINZA || id == M_SERRAGEM { return 0.2 }
+	if id == M_ARGILA { return 0.004 }
+	return 0.0
+}
+
+// Water on both sides of a heap stands level in the end. The cell at the foot of the bank goes through to the other
+// side, the sooner the more its water stands higher and the shorter the way is (the law of Darcy). Only between two waters: what lies dry behind a bank stays dry.
+fn _through_heap(s World, i int, x int, y int) bool {
+	w := s.w
+	for q in 0..2 {
+		side := q * 2 - 1
+		if _seeps(s, i + side) == 0.0 { continue }
+		j := i + side
+		way := 0.0
+		for k in 0..HEAP {
+			v := _seeps(s, j)
+			if v == 0.0 { break }
+			way += 1.0 / v
+			j += side
+		}
+		if s.ph[j] != GAS { continue }
+		low := j
+		while low < s.n - w && s.ph[low] == GAS { low += w }
+		// Down the far bank to the water at its foot.
+		for k in 0..HEAP {
+			if s.ph[low] != POWDER { break }
+			o := low + side
+			if s.ph[o] == RIGID || s.ph[o] == POWDER && _seeps(s, o) == 0.0 { break }
+			while o < s.n - w && s.ph[o] == GAS { o += w }
+			low = o
+		}
+		while low > w && s.ph[low] == LIQUID && s.ph[low - w] == LIQUID { low -= w }
+		if s.ph[low] != LIQUID || s.m[low] != s.m[i] || s.ph[low - w] != GAS { continue }
+		high := low / w - y
+		if high < 2 { continue }
+		wake(s, i)
+		if rndf(s) > float(high) / way * 2.0 { continue }
+		_go(s, i, low - w, x, y)
+		return true
+	}
+	return false
+}
+
 fn _liquid(s World, i int, x int, y int, g float) {
 	w := s.w
 	if _blown(s, i, x, y, 0.35) { return }
@@ -688,6 +785,8 @@ fn _liquid(s World, i int, x int, y int, g float) {
 	if through_plants(s, i, x, y) { return }
 	if s.ph[d] == POWDER && thick < 3 && _percolate(s, i, x, y) { return }
 	if _behind(s, i, d, x, y) { return }
+	if (s.m[i] == M_BRILHO_AZUL || s.m[i] == M_AGUA_PESADA) && _mingles(s, i) { return }
+	if s.ph[i - w] == GAS && s.ph[d] <= LIQUID && _through_heap(s, i, x, y) { return }
 	if s.ph[i - w] == GAS && thick < 6 && s.ph[d] == LIQUID && _slump(s, i, x, y, thick) { return }
 	if s.ph[d] == LIQUID && s.m[d] != s.m[i] && _sinks(s, i, d) && rnd(s) % 3 != 0 {
 		_go(s, i, d, x, y)
@@ -732,6 +831,7 @@ fn _liquid(s World, i int, x int, y int, g float) {
 		}
 		if j != i && thick < 6 && s.ph[i - w] == LIQUID && rnd(s) % 5 != 0 && _in_wall(s, i, side) { continue }      // see _slump
 		if lower || (j != i && s.ph[i - w] != GAS) {
+			if thick == 0 && s.ph[i - side] == LIQUID && rnd(s) % 50 == 0 { _scour(s, i, side) }      // a stream, not a lone drop
 			_go(s, i, step, x, y)
 			return
 		}
@@ -1029,4 +1129,30 @@ test "a small bubble under a roof is taken up by the water, a large pocket stays
 		assert water == 0
 		if wide == 2 { assert left == 0 } else { assert left > 60 }
 	}
+}
+
+test "a stream wears down loose ground and roots hold it" {
+	moved := [0, 0]
+	for held in 0..2 {
+		s := world_new(96, 48, 5)
+		for x in 1..95 { for y in 20 + x / 8..46 { put(s, y * 96 + x, M_AREIA, 20.0) } }
+		if held == 1 { for x in 1..95 { for y in 20 + x / 8..46 { if y % 2 == 0 { put(s, y * 96 + x, M_RAIZ, 20.0)
+			s.ph[y * 96 + x] = RIGID } } } }
+		for i in 0..s.n { s.v[i] = i }
+		first := make([]int, s.n)
+		for x in 1..95 { for y in 1..46 { i := y * 96 + x
+			if s.m[i] == M_AREIA { first[i] = 1 } } }
+		for k in 0..2500 {
+			s.tick += 1
+			if k % 2 == 0 { for x in 2..8 { for y in 14..18 { i := y * 96 + x
+				if s.ph[i] == GAS { put(s, i, M_AGUA, 20.0) } } } }
+			for y in 8..46 { i := y * 96 + 93
+				if s.ph[i] == LIQUID { put(s, i, M_AR, 20.0) } }
+			move_step(s)
+		}
+		for x in 1..95 { for y in 1..46 { i := y * 96 + x
+			if s.m[i] == M_AREIA && first[i] == 0 { moved[held] += 1 } } }
+	}
+	print("sand moved: loose ${moved[0]}, held ${moved[1]}")
+	assert moved[0] > 4 && moved[1] < moved[0]
 }

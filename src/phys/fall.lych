@@ -432,7 +432,7 @@ fn _drop_loaded(s World, p Piece, now int, load []int) {
 	all := make([]int, 0)
 	for c in p.cells { append(all, c) }
 	for c in load { append(all, c) }
-	v := min(1536, p.v + max(1, int(s.gravity * 2.6)))
+	v := min(3300, p.v + max(1, int(s.gravity * PULL)))
 	steps := _steps(s, v)
 	room := steps
 	for c in all {
@@ -515,9 +515,9 @@ fn _steps(s World, v int) int {
 }
 
 fn _drop(s World, p Piece, now int) {
-	most := 1536
+	most := 3300
 	if p.mass < float(len(p.cells)) * 0.4 { most = 500 }        // wool and foam feel the air
-	v := min(most, p.v + max(1, int(s.gravity * 2.6)))
+	v := min(most, p.v + max(1, int(s.gravity * PULL)))
 	n := _steps(s, v)
 	room := _room(s, p, now, n, s.w)
 	if room > 0 { _shift(s, p, now, room * s.w) }
@@ -577,9 +577,9 @@ fn _shift(s World, p Piece, now int, by int) {
 
 // The landing: the blow grows with the square of the speed.
 fn _hit(s World, p Piece, now int, v int) {
-	if v < 300 { return }
+	if v < 420 { return }
 	speed := float(v) / 256.0
-	blow := speed * speed
+	blow := speed * speed * 0.5      // as high as it fell from
 	soft := true
 	touch := 0
 	for c in p.cells {
@@ -590,7 +590,10 @@ fn _hit(s World, p Piece, now int, v int) {
 		soft = false
 	}
 	if touch == 0 { return }
-	if soft { blow = blow * 0.4 }
+	if soft {
+		blow = blow * 0.4
+		_crater(s, p, now, speed)
+	}
 	// What it lands on.
 	force := blow * p.mass / float(touch)
 	for c in p.cells {
@@ -599,10 +602,47 @@ fn _hit(s World, p Piece, now int, v int) {
 	}
 	for c in p.cells {
 		id := s.m[c]
-		if s.mats.boom[id] > 20.0 && s.mats.ign[id] < 60.0 && v > 640 { s.t[c] = max(s.t[c], s.mats.ign[id] + 60.0) }
+		if s.mats.boom[id] > 20.0 && s.mats.ign[id] < 60.0 && v > 900 { s.t[c] = max(s.t[c], s.mats.ign[id] + 60.0) }
 		if !s.mats.brit[id] { continue }
 		over := blow * _weight(s, c) / s.mats.hard[id]
 		if over > 1.0 && chance(s, 0.35 + over * 0.2) { shatter(s, c) }
+	}
+}
+
+// A heavy piece goes into loose ground as deep as its energy carries it; the grains fly out at both sides.
+fn _crater(s World, p Piece, now int, speed float) {
+	w := s.w
+	wide := p.x1 - p.x0 + 1
+	deep := clampi(int(p.mass / float(wide) * speed * speed / 60.0), 0, 10)
+	for k in 0..deep {
+		out := make([]int, 0)
+		for c in p.cells {
+			j := c + w
+			if j >= s.n - w || _own(s, j, now) || s.ph[j] == GAS { continue }
+			if s.ph[j] != POWDER { return }
+			append(out, j)
+		}
+		for q, j in out {
+			side := 1
+			if j % w < (p.x0 + p.x1) / 2 { side = -1 }
+			o := 0
+			for r in 0..24 {
+				x := p.x1 + 1 + r / 3
+				if side < 0 { x = p.x0 - 1 - r / 3 }
+				if x < 1 || x >= w - 1 { break }
+				y := p.y1
+				while y > 2 && s.ph[y * w + x] != GAS && s.ph[y * w + x] != LIQUID && y > p.y1 - 40 { y -= 1 }
+				if s.ph[y * w + x] == GAS || s.ph[y * w + x] == LIQUID { o = y * w + x
+					break }
+			}
+			if o == 0 { return }
+			swap_cells(s, j, o)
+			wake(s, j)
+			wake(s, o)
+			if q % 2 == 0 { throw_cell(s, o, float(side) * speed * (0.1 + rndf(s) * 0.25), -speed * (0.1 + rndf(s) * 0.25)) }
+		}
+		if _room(s, p, now, 1, w) == 0 { return }
+		_shift(s, p, now, w)
 	}
 }
 
@@ -680,7 +720,7 @@ fn _swim(s World, p Piece, now int) bool {
 	if weight <= push { return true }
 	most := int(256.0 * clampf((weight - push) / weight * 1.6, 0.08, 1.3))
 	v := p.v
-	if v > most { v = v * 3 / 4 } else { v = min(most, v + int(s.gravity * 2.6)) }
+	if v > most { v = v * 3 / 4 } else { v = min(most, v + int(s.gravity * PULL)) }
 	for k in 0..min(2, _steps(s, v)) { if !_sink(s, p, now, level) { break } }
 	_speed(s, p, v)
 	if p.v > 300 && p.y0 <= level + 1 { splash(s, (p.x0 + p.x1) / 2, level, float(p.v) / 256.0 * min(1.0, 0.4 + p.mass * 0.02), wide / 2) }
@@ -881,7 +921,7 @@ fn _tilt(s World, t Tilt) bool {
 	v := int(t.va * float(far) * 256.0)
 	if len(to) == 0 {
 		_strike(s, p, now, v)
-		_hit(s, p, now, min(v, 1500))
+		_hit(s, p, now, min(v, 2100))
 		_wake_piece(s, p)
 		return false
 	}
@@ -964,7 +1004,7 @@ fn _strike(s World, p Piece, now int, v int) {
 		if a.state != 5 { a.think = 0 }
 		if s.mark[y * s.w + x] & -2 != now { continue }
 		size := s.fauna[a.sp].size * a.size
-		a.hp -= min(1.2, p.mass * speed * speed * 0.03 / (size + 1.0))
+		a.hp -= min(1.2, p.mass * speed * speed * 0.016 / (size + 1.0))
 		a.vy = max(a.vy, speed * 0.5)
 	}
 }

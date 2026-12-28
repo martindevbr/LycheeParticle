@@ -5,6 +5,8 @@ import "../data/bodies.lych"
 import "../core/world.lych"
 import "../chem/burn.lych"
 import "solid.lych"
+import "blast.lych"
+import "fly.lych"
 import "electric.lych"
 import "gadgets.lych"
 
@@ -23,8 +25,8 @@ const AXLE = 18
 const FOOT = 19
 const TUB = 20
 const MAX_BODIES = 160
-const WEIGHT = 0.09         // cells per tick² at 9.8 m/s²
-const FAST = 5.0
+const WEIGHT = 0.18         // cells per tick² at 9.8 m/s², as PULL in fly.lych
+const FAST = 14.0
 
 fn _line(kind int) []str { return columns(split(data_bodies(), "\n")[clampi(kind, 0, ALL_KINDS - 1)]) }
 
@@ -212,7 +214,7 @@ fn bodies_step(s World) {
 		awake = true
 		b.vx = clampf(b.vx, -MOST, MOST)
 		b.vy = clampf(b.vy, -MOST, MOST)
-		gather(s, w, i, b, 1.0 + min(2.0, abs(b.vx) + abs(b.vy)))
+		gather(s, w, i, b, 1.0 + min(14.0, abs(b.vx) + abs(b.vy)))
 		_medium(s, b, i, g)
 		if s.gravity != 0.0 { _dig(s, b, i, g) }
 	}
@@ -224,7 +226,7 @@ fn bodies_step(s World) {
 	_ties(s)
 	steps := islands(s)
 	for q in 0..steps { solve(s, q, steps) }
-	calm := clampf(abs(s.gravity) / 9.8, 1.0, 3.0)      // under more weight a pile shakes more
+	calm := clampf(abs(s.gravity) / 9.8, 1.0, 3.0) * 1.4      // under more weight a pile shakes more
 	for b in s.bodies {
 		if b.pin && b.axle {
 			b.x = clampf(b.x, b.r + 1.0, float(s.w) - b.r - 1.0)
@@ -236,13 +238,15 @@ fn bodies_step(s World) {
 		if asleep(b) || b.pin { continue }
 		b.vx = clampf(b.vx, -FAST, FAST)
 		b.vy = clampf(b.vy, -FAST, FAST)
-		b.w = clampf(b.w, -1.0, 1.0)
+		b.w = clampf(b.w, -top_spin(b), top_spin(b))
 		if b.a >= 6.2831853 || b.a < 0.0 { b.a = whole_turn(b.a) }
 		e := body_size(b)
 		if b.hx > 0.0 { e = min(b.hx, b.hy) }
 		b.x = clampf(b.x, e + 1.0, float(s.w) - e - 1.0)
 		b.y = clampf(b.y, e + 1.0, float(s.h) - e - 1.0)
-		if abs(b.vx) + abs(b.vy) + abs(b.w) * body_size(b) < 0.035 * calm { b.still += 1 } else { b.still = 0 }
+		rest := 0.035 * calm
+		if b.wet > 0.0 { rest = 0.015 }        // afloat it settles slowly
+		if abs(b.vx) + abs(b.vy) + abs(b.w) * body_size(b) < rest { b.still += 1 } else { b.still = 0 }
 		if asleep(b) {
 			b.vx = 0.0
 			b.vy = 0.0
@@ -250,8 +254,104 @@ fn bodies_step(s World) {
 			b.seen = -1
 		}
 	}
+	_impacts(s)
 	_cover(s)
 	_knock_animals(s)
+}
+
+const TOUGH = 44.0         // the energy that breaks one cell of hardness 1
+const FEW = 40             // cells that one blow breaks at most
+
+// The energy that a body loses when it strikes goes into the ground: brittle and thin things break there, a very
+// hard blow chips stone, plants are crushed. Loose ground is dug by _aside, liquids splash in _medium.
+fn _impacts(s World) {
+	w := s.work
+	for i, b in s.bodies {
+		if !w.awake[i] || b.pin || b.kind == ROPE || b.kind == CHAIN { continue }
+		mass := body_area(b) * b.dens
+		was := w.was_x[i] * w.was_x[i] + w.was_y[i] * w.was_y[i]
+		if w.damp[i] && was > 1.5 { _crush(s, b, mass * was) }
+		if was < 2.0 { continue }
+		// What is softer than the ground breaks nothing there.
+		e := 0.5 * mass * (was - b.vx * b.vx - b.vy * b.vy)
+		if e < TOUGH * 2.0 { continue }
+		// Where it struck: against the push that it got. It may be on its way back already.
+		px := b.vx - w.was_x[i]
+		py := b.vy - w.was_y[i]
+		l := sqrt(px * px + py * py)
+		if l < 1.0 { continue }
+		px = px / l
+		py = py / l
+		near := body_size(b)
+		if b.hx > 0.0 { near = min(b.hx, b.hy) }
+		for k in 0..int(near * 0.5 + sqrt(b.vx * b.vx + b.vy * b.vy)) + 4 {
+			x := int(b.x - px * (near + float(k) - 0.5))
+			y := int(b.y - py * (near + float(k) - 0.5))
+			if !inside(s, x, y) { break }
+			at := y * s.w + x
+			if s.ph[at] == RIGID && s.m[at] != M_AR {
+				left := _break_at(s, b, x, y, e, sqrt(was), px, py)
+				if left < e && _way_free(s, b, x, y, px, py) {
+					// It went through and keeps what the breaking did not take.
+					keep := sqrt(left / e) * 0.8
+					b.vx = w.was_x[i] * keep
+					b.vy = w.was_y[i] * keep
+				}
+				break
+			}
+			if s.ph[at] == POWDER { break }
+		}
+	}
+}
+
+// Nothing firm is left where it struck, as broad as the body.
+fn _way_free(s World, b Body, x int, y int, px float, py float) bool {
+	e := int(body_size(b))
+	for k in -e..e + 1 { for q in 0..5 {
+		i := clampi(y - int(py * float(q)) + int(px * float(k)), 0, s.h - 1) * s.w + clampi(x - int(px * float(q)) - int(py * float(k)), 0, s.w - 1)
+		if s.ph[i] == RIGID && s.m[i] != M_AR { return false }
+	} }
+	return true
+}
+
+fn _break_at(s World, b Body, x0 int, y0 int, much float, speed float, nx float, ny float) float {
+	left := much
+	n := 0
+	for r in 0..9 {
+		for y in y0 - r..y0 + r + 1 { for x in x0 - r..x0 + r + 1 {
+			if max(abs(x - x0), abs(y - y0)) != r || !inside(s, x, y) || n >= FEW { continue }
+			i := y * s.w + x
+			id := s.m[i]
+			if s.ph[i] != RIGID || id == M_AR || s.mats.hard[id] > 100.0 || s.mats.fl[id] & F_METAL != 0 { continue }
+			need := s.mats.hard[id] * TOUGH
+			if s.mats.hard[id] > 20.0 { need = need * 2.0 }
+			if s.mats.hard[b.mat] * 1.2 < s.mats.hard[id] { continue }
+			if !s.mats.brit[id] { need = need * 3.0 }
+			if left < need { return left }
+			left -= need
+			n += 1
+			shatter(s, i)
+			if n & 1 == 0 { throw_cell(s, i, (nx + rndf(s) - 0.5) * speed * 0.3, (ny * rndf(s) - 0.2) * speed * 0.3) }
+		} }
+	}
+	return left
+}
+
+// Stalks and leaves in its way give out under a heavy or fast one.
+fn _crush(s World, b Body, much float) {
+	left := much * 0.2
+	e := body_size(b)
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	for y in clampi(int(b.y - e), 1, s.h - 2)..clampi(int(b.y + e), 1, s.h - 2) + 1 {
+		for x in clampi(int(b.x - e), 1, s.w - 2)..clampi(int(b.x + e), 1, s.w - 2) + 1 {
+			i := y * s.w + x
+			if s.ph[i] != RIGID || !is_soft(s.m[i]) || depth_in(b, float(x) + 0.5, float(y) + 0.5, c, d) < 0.0 { continue }
+			left -= s.mats.hard[s.m[i]] * 6.0
+			if left < 0.0 { return }
+			shatter(s, i)
+		}
+	}
 }
 
 fn _ids(s World) int {
@@ -275,7 +375,7 @@ fn _knock_animals(s World) {
 			vx = w.was_x[k] - a.vx
 			vy = w.was_y[k] - a.vy
 		} }
-		blow := sqrt(vx * vx + vy * vy) * min(1.0, body_area(b) * b.dens / 60.0)
+		blow := sqrt(vx * vx + vy * vy) * 0.7 * body_area(b) * b.dens / (body_area(b) * b.dens + 20.0 + 0.25 * s.fauna[a.sp].size * s.fauna[a.sp].size * a.size * a.size)      // by both weights
 		if blow > 0.8 {
 			a.hp -= (blow - 0.8) * 0.35
 			a.fear = max(a.fear, 200)
@@ -627,7 +727,7 @@ fn _medium(s World, b Body, k int, g float) {
 				if wet > 0.0 || row > 0.0 || b.wet > 0.0 {
 					for q in 1..24 {
 						j := i - q * s.w
-						if j < s.w || s.body[j] == b.id { continue }
+						if j < s.w || s.body[j] == b.id || q == 1 && s.ph[j] == GAS { continue }     // the row that it covers in part
 						if s.ph[j] == POWDER || s.ph[j] == RIGID && s.m[j] != M_AR && !is_soft(s.m[j]) && len(s.held) == s.n && s.held[j] == 0 {
 							load += s.mats.dens[s.m[j]]
 							lx += s.mats.dens[s.m[j]] * (float(x) + 0.5 - b.x)
@@ -699,7 +799,7 @@ fn _medium(s World, b Body, k int, g float) {
 			b.vy = b.vy * 0.85
 		}
 	}
-	if part > b.wet + 0.03 && part < 0.9 && b.vy > 0.7 { _splash(s, b, size) }
+	if part > b.wet + 0.03 && part < 0.9 && b.vy > 1.0 { _splash(s, b, size) }
 	b.wet = part
 }
 
@@ -756,7 +856,7 @@ fn _beside(s World, b Body, y int, side int, size float) int {
 
 // Cells of the surface fly up at both sides.
 fn _splash(s World, b Body, size float) {
-	n := clampi(int(b.vy * size * min(1.0, b.dens + 0.2) * 0.8), 1, 14)
+	n := clampi(int(b.vy * size * min(1.0, b.dens + 0.2) * 0.6), 1, 24)
 	for q in 0..n {
 		side := 1.0 - float(rnd(s) & 1) * 2.0
 		x := int(b.x + between(s, -0.8, 0.8) * size)
@@ -813,10 +913,11 @@ fn _dig(s World, b Body, k int, g float) {
 		}
 		return
 	}
-	slow := 1.0 / (1.0 + 4.0 * speed / (b.dens * size))
-	if mud { slow = slow * 0.75 }
-	b.vx = b.vx * slow
-	b.vy = b.vy * slow
+	// What slows it on the way: _plough in solid.lych.
+	if mud && under > 0 {
+		b.vx = b.vx * 0.8
+		b.vy = b.vy * 0.8
+	}
 	b.w = b.w * 0.9
 }
 
@@ -835,6 +936,11 @@ fn _aside(s World, b Body, i int, x int, size float, speed float) bool {
 		swap_cells(s, i, y * s.w + tx)
 		wake(s, i)
 		wake_xy(s, tx, y)
+		// A hard blow throws them out: the rim of a crater.
+		if speed > 1.2 {
+			out := float(tx) + 0.5 - b.x
+			throw_cell(s, y * s.w + tx, clampf(out * 0.12, -1.0, 1.0) * speed * (0.12 + rndf(s) * 0.3), -speed * (0.15 + rndf(s) * 0.4))
+		}
 		return true
 	}
 	return false

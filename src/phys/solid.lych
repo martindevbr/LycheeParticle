@@ -8,7 +8,7 @@ const NEAR = 0.3            // contacts are seen before they touch, so nothing s
 const SLACK = 0.04          // depth that stays, for the same reason
 const ROUNDS = 10
 const MOST_TOUCH = 12       // places where one body touches the ground
-const MOST = 6.0            // cells per tick
+const MOST = 14.0           // cells per tick
 const BELT = 0.3            // speed of a conveyor
 
 const J_ROPE = 0            // no further than `tie` from the other
@@ -16,13 +16,16 @@ const J_HINGE = 1           // one point of both stays together
 const J_SPRING = 2          // rests at a place beside the other, and swings back to it
 const J_PULLEY = 3          // hangs on a rope over the other, with whatever hangs on its other side
 const WHEEL = 11
-const SPRING = 0.05         // stiffness per weight of a crate, and how fast it calms down
-const CALM = 0.06
+const SPRING = 0.1         // stiffness per weight of a crate, and how fast it calms down
+const CALM = 0.085
 
 fn body_size(b Body) float {
 	if b.hx > 0.0 { return sqrt(b.hx * b.hx + b.hy * b.hy) }
 	return b.r
 }
+
+// The fastest turn, in radians per tick: a ball that rolls as fast as a body may go.
+fn top_spin(b Body) float { return clampf(MOST / body_size(b), 1.0, 3.0) }
 
 fn body_area(b Body) float {
 	if b.hx > 0.0 { return 4.0 * b.hx * b.hy }
@@ -217,7 +220,7 @@ fn _firm(s World, i int) float {
 		for k in 0..30 { if low < s.n - 2 * s.w && s.ph[low] == POWDER { low += s.w } }
 		if s.ph[low] == LIQUID { return 1.0 }
 	}
-	if id == M_TERRA || id == M_HUMUS || id == M_ARGILA { return clampf(5.0 + float(90 - s.ax[i]) * 1.25, 5.0, 30.0) }
+	if id == M_TERRA || id == M_HUMUS || id == M_ARGILA { return clampf(5.0 + float(90 - s.ax[i]) * 1.25, 5.0, 45.0) }
 	if i >= s.w && s.ph[i - s.w] == LIQUID { return 14.0 }
 	return 30.0
 }
@@ -272,6 +275,88 @@ fn _cx(k int) float {
 fn _cy(k int) float {
 	if k < 2 { return 1.0 }
 	return -1.0
+}
+
+// The ground under a body as a straight slope. Cells make steps of every slope, and a ball would lie on each of them;
+// so where the surface runs evenly up or down, the body lies on the line through it. Level or broken ground, walls and
+// roofs stay cells: then it gives false.
+fn _on_slope(s World, w Work, a int, b Body, far float) bool {
+	if w.from[a] == w.upto[a] || b.sinks || b.kind == WHEEL || b.kind == 9 || b.kind == 10 || s.gravity <= 0.0 { return false }
+	x0 := int(b.x)
+	y0 := int(b.y)
+	if x0 < 2 || x0 >= s.w - 2 || y0 < 1 || y0 >= s.h - 1 || is_hard(s, y0 * s.w + x0) { return false }
+	ex := b.r
+	ey := b.r
+	c := fast_cos(b.a)
+	d := fast_sin(b.a)
+	if b.hx > 0.0 {
+		ex = b.hx * abs(c) + b.hy * abs(d)
+		ey = b.hx * abs(d) + b.hy * abs(c)
+	}
+	low := y0 + int(ey * 1.3 + far) + 3
+	y := y0
+	while y < low && y < s.h - 1 && !is_hard(s, y * s.w + x0) { y += 1 }
+	if y >= low || y >= s.h - 1 { return false }
+	least := int(ex) + 2
+	// Out from the middle to both sides while the surface goes on, in steps no higher than three cells.
+	most := max(14, least)
+	first := y
+	sy := float(y)
+	sxy := 0.0
+	sxx := 0.0
+	n := 1
+	top := y
+	bottom := y
+	ends := [y, y]
+	reach := 0
+	for k in 1..most + 1 {
+		ok := true
+		for side in 0..2 {
+			x := x0 + k * (side * 2 - 1)
+			if x < 1 || x >= s.w - 1 { ok = false
+				break }
+			v := ends[side]
+			for q in 0..4 { if v > 1 && is_hard(s, (v - 1) * s.w + x) { v -= 1 } else { break } }
+			for q in 0..4 { if v < s.h - 1 && !is_hard(s, v * s.w + x) { v += 1 } else { break } }
+			if abs(v - ends[side]) > 3 || !is_hard(s, v * s.w + x) { ok = false
+				break }
+			ends[side] = v
+		}
+		if !ok { break }
+		// An even slope: what one side falls the other rises.
+		if abs(ends[0] + ends[1] - 2 * first) > 2 { break }
+		for side in 0..2 {
+			sy += float(ends[side])
+			sxy += float(k * (side * 2 - 1)) * float(ends[side] - first)
+			sxx += float(k * k)
+			top = min(top, ends[side])
+			bottom = max(bottom, ends[side])
+		}
+		n += 2
+		reach = k
+	}
+	if reach < least || bottom - top < 2 { return false }
+	m := sxy / sxx
+	if abs(m) < 0.05 { return false }
+	mid := sy / float(n)           // height of the line at the middle of column x0
+	l := sqrt(1.0 + m * m)
+	nx := m / l
+	ny := -1.0 / l
+	i := first * s.w + x0
+	if b.hx > 0.0 {
+		for k in 0..4 {
+			px := b.x + b.hx * _cx(k) * c - b.hy * _cy(k) * d
+			py := b.y + b.hx * _cx(k) * d + b.hy * _cy(k) * c
+			sep := (px - float(x0) - 0.5) * nx + (py - mid) * ny
+			if sep < NEAR + far { _ground(s, w, a, b, i, px, py, nx, ny, sep, 0)
+				if w.n > w.first { w.cs[w.n - 1].key = k + 1 } }
+		}
+	} else {
+		sep := (b.x - float(x0) - 0.5) * nx + (b.y - mid) * ny - b.r
+		if sep < NEAR + far { _ground(s, w, a, b, i, b.x - nx * b.r, b.y - ny * b.r, nx, ny, sep, 0)
+			if w.n > w.first { w.cs[w.n - 1].key = 1 } }
+	}
+	return true
 }
 
 fn _box_ground(s World, w Work, a int, b Body, far float) {
@@ -574,7 +659,8 @@ fn islands(s World) int {
 		if !w.awake[i] { continue }
 		speed := abs(b.vx) + abs(b.vy) + abs(b.w) * w.size[i]
 		k := 1
-		if speed > 4.0 { k = 8 } else if speed > 2.0 { k = 4 } else if speed > 0.9 { k = 2 }
+		if b.hx > 0.0 { k = 2 }        // piles of boxes need finer steps
+		if speed > 10.0 { k = 16 } else if speed > 4.0 { k = 8 } else if speed > 2.0 { k = 4 } else if speed > 0.9 { k = 2 }
 		r := _root(w, i)
 		w.split[r] = max(w.split[r], k)
 		most = max(most, k)
@@ -595,6 +681,7 @@ fn _contacts(s World, w Work) {
 		}
 		w.first = w.n
 		far := (abs(b.vx) + abs(b.vy)) * h
+		if _on_slope(s, w, i, b, far) { continue }
 		if b.hx > 0.0 { _box_ground(s, w, i, b, far) } else { _round(s, w, i, b, b.x, b.y, b.r, 0, far) }
 	}
 	for k in 0..w.np {
@@ -748,7 +835,8 @@ fn solve(s World, q0 int, steps int) {
 		// What is caught between two walls may not gather speed.
 		b.vx = clampf(b.vx, -MOST, MOST)
 		b.vy = clampf(b.vy, -MOST, MOST)
-		b.w = clampf(b.w, -1.0, 1.0)
+		b.w = clampf(b.w, -top_spin(b), top_spin(b))
+		if b.sinks && w.loose[i] > 0 { _plough(s, w, i, b, h) }
 		b.x += b.vx * h
 		b.y += b.vy * h
 		b.a += b.w * h
@@ -822,6 +910,22 @@ fn _push(s World, c Contact, im []float, ii []float) {
 	jt := q - c.pt
 	c.pt = q
 	_give(s, c, jn, jt, im, ii)
+}
+
+// Loose ground in front of a fast body slows it, the more the faster it is and the less it weighs.
+fn _plough(s World, w Work, i int, b Body, h float) {
+	speed := sqrt(b.vx * b.vx + b.vy * b.vy)
+	if speed < 0.05 { return }
+	e := body_size(b)
+	if b.hx > 0.0 { e = min(b.hx, b.hy) }
+	x := clampi(int(b.x + b.vx / speed * e), 1, s.w - 2)
+	y := clampi(int(b.y + b.vy / speed * e), 1, s.h - 2)
+	if s.ph[y * s.w + x] != POWDER { return }
+	k := 1.0
+	if w.firm[i] / float(w.loose[i]) < 16.0 { k = 0.8 }
+	slow := 1.0 / (1.0 + (k * speed + 0.35) * h / (b.dens * w.size[i] * 0.5 + 0.2))
+	b.vx = b.vx * slow
+	b.vy = b.vy * slow
 }
 
 // Impulse jn away from the other and jt along the ground.
