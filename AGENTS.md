@@ -49,6 +49,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | add a landscape | one line in `src/data/scenes.lych` |
 | add a built scene | a function in `src/scene/labs.lych` and its line in `data_labs` |
 | change the blocks of the coral wall | `src/scene/cliffs.lych` |
+| change the far land behind a scene (ruins, great trees, hills) | `web/distance.js`, drawn by `plane8` in `web/shaders.js` |
 | change what a substance does to living things | `data_bio` in `src/life/bio.lych` |
 | add a command of the page | `src/commands.lych`, `docs/PROTOCOL.md` |
 | change colours or what the page gets | `src/view/render.lych`, `state.lych`, `probe.lych` |
