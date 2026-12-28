@@ -2,6 +2,7 @@
 // tools. It is a 2D canvas above the one of gl.js. push(frame) gives a new state; draw() paints between
 // the last two states, matching animals by id. Speed, tilt and turning are eased, so nothing jumps.
 import { S, phone } from "./state.js";
+import { drawWebs, drawNests, drawCall } from "./webs.js";
 import { drawAnimal, drawBody, shine, shapeFor, WATER } from "./sprites.js";
 import { drawBox, drawWheel, drawPlate, drawTies } from "./things.js";
 import { stance, youngShape, drops, perch, HUNTER } from "./stance.js";
@@ -27,13 +28,13 @@ export function makeOverlay(canvas, plants, under_) {
     before = now; now = f;
     gap = clamp(mix(gap, time - at, 0.2), 8, 120); at = time;
     const i = f.info, next = new Map();
-    for (const [id, sp, x, y, dir, size, state, sick, age] of i.animals || []) {
+    for (const [id, sp, x, y, dir, size, state, sick, age, does, , , load] of i.animals || []) {
       const old = animals.get(id), a = old && old.sp === sp ? old : { sp, x, y, dir, size, go: 0, sink: 0, turn: 0, face: dir < 0 ? -1 : 1, ph: id * 1.7 % 6.28, seed: id * 1.7 % 10, own: [id * 0.618 % 1, id * 0.414 % 1, id * 0.732 % 1] };
       const far = Math.hypot(x - a.x, y - a.y) > 24;
       a.x0 = far ? x : a.xs ?? x; a.y0 = far ? y : a.ys ?? y;      // where it was last drawn
       const speed = far ? 0 : Math.hypot(x - a.x, y - a.y) / Math.max(1, gap / 16);
       if (f.steps !== 0) { if (Math.abs(x - a.x) > 0.01) a.run = Math.sign(x - a.x); a.want = clamp(speed / (0.02 * size + 0.02), 0, 1); a.tilt = clamp((y - a.y) / (Math.abs(x - a.x) + 0.06) * 0.5, -0.5, 0.5) * Math.min(1, speed * 14); }
-      Object.assign(a, { x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age });
+      Object.assign(a, { x, y, dir: dir < 0 ? -1 : 1, size, state, sick, age, stuck: does === 11, sings: does === 10, inside: does === 12, load: load || 0 });
       const s = catalog.animals[sp] || { shape: "bug" };
       a.shape = s.birth === "m" && age < 0.15 && state !== 5 ? youngShape(s.shape, under(x, y)) : s.shape; stance(a, s, a.shape, cell);
       if (!a.hang && !a.flying && !a.water && (a.state === 4 && s.group === "ar" || size < 5 && s.group !== "solo" && !(a.want > 0.05) && cell(x, y + size * 0.3 + 1.5) === 5)) { if (!a.seat || a.seat.x !== a.x || a.seat.n !== plants.list) a.seat = { x: a.x, n: plants.list, at: plants.list ? perch(plants.list, a) : null }; if (a.seat.at) a.foot = a.seat.at[1]; } else a.seat = null;
@@ -93,10 +94,14 @@ export function makeOverlay(canvas, plants, under_) {
       place(x, y, r * z, r * z); shine(g, kind);
     }
 
+    const webs = (now.info.webs || []).filter(w => seen((w[0] + w[2]) / 2, (w[1] + w[3]) / 2, 32)), nests = (now.info.nests || []).filter(n => seen(n[0], n[1], 6)), glow = (x, y) => light(x, y, false);
+    if (nests.length) { place(0, 0, z, z); drawNests(g, nests, glow); }
+    if (webs.length) { place(0, 0, z, z); drawWebs(g, webs, z, glow, calm.matches ? 0 : seconds, now.info.wind || 0); }
+
     let count = 0; spent = 0; const ms = clamp(time - painted, 0, 60), ease = t => 1 - Math.exp(-ms / t); painted = time;
     for (const a of animals.values()) {
       const x = a.xs = mix(a.x0, a.x, f), y = a.ys = mix(a.y0, a.y, f), px = a.size * z, s = catalog.animals[a.sp];
-      if (!s) continue;
+      if (!s || a.inside) continue;
       const shape = a.shape, form = shapeFor(shape), swims = WATER.has(shape) && (s.group === "agua" || shape !== s.shape), air = a.flying, leap = swims && !a.water && (a.state === 1 || cell(a.x, a.y + a.size * 0.4 + 1.5) === 0);
       const loose = !swims && !air && !a.water && !a.dug && !a.cling && a.foot == null, feet = a.hang ? -form.foot : form.foot;
       a.go = mix(a.go, a.state === 4 ? 0 : air || leap ? 1 : a.want || 0, ease(a.want > a.go ? 160 : 420));
@@ -111,11 +116,14 @@ export function makeOverlay(canvas, plants, under_) {
       const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
       if (a.dug && px > 10) halo(X(x), Y(y), px, ratio);
       const bite = a.state === 1 && a.go < 0.4 && HUNTER.has(shape) ? Math.max(0, Math.sin(t * 5.5)) ** 8 * 0.1 : 0;      // a short lunge at the prey
-      const flier = air && (shape === "bird" || shape === "parrot" || shape === "owl"), rests = flier ? glideOf(s.key, a.ph) : 0, sway = flier ? wave(buildOf(s.key).glide, a.ph) : 0, [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt;
+      const flier = air && (shape === "bird" || shape === "parrot" || shape === "owl"), rests = flier ? glideOf(s.key, a.ph) : 0, sway = flier ? wave(buildOf(s.key).glide, a.ph) : 0, [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); if (a.stuck && !calm.matches) a.turn += Math.sin(t * 23) * 0.09 * Math.max(0, Math.sin(t * 1.7));      // it struggles by fits
+      a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt;
       place(x + a.side + (bite + ax) * a.size * a.dir, y + a.sink + (bob + ay + sway) * a.size, px * (stands ? 1 : narrow) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
       const shade = clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.own[0] * 5 | 0, px };
       if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { a.desk = null; small(a, s, pose, a.go, px * ratio, shade); }
+      a.song = mix(a.song || 0, a.sings ? 1 : 0, ease(300)); if (a.song > 0.03 && px > 12) { place(x + a.side, y + a.sink, px * Math.sign(a.face || 1), px); drawCall(g, shape === "frog", a.song, calm.matches ? 0.6 : t, s.c2, shade, px); }
+      if (a.load && s.shape === "ant" && px > 8) { const c = catalog.materials[a.load]?.color; if (c) { place(x + a.size * 0.52 * a.dir, y + a.sink - a.size * 0.04, px, px); g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 0.13, 0.1, 0.4, 0, 7); g.fill(); g.fillStyle = `rgba(14,34,58,${shade})`; g.fill(); } }
     }
 
     turn++; busy = busy < 9 ? count : crowd(cam, W, H);

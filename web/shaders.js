@@ -247,7 +247,7 @@ void main() {
     lit = lit * 0.75 + bulk * 0.6; float edge = 1.0 - smoothstep(0.45, 0.92, inside), veins = smoothstep(7.0, 13.0, uZoom), skin = smoothstep(24.0, 46.0, uZoom); int many = uZoom > 13.0 ? 2 : 1;
 vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec3 v = texelFetch(uForm, clamp(ivec2(floor(at4)) + o, ivec2(0), ivec2(uSize) - 1), 0).gba; if (v.y > 0.0) hang += vec3(v.xy, 1.0) * (o.x == 1 ? fr.x : 1.0 - fr.x) * (o.y == 1 ? fr.y : 1.0 - fr.y); } bool fir = hang.z > 0.01; if (fir) hang /= hang.z; float layer = 1.0, cut = 0.0, way = (hang.x * 255.0 - 128.0) / 80.0;      // boughs of a conifer: they hang outwards in layers
     if (fir) { float dx = way * hang.y * 255.0, row = (p.y - abs(dx) * 0.52 + dx * dx * 0.006) / 4.8 + (dx > 0.0 ? 0.45 : 0.0) + (noise(p * vec2(0.25, 0.12)) - 0.5) * 0.9, f = fract(row); layer = mix(1.45, 0.42, smoothstep(0.0, 1.0, f)) * (0.86 + 0.28 * hash(vec2(floor(row), sign(dx)))); cut = smoothstep(0.0, 0.10, abs(way) - (1.02 - 0.34 * f)); }
-    float best = -1.0, cover = 0.0; float stout = 0.0; vec3 leaf = vec3(0.0), sum = vec3(0.0); float n = 0.0;
+    float best = -1.0, cover = 0.0, bells = 0.0; float stout = 0.0; vec3 leaf = vec3(0.0), sum = vec3(0.0); float n = 0.0;
     vec3 wet = mix(vec3(1.0), vec3(0.55, 0.85, 0.92), smoothstep(0.0, 30.0, cubic(uDepth, p).r * 255.0) * 0.7);
     ivec2 last = ivec2(uSize) - 1; bool cactus = int(texelFetch(uForm, clamp(ivec2(p), ivec2(0), last), 0).r * 255.0 + 0.5) == 7; vec2 first = floor(p - 0.5) - 1.0;      // 4 x 4 cells are all that can reach this point
     for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
@@ -263,7 +263,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
         if (form == 4) {      // feathers in fans: those of a block of cells spread from one twig, and droop
           vec2 g3 = floor(k / 3.0), root = (g3 + 0.5) * 3.0 + (hash2(g3 + 7.0) - 0.5) * 1.6 + vec2(0.0, -0.8) + sway, d3 = k + 0.5 - root; a = atan(d3.y + 0.35, d3.x + 0.001) + (h.x - 0.5) * 0.7; q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / (r * 1.12); if (abs(q.x) >= 1.0) continue; x2 = 1.0 - q.x * q.x; y = abs(q.y);
         }
-        if (form == 8) { r = 0.40 + 0.16 * h.y; q = (p - at - (hash2(floor(k / 2.5)) - 0.5) * 0.5) / r; q.y -= 0.1; a = 0.0; if (dot(q, q) > 1.7) continue; x2 = 1.0; y = length(q * vec2(1.0 + 0.35 * max(0.0, -q.y), 0.86)); }
+        if (form == 8) { bells += 1.0; r = 0.40 + 0.16 * h.y; q = (p - at - (hash2(floor(k / 2.5)) - 0.5) * 0.5) / r; q.y -= 0.1; a = 0.0; if (dot(q, q) > 1.7) continue; x2 = 1.0; y = length(q * vec2(1.0 + 0.35 * max(0.0, -q.y), 0.86)); }
         float half_ = form == 8 ? 0.80 + 0.13 * cos(atan(q.y, q.x) * 5.0 + h.x * 6.0) : form == 4 ? 0.34 * sqrt(x2) * (1.0 - 0.35 * q.x) : form == 0 ? 0.50 * x2 * tilt : form == 2 ? 0.21 * x2 * tilt : form == 3 ? 0.60 * x2 * (0.70 + 0.36 * cos(q.x * 10.5)) : form == 5 ? 0.66 * sqrt(x2) * tilt : form == 6 ? 0.15 * sqrt(x2) : 0.46 * sqrt(x2) * tilt, d = y - half_, order = h.y + float(m) * 0.3;
         if (form == 1) d = max(d, (abs(fract(q.x * 3.5 - y * 2.6) - 0.5) - 0.17) * 0.30); if (form == 4) d = max(d, (abs(fract(q.x * 5.0 - y * 3.4) - 0.5) - mix(0.44, 0.27, smoothstep(8.0, 15.0, uZoom)) * (1.0 - y / max(half_, 0.01) * 0.45)) * 0.18); if (form == 1 || form == 4) d = min(d, y - 0.035);
         cover = max(cover, 1.0 - smoothstep(-aa * 1.2, aa * 0.3, d));
@@ -281,6 +281,9 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     float clump = noise(p * 0.21 + 3.0) * 0.6 + noise(p * 0.45) * 0.4, mass = smoothstep(0.40 - aa, 0.62 + aa, what.b);
     vec3 glow_ = wet * (1.06 + lit * 0.95 - inside * 0.34 + (clump - 0.5) * 0.65) * (sky * (0.62 + 0.38 * sun) + lamp);
     glow_ *= 1.0 + gust * 0.13; glow_ *= layer; cover *= 1.0 - cut; mass *= 1.0 - cut;
+    if (bells > n * 0.5 && n > 0.0) {      // blossom lets the light through: its shade is a deeper tone of its own colour
+      vec3 own3 = sum / n; float top3 = max(own3.r, max(own3.g, own3.b)); vec3 deep3 = own3 * mix(vec3(1.0), own3 / max(top3, 0.01), 0.7); float dim = dot(glow_, vec3(0.333)), least = 0.62 * dot(sky * (0.62 + 0.38 * sun) + lamp, vec3(0.333)); if (dim < least) glow_ *= least / max(dim, 0.01); c = mix(c, deep3 * 0.80 * glow_, mass * 0.9); mass = 0.0;
+    }
     if (n > 0.0) c = mix(c, sum / n * (fir ? 0.75 : 0.52) * glow_, mass);
     if (n > 0.0 && stout > n * 0.5) {      // a cactus: round, with ribs and pale spines in tufts
       float round2 = smoothstep(0.42 - aa, 0.42 + aa, what.b / max(0.01, what.b + open + what.a)), wave_ = sin(p.x * 4.2 + noise(p * 0.25)), tuft = length(fract(vec2(p.x * 0.669, p.y * 0.55 + floor(p.x * 0.669) * 0.5)) - 0.5);
@@ -291,13 +294,20 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
 
   // fire, lava and lamps
   vec4 near4 = textureLod(uGlow, uv + vec2(0.0, 1.6) / uSize, 1.6); float flame = 0.0;
-  if (near4.a > 0.01) { float all4 = 0.0; for (int j = -1; j < 5; j++) for (int i = -1; i < 2; i++) { int v = int(texelFetch(uPix, clamp(ivec2(p) + ivec2(i, j), ivec2(0), ivec2(uSize) - 1), 0).a * 255.0 + 0.5); if (v >> 5 == 4) { all4 += 1.0; if ((v & 31) == 24) flame += 1.0; } } flame = all4 > 0.0 ? step(0.5, flame / all4) : 0.0; }
+  if (near4.a > 0.01) { float all4 = 0.0; for (int j = -1; j < 5; j++) for (int i = -1; i < 2; i++) { vec4 o = texelFetch(uPix, clamp(ivec2(p) + ivec2(i, j), ivec2(0), ivec2(uSize) - 1), 0); int v = int(o.a * 255.0 + 0.5); if (v >> 5 == 4) { all4 += 1.0; if ((v & 31) == 24 && o.g > o.r * 0.40) flame += 1.0; } } flame = all4 > 0.0 ? step(0.5, flame / all4) : 0.0; }
   if (flame > 0.5) {      // fire: tongues that lick upwards from the cells, with a bright core
     vec2 q = p + vec2((noise(vec2(p.x * 0.45, p.y * 0.35 + uTime * 4.0)) - 0.5) * 2.0, 0.3); vec4 a = cubic(uGlow, q), b = cubic(uGlow, q + vec2(0.0, 1.5)), d = cubic(uGlow, q + vec2(0.0, 3.2)), s = a + b * 0.75 + d * 0.5;
     float lick = noise(vec2(p.x * 1.15, p.y * 0.5 + uTime * 6.0)) * 0.65 + noise(vec2(p.x * 2.6, p.y * 1.1 + uTime * 9.0)) * 0.35, heat = s.a * (0.35 + 1.2 * lick), body = smoothstep(0.20, 0.20 + 0.16 + aa, heat), core = smoothstep(0.45, 1.15, heat);
     vec3 tone = s.rgb / max(s.a, 0.01) * vec3(1.15, 0.80, 0.70); tone = mix(tone, vec3(1.10, 0.78, 0.26), core); tone = mix(tone, vec3(1.15, 1.08, 0.84), smoothstep(0.55, 1.0, core)); c = mix(c, tone, body * (0.55 + 0.45 * core));
   }
-  else if (hot.a > 0.004) c = mix(c, hot.rgb / hot.a * (1.10 + 0.10 * sin(uTime * 3.0 + p.x * 0.3 + p.y * 0.25)), smoothstep(0.30 - aa, 0.42 + aa, hot.a / (hot.a + open + solid + what.a)));
+  else if (hot.a > 0.004) { vec3 melt = hot.rgb / hot.a; float red = smoothstep(1.5, 2.2, melt.r / max(melt.g, 0.01)) * smoothstep(0.45, 0.6, melt.r);
+    if (red > 0.01) {      // lava: heat rolls slowly from red to yellow, plates of dark crust drift on it, with bright seams between them
+      vec2 q = p + vec2(noise(p * 0.13 + uTime * 0.05), noise(p * 0.13 + 7.0 - uTime * 0.04)) * 5.0 + vec2(0.0, uTime * 0.25); float heat = fbm(q * 0.11) * 0.7 + noise(q * 0.33) * 0.3, rim = 1.0 - smoothstep(0.55, 0.98, hot.a / (hot.a + open + solid + what.a));
+      vec2 k = floor(q * 0.24), u = fract(q * 0.24); float a = 9.0, b = 9.0; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 e = vec2(i, j), d = e + 0.15 + 0.7 * hash2(k + e) - u; float l = dot(d, d); if (l < a) { b = a; a = l; } else b = min(b, l); }
+      float plate = smoothstep(0.05, 0.28, sqrt(b) - sqrt(a) + (noise(q * 1.3) - 0.5) * 0.12) * smoothstep(0.62, 0.42, heat);
+      vec3 flow = mix(vec3(0.86, 0.20, 0.04), vec3(1.0, 0.46, 0.08), smoothstep(0.25, 0.52, heat)); flow = mix(flow, vec3(1.0, 0.78, 0.30), smoothstep(0.52, 0.74, heat)); flow *= mix(0.72, 1.12, smoothstep(0.45, 0.95, melt.r));
+      flow = mix(flow, vec3(0.20, 0.07, 0.05) * (0.7 + 0.6 * noise(q * 2.1)) + vec3(0.30, 0.05, 0.0) * (1.0 - plate), plate * 0.82); melt = mix(melt, mix(flow, vec3(0.62, 0.13, 0.04), rim * 0.55), red); }
+    c = mix(c, melt * (1.10 + 0.10 * (1.0 - red) * sin(uTime * 3.0 + p.x * 0.3 + p.y * 0.25)), smoothstep(0.30 - aa, 0.42 + aa, hot.a / (hot.a + open + solid + what.a))); }
   vec4 far_ = textureLod(uGlow, uv, 5.6); vec3 bloom = far_.r + far_.g + far_.b < 0.002 ? vec3(0.0) : soft(uGlow, uv, 1.5).rgb * 0.22 + soft(uGlow, uv, 3.0).rgb * 0.34 + soft(uGlow, uv, 4.4).rgb * 0.45;
   c += bloom * (1.0 - 0.35 * uDay * sun) + vec3(0.25, 0.85, 0.75) * smoothstep(0.05, 1.0, air.g) * 0.14;
 
