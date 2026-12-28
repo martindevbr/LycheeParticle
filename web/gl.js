@@ -290,6 +290,7 @@ export async function makeRenderer(canvas) {
     const s = Math.max(2, W / 320), fw = Math.ceil(W / s / 16) * 16, fh = Math.ceil(H / s / 16) * 16; size2(field, fw, fh); size2(glowing, fw, fh); for (const o of casts) size2(o, fw * 2, fh * 2); for (const o of trails) size2(o, steps[0].w, steps[0].h); trailAt = null;
     fog.w = Math.min(480, Math.max(1, canvas.width >> 2)); fog.h = Math.max(1, Math.round(fog.w * H / W)); gl.bindTexture(gl.TEXTURE_2D, fog.t); picture(fog.w, fog.h); gl.bindFramebuffer(gl.FRAMEBUFFER, fog.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fog.t, 0);
   }
+  let pushes = []; const pushed = new Float32Array(32);
   const one = (n, v) => gl.uniform1f(scene.at[n], v);
   function world(to, cam, zoom, W, H, time, flash, indoor, parts, part) {
     if (!raw) drawTubes(cam, zoom, W, H);
@@ -298,6 +299,11 @@ export async function makeRenderer(canvas) {
     // Clouds glide from one picture of the engine to the next, in all that can be measured of them.
     { const list = (info.clouds || []).slice(0, 9); puffs.n = list.length; list.forEach((c, k) => { const now = [c[0], c[1], c[2], c[3], c[6] || 0, c[7] || 0, c[8] || 0, c[9] || 0]; let o = drift.get(c[4]); if (!o || Math.abs(o[0] - now[0]) > 30) drift.set(c[4], o = now); else for (let j = 0; j < 8; j++) o[j] += (now[j] - o[j]) * 0.06; puffs.far.set([o[0], o[1], o[2], Math.min(0.99, o[6]) + 2 * Math.round(o[7] * 20) + (c[5] ? 64 : 0)], k * 4)      /* three values in one: brown, how hard it reacts, whether it rains */; puffs.more.set([o[3], c[4], o[4], o[5]], k * 4); }); if (drift.size > 40) drift.clear(); gl.uniform4fv(scene.at["uCloud[0]"], puffs.far); gl.uniform4fv(scene.at["uCloud2[0]"], puffs.more); gl.uniform1i(scene.at.uClouds, puffs.n); one("uMoon", info.moon ?? 0.5); }
     one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", Math.max(-4, Math.min(4, info.wind || 0))); one("uHorizon", horizon); one("uLevel", level);
+    {      // the weights on plants near the middle of the view, those of one thing taken together
+      const Q = info.press || [], near = []; for (let k = 0; k < Q.length; k += 4) { const o = near.find(o => Math.abs(o[0] - Q[k]) < o[2] + Q[k + 2] + 2 && Math.abs(o[1] - Q[k + 1]) < 8); if (o) { const a = Math.min(o[0] - o[2], Q[k] - Q[k + 2]), b = Math.max(o[0] + o[2], Q[k] + Q[k + 2]); o[0] = (a + b) / 2; o[2] = Math.min(9, (b - a) / 2); o[3] = Math.max(o[3], Q[k + 3]); } else near.push([Q[k], Q[k + 1], Q[k + 2], Q[k + 3]]); }
+      near.sort((a, b) => Math.hypot(a[0] - cam.x, a[1] - cam.y) - Math.hypot(b[0] - cam.x, b[1] - cam.y)); near.length = Math.min(8, near.length);
+      const next = near.map(o => { const was = pushes.find(q => Math.abs(q[0] - o[0]) < 4 && Math.abs(q[1] - o[1]) < 6) || [o[0], o[1], 0, 0]; return was.map((v, j) => v + (o[j] - v) * 0.15); }); pushes = next; next.forEach((o, k) => pushed.set(o, k * 4)); gl.uniform4fv(scene.at["uPush[0]"], pushed); gl.uniform1i(scene.at.uPushes, next.length);
+    }
     gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", reef); one("uDark", place === "abismo" ? 1 : 0); one("uMoss", moss); one("uWet", wetness); one("uHeat", heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
     gl.uniform3fv(scene.at.uWater, water); gl.uniform3fv(scene.at.uTint, tint); gl.uniform4fv(scene.at["uBark[0]"], bark);

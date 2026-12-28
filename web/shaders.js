@@ -68,7 +68,7 @@ float caustic(vec2 p, float t) { return 2.2 * min(textureLod(uNet, p * 0.0137 + 
 ${SURFACE}
 ${BARK}
 float grey, dusk;
-uniform vec4 uCloud[9]; uniform vec4 uCloud2[9]; uniform int uClouds;
+uniform vec4 uPush[8]; uniform int uPushes; uniform vec4 uCloud[9]; uniform vec4 uCloud2[9]; uniform int uClouds;
 // Clouds of the engine: a flat base, towers over it, and puffs that eat into the outline. It is a cloud of drops, so
 // light gets lost on its way in: the shader goes some steps towards the sun and adds up what lies between. Comes
 // back: cover, height over the base, how much light arrives, relief of the puffs. kind6: grey, soot, sour, brown.
@@ -129,7 +129,7 @@ vec3 backdrop(vec2 p, vec2 px) {
     vec4 b = uCloud[k]; if (b.w < 64.0) continue; float below = p.y - b.y - b.z * 0.08; if (below < 0.0) continue;
     float x6 = p.x - uWind * 0.12 * below, u = (x6 - b.x) / (b.z * 0.42); if (abs(u) >= 1.0) continue;
     float fall = noise(vec2(x6 * 0.42, p.y * 0.030 - uTime * 1.5)) * 0.6 + noise(vec2(x6 * 1.3, p.y * 0.07 - uTime * 3.1)) * 0.4;
-    c = mix(c, mix(vec3(0.085, 0.115, 0.175), vec3(0.50, 0.58, 0.66), day) * mix(vec3(1.0), sunny6, dusk * 0.4), (1.0 - u * u) * smoothstep(0.0, 6.0, below) * exp(-below / (uHorizon * 0.55)) * smoothstep(0.22, 0.75, fall) * 0.58);
+    c = mix(c, mix(vec3(0.085, 0.115, 0.175), vec3(0.50, 0.58, 0.66), day) * mix(vec3(1.0), sunny6, dusk * 0.4), (1.0 - u * u) * smoothstep(0.0, 6.0, below) * exp(-below / (uHorizon * 0.55)) * smoothstep(0.18, 0.70, fall) * 0.74);
   }
   vec4 heap = vec4(0.0); if (uClouds > 0) {
     vec2 to6 = normalize((day > 0.35 ? sunAt : moonAt) - p + 0.001); heap = heaps(p, normalize(to6 + vec2(0.0, -0.55))); if (heap.x > 0.004) {
@@ -416,6 +416,10 @@ void main() {
   if (wood_.a > 0.0) c = mix(c, wood_.rgb * mix(vec3(1.0), vec3(0.45, 0.75, 0.85), smoothstep(0.0, 24.0, cubic(uDepth, p).r * 255.0)), wood_.a);
 
   // leaves: many small lit ones over the cells of a crown
+  vec2 free = p; for (int k = 0; k < uPushes * uGo; k++) {      // things in a crown push its leaves apart, and their weight pulls the bough down
+    vec4 b = uPush[k]; vec2 d = p - b.xy; float R = b.z * 2.0 + 3.0, L = length(d); p.y -= b.w * 1.4 * exp(-d.x * d.x / (R * R)); if (L < R && L > 0.01) p = b.xy + d / L * max(L * 0.35, L - b.z * (0.35 + 0.5 * b.w) * (1.0 - L / R));
+  }
+  uv = p / uSize;
   float leafy = soft(uMask, uv, 1.6).b;
   if (leafy > 0.003) {
     float wind = clamp((air.b * 255.0 - 128.0) / 16.0, -3.0, 3.0) + uWind * 0.3, dir = uWind < 0.0 ? -1.0 : 1.0, gust = pow(max(0.0, sin(p.x * 0.045 - dir * uTime * 0.7)), 5.0) * (0.55 + 0.45 * sin(p.x * 0.013 + uTime * 0.11)) * min(2.6, 0.5 + abs(uWind) * 1.6); wind = clamp(wind + dir * gust * 1.3 + (noise(vec2(p.x * 0.055 - dir * uTime * 0.9, p.y * 0.045 + uTime * 0.12)) - 0.5) * min(2.4, 0.7 + abs(uWind) * 1.2), -4.0, 4.0);      // the same wave as in ambient.js
@@ -482,6 +486,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     leaf5 += sky * vec3(1.0, 0.94, 0.66) * edge * smoothstep(0.04, 0.40, lit) * direct * 0.20 * wet;      // the rim of the crown before the light
     c = mix(c, leaf5, cover); seam7 *= max(cover, mass); c += vec3(1.55, 0.50, 0.09) * seam7 * (0.75 + 0.35 * noise(vec2(uTime * 3.0, p.x * 0.4))); shines = max(shines, seam7 * 0.8);
   }
+  p = free; uv = p / uSize;
 
   // fire, lava and lamps
   vec4 near4 = textureLod(uGlow, uv + vec2(0.0, 1.6) / uSize, 1.6); float flame = 0.0;

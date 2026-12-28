@@ -122,6 +122,7 @@ export function makeOverlay(canvas, plants, under_, low) {
     if (nests.length) { place(0, 0, z, z); const earth = n => { if (n[2] < 4) return n; let y = n[1] - 2 | 0; while (y < n[1] + 7 && !(cell(n[0], y) === 1 && cell(n[0], y + 1) === 1 && cell(n[0] - 1, y + 1) === 1 && cell(n[0] + 1, y + 1) === 1)) y++; return [n[0], y - 0.2, ...n.slice(2)]; }; drawNests(g, nests.map(earth), glow, z, calm.matches ? 0 : seconds); }
     if (webs.length) { place(0, 0, z, z); drawWebs(g, webs, z, glow, calm.matches ? 0 : seconds, now.info.wind || 0); }
 
+    plants.press = now.info.press || [];
     plants.passers = calm.matches ? [] : [...animals.values()].filter(a => a.size > 3 && !a.dug && a.want > 0.05).map(a => [a.x, a.y, a.size, a.mx || 0]);
     let count = 0; spent = 0; const ms = clamp(time - painted, 0, 60), ease = t => 1 - Math.exp(-ms / t); painted = time;
     for (const a of animals.values()) {
@@ -151,7 +152,7 @@ export function makeOverlay(canvas, plants, under_, low) {
       const t = calm.matches ? a.seed : clock + a.seed, lit = light(x, y, a.water);
       if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 7) shadow(X(x + a.side), Y(y + a.floor + 0.4), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * (swims ? 1 : 0.5) + 5), 0, 1), ratio, a.foot != null ? a.slope : 0, now.info.time ?? 0.5, Math.max(lit[0], lit[1], lit[2]));
       const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
-      g.globalAlpha = near; if (a.dug && px > 10) halo(X(x), Y(y), px, ratio);
+      g.globalAlpha = near;
       const bite = a.state === 1 && a.go < 0.4 && HUNTER.has(shape) ? Math.max(0, Math.sin(t * 5.5)) ** 8 * 0.1 : 0;      // a short lunge at the prey
       const flier = air && (shape === "bird" || shape === "parrot" || shape === "owl"), rests = flier ? glideOf(s.key, a.ph) : 0, sway = flier ? wave(buildOf(s.key).glide, a.ph) : 0, [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); if (a.stuck && !calm.matches) a.turn += Math.sin(t * 23) * 0.09 * Math.max(0, Math.sin(t * 1.7));      // it struggles by fits
       a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt - (a.rise = mix(a.rise || 0, a.up || 0, ease(110))) * 1.42; let hx = 0, hy = 0;
@@ -163,7 +164,7 @@ export function makeOverlay(canvas, plants, under_, low) {
       const cast = a.pic?.dark || a.desk?.dark; if (cast && px > 6 && !buried) { const off = air || leap ? 0.16 * a.size + 0.8 : swims ? 0.10 * a.size + 0.3 : 0.05 * a.size + 0.16; g.globalCompositeOperation = "source-atop"; g.globalAlpha = (air ? 0.26 : 0.46) * clamp((lit[0] + lit[1] + lit[2]) / 2.4, 0.35, 1); place(spot[0] + Math.cos(((now.info.time ?? 0.5) - 0.25) * TAU) * off, spot[1] + off * 0.85, ...spot.slice(2)); lay(cast); g.globalCompositeOperation = "source-over"; g.globalAlpha = near; }
       place(...spot);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
-      const shade = buried ? 0.34 : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62 - 0.22 * (now.info.day || 0)), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.25, old: a.age > 0.72, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.burnt > 0.3 ? 9 : a.mud > 0.4 ? 8 : a.coat ? 4 + a.coat : a.own[0] * 5 | 0, px };
+      const shade = buried || a.dug ? clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0.45, 0.8) : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, 0.62 - 0.22 * (now.info.day || 0)), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.25, old: a.age > 0.72, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.burnt > 0.3 ? 9 : a.mud > 0.4 ? 8 : a.coat ? 4 + a.coat : a.own[0] * 5 | 0, px };
       if (px > 40 && paws && a.foot != null && !a.seat?.at) { pose.ground = footing(a, x, y, ms); pose.tail = a.links?.map(l => clamp((l.y - y - a.sink) / a.size * 256, -26, 26)); }
       if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { small(a, s, pose, a.go, px * ratio, shade); }
       if (a.soak > 0.05 && !a.water && !swims) { const d = a.pic?.dark || a.desk?.dark; if (d) { g.globalAlpha = 0.30 * a.soak; lay(d); g.globalAlpha = 1; } if (a.soak > 0.45 && px > 16) drops(g, t); }

@@ -9,7 +9,7 @@
 // Units: cells and seconds of the world (60 ticks), so all slows down with it.
 import { makeWaves } from "./waves.js";
 
-const G = 648, MOST = 420, TICK = 60, { sqrt, abs, min, max, hypot, random, sin, cos, exp, PI } = Math;
+const G = 1620, MOST = 420, TICK = 60, { sqrt, abs, min, max, hypot, random, sin, cos, exp, PI } = Math;
 const DENSE = [0.24, 7.8, 1.1, 0.65, 2.7, 0.02, 0.05, 0.65, 0.65, 0.9, 5], STEEL = new Set([1, 10, 15, 18, 19]);
 const SPRING = { 0: [60, 0.35, 0.08], 2: [38, 0.13, 0.22], 5: [20, 0.16, 0.30], 6: [27, 0.14, 0.24], 17: [44, 0.2, 0.14] };      // kind: how fast it swings, how soon it rests, how far it gives
 const DROP = 0, GRAIN = 1, DUST = 2, SPARK = 3, CHIP = 4;
@@ -67,6 +67,7 @@ export function makeContacts() {
     const now = new Map();
     for (const [id, , x, y, , size, state] of f.info.animals || []) if (state !== 5 && size > 3) now.set(id, move(id, x, y, size * 0.32, 0.9, null, false, ticks, true));
     for (const b of f.info.bodies || []) if (b[0] !== 9 && b[0] !== 10) { const id = "b" + b[7]; now.set(id, move(id, b[1], b[2], b[5] ? max(b[6], b[5] * 0.6) : b[3], DENSE[b[0]] ?? 0.8, SPRING[b[0]], STEEL.has(b[0]), ticks, false)); }
+    const hits = f.info.blows || []; for (let k = 0; k < hits.length; k += 5) { const [X, Y, v, mass, metal] = hits.slice(k, k + 5); strike(X, Y, 0, -1, min(120, v * TICK), 0, min(14, sqrt(mass / 6)), 2.5, metal > 0); }      // painted blocks
     before = now; for (const id of soft.keys()) if (!now.has(id)) soft.delete(id);
     // drops of the engine that came down since the last picture
     let n = 0; for (const o of landed) { if (n++ > 40) break; let y = o.y | 0; for (const end = y + 9; y < end && kind(o.x, y) !== 2 && !hard(kind(o.x, y)); y++); const c = kind(o.x, y), v = min(110, max(20, o.vy * TICK)); if (c === 2) { const top = face(o.x); if (top != null && abs(top - y) < 4) { waves.knock(o.x, 1.2, v * 0.16); burst(o.x, top, v * 0.42, 3, 0.18); if (v > 55 && random() < 0.3) add(DUST, o.x, top - 0.6, (random() - 0.5) * 9, -5, 1.7, [236, 244, 248], 1.5); } } else if (hard(c)) burst(o.x, y, v * 0.38, 4, 0.16); }
