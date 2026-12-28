@@ -1,0 +1,25 @@
+// Lack 4: bytes. A world hands its picture over as bytes, 4 for a cell; the engine takes only lists of 64-bit
+// numbers. So bytes are spread into ints here, and the page packs them again. Prints what that costs.
+//   lychee run build.lych lacks       then open dist/bytes/
+// Wanted: gpu_write_bytes(g, buffer, at, xs []byte), and the same from a buffer of another worker without a copy.
+import "github.com/martindevbr/redlychee/gpu/page"
+import "github.com/martindevbr/redlychee/gpu/gpu"
+
+const CELLS = 153600      // 640 x 240
+
+fn main() {
+	g := gpu_new(page_link())
+	page_run(news => {
+		if starts_with(news, "start") { return }
+		pix := make([]byte, CELLS * 4, 7)
+		wide := make([]int, CELLS)
+		buffer := gpu_buffer(g, "pix", CELLS, GPU_STORAGE)
+		a := page_now()
+		for k in 0..100 { for i in 0..CELLS { wide[i] = int(pix[i * 4]) | int(pix[i * 4 + 1]) << 8 | int(pix[i * 4 + 2]) << 16 | int(pix[i * 4 + 3]) << 24 } }
+		b := page_now()
+		for k in 0..100 { gpu_write_ints(g, buffer, 0, wide, 0, CELLS) }
+		println("for one picture of ${CELLS} cells: bytes to ints ${fmt((b - a) / 100, 2)} ms, ints to the card ${fmt((page_now() - b) / 100, 2)} ms")
+		page_end()
+		exit(0)
+	})
+}

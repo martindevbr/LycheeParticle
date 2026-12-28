@@ -10,6 +10,8 @@ lychee run tools/snapshot.lych savana 300 out.ppm      a picture without the pag
 lychee run tools/stress.lych "water rain"      the time per tick of the hardest cases, all of them without a name
 ```
 
+The engine RedLychee is a package (`lychee.mod`): `lychee get` fetches it once.
+
 Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 
 ## What to change where
@@ -57,6 +59,8 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how animal portraits are painted | `web/portrait.js`; `studio.js` hands them to workers (`painter.js`) |
 | change what the first visit shows while the card makes the full picture ready | `PLAIN` in `web/shaders.js`, `finished()` in `web/gl.js` |
 | change how stirred water and drops look | `findChurn` in `web/gl.js`, the liquid part of `web/shaders.js`; drops: `web/spray.js` |
+| draw the world with the engine RedLychee (WebGPU, a trial at `dist/red/`) | `red/`; what it has and what is missing: `docs/REDLYCHEE.md` |
+| see whether a change left all worlds as they were | `lychee run tools/same.lych 400` before and after |
 | change light, fog, bloom, the film curve or the look of large dots | `web/light.js`; size of a dot: `inDots` in `web/app.js` |
 | change light that spreads, trails, exposure or colour grading | `web/glow.js` |
 | change what is seen where things meet (splash, dust, sparks, squeezed balls) | `web/contact.js`; the swinging surface: `web/waves.js` |

@@ -1,0 +1,285 @@
+// What a shader cannot see from one cell, worked out from the classes of docs/PROTOCOL.md: how deep each cell of
+// liquid lies, where the ground begins in each column, how dark the hollows under it are and how much of the sky
+// reaches each place. The same rules as in web/gl.js, without the pockets that no way joins to the sky.
+
+const AIRY = 0
+const FIRM = 1
+const WET = 2
+const LEAFY = 5
+const CLEAR = 6
+
+struct Lay {
+	w, h int
+	kind []int       // class << 5 | extra of each cell
+	depth []int      // cells of liquid above each one, at most 250
+	top, face []float      // of each column: thick ground; the face of the earth with galleries and shafts closed
+	line []float     // the water that lies open under the sky, -99 for none
+	shade []int      // 0..255: how far a cell under the face is from the light of the sky
+	sky []float      // for each 2 x 2 cells how much of the sky arrives
+	horizon, level float      // where the far land stands
+}
+
+fn lay_new(w, h int) Lay {
+	n := w * h
+	return Lay{w: w, h: h, kind: make([]int, n), depth: make([]int, n), top: make([]float, w), face: make([]float, w), line: make([]float, w, -99.0), shade: make([]int, n), sky: make([]float, (w / 2) * (h / 2)), horizon: h * 0.5, level: h * 0.5}
+}
+
+fn lay_read(l Lay, pix []int) { for i in 0..l.w * l.h { l.kind[i] = pix[i] >> 24 & 255 } }
+
+// Leaves and bubbles do not end a depth, and sideways it changes gently.
+fn lay_depth(l Lay) {
+	w := l.w
+	d := l.depth
+	for y in 0..l.h {
+		row := y * w
+		for x in 0..w {
+			i := row + x
+			c := l.kind[i] >> 5
+			up := 0
+			if y > 0 { up = d[i - w] }
+			if c == WET { d[i] = min(250, up + 1) } else if c == AIRY || c == 4 { d[i] = 0 } else { d[i] = up }
+			if x > 0 && c == WET && d[i - 1] > d[i] + 2 { d[i] = d[i - 1] - 2 }
+		}
+		for k in 1..w {
+			i := row + w - 1 - k
+			if d[i] > 0 && d[i + 1] > d[i] + 2 { d[i] = d[i + 1] - 2 }
+		}
+	}
+}
+
+fn _firm_or_wet(k int) bool { return k >> 5 == FIRM || k >> 5 == WET }
+
+fn _thick(l Lay, x, y int) bool {
+	n := 0
+	for k in y..min(y + 14, l.h) { if _firm_or_wet(l.kind[k * l.w + x]) { n += 1 } }
+	return n > 5 || y + 14 > l.h
+}
+
+fn _broad(l Lay, x, y int) bool {
+	n := 0
+	for k in max(0, x - 10)..min(l.w, x + 11) { if _firm_or_wet(l.kind[y * l.w + k]) { n += 1 } }
+	return n > 14
+}
+
+fn _under_leaves(l Lay, x, y int) bool {
+	for k in y + 1..min(y + 26, l.h) { if l.kind[k * l.w + x] >> 5 == LEAFY { return true } }
+	return false
+}
+
+// The lowest (or highest) of the values up to r places to each side.
+fn _slide(from []float, r int, low bool) []float {
+	out := from[..]
+	for x in 0..len(from) {
+		v := from[x]
+		for k in max(0, x - r)..min(len(from), x + r + 1) { if low { v = min(v, from[k]) } else { v = max(v, from[k]) } }
+		out[x] = v
+	}
+	return out
+}
+
+fn _first_face(l Lay, x int) float {
+	soft := 0
+	for y in 2..l.h {
+		v := l.kind[y * l.w + x]
+		c := v >> 5
+		if v == 33 || v == 37 || c == WET { soft += 1 } else { soft = 0 }
+		if soft == 2 && _thick(l, x, y - 1) && (c == WET || !_under_leaves(l, x, y)) { return float(y - 1) }
+		if c == FIRM && _broad(l, x, y) && _thick(l, x, y) && !_under_leaves(l, x, y) { return float(y) }
+	}
+	return float(l.h)
+}
+
+// The natural lines of a scene. Asked for once, so that nothing built or thrown later counts as ground.
+fn lay_ground(l Lay) {
+	w := l.w
+	for x in 0..w {
+		run := 0
+		l.top[x] = float(l.h)
+		for y in 0..l.h {
+			if l.kind[y * w + x] >> 5 == FIRM { run += 1 } else { run = 0 }
+			if run >= 10 {
+				l.top[x] = float(y - 9)
+				break
+			}
+		}
+	}
+	l.top = _slide(_slide(l.top, 16, false), 16, true)
+	first := make([]float, w)
+	for x in 0..w { first[x] = _first_face(l, x) }
+	for x in 0..w {      // a post or a trunk is not the ground
+		near := _in_order(first[max(0, x - 10)..min(w, x + 11)])
+		m := near[len(near) / 2]
+		l.face[x] = first[x]
+		if abs(first[x] - m) > 3 { l.face[x] = m }
+	}
+	for r in [6, 13, 26] {      // shafts and steep pits are closed, gentle valleys kept
+		full := _slide(_slide(l.face, r, true), r, false)
+		least := 3.0
+		if r > 20 { least = 4.0 }
+		x := 0
+		while x < w {
+			b := x
+			deep := 0.0
+			while b < w && l.face[b] - full[b] >= 2 {
+				deep = max(deep, l.face[b] - full[b])
+				b += 1
+			}
+			if deep >= least && deep > float(b - x) * 0.35 { for k in x..b { l.face[k] = full[k] } }
+			x = max(b, x + 1)
+		}
+	}
+	l.horizon = max(l.h * 0.1, sum(l.top) / w)
+	l.level = max(l.h * 0.1, _in_order(l.face)[int(w * 0.7)])
+}
+
+fn _in_order(xs []float) []float {
+	out := xs[..]
+	sort_by(out, x => x)
+	return out
+}
+
+// The surface of open water in each column: air over it, and more water below.
+fn lay_line(l Lay) {
+	w := l.w
+	for x in 0..w {
+		l.line[x] = -99
+		for y in 1..l.h - 3 {
+			c := l.kind[y * w + x] >> 5
+			if c == AIRY || c == 3 || c == LEAFY { continue }
+			if c == WET && l.kind[(y + 2) * w + x] >> 5 == WET { l.line[x] = float(y) }
+			break
+		}
+	}
+}
+
+fn _wall(l Lay, i int) bool {
+	c := l.kind[i] >> 5
+	return c == FIRM || c == CLEAR
+}
+
+// The light of the sky falls from row to row and spreads a little to the sides, as walls let it: a wide pit stays
+// bright, a shaft or the place under a roof fades softly.
+fn lay_hollows(l Lay) {
+	w := l.w
+	for i in 0..len(l.shade) { l.shade[i] = 0 }
+	from := l.h
+	for x in 0..w { from = min(from, int(l.face[x])) }
+	above := make([]float, w + 4, 1.0)
+	here := make([]float, w + 4, 1.0)
+	soft := make([]float, w + 4, 1.0)
+	for y in max(1, from - 2)..l.h {
+		row := y * w
+		for x in 0..w {
+			v := (above[x] + above[x + 1] + above[x + 2] + above[x + 3] + above[x + 4]) * 0.2
+			if y < l.face[x] + 1 { v = 1.0 }
+			if _wall(l, row + x) { v = 0.0 }
+			here[x + 2] = v
+		}
+		here[0] = here[2]
+		here[1] = here[2]
+		here[w + 2] = here[w + 1]
+		here[w + 3] = here[w + 1]
+		for turn in 0..2 {
+			for x in 0..w + 4 { soft[x] = here[x] }
+			for x in 1..w - 1 {
+				if _wall(l, row + x) { continue }
+				a := soft[x + 1]
+				b := soft[x + 2]
+				c := soft[x + 3]
+				if _wall(l, row + x - 1) { a = b }
+				if _wall(l, row + x + 1) { c = b }
+				here[x + 2] = (a + 2 * b + c) * 0.25
+			}
+		}
+		for x in 0..w { if y > l.face[x] && !_wall(l, row + x) && l.kind[row + x] >> 5 != WET { l.shade[row + x] = int(min(1.0, (1 - here[x + 2]) * 1.25) * 255) } }
+		t := above
+		above = here
+		here = t
+	}
+	for y in max(1, from - 2)..l.h - 1 {      // up to under the edge of the walls
+		for x in 1..w - 1 {
+			i := y * w + x
+			if _wall(l, i) && l.shade[i] == 0 {
+				m := max(max(_open_shade(l, i - 1), _open_shade(l, i + 1)), max(_open_shade(l, i - w), _open_shade(l, i + w)))
+				l.shade[i] = m
+			}
+		}
+	}
+}
+
+fn _open_shade(l Lay, i int) int {
+	if _wall(l, i) { return 0 }
+	return l.shade[i]
+}
+
+// All of the sky in the open, less with every cell of earth: four sweeps over every second cell.
+fn lay_sky(l Lay) {
+	w := l.w / 2
+	h := l.h / 2
+	v := l.sky
+	keep := make([]float, w * h)
+	open := make([]float, w, 1.0)
+	for y in 0..h {
+		for x in 0..w {
+			c := l.kind[y * 2 * l.w + x * 2] >> 5
+			if c == FIRM && y > 1 { open[x] = 0 }
+			k := 0.955
+			if c == FIRM { k = 0.885 } else if c == WET { k = 0.97 }
+			keep[y * w + x] = k
+			v[y * w + x] = open[x]
+		}
+	}
+	for turn in 0..2 {
+		for i in w..w * h {
+			a := v[i - w]
+			if i % w > 0 { a = max(a, v[i - 1]) }
+			v[i] = max(v[i], a * keep[i])
+		}
+		for k in w..w * h {
+			i := w * h - 1 - k
+			a := v[i + w]
+			if i % w < w - 1 { a = max(a, v[i + 1]) }
+			v[i] = max(v[i], a * keep[i])
+		}
+	}
+}
+
+// Depth, shade and sky of each cell in one number, as cell_part.wgsl takes them apart.
+fn lay_pack(l Lay, out []int) {
+	half := l.w / 2
+	for y in 0..l.h {
+		row := min(y / 2, l.h / 2 - 1) * half
+		for x in 0..l.w {
+			i := y * l.w + x
+			out[i] = l.depth[i] | l.shade[i] << 8 | int(l.sky[row + min(x / 2, half - 1)] * 255) << 24
+		}
+	}
+}
+
+fn _lay_of(rows []str) Lay {
+	l := lay_new(len(rows[0]), len(rows))
+	for y, r in rows { for x in 0..l.w { l.kind[y * l.w + x] = {".": 0, "#": 32, "~": 78}[r[x..x + 1]] or 0 } }
+	return l
+}
+
+test "a pool knows its depth and its line" {
+	l := _lay_of(["........", "........", "#~~~~~~#", "#~~~~~~#", "#~~~~~~#", "########"])
+	lay_depth(l)
+	lay_line(l)
+	assert l.depth[2 * 8 + 3] == 1 && l.depth[4 * 8 + 3] == 3 && l.depth[0] == 0
+	assert l.line[3] == 2 && l.line[0] == -99
+}
+
+test "a gallery is dark, the open air is not" {
+	rows := make([]str, 0)
+	for y in 0..60 {
+		if y < 20 { append(rows, repeat(".", 64)) } else if y >= 40 && y < 45 { append(rows, repeat("#", 10) + repeat(".", 44) + repeat("#", 10)) } else { append(rows, repeat("#", 64)) }
+	}
+	l := _lay_of(rows)
+	lay_ground(l)
+	lay_hollows(l)
+	lay_sky(l)
+	assert l.face[32] == 20 && l.top[32] == 20
+	assert l.shade[42 * 64 + 32] == 255 && l.shade[10 * 64 + 32] == 0
+	assert l.sky[5 * 32 + 16] == 1 && l.sky[29 * 32 + 16] < 0.4
+}

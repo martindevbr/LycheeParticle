@@ -1,0 +1,10 @@
+// Lack 3: smaller copies of a texture. The softness of the game is read from them, and each level is a pass with
+// names to bind. Prints how many passes the trial needs only for this.
+//   lychee run red/lacks/mips.lych
+// Wanted: `Tex{mips: 6, smaller: "cells"}`, made in one go after the pass that writes level 0.
+fn main() {
+	copies := 0
+	for t in [["net_tile", "8"], ["earth_tile", "9"], ["far_land", "7"]] { copies += (parse_int(t[1]) or 1) - 1 }
+	copies += 2 * (6 - 1)      // mask, stuff, fluid in one pass a level; glow, smoke, depth in another
+	println("${copies} passes make smaller copies, 9 others are the game's, 11 the bloom")
+}

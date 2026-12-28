@@ -1,8 +1,11 @@
 // Makes the website in dist/: the engine as WebAssembly and the files of web/.
 //   lychee run build.lych            then serve dist/ with any static server
 //   lychee run build.lych serve      builds, then serves it at http://localhost:8080
+//   lychee run build.lych red        also dist/red/, the same world drawn by the engine RedLychee (red/, docs/REDLYCHEE.md)
+//   lychee run build.lych lacks      small pages that show what the engine lacks (red/lacks/)
 import "std/fs"
 import "std/http"
+import "github.com/martindevbr/redlychee/kit/make"
 
 fn main() !{
 	make_dir("dist")?
@@ -11,7 +14,12 @@ fn main() !{
 	print(r.out + r.err)
 	if r.code != 0 { fail "the engine does not compile" }
 	a := args()
-	if len(a) > 0 && a[0] == "serve" {
+	if contains(a, "red") {
+		make_game(["red/red.lych", "build"])?
+		for f in ["index.html", "feed.js"] { copy_file("red/" + f, "dist/red/" + f)? }      // after it: the page of the engine has no place for a script of ours
+	}
+	if contains(a, "lacks") { for f in ["own", "image", "bytes"] { make_game(["red/lacks/${f}.lych", "build"])? } }
+	if contains(a, "serve") {
 		println("http://localhost:8080")
 		http_serve(8080, _file)?
 	}
@@ -19,7 +27,8 @@ fn main() !{
 
 fn _file(q Request) !Response {
 	name := path_name(q.path)
-	if name == "" { name = "index.html" }
+	if name == "" || ends_with(q.path, "/") { name = "index.html" }
+	if starts_with(q.path, "/red/") { name = "red/" + name }
 	kinds := {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".svg": "image/svg+xml"}
 	if !file_exists("dist/" + name) { return Response{status: 404, type: "text/plain", body: "not found"} }
 	return Response{status: 200, type: kinds[path_ext(name)] or "application/octet-stream", file: "dist/" + name}

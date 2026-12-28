@@ -1,0 +1,11 @@
+// Lack 1: functions of the game's own page. This program compiles and never starts on the page that the engine
+// makes: the list of what a program may call is fixed in redlychee.js. red/feed.js has to reach into it.
+//   lychee run build.lych lacks       then open dist/own/ and look at the console
+// Wanted: a file `page.js` beside the game that make_game copies and the page loads first, and in it
+//   redlychee.imports.cells = { take(...) { ... } }
+// with the same for index.html (title, language, icon, a word for browsers without WebGPU).
+import "github.com/martindevbr/redlychee/gpu/page"
+
+extern "cells" "take" fn cells_take(kind int) int
+
+fn main() { page_run(news => { println(cells_take(1)) }) }

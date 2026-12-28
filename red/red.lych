@@ -1,0 +1,306 @@
+// The world of cells drawn by the engine RedLychee: its bridge to WebGPU, its frame graph, its bloom and its input.
+// The simulation runs in the worker of the present page; feed.js hands over what docs/PROTOCOL.md describes.
+//   lychee run build.lych red        builds dist/ and dist/red/
+import "github.com/martindevbr/redlychee/gpu/page"
+import "github.com/martindevbr/redlychee/gpu/gpu"
+import "github.com/martindevbr/redlychee/gpu/graph"
+import "github.com/martindevbr/redlychee/draw/flat"
+import "github.com/martindevbr/redlychee/core/input"
+import "github.com/martindevbr/redlychee/math/scalar"
+import "lay.lych"
+
+extern "cells" "take" fn cells_take(kind int, to ptr, n int)
+
+const TAKE_PIX = 1
+const TAKE_LIGHT = 2
+const TAKE_AUX = 3
+const TAKE_LAND = 4
+
+const SHADERS = [["cell_view", embed("shaders/cell_view.wgsl")], ["cell_read", embed("shaders/cell_read.wgsl")], ["cell_sky", embed("shaders/cell_sky.wgsl")], ["cell_leaf", embed("shaders/cell_leaf.wgsl")],
+	["cell_draw", embed("shaders/cell_draw.wgsl")], ["cell_end", embed("shaders/cell_end.wgsl")], ["cell_part", embed("shaders/cell_part.wgsl")], ["cell_chunk", embed("shaders/cell_chunk.wgsl")],
+	["cell_mip", embed("shaders/cell_mip.wgsl")], ["cell_mip_one", embed("shaders/cell_mip_one.wgsl")], ["cell_noise", embed("shaders/cell_noise.wgsl")], ["cell_net", embed("shaders/cell_net.wgsl")],
+	["cell_earth", embed("shaders/cell_earth.wgsl")], ["cell_paint", embed("shaders/cell_paint.wgsl")]]
+const MIPS = 6           // of the masks: the softest reading looks at level 4
+const NEAREST = 40.0     // pixels for a cell
+
+struct Red {
+	g Gpu
+	r Graph
+	keys Input
+	lay ?Lay
+	pix, light, aux, deep []int
+	lines []float
+	info []float         // the line "cells", see feed.js
+	water, tint []float
+	reef float
+	w, h, cw, ch int
+	x, y, z float        // the camera: the cell in the middle, points of the canvas for a cell
+	to_x, to_y, to_z float
+	placed bool
+	plan str             // sizes for which the passes were planned
+	tiles, painted bool  // the tiles are drawn; the far land has come
+	ready, shown bool    // the pipelines are there; a picture was made
+	frames, all int      // pictures; frames of the simulation
+	news int             // of these since the scene was made
+	now, last float
+	work, cells float    // ms of this program in all: pictures, new cells
+}
+
+fn main() {
+	g := gpu_new(page_link())
+	g.files = flat_shaders()
+	for s in SHADERS { g.files[s[0]] = s[1] }
+	g.later = true
+	s := Red{g: g, r: graph_new(g), keys: input(), water: [0.2, 0.5, 0.7], tint: [0.3, 0.4, 0.4], z: 6, to_z: 6}
+	page_run(news => {
+		all := lines(news)
+		w := split(all[0], " ")
+		if w[0] == "start" {
+			g.screen = w[3]
+			gpu_features(g, w[4])
+			s.r.timing = page_option("time") != ""
+			return
+		}
+		for l in all[1..] { red_hear(s, l) }
+		began := page_now()
+		s.now = (parse_float(w[1]) or 0.0) / 1000
+		dt := clamp01(s.now - s.last)
+		s.last = s.now
+		red_picture(s, parse_int(w[2]) or 1, parse_int(w[3]) or 1, dt) catch e {
+			page_say(e)
+			exit(1)
+		}
+		s.work += page_now() - began
+		s.frames += 1
+	})
+}
+
+fn red_hear(s Red, line str) {
+	w := split(line, " ")
+	n := (i int) => {
+		if i < len(w) { return parse_float(w[i]) or 0.0 }
+		return 0.0
+	}
+	match w[0] {
+		"cells" {
+			began := page_now()
+			red_cells(s, map(w[1..], x => parse_float(x) or 0.0))
+			s.cells += page_now() - began
+			s.all += 1
+		}
+		"water" { s.water = [n(1), n(2), n(3)] }
+		"look" {
+			s.to_x = n(1)
+			s.to_y = n(2)
+			s.to_z = n(3)
+			s.x = s.to_x
+			s.y = s.to_y
+			s.z = s.to_z
+		}
+		"land" {
+			s.reef = n(3)
+			s.tint = [n(4), n(5), n(6)]
+			points := make([]int, int(n(1)) * int(n(2)))
+			cells_take(TAKE_LAND, points, len(points))
+			gpu_write_ints(s.g, graph_buf(s.r, "points", len(points), GPU_STORAGE), 0, points, 0, len(points))
+			s.painted = true
+			s.placed = false
+			if s.lay != none { s.news = 0 }
+			graph_ask(s.r, "land")
+		}
+		"ready" { s.ready = true }
+		"lost" { stop("the graphics device was lost") }
+		"shader" { page_say(gpu_error(s.g, line)) }
+		"read" {
+			t := graph_times(s.r, w[2])
+			if s.frames % 64 < 8 && s.frames > 100 {
+				println("gpu ms ${fmt(sum(map(keys(t), k => t[k])), 2)} (${join(map(keys(t), k => k + " " + fmt(t[k], 2)), ", ")}); program ms ${fmt(s.work / s.frames, 2)}, new cells ms ${fmt(s.cells / max(s.all, 1), 2)} x ${s.all}")
+			}
+		}
+		else { input_hear(s.keys, line) }
+	}
+}
+
+// New cells: what the shaders cannot see is worked out here, then all goes to the card.
+fn red_cells(s Red, info []float) {
+	s.info = info
+	w := int(info[0])
+	h := int(info[1])
+	if w != s.w || h != s.h {
+		s.w = w
+		s.h = h
+		s.cw = int(info[2])
+		s.ch = int(info[3])
+		s.pix = make([]int, w * h)
+		s.deep = make([]int, w * h)
+		s.light = make([]int, s.cw * s.ch)
+		s.aux = make([]int, s.cw * s.ch)
+		s.lines = make([]float, w * 4)
+		s.lay = lay_new(w, h)
+		s.news = 0
+	}
+	l := s.lay or return
+	cells_take(TAKE_PIX, s.pix, w * h)
+	cells_take(TAKE_LIGHT, s.light, s.cw * s.ch)
+	cells_take(TAKE_AUX, s.aux, s.cw * s.ch)
+	lay_read(l, s.pix)
+	if s.news < 3 { lay_ground(l) }
+	if s.news % 3 == 0 {      // it changes slowly: each part has its turn
+		lay_depth(l)
+		lay_sky(l)
+	}
+	if s.news % 18 == 0 { lay_hollows(l) }
+	if s.news % 3 == 0 { lay_pack(l, s.deep) }
+	lay_line(l)
+	for x in 0..w {
+		s.lines[x * 4] = l.line[x]
+		s.lines[x * 4 + 2] = l.top[x]
+		s.lines[x * 4 + 3] = l.face[x]
+	}
+	r := s.r
+	gpu_write_ints(s.g, graph_buf(r, "pix", w * h, GPU_STORAGE), 0, s.pix, 0, w * h)
+	gpu_write_ints(s.g, graph_buf(r, "depths", w * h, GPU_STORAGE), 0, s.deep, 0, w * h)
+	gpu_write_ints(s.g, graph_buf(r, "light", s.cw * s.ch, GPU_STORAGE), 0, s.light, 0, s.cw * s.ch)
+	gpu_write_ints(s.g, graph_buf(r, "aux", s.cw * s.ch, GPU_STORAGE), 0, s.aux, 0, s.cw * s.ch)
+	gpu_write(s.g, graph_buf(r, "lines", w * 4, GPU_STORAGE), 0, s.lines, 0, w * 4)
+	graph_ask(r, "cells")
+	s.news += 1
+}
+
+// Drag, arrows, stick and wheel. The view follows its goal softly and never leaves the world.
+fn red_camera(s Red, wide, high, dt float) {
+	k := s.keys
+	input_step(k, dt)
+	least := max(wide / s.w, high / s.h)
+	if !s.placed {
+		if l := s.lay {
+			s.placed = true
+			share := (name str, or_ float) => parse_float(page_option(name)) or or_
+			s.to_z = max(least, share("z", 6.0 * wide / 1366))
+			s.to_x = s.w * share("x", 0.42)
+			s.to_y = share("y", l.face[clamp_to(int(s.to_x), s.w)] / s.h) * s.h
+			s.x = s.to_x
+			s.y = s.to_y
+			s.z = s.to_z
+		}
+	}
+	if k.wheel != 0 {      // the cell under the pointer stays there
+		z := min(max(s.to_z * exp(-k.wheel * 0.0015), least), NEAREST)
+		px := k.x - wide / 2
+		py := k.y - high / 2
+		s.to_x += px / s.to_z - px / z
+		s.to_y += py / s.to_z - py / z
+		s.to_z = z
+	}
+	if input_action(k, "fire").held {
+		s.to_x -= k.turn_x / s.z
+		s.to_y -= k.turn_y / s.z
+	}
+	go := 600 * dt / s.z
+	s.to_x += (input_action(k, "right").value - input_action(k, "left").value) * go
+	s.to_y += (input_action(k, "down").value - input_action(k, "up").value) * go
+	s.to_x = min(max(s.to_x, wide / 2 / s.to_z), s.w - wide / 2 / s.to_z)
+	s.to_y = min(max(s.to_y, high / 2 / s.to_z), s.h - high / 2 / s.to_z)
+	s.x = damp(s.x, s.to_x, 18, dt)
+	s.y = damp(s.y, s.to_y, 18, dt)
+	s.z = damp(s.z, s.to_z, 18, dt)
+}
+
+fn clamp_to(i, n int) int { return min(max(i, 0), n - 1) }
+
+fn red_picture(s Red, width, height int, dt float) ! {
+	if s.news == 0 || !s.painted { return }
+	g := s.g
+	r := s.r
+	red_camera(s, float(width), float(height), dt)
+	dot := 2      // the world is drawn in large dots, as on the present page
+	if s.z >= 11 { dot = 3 }
+	if s.z >= 22 { dot = 4 }
+	w := (width + dot - 1) / dot
+	h := (height + dot - 1) / dot
+	g.w = width
+	g.h = height
+	view := graph_buf(r, "view", 100, GPU_UNIFORM)
+	graph_buf(r, "frame", 256, GPU_UNIFORM)      // the bloom of the engine wants one
+	plan := "${width} ${height} ${dot} ${s.w} ${s.h}"
+	if plan != s.plan {
+		s.plan = plan
+		red_plan(s, w, h)?
+		graph_ask(r, "tiles")
+		graph_ask(r, "land")
+		graph_ask(r, "cells")
+	}
+	zoom := s.z / dot
+	i := s.info
+	clouds := (len(i) - 11) / 8
+	v := make([]float, 100)
+	first := [round(s.x * zoom) / zoom, round(s.y * zoom) / zoom, zoom, float(dot), float(w), float(h), float(s.w), float(s.h), wrap(s.now, 3600), i[5], i[6], i[7], i[9], i[10], i[8], float(clouds)]
+	for k, x in first { v[k] = x }
+	l := s.lay or return
+	v[16] = l.horizon
+	v[17] = l.level
+	v[18] = s.reef
+	for k in 0..3 {
+		v[20 + k] = s.water[k]
+		v[24 + k] = s.tint[k]
+	}
+	for c in 0..clouds { for k in 0..4 {
+		v[28 + c * 4 + k] = i[11 + c * 8 + k]
+		v[64 + c * 4 + k] = i[15 + c * 8 + k]
+	} }
+	gpu_put(g, view, 0, v)
+	if !s.ready {
+		g.ops = []
+		return
+	}
+	if !s.shown && r.timing { println("world drawn after ${fmt(page_now(), 0)} ms") }
+	s.shown = true
+	graph_frame(r)
+}
+
+fn red_plan(s Red, w, h int) ! {
+	r := s.r
+	graph_clear(r)
+	t := (name str, w, h, mips int) => graph_tex(r, Tex{name: name, format: "rgba8unorm", w: w, h: h, mips: mips})
+	t("noise_tile", 256, 256, 1)
+	t("net_tile", 512, 512, 8)
+	t("earth_tile", 2048, 2048, 9)
+	t("far_land", 1024, 1152, 7)
+	for name in ["mask", "stuff", "fluid", "glow", "smoke", "depth_map"] { t(name, s.w, s.h, MIPS) }
+	t("cells", s.w, s.h, 1)
+	t("nothing", s.w, s.h, 1)
+	t("sun_map", s.cw, s.ch, 1)
+	t("air_map", s.cw, s.ch, 1)
+	graph_tex(r, Tex{name: "picture", w: w, h: h})
+	graph_tex(r, Tex{name: "shine", w: w, h: h})
+	graph_tex(r, Tex{name: "bloom_down", div: 2, mips: 6})
+	graph_tex(r, Tex{name: "bloom", div: 2, mips: 5})
+	graph_pass(r, Pass{name: "cell_noise", over: "noise_tile", when: "tiles"})
+	graph_pass(r, Pass{name: "cell_net", over: "net_tile", when: "tiles", bind: {"net_tile": "net_tile@0"}})
+	graph_pass(r, Pass{name: "cell_earth", over: "earth_tile", when: "tiles", bind: {"earth_tile": "earth_tile@0"}})
+	red_mips(r, "net_tile", 8, "tiles")
+	red_mips(r, "earth_tile", 9, "tiles")
+	graph_pass(r, Pass{name: "cell_paint", over: "far_land", when: "land", bind: {"far_land": "far_land@0"}})
+	red_mips(r, "far_land", 7, "land")
+	graph_pass(r, Pass{name: "cell things", shader: "cell_part", entry: "things", over: "mask", when: "cells", bind: {"one": "mask@0", "two": "stuff@0", "three": "fluid@0", "four": "cells@0"}})
+	graph_pass(r, Pass{name: "cell lights", shader: "cell_part", entry: "lights", over: "mask", when: "cells", bind: {"one": "glow@0", "two": "smoke@0", "three": "depth_map@0", "four": "nothing@0"}})
+	graph_pass(r, Pass{name: "cell_chunk", over: "sun_map", when: "cells"})
+	for names in [["mask", "stuff", "fluid"], ["glow", "smoke", "depth_map"]] {
+		for m in 1..MIPS {
+			bind := make(map[str]str)
+			for k, v in ["a", "b", "c"] {
+				bind[v] = "${names[k]}@${m - 1}"
+				bind[v + "_out"] = "${names[k]}@${m}"
+			}
+			graph_pass(r, Pass{name: "${names[0]} mip ${m}", shader: "cell_mip", over: "${names[0]}@${m}", when: "cells", bind: bind})
+		}
+	}
+	graph_pass(r, Pass{name: "cell_draw", to: ["picture", "shine"]})
+	graph_bloom(r, "shine")
+	graph_pass(r, Pass{name: "cell_end", to: ["screen"]})
+	graph_build(r)?
+}
+
+fn red_mips(r Graph, name str, mips int, when str) {
+	for m in 1..mips { graph_pass(r, Pass{name: "${name} mip ${m}", shader: "cell_mip_one", over: "${name}@${m}", when: when, bind: {"a": "${name}@${m - 1}", "a_out": "${name}@${m}"}}) }
+}

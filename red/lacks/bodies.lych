@@ -1,0 +1,15 @@
+// Lack 6: bodies in a world of cells that is not the engine's own. The game has its own cells (chemistry, plants,
+// galleries); phys2 stands only on its own ground or on Cells2, so this box falls through the floor of the game.
+//   lychee run red/lacks/bodies.lych
+// Wanted: a join that asks the game: solid(x, y) bool, weight(x, y) float, and tells it which cells a body takes.
+import "github.com/martindevbr/redlychee/phys/phys2"
+import "github.com/martindevbr/redlychee/math/v2"
+
+fn main() {
+	solid := make([]bool, 100 * 60)      // the game's cells of 5 cm, with a floor 10 cells thick
+	for i in 0..100 * 10 { solid[i] = true }
+	w := phys2_world()
+	box := phys2_add(w, Body2{size: v2(0.5, 0.5), material: "oak", at: v2(2.5, 2)})
+	for k in 0..240 { phys2_step(w) }
+	println("the floor is at 0.5 m, the box at ${fmt(phys2_pos(w, box).y, 1)} m")
+}

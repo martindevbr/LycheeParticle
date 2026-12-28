@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- The world drawn by the engine RedLychee with WebGPU, a trial beside the present page. ?scene=KEY opens a
+     landscape, ?x= &y= &z= place the camera, ?time=1 prints the time of each pass. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1f22">
+<title>LycheeParticle, motor RedLychee</title>
+<link rel="icon" href="../icon.svg">
+<style>
+html,body{margin:0;height:100%;background:#0c1f22;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;outline:none;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#say{position:fixed;inset:0;display:grid;place-content:center;padding:2rem;color:#eaf6f4;font:1.1rem/1.5 system-ui,sans-serif;text-align:center;max-width:34rem;margin:auto;pointer-events:none}
+#say:empty{display:none}
+</style>
+</head>
+<body>
+<canvas tabindex="0" aria-label="Mundo simulado. Arraste ou use as setas para mover a vista, a roda aproxima e afasta."></canvas>
+<p id="say" role="status"></p>
+<script src="feed.js"></script>
+<script src="redlychee.js"></script>
+</body>
+</html>
