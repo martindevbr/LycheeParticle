@@ -10,8 +10,8 @@ const CRAFT_RUST = 8        // dissolves pyrite: rust and sulphuric acid
 const CRAFT_SOUR = 16       // makes its water acid
 const CRAFT_VINEGAR = 32    // alcohol and oxygen become vinegar
 const CRAFT_OIL = 64        // eats oil
-const CROWD = 5
-const FILMS = 3             // cells of film in a chunk
+const CRAFT_CROWD = 5
+const CRAFT_FILMS = 3             // cells of film in a chunk
 
 fn craft_of(key str) int {
 	if key == "pseudomonas" { return CRAFT_FILM | CRAFT_OIL }
@@ -42,7 +42,7 @@ fn craft(s World, m Microbe, craft int, i int, c int, wet bool) {
 	beat := (m.age >> 1) + m.sp * 7 + int(m.x * 13.0)
 	if beat & 7 != 0 { return }
 	beat = beat >> 3
-	if wet && craft & CRAFT_POISON != 0 && s.tox[c] < 0.6 && _kin(s, m, c) >= CROWD {
+	if wet && craft & CRAFT_POISON != 0 && s.tox[c] < 0.6 && _kin(s, m, c) >= CRAFT_CROWD {
 		s.tox[c] += 0.02
 		say(s, "floracao", "${s.germs[m.sp].name} em excesso está soltando toxinas na água.")
 	}
@@ -79,7 +79,7 @@ fn craft(s World, m Microbe, craft int, i int, c int, wet bool) {
 	}
 	// A film: it begins on something solid, where many of a kind stay together and eat well.
 	else if craft & CRAFT_FILM != 0 && wet && s.m[i] == M_AGUA && s.ax[i] == 0 && beat & 7 == 0 && s.ph[j] == RIGID && s.org[c] > 0.15 && s.t[i] < 60.0 {
-		if o == M_BIOFILME && beat & 31 != 0 || _kin(s, m, c) < CROWD || _films(s, i) >= FILMS { return }
+		if o == M_BIOFILME && beat & 31 != 0 || _kin(s, m, c) < CRAFT_CROWD || _films(s, i) >= CRAFT_FILMS { return }
 		put(s, i, M_BIOFILME, s.t[i])
 		s.org[c] -= 0.1
 		wake(s, i)

@@ -38,7 +38,7 @@ fn _flies(s World, m Meteor) bool {
 		x := clampi(int(m.x), 5, s.w - 6)
 		y := clampi(int(m.y), 4, s.h - 5)
 		if s.ph[y * s.w + x] != GAS || y >= s.h - 5 {
-			if s.ph[y * s.w + x] == LIQUID && _deep(s, x, y) >= SHALLOW {
+			if s.ph[y * s.w + x] == LIQUID && _deep(s, x, y) >= DEEP_SEA {
 				m.x = float(x)
 				m.y = float(y)
 				m.sea = 1
@@ -65,13 +65,13 @@ fn _flies(s World, m Meteor) bool {
 	return false
 }
 
-const SHALLOW = 14
-const OPENS = 9          // ticks in which the hole in the water grows
-const CLOSES = 22        // and in which it is gone again
-const RISES = 21         // the water that met in the middle shoots up
-const JET = 12           // for so long
-const ENDS = 36
-const HOLE = 21.0        // half its width, in cells
+const DEEP_SEA = 14
+const HOLE_OPENS = 9          // ticks in which the hole in the water grows
+const HOLE_CLOSES = 22        // and in which it is gone again
+const JET_RISES = 21         // the water that met in the middle shoots up
+const JET_LONG = 12           // for so long
+const SEA_ENDS = 36
+const HOLE_WIDE = 21.0        // half its width, in cells
 
 // Rows of liquid under a place.
 fn _deep(s World, x int, y int) int {
@@ -111,15 +111,15 @@ fn _sinks_in(s World, m Meteor) bool {
 	m.sea += 1
 	x := int(m.x)
 	y := int(m.y)
-	deep := min(HOLE * 1.05, float(_deep(s, clampi(x + int(HOLE) + 8, 2, s.w - 3), y)) * 0.8)
-	grown := min(1.0, sqrt(float(k) / float(OPENS)))
+	deep := min(HOLE_WIDE * 1.05, float(_deep(s, clampi(x + int(HOLE_WIDE) + 8, 2, s.w - 3), y)) * 0.8)
+	grown := min(1.0, sqrt(float(k) / float(HOLE_OPENS)))
 	left := 1.0
-	if k > OPENS { left = max(0.0, 1.0 - float(k - OPENS) / float(CLOSES - OPENS)) }
-	wide := HOLE * grown * sqrt(left)
+	if k > HOLE_OPENS { left = max(0.0, 1.0 - float(k - HOLE_OPENS) / float(HOLE_CLOSES - HOLE_OPENS)) }
+	wide := HOLE_WIDE * grown * sqrt(left)
 	low := deep * grown * left
-	if k < CLOSES { for dy in -2..int(low) + 1 {
+	if k < HOLE_CLOSES { for dy in -2..int(low) + 1 {
 		reach := int(wide * sqrt(max(0.0, 1.0 - float(max(dy, 0)) / (low + 0.5))))
-		for dx in 0..reach + 1 { for side in [-1, 1] { _lift(s, x + side * dx, y + dy, x, y, side, wide, k <= OPENS) } }
+		for dx in 0..reach + 1 { for side in [-1, 1] { _lift(s, x + side * dx, y + dy, x, y, side, wide, k <= HOLE_OPENS) } }
 	} }
 	// Steam and spray put the fire out.
 	if k < 20 { for yy in max(1, y - 30)..min(s.h - 1, y + int(deep) + 2) { for xx in max(1, x - 34)..min(s.w - 1, x + 35) {
@@ -131,7 +131,7 @@ fn _sinks_in(s World, m Meteor) bool {
 			wake(s, i)
 		} else { s.t[i] = 110.0 + (s.t[i] - 110.0) * 0.5 }
 	} } }
-	if k == 2 || k == 6 || k == OPENS { for side in [-1, 1] {
+	if k == 2 || k == 6 || k == HOLE_OPENS { for side in [-1, 1] {
 		push_wave(s, x + side * int(wide + 4.0), y, 0.9)
 		push_wave(s, x + side * int(wide + 9.0), y, 0.5)
 	} }
@@ -141,9 +141,9 @@ fn _sinks_in(s World, m Meteor) bool {
 		if s.ph[i] == GAS { put(s, i, M_CASCALHO, 700.0)
 			wake(s, i) }
 	} }
-	if k >= RISES && k < RISES + JET { _jet(s, x, y, 25.0 * fast_sin(1.5708 * min(1.0, float(k - RISES + 1) / float(JET - 3)))) }
-	if k == RISES + 14 { for side in [-1, 1] { push_wave(s, x + side * 5, y, 0.8) } }
-	return k >= ENDS
+	if k >= JET_RISES && k < JET_RISES + JET_LONG { _jet(s, x, y, 25.0 * fast_sin(1.5708 * min(1.0, float(k - JET_RISES + 1) / float(JET_LONG - 3)))) }
+	if k == JET_RISES + 14 { for side in [-1, 1] { push_wave(s, x + side * 5, y, 0.8) } }
+	return k >= SEA_ENDS
 }
 
 // One cell of the hole goes into the crown, a thin sheet that leans out and is fastest at its top; what finds no
@@ -242,7 +242,7 @@ test "a meteor in the sea opens a hole with a crown, and no water is lost" {
 	before := 0
 	for id in s.m { if id == M_AGUA { before += 1 } }
 	meteor_new(s, 96)
-	while s.meteors[0].sea <= OPENS { meteors_step(s) }
+	while s.meteors[0].sea <= HOLE_OPENS { meteors_step(s) }
 	assert s.ph[80 * 192 + 96] == GAS
 	left := 0
 	right := 0
