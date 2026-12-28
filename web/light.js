@@ -49,7 +49,7 @@ void main() {
   vec3 sunny = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.66, 0.42), dusk) * smoothstep(-0.12, 0.35, up) * (1.0 - uGrey * 0.75), air = mix(vec3(0.07, 0.11, 0.18), mix(vec3(0.62, 0.74, 0.80), vec3(0.72, 0.60, 0.60), dusk * 0.6), uDay);
   float phase = 0.30 + 1.10 * exp(-near * 2.6);      // haze shines most around the sun
   vec3 lamp = textureLod(uLight, uv, 0.0).gba * 1.4; dens = clamp(dens, 0.0, 0.85) * (1.0 - wet);
-  color = vec4((air * (0.62 + 0.30 * seen) + sunny * seen * phase * 0.62 + lamp) * dens, dens * 0.92);
+  color = clamp(vec4((air * (0.62 + 0.30 * seen) + sunny * seen * phase * 0.62 + lamp) * dens, dens * 0.92), vec4(0.0), vec4(4.0, 4.0, 4.0, 1.0));
   if (wet > 0.01) {      // beams that the waves cut out of the light; they move with the swell and end where something shades them
     float side = p.x - p.y * dir.x / dir.y * 0.62, beam = smoothstep(0.42, 0.80, noise(vec2(side * 0.11 + uTime * 0.10, uTime * 0.13)) * 0.65 + noise(vec2(side * 0.31 - uTime * 0.14, 7.0 + uTime * 0.09)) * 0.35);
     float in_ = wet * exp(-depth / 46.0) * smoothstep(0.0, 5.0, depth) * uDay * (1.0 - uGrey * 0.7); color.rgb += vec3(0.42, 0.86, 0.80) * in_ * seen * (0.03 + 0.42 * beam) + textureLod(uLight, uv, 0.0).gba * wet * 0.10; color.a += in_ * 0.05;
@@ -66,7 +66,7 @@ uniform sampler2D uFrom; uniform vec2 uStep; uniform float uGain;
 void main() { vec2 at = gl_FragCoord.xy * 0.5 * uStep, s = uStep; vec3 c = textureLod(uFrom, at, 0.0).rgb * 4.0;
   for (int k = 0; k < 4; k++) { vec2 e = k == 0 ? vec2(s.x, 0.0) : k == 1 ? vec2(-s.x, 0.0) : k == 2 ? vec2(0.0, s.y) : vec2(0.0, -s.y); c += textureLod(uFrom, at + e, 0.0).rgb * 2.0; }
   c += textureLod(uFrom, at + s, 0.0).rgb + textureLod(uFrom, at - s, 0.0).rgb + textureLod(uFrom, at + vec2(s.x, -s.y), 0.0).rgb + textureLod(uFrom, at + vec2(-s.x, s.y), 0.0).rgb;
-  color = vec4(c / 16.0 * uGain, 1.0); }`;
+  color = vec4(clamp(c / 16.0 * uGain, vec3(0.0), vec3(60.0)), 1.0); }`;
 
 // The picture is made of large dots, as in pixel art, and the light over it is smooth: the sheet and the canvas of
 // animals and things (uArt) hold one texel for each dot, while fog, beams and bloom are worked out for each pixel.
@@ -90,7 +90,7 @@ void main() {
   }
   vec4 t = texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0); vec3 c = t.rgb * uSpan; vec4 own = art(k); { float top = max(c.r, max(c.g, c.b)); if (top > 1.0) c *= (1.0 + 0.30 * (1.0 - exp(1.0 - top))) / top * mix(vec3(1.0), vec3(1.0, 0.90, 0.62), t.a * smoothstep(1.0, 2.5, top) * step(c.b, c.r)); }      // the hottest fire is yellow, not a white hole
   if (uRaw > 0.5) { color = vec4(c * (1.0 - own.a) + own.rgb, 1.0); return; }
-  vec2 p = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; bool inside = p.x > 0.0 && p.x < uSize.x && p.y > 0.0 && p.y < uSize.y; float wet = inside ? smoothstep(0.35, 0.85, textureLod(uMask, p / uSize, 0.0).a) : 0.0;
+  vec2 p = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; bool inside = p.x > 0.0 && p.x < uSize.x && p.y > (uIndoor > 0.5 ? 0.0 : 2.4) && p.y < uSize.y; float wet = inside ? smoothstep(0.35, 0.85, textureLod(uMask, p / uSize, 0.0).a) : 0.0;
   if (uFx > 0.5 && inside) {
     // Still water is a mirror, most at a flat angle (Fresnel): what stands above its line is seen below it, drawn out and shaken by the waves.
     vec4 line2 = texelFetch(uLines, ivec2(p.x, 0), 0); float line = line2.x + line2.y, d = p.y - line;
@@ -109,7 +109,7 @@ void main() {
     c = mix(c, c * few / max(bright, 0.004), clamp(firm + here.b, 0.0, 1.0) * (1.0 - t.a) * smoothstep(0.01, 0.06, bright) * 0.85);
     // animals and things throw a soft shadow away from the sun on what lies behind them, and darken the corner where they stand
     float thrown = 0.0, close = 0.0; for (int j = 1; j < 6; j++) thrown += art(k + ivec2(sunK * float(j) * 1.9)).a * (1.15 - float(j) * 0.17); for (int j = 0; j < 4; j++) close += art(k + ivec2(j < 2 ? 2 : -2, (j & 1) == 0 ? 2 : -2)).a;
-    c *= 1.0 - (firm + here.b * 0.6) * (0.30 * clamp(thrown / 3.0, 0.0, 1.0) * (0.3 + 0.7 * uDay) + 0.045 * close);
+    c *= 1.0 - (firm + here.b * 0.95) * (0.40 * clamp(thrown / 3.0, 0.0, 1.0) * (0.3 + 0.7 * uDay) + 0.045 * close);
     if (own.a < 0.5) {      // the outline: a deep shade of the thing's own colour, thinner in light on the side of the sun
       vec3 rim = vec3(0.0); vec2 way = vec2(0.0); float n = 0.0;
       for (int j = 0; j < 4; j++) { ivec2 e = j == 0 ? ivec2(1, 0) : j == 1 ? ivec2(-1, 0) : j == 2 ? ivec2(0, 1) : ivec2(0, -1); vec4 a = art(k + e); if (a.a > 0.9 && art(k + e * 2).a > 0.9 && art(k + e * 3).a > 0.9 && art(k + e * 4).a > 0.9) { rim += a.rgb; way -= vec2(e); n += 1.0; } }
@@ -117,7 +117,11 @@ void main() {
     } else {      // volume: the edge that looks at the sun is lit, the other lies in cool shade
       vec2 g = vec2(0.0); for (int j = 1; j < 4; j++) { int e = j * 2 - 1; g += vec2(art(k - ivec2(e, 0)).a - art(k + ivec2(e, 0)).a, art(k - ivec2(0, e)).a - art(k + ivec2(0, e)).a); }
       float l = clamp(dot(g, sunK) * 0.36, -1.0, 1.0) * (0.35 + 0.65 * uDay); own.rgb *= l > 0.0 ? vec3(1.0) + vec3(0.38, 0.34, 0.24) * l : vec3(1.0) + vec3(0.34, 0.30, 0.20) * l;
-      own.rgb += vec3(0.13, 0.12, 0.08) * smoothstep(0.55, 1.0, l) * uDay; float b = max(dot(own.rgb, vec3(0.30, 0.55, 0.15)), 0.004), s = floor(sqrt(b) * 22.0 + 0.5) / 22.0; own.rgb *= mix(1.0, s * s / b, 0.7);
+      own.rgb += vec3(0.13, 0.12, 0.08) * smoothstep(0.55, 1.0, l) * uDay;
+      // light that the place throws back: green among leaves, warm over sand, blue in the sea; most on the shaded side
+      vec3 env = vec3(0.0); for (int j = 0; j < 6; j++) { float a6 = float(j) * 1.0472 + 0.4; ivec2 q = k + ivec2(vec2(cos(a6), sin(a6)) * (j % 2 == 0 ? 9.0 : 16.0)); vec4 a = art(q); env += mix(min(texelFetch(uSheet, clamp(q, ivec2(0), ivec2(uView) - 1), 0).rgb * uSpan, vec3(1.0)), a.rgb, a.a); }
+      env /= 6.0; float lum = max(dot(env, vec3(0.30, 0.55, 0.15)), 0.02); own.rgb = own.rgb * mix(vec3(1.0), clamp(env / lum, vec3(0.55), vec3(1.5)), l < 0.0 ? 0.24 : 0.12) + env * (l < 0.0 ? 0.07 : 0.03);
+      float b = max(dot(own.rgb, vec3(0.30, 0.55, 0.15)), 0.004), s = floor(sqrt(b) * 22.0 + 0.5) / 22.0; own.rgb *= mix(1.0, s * s / b, 0.7);
     }
   }
   // under water things take the colour of the water, more with the depth
@@ -140,7 +144,7 @@ void main() {
   } }
   c = c * (1.0 - own.a) + own.rgb;
   // light that came the long way round (glow.js), on what it meets and a little in the air
-  if (uFx > 0.5) { vec3 come = textureLod(uGlowing, at, 0.0).rgb; c += (c * 6.0 + 0.10) * come / (1.0 + 0.8 * max(come.r, max(come.g, come.b))) * (1.0 - t.a) * (1.0 - 0.55 * uDay * (1.0 - uIndoor)); }
+  if (uFx > 0.5) { vec3 come = clamp(textureLod(uGlowing, at, 0.0).rgb, vec3(0.0), vec3(60.0)); c += (c * 6.0 + 0.10) * come / (1.0 + 0.8 * max(come.r, max(come.g, come.b))) * (1.0 - t.a) * (1.0 - 0.55 * uDay * (1.0 - uIndoor)); }
   if (uFx > 0.5) {       // fog is worked out coarsely: of its four dots around, those count that lie on the same kind of thing as this one
       vec2 g = at * uAirSize - 0.5, f = fract(g); vec4 air = vec4(0.0); float all4 = 0.0, me = wet - firm;
       for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1), a4 = (floor(g) + o + 0.5) / uAirSize; vec4 m = textureLod(uMask, (uCam + (vec2(a4.x, 1.0 - a4.y) - 0.5) * uView / uZoom) / uSize, 0.0); float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) * exp(-abs(smoothstep(0.35, 0.85, m.a) - m.r - me) * 5.0) + 1e-4; air += textureLod(uAir, a4, 0.0) * w; all4 += w; }

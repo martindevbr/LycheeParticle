@@ -3,7 +3,7 @@
 import { drawAnimal } from "./sprites.js";
 import { mk } from "./paint.js";
 
-export const NIGHT = "18,44,74";
+export const NIGHT = "22,32,42";
 // job: { s: species, pose, e: side in pixels, wash: colour or null, shade: 0..1, apart: the shade as a picture of its own }
 export function portrait({ s, pose, e, wash, shade = 0, apart }) {
   const c = mk(e, e), g = c.getContext("2d"), k = e / 1.5; g.setTransform(k, 0, 0, k, e / 2, e / 2); drawAnimal(g, s, pose);

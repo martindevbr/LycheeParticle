@@ -367,9 +367,10 @@ export function makePlants() {
   }
   // Thousands of blades are dear: they have a layer of their own, painted in every second picture while the
   // camera rests. Bubbles go straight to the canvas.
-  const layer = document.createElement("canvas"), own = layer.getContext("2d"); let seenAt = "", turns = 0;
+  const layer = document.createElement("canvas"), own = layer.getContext("2d"); let seenAt = "", turns = 0, shownLayer = null;
   function draw(g, cam, W, H, ratio, t, light, wind, still) {
     const at = [cam.x, cam.y, cam.z, g.canvas.width, g.canvas.height].join(), many = list.length + turf.length / 4 + blossoms.length / 2 + corals.size * 3 + (firs.size + palms.size) * 4 > 60;
+    shownLayer = many ? layer : null;
     if (!many) paintAll(g, cam, W, H, ratio, t, light, wind, still);
     else {
       if (at !== seenAt || turns++ % 2 === 0) { seenAt = at; if (layer.width !== g.canvas.width || layer.height !== g.canvas.height) { layer.width = g.canvas.width; layer.height = g.canvas.height; } else { own.setTransform(1, 0, 0, 1, 0, 0); own.clearRect(0, 0, layer.width, layer.height); } paintAll(own, cam, W, H, ratio, t, light, wind, still); }
@@ -432,5 +433,5 @@ export function makePlants() {
     }
   }
   const clampLean = v => Math.max(-0.5, Math.min(0.5, v));
-  return { strip, draw, corals, trunks, firs, palms, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
+  return { layer: () => shownLayer, strip, draw, corals, trunks, firs, palms, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
 }

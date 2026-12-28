@@ -146,10 +146,14 @@ export function makeOverlay(canvas, plants, under_, low) {
       const flier = air && (shape === "bird" || shape === "parrot" || shape === "owl"), rests = flier ? glideOf(s.key, a.ph) : 0, sway = flier ? wave(buildOf(s.key).glide, a.ph) : 0, [ax, ay, tilt, wide, high] = act(a, shape, t, ms, feet); if (a.stuck && !calm.matches) a.turn += Math.sin(t * 23) * 0.09 * Math.max(0, Math.sin(t * 1.7));      // it struggles by fits
       a.bend = clamp(a.turn, leap ? -1.1 : -0.6, leap ? 1.1 : 0.6) + tilt - (a.rise = mix(a.rise || 0, a.up || 0, ease(110))) * 1.42; let hx = 0, hy = 0;
       a.hung = mix(a.hung || 0, a.hooked ? a.water ? 0.4 : 1.25 : 0, ease(220)); if (a.hooked) { a.bend -= a.hung; const m = 0.42 * a.size * a.dir, turn = a.bend * a.dir; hx = m - m * Math.cos(turn); hy = -m * Math.sin(turn); }      // it hangs by its mouth
-      place(x + a.side + hx + (bite + ax) * a.size * a.dir, y + a.sink + hy + (bob + ay + sway) * a.size, px * (stands ? 1 : a.face) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir);
+      const spot = [x + a.side + hx + (bite + ax) * a.size * a.dir, y + a.sink + hy + (bob + ay + sway) * a.size, px * (stands ? 1 : a.face) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir];
+      // Its shadow lies on the leaf, stem or thing behind it, close when it sits there and further off in flight.
+      const cast = a.pic?.dark || a.desk?.dark; if (cast && px > 6 && !buried) { const off = air || leap ? 0.16 * a.size + 0.8 : swims ? 0.10 * a.size + 0.3 : 0.05 * a.size + 0.16; g.globalCompositeOperation = "source-atop"; g.globalAlpha = (air ? 0.26 : 0.46) * clamp((lit[0] + lit[1] + lit[2]) / 2.4, 0.35, 1); place(spot[0] + Math.cos(((now.info.time ?? 0.5) - 0.25) * TAU) * off, spot[1] + off * 0.85, ...spot.slice(2)); lay(cast); g.globalCompositeOperation = "source-over"; g.globalAlpha = near; }
+      place(...spot);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
-      const shade = buried ? 0.34 : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.coat ? 4 + a.coat : a.own[0] * 5 | 0, px };
+      const shade = buried ? 0.34 : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, a.dug ? 0.14 : 0.62 - 0.22 * (now.info.day || 0)), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.3, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.coat ? 4 + a.coat : a.own[0] * 5 | 0, px };
       if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { small(a, s, pose, a.go, px * ratio, shade); }
+      if (a.foot != null && !a.hang && !a.seat?.at && !a.rise && !swims && !a.dug && px > 12) tuft(a, x, y + (a.floor ?? form.foot * a.size), z, X, Y, ratio);
       g.globalAlpha = 1; a.song = mix(a.song || 0, a.sings ? 1 : 0, ease(300)); if (a.song > 0.03 && px > 12) { place(x + a.side, y + a.sink, px * Math.sign(a.face || 1), px); drawCall(g, shape === "frog", a.song, calm.matches ? 0.6 : t, s.c2, shade, px); }
       if (a.load && s.shape === "ant" && px > 8) { const c = catalog.materials[a.load]?.color; if (c) { place(x + a.size * 0.52 * a.dir, y + a.sink - a.size * 0.04, px, px); g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 0.13, 0.1, 0.4, 0, 7); g.fill(); g.fillStyle = `rgba(14,34,58,${shade})`; g.fill(); } }
     }
@@ -171,6 +175,18 @@ export function makeOverlay(canvas, plants, under_, low) {
     g.setTransform(ratio, 0, 0, ratio, 0, 0); floating(time, X, Y); marks(tool, X, Y, z);
   }
 
+  // Some blades of the grass it walks through pass before its legs: the same blades that stand there, taken from the
+  // layer of the plants. Which ones is fixed to the place, so they stay when the animal goes on.
+  function tuft(a, x, y, z, X, Y, ratio) {
+    const grass = plants.layer(); if (!grass) return; g.setTransform(1, 0, 0, 1, 0, 0);
+    const wide = a.size * 0.5, step = 0.4, low = Math.round(Y(y + 0.8) * ratio), W = grass.width, H = grass.height;
+    for (let k = Math.floor((x - wide) / step); k <= (x + wide) / step; k++) {
+      const r = Math.abs(Math.sin(k * 127.1) * 43758.5) % 1; if (r < 0.60) continue;
+      const left = Math.round(X(k * step) * ratio), right = Math.round(X((k + 1) * step) * ratio), top = Math.round(low - (a.size * (0.10 + 0.20 * r) + 0.8) * z * ratio);
+      if (right <= left || left < 0 || right > W || top < 0 || low > H || low <= top) continue; g.drawImage(grass, left, top, right - left, low - top, left, top, right - left, low - top);
+    }
+  }
+
   // How many near animals are in view: with nine or more, only the largest are painted live.
   let busy = 0;
   const crowd = (cam, W, H) => { let n = 0; for (const a of animals.values()) if (a.size * cam.z > 40 && Math.abs(a.x - cam.x) * cam.z < W / 2 && Math.abs(a.y - cam.y) * cam.z < H / 2) n++; return n < 7 ? n : 9; };
@@ -185,9 +201,9 @@ export function makeOverlay(canvas, plants, under_, low) {
   function live(a, s, pose, size, shade) {
     const e = Math.min(900, Math.ceil(size * 1.5 / 32) * 32), d = a.desk ||= { bench: null, at: -9, busy: false };
     if (!d.busy && room(a) && (d.at < 0 || turn - d.at > 1 + Math.min(4, busy >> 1))) {
-      d.busy = true; d.at = turn; timed(() => order({ s, pose, e, wash: KIN[pose.kin], shade }, p => { d.busy = false; if (!p) return; d.bench?.close?.(); d.bench = p.body; }));
+      d.busy = true; d.at = turn; timed(() => order({ s, pose, e, wash: KIN[pose.kin], apart: true }, p => { d.busy = false; if (!p) return; d.bench?.close?.(); d.dark?.close?.(); d.bench = p.body; d.dark = p.dark; }));
     }
-    if (d.bench) { a.pic = null; lay(d.bench); } else borrowed(a, s, shade);
+    if (d.bench) { a.pic = null; shaded({ body: d.bench, dark: d.dark }, shade); } else borrowed(a, s, shade);
   }
   const KIN = ["rgba(255,196,110,.13)", "rgba(40,30,30,.13)", null, "rgba(120,190,230,.13)", "rgba(255,244,220,.15)", "rgba(255,250,244,.72)", "rgba(16,14,20,.62)", "rgba(240,176,40,.5)"];      // the last three are mutants
   // Small animals are many: each pose is painted once and kept, with a dark copy for the shade.
@@ -204,8 +220,8 @@ export function makeOverlay(canvas, plants, under_, low) {
         poses.set(key, { body: p.body, dark: p.dark, e }); kept += e * e * 1.25;
       }));
     }
-    if (p) { a.pic = p; looks.set(s.key + pose.shape, p); if (a.desk && !a.desk.busy) { a.desk.bench?.close?.(); a.desk = null; } }
-    if (!a.pic && a.desk?.bench) lay(a.desk.bench); else borrowed(a, s, shade);
+    if (p) { a.pic = p; looks.set(s.key + pose.shape, p); if (a.desk && !a.desk.busy) { a.desk.bench?.close?.(); a.desk.dark?.close?.(); a.desk = null; } }
+    if (!a.pic && a.desk?.bench) shaded({ body: a.desk.bench, dark: a.desk.dark }, shade); else borrowed(a, s, shade);
   }
   function borrowed(a, s, shade) { const p = a.pic || looks.get(s.key + a.shape); if (p) shaded(p, shade); }
   function shaded(p, shade) {
