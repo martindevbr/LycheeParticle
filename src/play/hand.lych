@@ -265,29 +265,52 @@ fn can_build(s World, i Item) bool {
 }
 
 // Where a fixture would stand: window cell of its lower left corner, and 1 when it can.
+// It looks a tile up and down for the nearest height that fits.
 fn _place_for(s World, i Item, t Tile) []int {
 	wide := int(opt(i, "w"))
 	high := int(opt(i, "h"))
 	x := t.x + TILE / 2 - wide / 2
+	if i.key == "corda" { return _fits_at(s, i, x, t.y + high - 1, wide, high) }
 	y := t.y + TILE - 1
-	hangs := i.key == "corda"
-	if !hangs { for k in 0..5 { if inside(s, x + wide / 2, y + 1) && !_floor(s, x, y, wide) { y += 1 } } }
-	if hangs { y = t.y + high - 1 }
-	for yy in y - high + 1..y + 1 { for xx in x..x + wide { if !inside(s, xx, yy) || solid(s, yy * s.w + xx) { return [x, y, 0] } } }
+	for d in 0..12 {
+		up := d / 2 + d % 2
+		if d % 2 == 1 { up = -up }
+		if up > 5 { continue }
+		q := _fits_at(s, i, x, y - up, wide, high)
+		if q[2] == 1 { return q }
+	}
+	return [x, y, 0]
+}
+
+const SINKS = 3          // rows that may settle into loose ground
+
+fn _fits_at(s World, i Item, x int, y int, wide int, high int) []int {
+	no := [x, y, 0]
+	for yy in y - high + 1..y + 1 { for xx in x..x + wide {
+		if !inside(s, xx, yy) { return no }
+		c := yy * s.w + xx
+		if solid(s, c) && !(s.ph[c] == POWDER && yy > y - SINKS && i.key != "corda") { return no }
+	} }
 	for f in s.realm.fixtures {
 		fx := f.x - s.realm.ox
 		fy := f.y - s.realm.oy
-		if x < fx + f.w && x + wide > fx && y > fy - f.h && y - high < fy { return [x, y, 0] }
+		if x < fx + f.w && x + wide > fx && y > fy - f.h && y - high < fy { return no }
 	}
 	ok := false
-	if hangs {
+	if i.key == "corda" {
 		above := y - high
-		ok = solid(s, above * s.w + x)
+		ok = above > 0 && solid(s, above * s.w + x)
 		for f in s.realm.fixtures { if f.kind == "corda" && abs(f.x - s.realm.ox - x) < 3 && f.y - s.realm.oy == above { ok = true } }
 	} else if i.key == "tocha" || i.key == "lampiao" || i.key == "placa" { ok = _near_solid(s, x, y - high + 1, wide, high) }
 	else { ok = _floor(s, x, y, wide) }
 	if ok { return [x, y, 1] }
-	return [x, y, 0]
+	return no
+}
+
+// Lower left corner of the place of what is in the hand, for the page.
+fn build_at(s World, i Item) []int {
+	q := _place_for(s, i, aimed(s))
+	return [q[0], q[1]]
 }
 
 fn _floor(s World, x int, y int, wide int) bool {
@@ -313,6 +336,13 @@ fn _build(s World, i Item) {
 		} }
 	} else {
 		at := _place_for(s, i, t)
+		for yy in at[1] - int(opt(i, "h")) + 1..at[1] + 1 { for xx in at[0]..at[0] + int(opt(i, "w")) {
+			c := yy * s.w + xx
+			if s.ph[c] == POWDER || s.m[c] >= M_RAIZ && s.m[c] <= M_CORAL {
+				plant_hit(s, c)
+				clear(s, c)
+			}
+		} }
 		f := fixture_add(s, i.key, at[0] + s.realm.ox, at[1] + s.realm.oy, make([]int, 0))
 		f.w = int(opt(i, "w"))
 		f.h = int(opt(i, "h"))
@@ -320,7 +350,7 @@ fn _build(s World, i Item) {
 	take_hand(s)
 	w.cool = 7
 	w.swing = 1.0
-	w.did["place"] = 1
+	w.did[i.key + "_put"] = 1
 	sound(s, "place")
 }
 

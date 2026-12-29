@@ -1,0 +1,120 @@
+// The mode "Sobreviver": the two great foes and the wild things that happen (docs/WILD.md).
+import "std/math"
+import "std/json"
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/craft.lych"
+import "../src/play/self.lych"
+import "../src/play/hand.lych"
+import "../src/play/foes.lych"
+import "../src/play/person.lych"
+import "../src/play/wild_state.lych"
+
+// A small flat place: granite floor from row 80, the person on it.
+fn _place() World {
+	s := world_new(256, 128, 7)
+	s.wild = Wild{on: true, rnd: 5, dir: 1, hp: 100.0, most: 100.0, food: 80.0, air: 100.0, event: 1000000}
+	w := s.wild
+	w.craft = craft_new(s.mats)
+	w.bag = bag_new()
+	w.buff = make([]int, 5)
+	w.tile = [0, 0]
+	s.run_time = false
+	s.time = 0.4
+	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	w.x = 120.0
+	w.y = 79.0
+	w.home_x = 120
+	w.home_y = 79
+	return s
+}
+
+fn _run(s World, ticks int) { for k in 0..ticks { sim_step(s)
+	wild_like(s) } }
+
+// Outside of a realm sim_step does not run the mode.
+fn wild_like(s World) { wild_step(s) }
+
+fn _count(s World, key str) int { return owned(s, item_no(s, key)) }
+
+// A name with a slip would give -1 and pass in silence.
+fn _hold(s World, key str, n int) {
+	assert item_no(s, key) >= 0
+	s.wild.bag[0] = Slot{item: item_no(s, key), n: n}
+	s.wild.hand = 0
+}
+
+fn _altar(s World, gift str) {
+	f := Fixture{id: 3, kind: "altar", x: 124, y: 79, w: 16, h: 9}
+	append(s.realm.fixtures, f)
+	_hold(s, gift, 1)
+	use_fixture(s, f)
+}
+
+test "an egg calls the queen, once; she hunts and can be killed" {
+	s := _place()
+	_run(s, 10)
+	_altar(s, "ovo_real")
+	assert s.wild.boss > 0 && len(s.wild.foes) == 1 && s.wild.bag[0].item < 0
+	_altar(s, "ovo_real")
+	assert len(s.wild.foes) == 1 && s.wild.bag[0].n == 1      // one great foe at a time
+	q := s.wild.foes[0]
+	far := abs(q.x - s.wild.x)
+	_run(s, 200)
+	assert abs(q.x - s.wild.x) < far
+	low := 100.0
+	for k in 0..500 {
+		_run(s, 1)
+		low = min(low, s.wild.hp)
+		s.wild.hp = 100.0
+	}
+	assert low < 95.0
+	for f in s.wild.foes { f.hp = 0.0 }
+	_run(s, 2)
+	assert s.wild.boss == 0 && (s.wild.did["rainha"] or 0) == 1 && len(s.wild.drops) > 0
+}
+
+test "the serpent comes through the rock with its whole body" {
+	s := _place()
+	_run(s, 10)
+	_altar(s, "isca_magma")
+	q := s.wild.foes[0]
+	assert len(q.parts) == 44
+	holes := 0
+	for k in 0..500 {
+		_run(s, 1)
+		for p in 1..22 { assert hypot(q.parts[p * 2] - q.parts[p * 2 - 2], q.parts[p * 2 + 1] - q.parts[p * 2 - 1]) < 12.0 }
+	}
+	for y in 82..126 { for x in 2..254 { if s.ph[y * s.w + x] != RIGID { holes += 1 } } }
+	assert holes > 40 && s.wild.hp < 100.0
+	assert q.x > 1.0 && q.x < float(s.w) && q.y > 1.0 && q.y < float(s.h)
+}
+
+test "when the person is dead for long the great foe goes" {
+	s := _place()
+	_run(s, 10)
+	_altar(s, "ovo_real")
+	hurt_me(s, 900.0, 0.0)
+	_run(s, 260)
+	assert s.wild.boss == 0 && s.wild.dead > 0
+}
+
+test "the world does wild things and one can live through them" {
+	kinds := make(map[str]int)
+	s := _place()
+	s.wild.day = 6
+	s.realm.oy = -90      // up here the sky is open
+	for k in 0..24 {
+		s.wild.event = 0
+		s.wild.hp = 100.0
+		s.booms = make([]int, 0)
+		_run(s, 60)
+		if len(s.meteors) > 0 { kinds["meteor"] = 1 }
+		if s.eclipse > 0 { kinds["eclipse"] = 1 }
+		if s.weather > 0 { kinds["weather"] = 1 }
+		for f in s.wild.foes { kinds["foes"] = 1 }
+		assert s.wild.x > 2.0 && s.wild.x < float(s.w - 2) && s.wild.y > 2.0 && s.wild.y < float(s.h - 1)
+	}
+	for k, n in kinds { println("seen: ${k}") }
+	assert len(kinds) >= 3
+}
