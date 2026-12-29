@@ -14,6 +14,7 @@ import { drawMicrobe, drawField, shapeOf, lengthOf, trueLengthOf } from "./micro
 import { drawDetail, wetness } from "./detail.js";
 import { drawGhost } from "./ghost.js";
 import { fillOf } from "./lengths.js";
+import { drawTimber } from "./timber.js";
 
 const mix = (a, b, f) => a + (b - a) * f, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -22,7 +23,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 // above the picture, sharp, for the lens, words and marks.
 export function makeOverlay(canvas, plants, under_, low) {
   const sharp = canvas.getContext("2d"), dots = low.getContext("2d"); let g = dots;
-  let catalog = null, now = null, before = null, at = 0, gap = 16, kinds = [];
+  let catalog = null, now = null, before = null, at = 0, gap = 16, kinds = [], felt = 0;
   let animals = new Map(), labels = [], bolts = [], flash = 0, ambient = [1, 1, 1], sun = [1, 1, 1], clock = 0, painted = 0;
   const TAU = Math.PI * 2;
 
@@ -48,7 +49,8 @@ export function makeOverlay(canvas, plants, under_, low) {
       if (!a.hang && !a.flying && !a.water && (a.state === 4 && s.group === "ar" || size < 5 && s.group !== "solo" && !(a.want > 0.05) && cell(x, y + size * 0.3 + 1.5) === 5)) { if (!a.seat || a.seat.x !== a.x || a.seat.n !== plants.list) a.seat = { x: a.x, n: plants.list, at: plants.list ? perch(plants.list, a) : null }; if (a.seat.at) a.foot = a.seat.at[1]; } else a.seat = null;
       // On a stem or a wall it holds on with all its feet and the head leads: up or down, not flat in the air.
       const legs = !a.flying && !a.water && !a.dug && !a.hang && s.group !== "solo" && s.group !== "agua" && a.state !== 5, stem = legs && (a.cling || holds(x, y) || holds(x - size * 0.3, y) || holds(x + size * 0.3, y)), v = Math.abs(a.my || 0), u = Math.abs(a.mx || 0);
-      if (!stem) a.up = 0; else if (v > 0.004 && v > u * 1.4) a.up = a.my < 0 ? 1 : -1; else if (u > 0.004 && u > v * 1.4) a.up = 0; else if (a.cling && u < 0.002) a.up = a.up || 1; if (a.up) { a.foot = null; a.slope = 0; a.seat = null; a.cling = true; }
+      const low = stem && size > 3 && !(a.my < -0.004) && [0.3, 0.42, 0.54].some(k => { const c = cell(x, y + size * k + 1), d = cell(x, y + size * k + 2); return (c === 1 || c === 6) && (d === 1 || d === 6 || y + size * k + 3 > now.h); });      // down on the ground it stands on its feet again
+      if (!stem || low) { a.up = 0; if (low && !holds(x, y)) a.cling = false; } else if (v > 0.004 && v > u * 1.4) a.up = a.my < 0 ? 1 : -1; else if (u > 0.004 && u > v * 1.4) a.up = 0; else if (a.cling && u < 0.002) a.up = a.up || 1; if (a.up) { a.foot = null; a.slope = 0; a.seat = null; a.cling = true; }
       a.floor = a.foot != null && a.foot < size * 0.3 && !a.seat ? a.foot : ground(x, y, size + 6);
       next.set(id, a);
     }
@@ -117,6 +119,7 @@ export function makeOverlay(canvas, plants, under_, low) {
     const ties = lines.filter(t => t[4] !== 1 && (seen(t[0], t[1], 20) || seen(t[2], t[3], 20)));
     const scaled = (x, y, sx, sy, turn) => place(x, y, sx * z, sy * z, turn);
     paintBodies(g, things.filter(b => seen(b[1], b[2], b[3] * 3)), ties, scaled);
+    if (now.info.falls?.length || felt) { felt = now.info.falls?.length; drawTimber(g, now.info.falls || [], catalog.plants, clamp(time - painted, 0, 60), light, (x, y, a) => place(x, y, z, z, a)); }
     const kit = guest && { X, Y, z, ratio, W, H, f: part, t: seconds, light, cell, seen, at: (x, y) => place(x, y, z, z) }; guest?.back(g, kit);
 
     const webs = (now.info.webs || []).filter(w => seen((w[0] + w[2]) / 2, (w[1] + w[3]) / 2, 32)), nests = (now.info.nests || []).filter(n => seen(n[0], n[1], 6)), glow = (x, y) => light(x, y, false);
@@ -135,7 +138,10 @@ export function makeOverlay(canvas, plants, under_, low) {
       a.go = mix(a.go, goes, ease(goes > a.go ? 160 : 420));
       a.face = leap && a.run || a.dir;      // it turns round at once; in a leap the head leads the arc
        a.turn = mix(a.turn, leap ? a.tilt * 2.2 : swims || air || a.dug ? a.tilt || 0 : a.foot != null && !a.hang ? a.slope * a.dir : 0, ease(leap ? 90 : 260));
-      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : LONG.has(shape) && a.water ? clear(a) : 0, ease(260)); const seat = a.foot != null ? a.foot - feet * a.size + (a.seat?.at ? 0 : 0.45 + (a.state === 4 ? 0.045 * a.size : 0)) : 0;
+      a.side = mix(a.side || 0, a.seat?.at ? a.seat.at[0] : LONG.has(shape) && a.water ? clear(a) : 0, ease(260));
+      // The engine keeps its middle out of a wall; its head and its rump are kept out here.
+      let out = 0; if (a.size > 3 && !swims && !air && !a.water && !a.dug && !a.inside && s.group !== "solo") { const reach = a.size * (a.up ? 0.24 : 0.44), h = a.up ? 0 : a.size * 0.06, into = d => { for (let u = 1; u <= reach; u++) if (cell(x + d * u, y - h) === 1 && cell(x + d * u, y - h - 1) === 1) return reach - u + 1; return 0; }, l = into(-1), r = into(1); out = l && r ? (l - r) / 2 : l - r; } a.shift = mix(a.shift || 0, out, ease(120));
+      const seat = a.foot != null ? a.foot - feet * a.size + (a.seat?.at ? 0 : 0.45 + (a.state === 4 ? 0.045 * a.size : 0)) : 0;
       // The body hangs on its legs as on springs: it follows the ground late, goes a little too far and settles.
       if (a.size > 3 && a.foot != null && !still && !calm.matches) { const w = 26 - Math.min(12, a.size * 0.6); for (let k = 0; k < 3; k++) { const d = ms / 3000; a.sv = ((a.sv || 0) + (seat - a.sink) * w * w * d) * Math.exp(-2 * 0.55 * w * d); a.sink += a.sv * d; } a.sink = clamp(a.sink, seat - 2.5, seat + 1.2); } else { a.sink = mix(a.sink, seat, ease(120)); a.sv = 0; } a.lift = mix(a.lift || 0, loose ? 1 : 0, ease(110)); a.wing = mix(a.wing ?? +air, +air, ease(130)); const curve = swims ? clamp(((a.tilt || 0) - a.turn) * 1.6, -0.8, 0.8) : 0; a.curve = mix(a.curve || 0, curve, ease(200)); a.fear = mix(a.fear || 0, a.state === 2 ? 1 : 0, ease(260)); a.bolt = (a.bolt || 0) * Math.exp(-ms / 150); if (swims) { a.curve = clamp(a.curve + a.bolt * 0.5 * (a.own[1] < 0.5 ? 1 : -1) + (a.hooked ? Math.sin(clock * 19 + a.seed) * 0.5 : 0), -1.2, 1.2); if (a.hooked) a.go = Math.max(a.go, 0.9); else if (a.keen) a.go = Math.max(a.go, 0.35); }
       if (a.lift > 0.5) a.fell = 1; else if (!loose) a.fell = (a.fell || 0) * Math.exp(-ms / 110);
@@ -151,7 +157,7 @@ export function makeOverlay(canvas, plants, under_, low) {
       if (!seen(x, y, a.size)) continue;
       const buried = a.size < 3.5 && !a.water && !air && (a.dug || cell(x, y - a.size - 1) === 1 && cell(x, y + a.size + 1) === 1 && cell(x, y - a.size - 4) === 1), near = buried ? clamp((px - 15) / 13, 0, 1) : 1; if (near < 0.02) continue;      // small life inside the earth, and its eggs, is seen only from near
       const t = calm.matches ? a.seed : clock + a.seed, lit = light(x, y, a.water);
-      if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 4) shadow(X(x + a.side), Y(y + a.floor + 0.4), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * (swims ? 1 : 0.5) + 5), 0, 1) * clamp((px - 4) / 8, 0, 1), ratio, a.foot != null ? a.slope : 0, now.info.time ?? 0.5, Math.max(lit[0], lit[1], lit[2]));
+      if (a.floor != null && !air && !a.dug && !a.hang && !a.cling && px > 4) shadow(X(x + a.side + a.shift), Y(y + a.floor + 0.4), px, clamp(1 - (a.floor - form.foot * a.size) / (a.size * (swims ? 1 : 0.5) + 5), 0, 1) * clamp((px - 4) / 8, 0, 1), ratio, a.foot != null ? a.slope : 0, now.info.time ?? 0.5, Math.max(lit[0], lit[1], lit[2]));
       const bob = swims && a.floor > a.size * 0.5 ? Math.sin(t * 1.3) * 0.02 * (1 - a.go) : 0, stands = ["jelly", "star", "urchin", "clam", "seahorse", "fanworm", "gardeneel"].includes(shape);
       g.globalAlpha = near;
       const bite = a.state === 1 && a.go < 0.4 && HUNTER.has(shape) ? Math.max(0, Math.sin(t * 5.5)) ** 8 * 0.1 : 0;      // a short lunge at the prey
@@ -160,7 +166,7 @@ export function makeOverlay(canvas, plants, under_, low) {
       a.hung = mix(a.hung || 0, a.hooked ? a.water ? 0.4 : 1.25 : 0, ease(220)); if (a.hooked) { a.bend -= a.hung; const m = 0.42 * a.size * a.dir, turn = a.bend * a.dir; hx = m - m * Math.cos(turn); hy = -m * Math.sin(turn); }      // it hangs by its mouth
       // It leans back when it starts and dips its head when it stops.
       a.push = mix(a.push || 0, paws ? clamp((goes - was) * (goes > was ? 1 : 0.8), -1, 1) : 0, ease(90)); if (!swims && !air) a.bend -= a.push * 0.13;
-      const spot = [x + a.side + hx + (bite + ax) * a.size * a.dir, y + a.sink + hy + (bob + ay + sway) * a.size, px * (stands ? 1 : a.face) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir];
+      const spot = [x + a.side + a.shift + hx + (bite + ax) * a.size * a.dir, y + a.sink + hy + (bob + ay + sway) * a.size, px * (stands ? 1 : a.face) * (1 + bite * 0.5) * wide * (0.94 + a.own[1] * 0.12), px * high * (0.92 + a.own[2] * 0.14), stands ? 0 : a.bend * a.dir];
       // Its shadow lies on the leaf, stem or thing behind it, close when it sits there and further off in flight.
       const cast = a.pic?.dark || a.desk?.dark; if (cast && px > 4 && !buried) { const off = air || leap ? 0.16 * a.size + 0.8 : swims ? 0.10 * a.size + 0.3 : 0.05 * a.size + 0.16; g.globalCompositeOperation = "source-atop"; g.globalAlpha = (air ? 0.26 : 0.46) * clamp((px - 4) / 8, 0, 1) * clamp((lit[0] + lit[1] + lit[2]) / 2.4, 0.35, 1); place(spot[0] + Math.cos(((now.info.time ?? 0.5) - 0.25) * TAU) * off, spot[1] + off * 0.85, ...spot.slice(2)); lay(cast); g.globalCompositeOperation = "source-over"; g.globalAlpha = near; }
       place(...spot);
