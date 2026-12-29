@@ -46,7 +46,7 @@ addEventListener("visibilitychange", () => { if (document.hidden && on()) { if (
 
 // ---- from the engine ----
 
-const pan = x => clamp((x - S.cam.x) / 90, -1, 1);
+const pan = x => clamp((x - (info?.me.x ?? S.cam.x)) / 70, -1, 1);      // seen from the person, who has the ears
 export function wildFrame(f) {
   if (!on()) return; const w = f.info.wild; if (!w) return; if (wanted) setTimeout(() => tick(performance.now())); info = w; frame = f; const { me } = w;
   if (first) { root.hidden = false; S.cam.x = me.x; S.cam.y = me.y - 8; if (!world.home) world.home = [w.ox + me.x, w.oy + me.y]; } if (w.home) world.home = w.home;
@@ -66,11 +66,11 @@ function matterAt(x, y) { const f = frame, i = ((y | 0) * f.w + (x | 0)) * 4; if
 const voice = m => { if (!m) return "earth"; if (m.c === 5) return "wood"; if (m.c === 6) return "glass"; const [r, g, b] = m.v, lum = (r + g + b) / 3; return lum > 205 ? "snow" : r > 170 && g > 130 && b < r - 40 ? "sand" : Math.max(r, g, b) - Math.min(r, g, b) < 26 ? "stone" : r > g && r - b > 22 ? "earth" : "stone"; };
 let strokeAt = 0;
 function noises(w) {
-  const { me } = w, far = w.layer > 1 ? 0.45 : 0.06, held = itemOf(w.bag[w.hand]?.[0]);
+  const { me } = w, walls = w.layer > 1 ? 1 : 0, held = itemOf(w.bag[w.hand]?.[0]);
   const chips = w.chips || []; for (let k = 0; k < chips.length; k += 3) { const wood = chips[k + 2] === 217 || chips[k + 2] === 218; for (let n = 0; n < 2; n++) bit(chips[k] + (Math.random() - 0.5) * 3, chips[k + 1], ["#8a6238", "#5f4226", "#b98b55"][Math.random() * 3 | 0], 26, 0.9, wood ? 0.75 : 0.45, 0.8); }
-  if (me.pose === 4 && Math.hypot(me.vx, me.vy) > 0.15 && performance.now() > strokeAt) { strokeAt = performance.now() + 1500 + Math.random() * 500; play("swim", { far }); }
+  if (me.pose === 4 && Math.hypot(me.vx, me.vy) > 0.15 && performance.now() > strokeAt) { strokeAt = performance.now() + 1500 + Math.random() * 500; play("swim", { walls }); }
   for (const [whole, x, y] of w.sounds) { const [key, of] = whole.split(":");
-    const at = /dig|break/.test(key) && w.aim ? [w.aim.x + 2, w.aim.y + 2] : [x, y + 1], m = matterAt(...at), matter = of || (key === "place" && held ? voiceOf(held.key) : voice(m)); play(key, { pan: pan(at[0]), far, matter });
+    const at = /dig|break/.test(key) && w.aim ? [w.aim.x + 2, w.aim.y + 2] : [x, y + 1], m = matterAt(...at), matter = of || (key === "place" && held ? voiceOf(held.key) : voice(m)); play(key, { pan: pan(at[0]), off: Math.hypot(at[0] - me.x, at[1] - me.y + 6), walls, matter });
     if (/dig|break/.test(key) && m) for (let k = 0; k < (key === "dig" ? 4 : 14); k++) bit(at[0] + (Math.random() - 0.5) * 3, at[1] + (Math.random() - 0.5) * 3, m.rgb, key === "dig" ? 18 : 26, 0.7, 0.5); if (/land|jump/.test(key) && m) for (let k = 0; k < 6; k++) bit(me.x + (Math.random() - 0.5) * 4, me.y - 0.4, m.rgb, 14, 0.45, 0.36, 0.3); if (key === "hurt" || key === "fell") shakeUntil = performance.now() + 220;
   }
 }
@@ -122,6 +122,8 @@ function roam(dx, dy) { const list = all(".open button, .bar .slot", root).filte
 function stop(v) { if (dead || !info) return; stopped = v; down = mouse = touch = 0; halt(v); if (v) { closePanels(); card("Pausa", world.name, [["on", "Continuar"], ["menu", "Salvar e sair"]], panel()); save(); hush(); } else closeCard(); }
 function chosen(what) { if (what === "on") stop(false); else if (what === "again") { send("wild again"); closeCard(); } else if (what === "menu") { closeCard(); stopped = false; halt(false); if (dead) { send("wild again"); } leave(); } }
 
+// The ears are under water, not only the feet.
+const under = me => { const i = ((me.y - 9.5 | 0) * frame.w + (me.x | 0)) * 4; return frame.pix[i + 3] >> 5 === 2 && (frame.pix[i + 3] & 31) > 3; };
 // Fire and open water near the person, 0 to 1, for the sounds of the place. Water is sought twice a second.
 let shore = 0;
 function nearby(me) {
@@ -141,7 +143,7 @@ export function wildView(clock, ms) {
   if (aim.mode === "touch") { aim.x = at.x + aim.dx; aim.y = at.y + aim.dy; } else if (aim.px != null) { aim.x = cam.x + (aim.px - box.w / 2) / cam.z; aim.y = cam.y + (aim.py - box.h / 2) / cam.z; } else { aim.x = at.x + 8; aim.y = at.y - 5; }
   scene.over = [aim.x, aim.y]; const dir = me.dir < 0 ? -1 : 1; scene.aim = Math.atan2(aim.y - (at.y - 8.3), (aim.x - at.x) * dir); if (Math.abs(scene.aim) > Math.PI / 2) scene.aim = Math.sign(scene.aim) * (Math.PI - Math.abs(scene.aim)); scene.busy = busy();
   const glass = mirror(); if (glass && counts % 2 === 0) portrait(glass, scene.look, 33, { item: itemOf(info.bag[info.hand]?.[0]), wear: me.wear.map(n => n >= 0 ? itemOf(n) : null) });
-  if (counts % 3 === 0) { compass(marks(), { x: info.ox + me.x, y: info.oy + me.y }); if (counts % 12 === 0) refreshMap(); } if (!stopped) place({ layer: info.layer, day: frame.info.day, wet: me.pose === 4, danger: info.foes.length > 2, rain: frame.info.weather === 2 || frame.info.weather === 4 ? 1 : 0, wind: Math.min(1, Math.abs(frame.info.wind || 0) / 6), ...nearby(me) });
+  if (counts % 3 === 0) { compass(marks(), { x: info.ox + me.x, y: info.oy + me.y }); if (counts % 12 === 0) refreshMap(); } if (!stopped) place({ layer: info.layer, day: frame.info.day, wet: under(me), danger: info.foes.length > 2, rain: frame.info.weather === 2 || frame.info.weather === 4 ? 1 : 0, wind: Math.min(1, Math.abs(frame.info.wind || 0) / 6), ...nearby(me) });
 }
 // The far land (distance.js) of the biome a person has been in for a while, so that borders do not flicker.
 const FAR = { gelo: "polo", mar: "restinga", cratera: "vulcao", vidro: "deserto", queimada: "vulcao", cristais: "montanha", ermo: "cerrado", fungos: "pantano" };

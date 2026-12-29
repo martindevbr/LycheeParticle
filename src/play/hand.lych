@@ -406,8 +406,9 @@ fn can_mine(s World, t Tile) bool {
 
 fn _dent(at []int) int { return at[1] * 0x400000 + at[0] }
 
-// The tick in which a blow meets its mark: one sound for each blow, when the tool is seen to land.
-fn _lands(w Wild) bool { return w.swing > 0.445 && w.swing <= 0.5 }
+// The tick in which a blow meets its mark: one sound for each blow. One tick before the picture shows it, for the way
+// through the loudspeaker is the longer one.
+fn _lands(w Wild) bool { return w.swing > 0.5 && w.swing <= 0.555 }
 
 fn _mine(s World) {
 	w := s.wild
@@ -464,7 +465,9 @@ fn _mine(s World) {
 	if thick > 7 { need *= 3.0 + float(thick) / 8.0 }      // a trunk is cut through its whole width
 	w.part += speed / need
 	if _lands(w) { sound_of(s, "dig", t.top) }
-	if w.part >= 1.0 {
+	// A tile gives way under a blow, not between two; a tool so good that one blow is too much for the tile does not wait.
+	quick := speed / need > 0.055
+	if (w.part >= 1.0 && (quick || _lands(w))) || (_lands(w) && w.part + speed / need * 9.0 >= 1.0) {
 		w.part = 0.0
 		if t.wood > 0 { _fell(s, t) }
 		break_tile(s, t, axe)

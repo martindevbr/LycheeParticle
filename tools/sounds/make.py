@@ -61,6 +61,14 @@ S={ # name: (files or takes, seconds, low-pass, more)
  'foe_die':(['zombie-16.wav','zombie-21.wav','zombie-9.wav'],1.5,4000,dict(rise=.03)),
  'thunder':([('sfx100v2_thunder_01.ogg',0,5.2)],5.2,2600,dict(rise=.12)),
 }
+# A blow is heard when it is seen: no take may keep its attack for later. Milliseconds to half of its height.
+LATE=dict(step=22,door=30,open=30,close=30,pick=22,swing=30,splash=30,swim=60,foe=90,thunder=200,fell=40,creak=60,drink=60,hurt=40,die=60,bow=45,sneeze=60,boom=30,eat=30)
+late=lambda k:LATE.get(k,LATE.get(k.split('_')[0],8))
+def attack(y): e=np.sqrt(np.maximum(mean(y*y,220),0)); return int(np.argmax(e>.5*e.max()))
+def prompt(k,y):
+    over=attack(y)-int((late(k)-3)*R/1000)
+    if over<=0: return y
+    y=y[over:].copy(); n=int(min(.004,late(k)/3000)*R); y[:n]*=np.sin(np.linspace(0,np.pi/2,n))**2; return y
 takes={}
 for k,(files,L,lp,more) in S.items():
     takes[k]=[]
@@ -72,6 +80,9 @@ sw=read(F('swim.wav')); m=0      # one stroke under water, in three shapes
 for k,(a,n) in enumerate([(0,.85),(.5,.8),(1.0,.85)]): takes.setdefault('swim',[]).append(soft(sw[int(a*R):],n,2200,rise=.14,keep=True))
 for k,lp in dict(drink=3200,hurt=3200,die=2600,bow=3600,sneeze=3600,boom=2200).items():      # of the old ones, without what was sharp
     for at,n in get(k): takes.setdefault(k,[]).append(soft(old[int(at*R):int((at+n)*R)],n,lp,rise=.012))
+for k in takes:
+    takes[k]=[prompt(k,y) for y in takes[k]]
+    for y in takes[k]: assert attack(y)*1000/R<=late(k),(k,attack(y)*1000/R)
 tape=[np.zeros(int(.1*R))]; at=len(tape[0]); T={}
 for k,l in takes.items():
     for y in l: T.setdefault(k,[]).append([round(at/R,3),round(len(y)/R,3)]); z=np.zeros(int(.12*R)); tape+=[y,z]; at+=len(y)+len(z)
