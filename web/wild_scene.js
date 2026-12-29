@@ -12,14 +12,29 @@ const mix = (a, b, f) => a + (b - a) * f, calm = matchMedia("(prefers-reduced-mo
 export const scene = { look: null, aim: 0, who: null, over: null };      // look: of the person; aim: angle of the hand, forward 0; over: cell under the pointer
 let old = null, now = null, person = makePerson(), last = 0, shown = null, bits = [], numbers = [], dead = 0, foeAt = new Map();
 
-export function pushScene(wild) { old = now; now = wild; const t = performance.now(); for (const [x, y, n, kind] of wild.hits || []) { numbers.push({ x: x + (Math.random() - 0.5) * 3, y, n, kind, t, v: (Math.random() - 0.5) * 6 }); if (kind < 2) for (let k = 0; k < 7; k++) bit(x, y, kind ? "#b8262e" : "#e6d2b0", 26, 0.5); } if (numbers.length > 40) numbers = numbers.slice(-40); }
-export function clearScene() { old = now = shown = null; person = makePerson(); bits = []; numbers = []; dead = 0; foeAt.clear(); }
+export function pushScene(wild, tick) { old = now; now = wild; stepOf(wild, tick); const t = performance.now(); for (const [x, y, n, kind] of wild.hits || []) { numbers.push({ x: x + (Math.random() - 0.5) * 3, y, n, kind, t, v: (Math.random() - 0.5) * 6 }); if (kind < 2) for (let k = 0; k < 7; k++) bit(x, y, kind ? "#b8262e" : "#e6d2b0", 26, 0.5); } if (numbers.length > 40) numbers = numbers.slice(-40); }
+export function clearScene() { old = now = shown = null; person = makePerson(); bits = []; numbers = []; dead = 0; foeAt.clear(); path.length = 0; even.at = null; }
 export function slideScene(dx, dy) {
   const all = (l, k = 1) => l?.map(r => { const c = r.slice(); c[k] += dx; c[k + 1] += dy; return c; }); for (const o of [bits, numbers, foeAt.values()]) for (const b of o) { b.x += dx; b.y += dy; } if (shown) { shown.x += dx; shown.y += dy; }
   if (now) now = { ...now, me: { ...now.me, x: now.me.x + dx, y: now.me.y + dy, hook: now.me.hook && [now.me.hook[0] + dx, now.me.hook[1] + dy] }, foes: all(now.foes, 2), drops: all(now.drops), shots: all(now.shots) };      // it is about to become the old one
 }
 // Where the person is between two pictures of the engine.
-export function whereNow(f) { if (!now?.me) return null; const a = old?.me, b = now.me; return a && Math.hypot(a.x - b.x, a.y - b.y) < 30 ? { x: mix(a.x, b.x, f), y: mix(a.y, b.y, f) } : { x: b.x, y: b.y }; }
+// Pictures come at uneven times, but each knows its tick: the person is shown a little behind the newest one, by a
+// clock that runs evenly. The feet go over the ground cell by cell; the body and the camera glide over these steps.
+const path = []; let even = { y: 0, off: 0, t: 0, clock: 0, gap: 2, at: null };
+function stepOf(wild, tick) {
+  const { me } = wild, end = path.at(-1); if (end && (tick < end.k || Math.hypot(wild.ox + me.x - end.x, wild.oy + me.y - end.y) > 30)) path.length = 0; if (end && tick === end.k) path.pop();
+  if (path.length) even.gap += (Math.min(8, tick - path.at(-1).k) - even.gap) * 0.08; path.push({ k: tick, x: wild.ox + me.x, y: wild.oy + me.y, t: performance.now() }); if (path.length > 9) path.shift();
+}
+export function whereNow() {
+  if (!now?.me || !path.length) return null; const t = document.timeline.currentTime ?? performance.now(), dt = t - even.t, end = path.at(-1);
+  if (dt > 0.5 || !even.at) {
+    const want = end.k + Math.min(6, (t - end.t) * 0.06) - even.gap - 0.8, off = want - even.clock; even.clock = Math.abs(off) > 14 || dt > 250 ? want : even.clock + dt * 0.06 + off * (1 - Math.exp(-dt / 350)); even.clock = Math.min(even.clock, end.k);
+    let n = path.length - 1; while (n > 0 && path[n - 1].k > even.clock) n--; const b = path[n], a = path[n - 1] || b, u = b.k > a.k ? clamp((even.clock - a.k) / (b.k - a.k), 0, 1) : 1, x = mix(a.x, b.x, u), y = mix(a.y, b.y, u), d = y - even.y;
+    if (dt < 250 && now.me.ground && Math.abs(d) < 4.6) even.off = clamp(even.off - d, -3, 3); even.off *= Math.exp(-dt / 65); if (dt > 250 || Math.abs(even.off) < 0.01) even.off = 0; even.y = y; even.t = t; even.at = [x, y + even.off];
+  }
+  return { x: even.at[0] - now.ox, y: even.at[1] - now.oy };
+}
 // Small pieces that fly from what is hit, dug or trodden.
 export function bit(x, y, color, speed = 20, life = 0.6, size = 0.34, up = 0.6) { if (bits.length > 220) bits.shift(); const a = Math.random() * 6.28; bits.push({ x, y, vx: Math.cos(a) * speed * Math.random(), vy: (Math.sin(a) - up) * speed * Math.random(), color, t: 0, life: life * (0.6 + Math.random() * 0.8), size: size * (0.6 + Math.random() * 0.8) }); }
 
@@ -75,10 +90,10 @@ export const guest = {
     }
     if (foeAt.size > 60) for (const [id, b] of foeAt) if (b.t !== t) foeAt.delete(id); forgetFoes();
     // the rope of the hook, then the person
-    const me = now.me, at = whereNow(f); if (at && me) {
-      const dx = shown ? at.x - shown.x : 0, dy = shown ? at.y - shown.y : 0, jump = Math.hypot(dx, dy) > 24, item = itemOf(now.bag?.[now.hand]?.[0]), floor = d => { if (firm(k.cell(at.x + d, at.y - 2.5))) return 0; for (let e = -2; e <= 2; e++) if (firm(k.cell(at.x + d, at.y + e + 0.5))) return e; return 1.6; }; if (ms > 0) person.step(me, jump ? 0 : dx, jump ? 0 : dy, ms, scene.aim, item, floor, itemOf(now.bag?.[45]?.[0])); shown = { ...at }; weather(person, me, k, at, ms);
+    const me = now.me, at = whereNow(); if (at && me) {
+      const dx = shown ? at.x - shown.x : 0, dy = shown ? at.y - shown.y : 0, jump = Math.hypot(dx, dy) > 24, item = itemOf(now.bag?.[now.hand]?.[0]), floor = d => { if (firm(k.cell(at.x + d, at.y - 2.5))) return 0; for (let e = -2; e <= 2; e++) if (firm(k.cell(at.x + d, at.y + e + 0.5))) return Math.floor(at.y + e + 0.5) - at.y; return 1.6; }; if (ms > 0) person.step(me, jump ? 0 : dx, jump ? 0 : dy, ms, scene.aim, item, floor, itemOf(now.bag?.[45]?.[0])); shown = { ...at }; weather(person, me, k, at, ms);
       if (me.hook) { const h = me.hook, x0 = k.X(at.x), y0 = k.Y(at.y - 7.5), x1 = k.X(h[0]), y1 = k.Y(h[1]); g.setTransform(k.ratio, 0, 0, k.ratio, 0, 0); for (const [w, c] of [[0.5, "#4a3826"], [0.26, "#c8a878"]]) { g.strokeStyle = c; g.lineWidth = Math.max(1, w * k.z); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } drawShot(g, 8, h[0], h[1], Math.atan2(y1 - y0, x1 - x0), t, k.at); }
-      let d = 0; while (d < 14 && !firm(k.cell(at.x, at.y + d))) d++; if (d < 14 && me.pose !== 4) shadow(g, k, at.x, at.y + d + 0.15, 7.2 + d * 0.3, 0.55 * (1 - d / 14)); if (d < 2 && me.pose !== 4 && !me.dead) for (const n of [0, 1]) if (person.feet[n] > -0.5) shadow(g, k, at.x + person.face * (footAt(person, n)[0] + 0.3), at.y + d + 0.1, 3.0, 0.7); const buffs = me.buffs || [], lamp = buffs.some(b => b[0] === 3); if (lamp) { k.at(at.x, at.y - 6); halo(g, 0, 0, 17, [255, 232, 138], 0.34); }
+      let d = 0; while (d < 14 && !firm(k.cell(at.x, at.y + d))) d++; d = Math.max(0, Math.floor(at.y + d) - at.y); if (d < 14 && me.pose !== 4) shadow(g, k, at.x, at.y + d + 0.15, 7.2 + d * 0.3, 0.55 * (1 - d / 14)); if (d < 2 && me.pose !== 4 && !me.dead) for (const n of [0, 1]) if (person.feet[n] > -0.5) shadow(g, k, at.x + person.face * (footAt(person, n)[0] + 0.3), at.y + d + 0.1, 3.0, 0.7); const buffs = me.buffs || [], lamp = buffs.some(b => b[0] === 3); if (lamp) { k.at(at.x, at.y - 6); halo(g, 0, 0, 17, [255, 232, 138], 0.34); }
       const gear = { item, wear: (me.wear || []).map(n => n >= 0 ? itemOf(n) : null), sprite: heldSprite(6 * k.z * k.ratio) }, wash = me.burning ? `rgba(255,110,30,${0.25 + 0.12 * Math.sin(t * 21)})` : person.hurt > 0.08 ? `rgba(220,30,30,${person.hurt * 0.16})` : buffs.some(b => b[0] === 1) ? "rgba(150,150,146,.32)" : me.cold < -0.4 ? `rgba(130,190,240,${(-me.cold - 0.4) * 0.45})` : null;
       const wet = k.cell(at.x, at.y - 8) === 2, bright = item && /^(tocha|lampiao|cajado|balde_lava)/.test(item.key), self = i => { self.lit = paintBody(i, person, scene.look, gear); if (!self.lit) figure(i, person, scene.look, gear); }; gear.light = lightOn(at.x, at.y, wet, ms, lamp);
       stage(g, k, at.x, at.y, 34, 34, 9, self, { flip: person.face, least: 0.5, bare: true, wash, glow: (lamp ? 0.7 : 0) + (person.lit || item && /tocha|lampiao/.test(item.key) ? 0.25 : 0), wet });

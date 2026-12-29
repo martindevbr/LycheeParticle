@@ -49,7 +49,7 @@ const pan = x => clamp((x - S.cam.x) / 90, -1, 1);
 export function wildFrame(f) {
   if (!on()) return; const w = f.info.wild; if (!w) return; if (wanted) setTimeout(() => tick(performance.now())); info = w; frame = f; const { me } = w;
   if (first) { root.hidden = false; S.cam.x = me.x; S.cam.y = me.y - 8; if (!world.home) world.home = [w.ox + me.x, w.oy + me.y]; } if (w.home) world.home = w.home;
-  pushScene(w); update(w, f.info); noises(w); chests(w); if (++counts % 2 === 0) explore(f, w, page.renderer.hollow);
+  pushScene(w, f.info.tick); update(w, f.info); noises(w); chests(w); if (++counts % 2 === 0) explore(f, w, page.renderer.hollow);
   if (me.dead && !dead) { dead = true; stopped = false; toggle(false); toggleMap(false); world.marks = world.marks.filter(m => m[0] !== "death"); world.marks.push(["death", w.ox + me.x | 0, w.oy + me.y | 0]); setTimeout(() => { if (dead && on()) card("Você morreu", `Dia ${w.day}`, [["again", "Voltar"], ["menu", "Menu"]]); }, 1300); } if (!me.dead && dead) { dead = false; closeCard(); first = true; S.cam.x = me.x; S.cam.y = me.y - 8; }
   if (counts % 90 === 0) save_();
 }
@@ -125,7 +125,7 @@ function chosen(what) { if (what === "on") stop(false); else if (what === "again
 // ---- the camera, for every picture ----
 
 export function wildView(clock, ms) {
-  if (!on() || !info) return; if (!stopped) played += ms; const at = whereNow(page.overlay.part(clock)); if (!at) return; const { me } = info, { box, cam } = S, least = Math.max(box.w / 2 / (SIDE - 10), box.h / 2 / (HIGH - 6)), z = clamp(Math.max(5.2, Math.sqrt(box.w * box.h) / 128) * near_, least, Math.max(least, 22));
+  if (!on() || !info) return; if (!stopped) played += ms; const at = whereNow(); if (!at) return; const { me } = info, { box, cam } = S, least = Math.max(box.w / 2 / (SIDE - 10), box.h / 2 / (HIGH - 6)), z = clamp(Math.max(5.2, Math.sqrt(box.w * box.h) / 128) * near_, least, Math.max(least, 22));
   const ease = t => first ? 1 : 1 - Math.exp(-ms / t); cam.z += (z - cam.z) * ease(130); const hw = box.w / 2 / cam.z, hh = box.h / 2 / cam.z, room = Math.max(0, SIDE - hw - 4), tall = Math.max(0, HIGH - hh - 2);
   ahead += (clamp(me.vx / 0.9, -1, 1) * hw * 0.16 - ahead) * ease(520); let lx = 0, ly = 0; if (aim.mode === "mouse" && aim.px != null && !busy()) { lx = (aim.px / box.w - 0.5) * hw * 0.22; ly = (aim.py / box.h - 0.5) * hh * 0.22; } lift += (clamp(me.vy / 2.4, -0.3, 1) * hh * 0.22 - lift) * ease(420);
   const tx = at.x + clamp(ahead + lx, -room, room), ty = at.y - HALF + clamp(lift + ly - (box.h > box.w * 1.3 ? -hh * 0.12 : hh * 0.05), -tall, tall); cam.x += (tx - cam.x) * ease(120); cam.y += (ty - cam.y) * ease(me.ground ? 150 : 95); cam.x = clamp(cam.x, at.x - Math.max(room, 1), at.x + Math.max(room, 1)); cam.x = clamp(cam.x, hw + 2, S.world.w - hw - 2); cam.y = clamp(cam.y, hh + 2, S.world.h - hh - 2); first = false;
