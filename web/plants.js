@@ -18,7 +18,7 @@ const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.create
 export function makePlants() {
   let api = null;
   const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), willows = makeWillows(), contacts = makeContacts();
-  const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), FLOWER = 191;      // leaf, extra 31
+  const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), TUBES = new Set(["sarracenia", "darlingtonia", "heliamphora"]), FLOWER = 191;      // leaf, extra 31
   let blossoms = [], leafy = [], blade_ = new Uint8Array(0), dust = [], litter = [], lastPix = null, who = new Int16Array(0), list = [], turf = [], hide = [], old = new Map(), count = 0, drawn = 0, w = 0, h = 0, out = null;
 
   // The search for the plants is long. It runs in slices on one frame, with lists of its apart, and what is shown
@@ -112,7 +112,7 @@ export function makePlants() {
     }
     // the seeds and the dry petals of a sunflower belong to its head, whatever else has their colour
     for (const a of bunches) if (a.s >= 0 && flowerKind(plant(a.s)) === "sun") for (const b of bunches) if (b.s !== a.s && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 6 && b.first[0] > b.first[2] * 1.4 && !isGreen(b.first) && (b.s < 0 || !flowers(plant(b.s), b.first))) b.s = a.s;
-    for (const i of group) { const s = who[i]; if (s >= 0 && SLIM.has(plant(s).shape) && pix[i * 4 + 3] !== FLOWER) { if (!parts.has(s)) parts.set(s, []); parts.get(s).push(i); } }
+    for (const i of group) { const s = who[i]; if (s >= 0 && (SLIM.has(plant(s).shape) || TUBES.has(plant(s).key)) && pix[i * 4 + 3] !== FLOWER) { if (!parts.has(s)) parts.set(s, []); parts.get(s).push(i); } }
     for (const [s, cells] of parts) {
       if (late()) yield;
       const sp = plant(s), foot = cells.filter(i => i + w < n && firm(i)).map(i => [i % w, i / w | 0, i]).sort((a, b) => a[0] - b[0]);
@@ -347,6 +347,18 @@ export function makePlants() {
     if (half * z > 6) near_(g, P, Q, at, half, l, z, x);
     else if (half * z > 2.4) { g.beginPath(); for (let i = 0; i <= N; i += 1) g.lineTo(...at(i / N)); g.strokeStyle = "rgba(225,245,185,.22)"; g.lineWidth = half * 0.22; g.stroke(); }
   }
+  // A pitcher plant of the bog: trumpets of different age that rise from one root, each with a red lip and a lid.
+  function trumpets(g, p, l, day, move, z) {
+    const n = Math.max(4, Math.min(8, 3 + p.girth + Math.round(Math.sqrt(p.many) * 0.5))), order = [...Array(n).keys()].sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2));
+    for (const k of order) {
+      const e = Math.abs(sin((p.seed * 53 + k) * 12.99) * 43758.5) % 1, u = n > 1 ? k / (n - 1) * 2 - 1 : 0, long = l * (0.55 + 0.45 * e) * (1 - Math.abs(u) * 0.25), lean = u * long * 0.42 + move(k, 0.6)(1), R = Math.min(1.05, 0.34 + long * 0.055), x = p.x + u * 0.5, X = x + lean, Y = p.y - long, mx = x + lean * 0.25, my = p.y - long * 0.55, skin = blend([126, 164, 74], [168, 70, 58], 0.15 + e * 0.45);
+      const f = g.createLinearGradient(X - R, 0, X + R, 0); f.addColorStop(0, day(dark(skin, 0.38))); f.addColorStop(0.38, day(pale(skin, 0.22))); f.addColorStop(1, day(dark(skin, 0.46))); g.fillStyle = f;
+      g.beginPath(); g.moveTo(x - 0.14, p.y); g.quadraticCurveTo(mx - 0.18, my, X - R, Y); g.lineTo(X + R, Y); g.quadraticCurveTo(mx + 0.30, my, x + 0.14, p.y); g.fill();
+      if (z > 6) { g.strokeStyle = day([150, 44, 48]); g.lineWidth = 0.05; for (const o of [-0.55, -0.1, 0.4]) { g.beginPath(); g.moveTo(X + o * R, Y + 0.1); g.quadraticCurveTo(X + o * R * 0.7, Y + long * 0.16, mx + o * 0.2 + (X - mx) * 0.4, Y + long * 0.34); g.stroke(); } }
+      g.fillStyle = day([58, 20, 26]); g.beginPath(); g.ellipse(X, Y, R, R * 0.3, 0, 0, TAU); g.fill(); g.strokeStyle = day([206, 92, 78]); g.lineWidth = 0.15; g.stroke();
+      const s = u < 0 ? -1 : 1; g.fillStyle = day(blend(skin, [196, 70, 62], 0.45)); g.beginPath(); g.moveTo(X + s * R * 0.9, Y); g.bezierCurveTo(X + s * R * 1.5, Y - R * 1.7, X - s * R * 0.7, Y - R * 1.9, X - s * R * 0.75, Y - R * 0.85); g.quadraticCurveTo(X, Y - R * 0.75, X + s * R * 0.55, Y - 0.05); g.fill();
+    }
+  }
   // A clump of grass: many thin blades of different height that bend outwards, in three tones.
   function clump(g, p, l, tone, tone2, t, wind, z) {
     const n = Math.min(48, 9 + p.girth * 4 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06), thin = 0.55 / z;      // as many blades from far as from near
@@ -415,6 +427,7 @@ export function makePlants() {
       if (p.pads.length) lily(g, p, l, tone, tone2, t, z, seen);
       else if (p.line) ribbon(g, p, tone, t, z);
       else if (p.stem) stalk(g, p, l, tone, t, z, day);
+      else if (p.sp && TUBES.has(p.sp.key)) trumpets(g, p, l, day, move, z);
       else if (p.wet) { const n = l < 4 ? 2 : Math.min(6, 3 + (p.many / l | 0)); for (let k = n - 1; k >= 0; k--) { const a = (k * 3 % n + p.seed) / n, long = l * (1 - 0.16 * (k * 3 % n) * 5 / n); blade(g, p.x + (k - (n - 1) / 2) * 0.42, p.y, long, p.lean * 0.5 + (k - (n - 1) / 2) * long * 0.10 + (a - 0.5) * 0.5, Math.min(0.62, 0.20 + l * 0.022), k % 2 ? tone2 : tone, move(k), z); } }
       else if (p.sp ? p.sp.shape === "grass" : p.tall < 14 && !p.leaves.length && !p.flowers.length) {
         clump(g, p, l, tone, tone2, t, wind, z);

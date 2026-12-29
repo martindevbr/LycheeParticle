@@ -87,6 +87,26 @@ fn drop_loose(s World, k int, p Plant) int {
 	if len(p.cells) == 0 { return 0 }
 	if s.flora[p.sp].high < 34 && !is_aquatic(s.flora[p.sp]) && sh != SH_MOSS && !is_wood(s.flora[p.sp]) { _settle(s, k, p) }
 	_mend(s, k, p)
+	loose := _loose(s, k, p)
+	if len(loose) > 0 { come_loose(s, p, loose) }
+	return len(loose)
+}
+
+// A new world has no piece in the air: what the sower left without a hold is taken away.
+fn trim_loose(s World) {
+	for k, p in s.plants {
+		if !p.alive || len(p.cells) == 0 { continue }
+		_mend(s, k, p)
+		loose := _loose(s, k, p)
+		for i in loose { put(s, i, M_AR, s.t[i]) }
+		if len(loose) > 0 { _tidy(s, k, p) }
+		if len(p.cells) < 2 || len(p.leaves) == 0 && len(loose) > 5 { plant_die(s, k) }
+	}
+}
+
+// The cells of a plant that nothing joins to its foot.
+fn _loose(s World, k int, p Plant) []int {
+	sh := s.flora[p.sp].shape
 	now := new_marks(s)       // now: of this plant, now + 1: reached
 	way := make([]int, 0)
 	mine := make([]int, 0)
@@ -106,7 +126,7 @@ fn drop_loose(s World, k int, p Plant) int {
 		s.mark[i] = now + 1
 		append(way, i)
 	}
-	if len(mine) == 0 { return 0 }
+	if len(mine) == 0 { return make([]int, 0) }
 	if !held { way = make([]int, 0) }
 	at := 0
 	while at < len(way) {
@@ -123,12 +143,11 @@ fn drop_loose(s World, k int, p Plant) int {
 	// Twice in the list, or the list is long: write it anew.
 	if at == len(mine) {
 		if len(p.cells) > 40 && len(p.cells) > 2 * len(mine) || rnd(s) & 63 == 0 { _tidy(s, k, p) }
-		return 0
+		return make([]int, 0)
 	}
 	loose := make([]int, 0)
 	for i in mine { if !held || s.mark[i] == now { append(loose, i) } }
-	come_loose(s, p, loose)
-	return len(loose)
+	return loose
 }
 
 // Over a hollow a herb does not stay on an arch of its own roots: they let go, and it sinks with the earth.
