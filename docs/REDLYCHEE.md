@@ -57,15 +57,15 @@ Measured on one PC (RTX 3060, hidden Edge), one page after the other, both drawi
 | | WebGL2 | WebGPU |
 |---|---|---|
 | ms per picture, 1366 x 768: `floresta` / `recife` / `vulcao` / `savana` | 1.96 / 1.62 / 1.71 / 1.66 | 2.17 / 1.84 / 1.93 / 2.24 |
-| the same, 1920 x 1080 | 3.54 / 2.95 / 3.17 / 2.96 | 3.7 / 3.18 / 3.31 / 3.21 |
+| the same, 1920 x 1080 | 3.54 / 2.95 / 3.17 / 2.96 | 3.73 / 3.18 / 3.31 / 3.21 |
 | shader of the world, 1366 x 768, `floresta` / `recife` | 1.13 / 0.80 | 1.10 / 0.79 (before `fma` and the rest: 1.43 / 0.92) |
-| all other passes together, `floresta` | 0.67 | 0.55 |
+| all other passes together, `floresta` | 0.55 | 0.53 |
 | work of the main thread for a picture | 0.03 to 0.06 ms | 0.2 ms |
 | first visit, simple picture | 2.6 to 3.0 s | 2.1 to 2.3 s |
 | first visit, full picture | 18 to 21 s (40 s on a busy PC) | 3.4 to 4.2 s |
 | later visits, full picture | 0.4 to 0.5 s | 0.5 to 0.8 s |
 
-The middle of a run of 200 pictures without a pause, the best of three runs, in turns, the card at 1950 MHz; other
+The middle of a run of 200 pictures without a pause, the best of three runs (WebGPU at 1920 x 1080: of two), in turns, the card at 1950 MHz; other
 programs used the PC. Pass by pass WebGPU is not slower any more. What is left is the canvas of animals and plants: the
 browser paints it with D3D11, WebGPU is D3D12, and handing it over takes about 0.25 ms of each picture at any size. No format or
 size changed that. Older numbers of this page (4.3 ms) came from reading the canvas back after every 20 pictures, which is
