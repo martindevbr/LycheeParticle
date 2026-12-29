@@ -7,6 +7,7 @@ import "../src/play/craft.lych"
 import "../src/play/self.lych"
 import "../src/play/hand.lych"
 import "../src/play/foes.lych"
+import "../src/play/senses.lych"
 import "../src/play/person.lych"
 import "../src/play/wild_state.lych"
 
@@ -85,7 +86,8 @@ test "a zombie comes and bites; death keeps the tools and it wakes at home" {
 	s.wild.bag[15] = Slot{item: item_no(s, "granito"), n: 40}
 	foe_add(s, "zumbi", 150.0, 80.0)
 	s.time = 0.9
-	_run(s, 400)
+	s.wild.bag[OFF] = Slot{item: item_no(s, "tocha"), n: 1}
+	_run(s, 500)
 	assert s.wild.hp < 100.0
 	s.wild.hp = 0.5
 	s.wild.hurt = 0
@@ -169,9 +171,14 @@ test "a zombie that finds the person calls those around, and one that rises does
 	near := foe_add(s, "zumbi", 160.0, 80.0)
 	s.wild.x = 60.0
 	far := foe_add(s, "zumbi", 235.0, 80.0)
+	told(near, 60.0, 74.0)
+	near.seen = KNOWS + 1
 	near.t = 70
+	near.alert = 1.0
+	s.wild.fire = 60
 	_run(s, 10)
-	assert far.heard > 0 && far.state == 1 && far.vx < 0.0
+	s.wild.fire = 0
+	assert far.seen > 0 && far.state == 1 && far.vx < 0.0
 	up := foe_add(s, "zumbi", s.wild.x, 80.0)
 	up.state = 3
 	up.cool = 70
@@ -191,4 +198,52 @@ test "every kind of zombie is known and there are no slimes" {
 		if is_zombie(o) { dead += 1 }
 	}
 	assert dead == 6
+}
+
+// A zombie at x while the person does nothing but what keys say, for some ticks: does it hunt at any time?
+fn _found(s World, x float, keys int, ticks int) bool {
+	while len(s.wild.foes) > 0 { remove(s.wild.foes, 0) }
+	f := foe_add(s, "zumbi", x, 80.0)
+	yes := false
+	_hold(s, "espada_ferro", 1)
+	s.wild.ax = 110.0      // the strokes go the other way
+	s.wild.ay = 72.0
+	s.wild.keys = keys
+	for k in 0..ticks {
+		s.wild.hp = 100.0
+		_run(s, 1)
+		if f.seen > 0 { yes = true }
+	}
+	s.wild.keys = 0
+	return yes
+}
+
+test "in the dark a foe stands and sees only haste, within five tiles" {
+	s := _place()
+	_run(s, 10)
+	assert !_found(s, 135.0, 0, 300)
+	assert abs(s.wild.foes[0].x - 135.0) < 1.0      // it stood still all the time
+	assert !_found(s, 145.0, K_USE, 120)      // six tiles off a blow is not seen
+	assert _found(s, 135.0, K_USE, 120)
+}
+
+test "a torch is felt from afar and through a wall, and calls them" {
+	s := _place()
+	_run(s, 10)
+	for y in 50..80 { for x in 150..154 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	assert !_found(s, 160.0, K_USE, 120)      // behind the wall nothing is seen
+	s.wild.bag[OFF] = Slot{item: item_no(s, "tocha"), n: 1}
+	assert _found(s, 180.0, 0, 240)
+	assert s.wild.foes[0].x < 175.0
+	s.wild.bag[OFF].item = -1
+	_run(s, 700)
+	assert s.wild.foes[0].seen == 0      // it forgets when the light is gone
+}
+
+test "a torch on the floor draws them away" {
+	s := _place()
+	_run(s, 10)
+	fixture_add(s, "tocha", 200, 79, make([]int, 0))
+	assert !_found(s, 160.0, 0, 500)
+	assert s.wild.foes[0].x > 175.0 && s.wild.foes[0].x < 200.0
 }

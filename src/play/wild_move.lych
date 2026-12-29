@@ -24,6 +24,8 @@ fn wild_moved(s World, dx int, dy int) {
 			f.parts[k * 2] += x
 			f.parts[k * 2 + 1] += y
 		}
+		f.gx += x
+		f.gy += y
 	}
 	for q in w.shots {
 		q.x += x

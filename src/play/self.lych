@@ -184,6 +184,10 @@ fn hurt_foe(s World, f Monster, much float, push float) {
 	k := s.wild.craft.foes[f.kind]
 	f.hp -= much
 	f.state = 3
+	f.seen = max(f.seen, 240)      // it feels where that came from
+	f.gx = s.wild.x
+	f.gy = s.wild.y - 5.0
+	f.lure = false
 	f.cool = max(f.cool, 12)
 	light := clampf(60.0 / k.life, 0.05, 1.0)
 	f.vx += push * light

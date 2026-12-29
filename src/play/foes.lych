@@ -1,4 +1,5 @@
-// Those who hunt the person: where they come from, how each goes, and the two great ones.
+// Those who hunt the person: where they come from, how each goes, and the two great ones. They stand still until
+// they feel something (senses.lych).
 import "std/math"
 import "../core/world.lych"
 import "../phys/light.lych"
@@ -6,9 +7,9 @@ import "../life/body.lych"
 import "craft.lych"
 import "self.lych"
 import "hand.lych"
+import "senses.lych"
 import "realm.lych"
 
-const SIGHT = 120.0
 const FAR = 300.0
 
 fn is_night(s World) bool { return daylight(s) < 0.18 }
@@ -19,6 +20,7 @@ fn hostile(s World) bool { return is_night(s) || s.wild.boss != 0 }
 fn foes_step(s World) {
 	w := s.wild
 	angry := hostile(s)
+	sense_me(s)
 	if w.dead == 0 && s.tick % 60 == 0 { _come(s) }
 	k := 0
 	while k < len(w.foes) {
@@ -45,9 +47,9 @@ const RISE = 70
 
 fn is_zombie(o FoeKind) bool { return starts_with(o.key, "zumbi") }
 
-// One that has found the person groans, and the dead around come along.
+// One that has found the person groans, and the dead around come to look there.
 fn _call(s World, f Monster) {
-	for q in s.wild.foes { if q.id != f.id && is_zombie(s.wild.craft.foes[q.kind]) && abs(q.x - f.x) < 110.0 && abs(q.y - f.y) < 60.0 { q.heard = 260 } }
+	for q in s.wild.foes { if q.id != f.id && is_zombie(s.wild.craft.foes[q.kind]) && abs(q.x - f.x) < 110.0 && abs(q.y - f.y) < 60.0 { told(q, f.gx, f.gy) } }
 	if dice(s, 2) == 0 { sound(s, "foe") }
 }
 
@@ -143,16 +145,29 @@ fn _one(s World, f Monster, o FoeKind) {
 	dy := w.y - 5.0 - (f.y - o.h * 0.5)
 	d := max(0.5, hypot(dx, dy))
 	dead := is_zombie(o)
-	if f.heard > 0 { f.heard -= 1 }
-	sees := w.dead == 0 && f.fade == 0 && (d < SIGHT || o.way == "boss" || f.heard > 0)
-	if dead && sees && d < SIGHT && f.t % 150 == 75 { _call(s, f) }
+	knows := false      // it feels the person now
+	seeks := false      // it goes to a warm thing, or stands there
+	if o.way != "boss" {
+		sense_step(s, f, o, d)
+		if w.dead > 0 { f.seen = 0 }
+		knows = f.seen == KNOWS
+		if f.seen > 0 && !knows || f.lure {
+			dx = f.gx - f.x
+			dy = f.gy - (f.y - o.h * 0.5)
+			d = max(0.5, hypot(dx, dy))
+		}
+		seeks = f.seen == 0 && f.lure && abs(dx) > 11.0
+	}
+	there := f.seen > 0 && !knows && abs(dx) < 4.0      // nothing here: it stands and looks about
+	sees := w.dead == 0 && f.fade == 0 && (o.way == "boss" || f.seen > 0 && !there)
+	if dead && knows && f.t % 150 == 75 { _call(s, f) }
 	if f.state != 3 {
 		f.state = int(sees)
 		near := abs(dx) < o.w * 0.5 + MY_HALF + 5.0 && abs(dy) < o.h * 0.5 + 8.0
-		if sees && near && (o.way == "walk" || o.key == "rainha") { f.state = 2 }      // it lifts its arms
+		if sees && near && (knows || o.way == "boss") && (o.way == "walk" || o.key == "rainha") { f.state = 2 }      // it lifts its arms
 	}
-	if (f.state == 1 || f.state == 2) && abs(dx) > 1.5 { f.dir = 1 - 2 * int(dx < 0.0) }
-	else if f.state == 0 && s.tick % 140 == f.id % 140 { f.dir = 1 - 2 * dice(s, 2) }
+	if (f.state == 1 || f.state == 2 || seeks) && abs(dx) > 1.5 { f.dir = 1 - 2 * int(dx < 0.0) }
+	else if f.state == 0 && s.tick % 260 == f.id * 37 % 260 { f.dir = 1 - 2 * dice(s, 2) }
 	b := Box{x: f.x, y: f.y, vx: f.vx, vy: f.vy, half: max(1.0, o.w * 0.5 - 0.5), high: o.h - 0.4, step: 5, ground: f.ground}
 	in_water := wet(s, f.x, f.y - o.h * 0.5)
 	face := float(f.dir)
@@ -167,8 +182,14 @@ fn _one(s World, f Monster, o FoeKind) {
 			b.vx += (dx / d * o.speed - b.vx) * 0.045
 			b.vy += (dy / d * o.speed + wave - b.vy) * 0.06
 		} else if f.state == 0 {
-			b.vx += (face * o.speed * 0.4 - b.vx) * 0.03
-			b.vy += (wave - b.vy) * 0.05
+			to := 0.0      // it hangs in the air
+			rise := 0.0
+			if seeks {
+				to = dx / d * o.speed * 0.5
+				rise = dy / d * o.speed * 0.4
+			}
+			b.vx += (to - b.vx) * 0.04
+			b.vy += (rise + wave * 0.6 - b.vy) * 0.05
 		}
 		if o.key == "espectro" {      // walls are nothing to it
 			f.x += b.vx
@@ -181,8 +202,10 @@ fn _one(s World, f Monster, o FoeKind) {
 	} else if o.way == "dig" {
 		in_rock := solid(s, cell_at(s, f.x, f.y - 3.0))
 		if in_rock || wet(s, f.x, f.y - 3.0) {
-			b.vx += (dx / d * o.speed - b.vx) * 0.05
-			b.vy += (dy / d * o.speed - b.vy) * 0.05
+			pace := 0.0
+			if f.state == 1 { pace = o.speed } else if seeks { pace = o.speed * 0.45 }
+			b.vx += (dx / d * pace - b.vx) * 0.05
+			b.vy += (dy / d * pace - b.vy) * 0.05
 		} else { b.vy = min(FASTEST, b.vy + WEIGH) }
 		b.x += b.vx
 		b.y += b.vy
@@ -190,7 +213,7 @@ fn _one(s World, f Monster, o FoeKind) {
 		b.vy = min(FASTEST, b.vy + WEIGH)
 		if in_water {
 			b.vy = min(b.vy, 0.5)
-			if dy < 0.0 { b.vy = -0.5 }
+			if dy < 0.0 && (f.state != 0 || seeks) { b.vy = -0.5 }
 		}
 		if o.way == "hop" {
 			if b.ground {
@@ -202,14 +225,15 @@ fn _one(s World, f Monster, o FoeKind) {
 				}
 			}
 		} else if f.state != 3 {
-			pace := o.speed * (0.4 + 0.6 * float(min(f.state, 1)))
+			pace := 0.0
+			if f.state == 1 && !knows { pace = o.speed * 0.7 } else if f.state != 0 { pace = o.speed } else if seeks { pace = o.speed * 0.5 }
 			if dead && o.key != "zumbi_corredor" { pace *= 0.65 + 0.7 * abs(fast_sin(float(f.t + f.id * 31) * 0.045)) }      // it drags one leg
 			b.vx += (face * pace - b.vx) * 0.12
-			if o.key == "aranha" && b.wall || f.vx == 0.0 && b.ground && abs(dx) > 4.0 && f.t % 24 == 0 { b.vy = -1.95 }
+			if o.key == "aranha" && b.wall || pace > 0.0 && abs(f.vx) < 0.01 && b.ground && abs(dx) > 4.0 && f.t % 24 == 0 { b.vy = -1.95 }
 			if o.key == "aranha" && _on_wall(s, f, o) && f.state == 1 && dy < 0.0 { b.vy = -o.speed }
 		}
 		go(s, b)
-		if b.wall && f.state == 0 { f.dir = -f.dir }
+		if b.wall && f.state == 0 && !seeks { f.dir = -f.dir }
 	}
 	if o.key != "espectro" || true {
 		f.x = clampf(b.x, 8.0, float(s.w - 9))
@@ -218,7 +242,7 @@ fn _one(s World, f Monster, o FoeKind) {
 	f.vx = b.vx
 	f.vy = b.vy
 	f.ground = b.ground
-	_throws(s, f, o, d)
+	if knows { _throws(s, f, o, d) }
 	_touch(s, f, o)
 	if (s.tick + f.id) % 8 == 0 { _suffers(s, f, o) }
 }

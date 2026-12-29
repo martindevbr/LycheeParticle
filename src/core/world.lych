@@ -551,7 +551,11 @@ struct Slot {
 }
 
 struct Monster {
-	heard int        // ticks it still follows the groan of another
+	seen int         // ticks it still looks for the person (senses.lych)
+	alert float      // 0 knows nothing, 1 is sure
+	gx float         // where it wants to go: the person as last felt, or something warm
+	gy float
+	lure bool        // gx, gy is a warm thing
 	id int
 	kind int
 	x float          // middle of the feet, window cells
@@ -622,6 +626,8 @@ struct Wild {
 	air_jumps int
 	pose int
 	swing float      // 1 at the start of a stroke, down to 0
+	heat float       // warmth it gives off, 0 to 1.6: a torch is 1
+	stir float       // haste, 0 to 1: a run, a leap, a blow
 	cool int
 	hp float
 	most float
