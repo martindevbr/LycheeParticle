@@ -42,7 +42,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change what a material is like (friction, bounce, ...) | options in `src/data/materials.lych`; what is left out follows from its kind: `_sheet` in `src/core/mats.lych` |
 | change the crater, lava lake and bursts | `src/phys/volcano.lych` |
 | change the meteor | `src/phys/meteor.lych` |
-| change falling leaves, mist, light shafts | `web/ambient.js`; trunks and bark: `web/trunks.js`, `bark.js` |
+| change falling leaves, mist | `web/ambient.js`; light shafts: `web/light.js`; trunks and bark: `web/trunks.js`, `bark.js` |
 | change falling leaves, petals, seeds and fruit | `src/life/drift.lych`; who sheds and when is in `src/life/plants.lych` |
 | tell the page which plant a cell belongs to | `src/view/owners.lych` |
 | change spider webs | `src/life/webs.lych` |
