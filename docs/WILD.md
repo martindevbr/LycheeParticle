@@ -194,6 +194,16 @@ Sounds: `creak`, `snap`.
 - Grains that lie in a crown or on water, and wood smaller than a tile, stop nobody (`solid` in `src/play/self.lych`).
 - A crown under water follows the swell and takes its light; rain leaves beads and a shine on the blades (`web/shaders.js`).
 
+## What is rare, and what stays small (tests/realm_keep_test.lych)
+
+New worlds (head `R4`) decide each slot of 40 blocks by chance: lake 4 in a hundred (18 in wet lands, 1 in dry ones), well 1, tower 1,
+hut 2, ruin 2, camp 2, buried chest 3, fallen house 3, wreck at sea 5. Mouths of caves are nature: 12. Below ground each kind has 1 to 5
+per 32 x 32 blocks. Worlds saved before (`Desk.crowded`) keep the land they had.
+
+The world is made, kept and saved in regions of 64 cells. Regions out of the window become packed text, the farthest first. A region of the
+ring is made ahead one at a time with some ticks between, unless the person is about to reach it. The map of the page does the same with its
+sheets: far from the person only the small picture stays, and a save packs again only the sheets that changed.
+
 ## Settings (web/settings.js)
 
 - The pause has three tabs: pictures, sound, keys. Keys are looked up with `actionOf(key)`, never by letter. All is kept in the browser.

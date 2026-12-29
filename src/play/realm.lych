@@ -677,11 +677,22 @@ fn _drink(s World, d Desk) {
 	}
 }
 
+// How many cells the person still has to go until the window needs this region of its ring.
+fn _way_to(s World, a int, b int, x float, y float) int {
+	way := 0
+	if a < 0 { way = max(way, int(x) - (s.w / 2 - SIDE)) }
+	if a == REG_W { way = max(way, s.w / 2 + SIDE - int(x)) }
+	if b < 0 { way = max(way, int(y) - (s.h / 2 - 48)) }
+	if b == REG_H { way = max(way, s.h / 2 + 48 - int(y)) }
+	return way
+}
+
 // Makes one region of the ring around the window, those first that the person will need first.
 fn _ahead(s World, d Desk, x float, y float) bool {
 	rx := fdiv(s.realm.ox, SIDE)
 	ry := fdiv(s.realm.oy, SIDE)
 	best := 1000000
+	near := 1000000
 	bx := 0
 	by := 0
 	for a in rx - 1..rx + REG_W + 1 { for b in ry - 1..ry + REG_H + 1 {
@@ -695,8 +706,12 @@ fn _ahead(s World, d Desk, x float, y float) bool {
 		if far < best && !has(d.ready, key_of(a, b)) { best = far
 			bx = a
 			by = b }
+		if !has(d.ready, key_of(a, b)) { near = min(near, _way_to(s, a - rx, b - ry, x, y)) }
 	} }
 	if best == 1000000 { return false }
+	// One at a time and none in between while there is time: each is work for some thousandths of a second.
+	if near > 24 && s.tick - d.made < 6 { return true }
+	d.made = s.tick
 	_patch(s, d, bx, by)
 	return true
 }

@@ -138,6 +138,7 @@ struct Desk {
 	fold int                  // turn of the slow looks
 	buzz int                  // last tick with a current somewhere
 	slides int
+	made int                  // the tick at which a region was made ahead
 	flood int                 // water in the window that is not at home there
 	flood_sum int
 }
