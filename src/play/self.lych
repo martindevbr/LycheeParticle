@@ -117,6 +117,7 @@ fn shine(s World, x float, y float, much float, warm float) {
 	blue := 1.0 - 0.62 * warm
 	mid := VEIL / 2 * VEIL + VEIL / 2
 	w.veil[mid] = 1.0
+	much *= 1.35
 	_lit(s, c, much, green, blue)
 	for n in 1..r + 1 {
 		k := 0
@@ -138,7 +139,7 @@ fn shine(s World, x float, y float, much float, warm float) {
 			w.veil[at] = 0.0
 			if qx < 1 || qy < 1 || qx >= s.cw - 1 || qy >= s.ch - 1 { continue }
 			o := qy * s.cw + qx
-			v := w.veil[mid + py * VEIL + px] * (0.60 + 0.40 * s.trans[o])
+			v := w.veil[mid + py * VEIL + px] * (0.80 + 0.20 * s.trans[o])
 			w.veil[at] = v
 			d := 1.0 - hypot(float(dx), float(dy)) / (wide + 0.5)
 			if d > 0.0 && v > 0.01 { _lit(s, o, much * v * d * (0.3 + 0.7 * d), green, blue) }
