@@ -9,7 +9,8 @@ import "self.lych"
 import "realm.lych"
 
 const TILE = 4
-const REACH = 27.0
+const REACH = 18.0          // from the chest: to put, open and take
+const STRIKE = 13.5         // and what a tool gets to: an arm and its handle
 
 fn tile_of(v int) int {
 	if v >= 0 { return v / TILE * TILE }
@@ -95,7 +96,7 @@ fn look_at(s World, x int, y int) Tile {
 // way there is opened first, wide enough for the body.
 fn dig_at(s World) Tile {
 	w := s.wild
-	near := touches(s, w.ax, w.ay)
+	near := strikes(s, w.ax, w.ay)
 	t := aimed(s)
 	none_ := Tile{x: t.x, y: t.y}
 	if near && t.rock == 0 && t.plant > 0 { return t }
@@ -103,13 +104,14 @@ fn dig_at(s World) Tile {
 	y := w.y - 7.0
 	d := hypot(w.ax - x, w.ay - y)
 	if d < 1.0 { return none_ }
-	far := REACH
-	if near { far = min(REACH, d + float(TILE)) }
+	far := STRIKE
+	if near { far = min(STRIKE, d + float(TILE)) }
 	first := none_
 	for k in 2..int(far) {
 		px := int(x + (w.ax - x) / d * float(k))
 		py := int(y + (w.ay - y) / d * float(k))
 		if !inside(s, px, py) { break }
+		if !near && t.plant > 0 && s.m[py * s.w + px] == M_TRONCO { return _tile_at(s, px, py) }      // the near side of a thick trunk
 		if !solid(s, py * s.w + px) { continue }
 		first = _tile_at(s, px, py)
 		if first.rock > 0 { break }
@@ -155,6 +157,8 @@ fn aimed(s World) Tile {
 }
 
 fn touches(s World, x float, y float) bool { return hypot(x - s.wild.x, y - s.wild.y + 7.0) <= REACH }
+
+fn strikes(s World, x float, y float) bool { return hypot(x - s.wild.x, y - s.wild.y + 7.0) <= STRIKE }
 
 fn fixture_under(s World, x float, y float) ?Fixture {
 	for f in s.realm.fixtures {
@@ -385,7 +389,7 @@ fn aim_does(s World) str {
 		}
 		if q.kind != "tool" || is_a(q, "hook") || is_a(q, "bucket") || has(q.word, "pour") { return "" }
 	}
-	if near { if f := fixture_under(s, w.ax, w.ay) { return "mine" } }
+	if strikes(s, w.ax, w.ay) { if f := fixture_under(s, w.ax, w.ay) { return "mine" } }
 	t := dig_at(s)
 	if t.rock + t.plant > 0 { return "mine" }
 	return ""
@@ -401,7 +405,7 @@ fn _dent(at []int) int { return at[1] * 0x400000 + at[0] }
 
 fn _mine(s World) {
 	w := s.wild
-	speed := 0.5
+	speed := 0.3      // bare hands
 	pick := false
 	axe := false
 	if q := held_item(s) { if q.kind == "tool" {
@@ -410,7 +414,7 @@ fn _mine(s World) {
 		if pick || axe { speed = opt(q, "spd") }
 	} }
 	f_ := fixture_under(s, w.ax, w.ay)
-	near := touches(s, w.ax, w.ay)
+	near := strikes(s, w.ax, w.ay)
 	t := dig_at(s)
 	at := [t.x + s.realm.ox, t.y + s.realm.oy]
 	if at[0] != w.tile[0] || at[1] != w.tile[1] {
@@ -685,6 +689,17 @@ fn _build(s World, i Item) {
 	sound(s, "place")
 }
 
+// Puts what the other hand holds, while this one keeps its tool.
+fn build_off(s World) {
+	w := s.wild
+	if w.bag[OFF].item < 0 { return }
+	i := w.craft.items[w.bag[OFF].item]
+	was := w.hand
+	w.hand = OFF
+	_build(s, i)
+	w.hand = was
+}
+
 fn take_hand(s World) {
 	q := s.wild.bag[s.wild.hand]
 	q.n -= 1
@@ -711,7 +726,7 @@ fn fixtures_step(s World) {
 				return
 			}
 		}
-		if (k + s.tick) % 6 != 0 || f.kind == "corda" || f.secret { continue }
+		if (k + s.tick) % 6 != 0 || f.kind == "corda" { continue }
 		if f.kind == "tocha" || f.kind == "lampiao" || f.kind == "placa" {
 			if !_near_solid(s, x, y - f.h + 1, f.w, f.h) {
 				drop_new(s, item_no(s, f.kind), 1, 0.0, float(x), float(y) - 3.0)
@@ -1039,6 +1054,8 @@ fn _blow_hole(s World, x int, y int, r int, pow int) {
 	} }
 	for k, n in got { if n >= CELLS { drop_new(s, k, n / CELLS, 0.0, float(x) + luck(s) * 6.0 - 3.0, float(y)) } }
 	for xx in max(1, x - r)..min(s.w - 1, x + r + 1) { wake_xy(s, xx, max(1, y - r - 1)) }
+	for d in [0, r, -r] { touch_built(s, clampi(x + d, 1, s.w - 2), clampi(y - r, 1, s.h - 2), false)
+		touch_built(s, clampi(x + d, 1, s.w - 2), clampi(y + r - 1, 1, s.h - 2), false) }
 }
 
 // A bit of anything.

@@ -50,7 +50,8 @@ wild stop                     the mode ends, an empty small world is left
 wild load TEXT                a saved world; wild save answers with a "save" message (as save does)
 wild keys N X Y               at each picture: 1 left 2 right 4 up 8 down 16 jump 32 use (left button) 64 other (right button); aim in window cells
 wild slot N                   what is in the hand, 0 to 9
-wild move FROM TO N           N of a stack, or all with 0. 0-39 bag (0-9 the bar), 40-42 head body legs, 43-44 charms, 100-129 the open chest
+wild move FROM TO N           N of a stack, or all with 0. 0-39 bag (0-9 the bar), 40-42 head body legs, 43-44 charms, 45 the other hand (a light), 100-129 the open chest
+wild swap                     a light goes to the other hand, or back to the bag
 wild quick FROM               all of a slot to the other side: open chest to bag, bag to open chest
 wild sort                     the bag in order
 wild make R N                 recipe number R, N times
@@ -65,8 +66,9 @@ wild again                    after death, at the bed or the start
 { ox, oy, seed, slid: [dx, dy] since the last picture,
   me: { x, y (middle of the feet, window cells), vx, vy, dir, ground, pose: 0 stands 1 runs 2 jumps 3 falls 4 swims 5 climbs 6 crouches, swing 0..1 (use of the hand),
         hp, most, food, air (0..100), cold (-1 freezes .. 1 burns), hurt (ticks), dead, armour, wear: [item of head, body, legs or -1] },
-  hand: 0..9, bag: [[item, count, wear 0..1] or null, ... 45],
-  aim: { x, y (window cell of the tile corner), ok, does: "mine" "build" "hit" "open" "", part 0..1, need (power of pick it lacks) } or null,
+  hand: 0..9, bag: [[item, count, wear 0..1] or null, ... 46],
+  aim: { x, y (window cell of the tile corner), ok, does: "mine" "build" "hit" "open" "", part 0..1, need (power of pick it lacks), at: place of what the hand would build, side: place of the light of the other hand } or null,
+       the page shows at and side only while Ctrl is held, or on touch
   chest: null or { id, kind, items: [as bag, 30] },
   can: [numbers of recipes that can be made here and now], near: [keys of the stations in reach],
   fixtures: [[id, kind item number, x, y (window), w, h, open, light], ...] only those in the window,
@@ -164,3 +166,15 @@ Sounds: `creak`, `snap`.
   `surface[x * 2] = -50` marks thin or running water without a line; the second number is then its top row.
 - `web/shaders.js` draws running water that is taller than wide as one sheet with threads that slide down, over short breaks too.
 - Dye (src/chem/stain.lych) wins over the blue of clean water: what is dissolved shows, and takes light away.
+
+## Rules of the body and of the foes
+
+- A leap is three tiles high. A tool gets 13.5 cells far (`STRIKE`), a hand that puts, opens or takes 18 (`REACH`).
+- The right button with a tool in the hand puts the light of the other hand, where there is nothing to open or take back.
+- What is cut loose falls: a piece of any solid that touches no land comes down with what stands on it (`strain.lych`).
+- Foes (`senses.lych`) stand still until they feel something. Warmth is felt far and through walls: a torch in either hand
+  100 cells, a lantern 60, a person on fire 160. Without warmth they see five tiles, only haste (a run, a leap, a blow)
+  and only with nothing between. A light on the floor, a furnace, fire and lava draw them there. They look for a lost
+  person for five seconds; a zombie calls the others to the place. A boss always knows.
+- `litBy` of `web/paint.js` gives a colour under the light of its place: whatever is painted on the canvas uses it, so it
+  agrees with the ground and the trees of the shader, by night and in caves too.

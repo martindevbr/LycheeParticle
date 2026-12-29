@@ -102,7 +102,7 @@ test "it stands, runs, jumps and lands" {
 	high := s.wild.y
 	for k in 0..60 { _run(s, 1)
 		high = min(high, s.wild.y) }
-	assert high < 63.0 && high > 45.0
+	assert high < 67.0 && high > 63.0      // three tiles, no more
 	assert s.wild.ground && s.wild.hp > 99.0
 }
 
@@ -250,4 +250,59 @@ test "a mined tile leaves no cells hanging in the air" {
 	break_tile(s, Tile{x: 112, y: 80}, false)
 	assert s.ph[81 * s.w + 116] == GAS && s.ph[81 * s.w + 117] == GAS
 	assert s.ph[84 * s.w + 111] == RIGID && s.ph[84 * s.w + 104] == RIGID
+}
+
+test "a tool gets no further than an arm and its handle" {
+	s := _place()
+	_run(s, 10)
+	_hold(s, "picareta_ferro", 1)
+	s.wild.ax = 146.0
+	s.wild.ay = 76.0
+	for y in 74..80 { for x in 144..148 {
+		put(s, y * s.w + x, s.mats.by_key["terra"], 20.0)
+		s.ph[y * s.w + x] = RIGID
+	} }
+	s.wild.keys = K_USE
+	_run(s, 200)
+	assert s.ph[76 * s.w + 145] == RIGID && s.wild.part == 0.0
+	s.wild.x = 136.0
+	_run(s, 200)
+	assert s.ph[76 * s.w + 145] != RIGID
+}
+
+test "the wooden pick needs its time" {
+	s := _place()
+	_run(s, 10)
+	_hold(s, "picareta_madeira", 1)
+	s.wild.ax = 126.0
+	s.wild.ay = 82.0
+	i := 82 * s.w + 126
+	for y in 80..84 { for x in 124..128 { put(s, y * s.w + x, s.mats.by_key["calcario"], 20.0) } }
+	s.wild.keys = K_USE
+	n := 0
+	while s.ph[i] == RIGID && n < 900 {
+		_run(s, 1)
+		n += 1
+	}
+	println("wooden pick: ${n} ticks")
+	assert n > 60 && n < 400
+}
+
+test "the other hand holds a light and puts it, the tool stays" {
+	s := _place()
+	_run(s, 10)
+	_hold(s, "picareta_ferro", 1)
+	s.wild.bag[3] = Slot{item: item_no(s, "tocha"), n: 5}
+	wild_command(s, ["swap"])
+	assert s.wild.bag[OFF].n == 5 && s.wild.bag[3].item < 0 && s.wild.bag[0].n == 1
+	move_slot(s, 0, OFF, 0)
+	assert s.wild.bag[0].n == 1      // only lights go there
+	s.wild.ax = 128.0
+	s.wild.ay = 78.0
+	s.wild.keys = K_OTHER
+	_run(s, 2)
+	assert s.wild.bag[OFF].n == 4 && len(s.realm.fixtures) == 1 && s.wild.bag[0].n == 1
+	s.wild.keys = 0
+	wild_command(s, ["swap"])
+	assert s.wild.bag[OFF].item < 0 && _count(s, "tocha") == 4
 }

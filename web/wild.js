@@ -93,13 +93,15 @@ function buildOnce() {
   for (const b of all(".pads button", root)) { const k = +b.dataset.k; b.onpointerdown = e => { wake(); b.setPointerCapture(e.pointerId); touch |= k; }; b.onpointerup = b.onpointercancel = () => { touch &= ~k; }; }
 }
 addEventListener("keydown", e => {
-  if (!on() || !info || $("#sheet").open || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (e.ctrlKey) { if ("=+-0".includes(k)) { e.preventDefault(); near(k === "-" ? 0.87 : k === "0" ? 1 / near_ : 1.15); } return; } if (typing() || e.target.matches?.("input")) return; wake();
+  if (!on() || !info || $("#sheet").open || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (e.ctrlKey) { scene.placing = !busy(); if ("=+-0".includes(k)) { e.preventDefault(); near(k === "-" ? 0.87 : k === "0" ? 1 / near_ : 1.15); return; } if (!KEYS[k] || busy()) return; } if (typing() || e.target.matches?.("input")) return; wake();
   if (cardOpen()) { const d = { arrowup: -1, arrowleft: -1, arrowdown: 1, arrowright: 1 }[k]; if (d) { e.preventDefault(); cardKey(d); } else if (k === "escape" && stopped) stop(false); return; }
   if (k === "escape") { if (isOpen()) toggle(false); else if (mapOpen()) toggleMap(false); else stop(true); return; } if (k === "e" || k === "i" || k === "tab") { e.preventDefault(); if (!e.repeat) toggle(); return; } if (k === "m") { if (!e.repeat) toggleMap(); return; }
   if (mapOpen()) { const v = { arrowleft: [-60, 0], arrowright: [60, 0], arrowup: [0, -60], arrowdown: [0, 60], a: [-60, 0], d: [60, 0], w: [0, -60], s: [0, 60] }[k]; if (v) { e.preventDefault(); panMap(...v); } else if (k === "+" || k === "=") zoomMap(1.3); else if (k === "-") zoomMap(1 / 1.3); return; }
-  if (/^\d$/.test(k)) { send(`wild slot ${(+k + 9) % 10}`); return; } if (k === "q" && !e.repeat) { send(`wild drop ${info.hand} 1`); return; } if (KEYS[k]) { down |= KEYS[k]; e.preventDefault(); if (document.activeElement?.closest?.("#wild")) document.activeElement.blur(); }
+  if (/^\d$/.test(k)) { send(`wild slot ${(+k + 9) % 10}`); return; } if (k === "r" && !e.repeat) { send("wild swap"); play("pick"); return; } if (k === "q" && !e.repeat) { send(`wild drop ${info.hand} 1`); return; } if (KEYS[k]) { down |= KEYS[k]; e.preventDefault(); if (document.activeElement?.closest?.("#wild")) document.activeElement.blur(); }
 });
-addEventListener("keyup", e => { down &= ~(KEYS[e.key.toLowerCase()] || 0); }); addEventListener("blur", () => { down = mouse = touch = 0; });
+// Ctrl shows where things go. Ctrl and W would close the page while one climbs: the browser asks first.
+addEventListener("beforeunload", e => { if (on() && scene.placing && info) e.preventDefault(); });
+addEventListener("keyup", e => { if (!e.ctrlKey) scene.placing = false; down &= ~(KEYS[e.key.toLowerCase()] || 0); }); addEventListener("blur", () => { scene.placing = false; down = mouse = touch = 0; });
 
 let was = [], again = 0; const COARSE = matchMedia("(pointer: coarse)");
 export function wildPad(p, now) {
@@ -107,14 +109,15 @@ export function wildPad(p, now) {
   if (hit(9)) { if (stopped) stop(false); else if (busy()) closePanels(); else stop(true); } else if (cardOpen()) { if ((step || tall) && now > again) { cardKey(step || tall); again = now + 260; } if (hit(0)) document.activeElement?.click?.(); } else if (hit(3)) toggle(); else if (hit(8)) toggleMap(); else if (hit(1) && busy()) closePanels(); else if (mapOpen()) { panMap(x * 9 * (Math.abs(x) > 0.2), y * 9 * (Math.abs(y) > 0.2)); if (Math.abs(v) > 0.3) zoomMap(1 - v * 0.03); }
   else if (isOpen()) { if ((step || tall) && now > again) { again = now + 170; roam(step, tall); } if (hit(0)) press(document.activeElement); }
   if (hit(4)) slotOwed--; if (hit(5)) slotOwed++; pad = busy() ? 0 : (x < -0.35 || b(14) ? LEFT : 0) | (x > 0.35 || b(15) ? RIGHT : 0) | (y < -0.6 || b(12) ? UP : 0) | (y > 0.6 || b(13) ? DOWN : 0) | (b(0) ? JUMP : 0) | (b(7) || b(2) ? USE : 0) | (b(6) || b(1) ? OTHER : 0); if (pad) wake();
-  if (Math.hypot(u, v) > 0.3) { aim.mode = "touch"; aim.dx = u * 22; aim.dy = -5 + v * 22; } else if (aim.mode === "touch" && !COARSE.matches && pad & 3) { aim.dx = pad & 1 ? -8 : 8; } was = p.buttons.map(q => q.pressed);
+  if (Math.hypot(u, v) > 0.3) { aim.mode = "touch"; aim.dx = u * 13; aim.dy = -7 + v * 13; } else if (aim.mode === "touch" && !COARSE.matches && pad & 3) { aim.dx = pad & 1 ? -8 : 8; } was = p.buttons.map(q => q.pressed);
 }
 const closePanels = () => { toggle(false); toggleMap(false); }, press = b => { if (!b) return; const r = b.getBoundingClientRect(), at = { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, pointerType: "mouse", button: 0 }; if (b.matches(".slot, [data-make]")) { b.dispatchEvent(new PointerEvent("pointerdown", at)); b.dispatchEvent(new PointerEvent("pointerup", at)); } else b.click(); };
 function roam(dx, dy) { const list = all(".open button, .bar .slot", root).filter(b => b.offsetParent), a = document.activeElement, r = list.includes(a) ? a.getBoundingClientRect() : null; if (!r) { list.find(b => b.matches(".slot"))?.focus(); return; } let best = null, d = 1e9; for (const b of list) { if (b === a) continue; const q = b.getBoundingClientRect(), x = q.left + q.width / 2 - r.left - r.width / 2, y = q.top + q.height / 2 - r.top - r.height / 2, along = x * dx + y * dy, side = Math.abs(x * dy) + Math.abs(y * dx); if (along < 4) continue; const e = along + side * 2.2; if (e < d) { d = e; best = b; } } best?.focus(); best?.scrollIntoView?.({ block: "nearest" }); }
 
 // ---- pause and death ----
 
-function stop(v) { if (dead || !info) return; stopped = v; down = mouse = touch = 0; halt(v); if (v) { closePanels(); card("Pausa", world.name, [["on", "Continuar"], ["menu", "Salvar e sair"]], volumes()); save(); hush(); } else closeCard(); }
+const TEACH = [["A D", "Andar"], ["Espaço", "Pular"], ["S", "Abaixar"], ["Botão esquerdo", "Usar, quebrar, colocar"], ["Botão direito", "Abrir, retirar, pôr a tocha"], ["Ctrl", "Ver onde vai ficar"], ["R", "Tocha na outra mão"], ["Q", "Largar"], ["E", "Mochila"], ["M", "Mapa"]];
+function stop(v) { if (dead || !info) return; stopped = v; down = mouse = touch = 0; halt(v); if (v) { closePanels(); card("Pausa", world.name, [["on", "Continuar"], ["menu", "Salvar e sair"]], volumes() + (matchMedia("(pointer: coarse)").matches ? "" : `<dl class="keys">${TEACH.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join("")}</dl>`)); save(); hush(); } else closeCard(); }
 function chosen(what) { if (what === "on") stop(false); else if (what === "again") { send("wild again"); closeCard(); } else if (what === "menu") { closeCard(); stopped = false; halt(false); if (dead) { send("wild again"); } leave(); } }
 
 // ---- the camera, for every picture ----

@@ -7,18 +7,18 @@
 //   eat food, heal, size WxH cells of a fixture, light, stack.
 fn data_items() str {
 	return "pedra|Pedra|any|8a8780||Qualquer rocha serve.
-picareta_madeira|Picareta de madeira|tool|a97b4a|pick pow=1 spd=1 dmg=4 wear=400|Quebra terra e pedra comum.
-picareta_pedra|Picareta de pedra|tool|8a8780|pick pow=2 spd=1.35 dmg=5 wear=480|Já alcança o ferro.
-picareta_cobre|Picareta de cobre|tool|c9733f|pick pow=2 spd=1.7 dmg=6 wear=560|Leve e rápida.
-picareta_bronze|Picareta de bronze|tool|b98a45|pick pow=3 spd=1.9 dmg=7 wear=640|Quebra prata e ouro.
-picareta_ferro|Picareta de ferro|tool|b9bcc2|pick pow=3 spd=2.2 dmg=8 wear=900|A companheira de toda mina.
-picareta_aco|Picareta de aço|tool|8fa2b4|pick pow=4 spd=2.8 dmg=11 wear=1800|Abre rocha funda e titânio.
+picareta_madeira|Picareta de madeira|tool|a97b4a|pick pow=1 spd=0.45 dmg=4 wear=400|Quebra terra e pedra comum.
+picareta_pedra|Picareta de pedra|tool|8a8780|pick pow=2 spd=0.75 dmg=5 wear=480|Já alcança o ferro.
+picareta_cobre|Picareta de cobre|tool|c9733f|pick pow=2 spd=1.1 dmg=6 wear=560|Leve e rápida.
+picareta_bronze|Picareta de bronze|tool|b98a45|pick pow=3 spd=1.45 dmg=7 wear=640|Quebra prata e ouro.
+picareta_ferro|Picareta de ferro|tool|b9bcc2|pick pow=3 spd=1.9 dmg=8 wear=900|A companheira de toda mina.
+picareta_aco|Picareta de aço|tool|8fa2b4|pick pow=4 spd=2.6 dmg=11 wear=1800|Abre rocha funda e titânio.
 picareta_titanio|Picareta de titânio|tool|d3dbe4|pick pow=5 spd=3.6 dmg=14 wear=4200|Quase nada resiste a ela.
 picareta_diamante|Picareta de diamante|tool|9fe6f2|pick pow=6 spd=5 dmg=18 wear=9000|Atravessa qualquer coisa deste mundo.
-machado_madeira|Machado de madeira|tool|a97b4a|axe pow=1 spd=1 dmg=6 wear=240|Derruba árvores finas.
-machado_pedra|Machado de pedra|tool|8a8780|axe pow=1 spd=1.5 dmg=8 wear=260|A árvore cai para o lado do corte.
-machado_cobre|Machado de cobre|tool|c9733f|axe pow=2 spd=2 dmg=10 wear=420|Corte limpo.
-machado_ferro|Machado de ferro|tool|b9bcc2|axe pow=3 spd=2.8 dmg=14 wear=900|Um tronco grosso em segundos.
+machado_madeira|Machado de madeira|tool|a97b4a|axe pow=1 spd=0.5 dmg=6 wear=240|Derruba árvores finas.
+machado_pedra|Machado de pedra|tool|8a8780|axe pow=1 spd=0.85 dmg=8 wear=260|A árvore cai para o lado do corte.
+machado_cobre|Machado de cobre|tool|c9733f|axe pow=2 spd=1.35 dmg=10 wear=420|Corte limpo.
+machado_ferro|Machado de ferro|tool|b9bcc2|axe pow=3 spd=2.3 dmg=14 wear=900|Um tronco grosso em segundos.
 machado_aco|Machado de aço|tool|8fa2b4|axe pow=4 spd=3.8 dmg=19 wear=2000|Serve também numa briga.
 espada_madeira|Espada de madeira|weapon|a97b4a|dmg=8 spd=1.2 reach=16 push=1 wear=140|Melhor que as mãos.
 espada_pedra|Espada de pedra|weapon|8a8780|dmg=11 spd=1.1 reach=16 push=1.1 wear=220|Pesada e sem fio.
@@ -74,7 +74,7 @@ pocao_vento|Poção do vento|food|9ae8d8|buff=2 stack=30|Pernas leves por um tem
 pocao_luz|Poção de luz|food|ffe88a|buff=3 stack=30|Você brilha no escuro.
 pocao_fogo|Poção de amianto|food|ff9a4a|buff=4 stack=30|O calor não queima por um tempo.
 coracao|Coração de cristal|food|ff5a7a|more=20 stack=20|Aumenta a vida para sempre.
-tocha|Tocha|fixture|ffb84a|size=2x7 light=1 stack=999|Luz para a mina e para a casa.
+tocha|Tocha|fixture|ffb84a|size=2x7 light=1 stack=999|Ilumina o caminho. O calor atrai quem anda no escuro.
 lampiao|Lampião|fixture|ffe0a0|size=4x7 light=1.5 stack=99|Ilumina uma sala.
 bancada|Bancada|fixture|a97b4a|size=12x7 stack=20|Aqui se faz quase tudo.
 fornalha|Fornalha|fixture|8a8780|size=11x11 light=.6 stack=20|Funde minério e assa comida.

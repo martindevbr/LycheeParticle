@@ -7,7 +7,8 @@ import "../data/foes.lych"
 import "../data/loot.lych"
 
 const BAG = 40
-const WORN = 45
+const WORN = 46
+const OFF = 45              // the other hand: a light beside the tool
 const CHEST = 30
 const CELLS = 16         // cells of the world in one block
 
@@ -286,6 +287,7 @@ fn _allowed(s World, k int, item int) bool {
 	if k < 0 || k >= WORN && k < 100 || k >= 100 + CHEST { return false }
 	if k < BAG || k >= 100 || item < 0 { return true }
 	i := s.wild.craft.items[item]
+	if k == OFF { return i.key == "tocha" || i.key == "lampiao" }
 	if k < 43 { return i.kind == "armour" && int(opt(i, "at")) == k - 40 }
 	return i.kind == "charm" && s.wild.bag[87 - k].item != item      // not twice the same
 }
@@ -300,7 +302,7 @@ fn move_slot(s World, a int, b int, n0 int) {
 	if from.item < 0 || !_allowed(s, b, from.item) { return }
 	n := from.n
 	if n0 > 0 { n = min(n0, from.n) }
-	if b >= BAG && b < WORN { n = 1 }
+	if b >= BAG && b < OFF { n = 1 }
 	if to.item < 0 || to.item == from.item {
 		most := s.wild.craft.items[from.item].stack
 		if to.item < 0 { to = Slot{item: from.item, wear: from.wear} }
@@ -312,6 +314,26 @@ fn move_slot(s World, a int, b int, n0 int) {
 		_set(s, b, Slot{item: from.item, n: from.n, wear: from.wear})
 		_set(s, a, Slot{item: to.item, n: to.n, wear: to.wear})
 	}
+}
+
+// What is in the hand goes to the other one, when that can hold it; else a light is taken there, or put away.
+fn swap_hands(s World) {
+	w := s.wild
+	if w.bag[w.hand].item >= 0 && _allowed(s, OFF, w.bag[w.hand].item) {
+		move_slot(s, w.hand, OFF, 0)
+		return
+	}
+	if w.bag[OFF].item >= 0 {
+		for same in 0..2 { for q in 0..BAG {
+			k := (q + 10) % BAG
+			if w.bag[OFF].item >= 0 && w.bag[k].item == [w.bag[OFF].item, -1][same] { move_slot(s, OFF, k, 0) }
+		} }
+		return
+	}
+	for k in 0..BAG { if w.bag[k].item >= 0 && _allowed(s, OFF, w.bag[k].item) {
+		move_slot(s, k, OFF, 0)
+		return
+	} }
 }
 
 // All of a slot to the other side: what lies in the open chest to the bag, what is in the bag to the chest.
@@ -351,13 +373,13 @@ fn sort_bag(s World) {
 }
 
 fn wears(s World, key str) bool {
-	for k in 43..WORN { if s.wild.bag[k].item >= 0 && s.wild.craft.items[s.wild.bag[k].item].key == key { return true } }
+	for k in 43..OFF { if s.wild.bag[k].item >= 0 && s.wild.craft.items[s.wild.bag[k].item].key == key { return true } }
 	return false
 }
 
 // A charm by what it does.
 fn helped(s World, what str) bool {
-	for k in 43..WORN { if s.wild.bag[k].item >= 0 && is_a(s.wild.craft.items[s.wild.bag[k].item], what) { return true } }
+	for k in 43..OFF { if s.wild.bag[k].item >= 0 && is_a(s.wild.craft.items[s.wild.bag[k].item], what) { return true } }
 	return false
 }
 

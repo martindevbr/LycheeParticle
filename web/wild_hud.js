@@ -18,13 +18,14 @@ root.innerHTML = `
   <div class="vital"><div class="hp" role="meter" aria-label="Vida">${glyph("heart")}<p><i></i><s></s></p><span></span></div><div class="fd" role="meter" aria-label="Fome">${glyph("meat")}<p><i></i></p></div><div class="ar" role="meter" aria-label="Ar" hidden>${glyph("drop")}<p><i></i></p></div><div class="marks"></div><p class="aimfor" aria-live="polite"></p></div>
   <canvas class="compass" width="560" height="68" hidden aria-hidden="true"></canvas>
   <div class="when"><div class="sky"><svg viewBox="0 0 44 26" aria-hidden="true"><path d="M4 23a18 18 0 0 1 36 0"/><circle r="4.500"/></svg><p><b></b><span></span></p></div><button data-do="map" title="Mapa (M)" aria-label="Mapa">${glyph("map")}</button><button data-do="bag" title="Mochila (E)" aria-label="Mochila">${glyph("bag")}</button><button data-do="pause" title="Pausa (Esc)" aria-label="Pausa">${icon("pause")}</button></div>
+  <ul class="loot" aria-live="polite"></ul>
   <div class="boss" hidden><b></b><p><i></i></p></div><p class="held" aria-live="polite"></p>
-  <div class="bar" role="toolbar" aria-label="Itens à mão">${range(0, 10)}</div>
+  <div class="bar" role="toolbar" aria-label="Itens à mão">${slot(45, "off")}${range(0, 10)}</div>
   <div class="stick" aria-label="Andar"><i></i></div><div class="pads"><button data-k="64" aria-label="Interagir">${glyph("other")}</button><button data-k="32" aria-label="Usar">${glyph("use")}</button><button data-k="16" aria-label="Pular">${icon("up")}</button></div>
   <div class="open" hidden>
     <nav><button data-tab="bag" aria-label="Mochila">${glyph("bag")}</button><button data-tab="craft" aria-label="Criar">${glyph("craft")}</button><button data-tab="chest" aria-label="Baú" hidden>${glyph("chest")}</button><button class="shut" data-do="bag" aria-label="Fechar">${icon("close")}</button></nav>
     <div class="mine"><div class="chest" hidden><header><h2></h2><button data-do="all" title="Pegar tudo" aria-label="Pegar tudo">${glyph("down")}</button></header><div class="slots">${range(100, 130)}</div></div>
-      <div class="pack"><div class="body"><div class="gear">${range(40, 43, "worn")}</div><canvas class="me" width="330" height="300" aria-hidden="true"></canvas><div class="gear">${range(43, 45, "worn")}<button class="slot bin" data-s="-2" title="Jogar fora" aria-label="Jogar fora">${icon("trash")}</button></div></div><div class="slots">${range(10, 40)}</div><footer><p class="info"></p><button data-do="sort" title="Arrumar" aria-label="Arrumar">${glyph("sort")}</button></footer></div></div>
+      <div class="pack"><div class="body"><div class="gear">${range(40, 43, "worn")}</div><canvas class="me" width="330" height="300" aria-hidden="true"></canvas><div class="gear">${range(43, 45, "worn")}${slot(45, "worn off")}<button class="slot bin" data-s="-2" title="Jogar fora" aria-label="Jogar fora">${icon("trash")}</button></div></div><div class="slots">${range(10, 40)}</div><footer><p class="info"></p><button data-do="sort" title="Arrumar" aria-label="Arrumar">${glyph("sort")}</button></footer></div></div>
     <div class="craft"><header><label>${icon("search")}<input type="search" placeholder="Criar" aria-label="Buscar o que criar" autocomplete="off"></label><div class="at"></div></header><div class="list"></div></div>
   </div>
   <div class="atlas" hidden><canvas aria-label="Mapa do que foi explorado"></canvas><button data-do="map" aria-label="Fechar mapa">${icon("close")}</button></div>
@@ -43,9 +44,20 @@ function paintSlot(b) {
 }
 const set = (e, v) => { if (e.textContent !== v) e.textContent = v; }, bar = (e, v) => { const t = v.toFixed(3); if (e.dataset.v !== t) { e.dataset.v = t; e.style.setProperty("--v", t); } };
 
+// What was picked up: a row for each kind, that counts on while more of it comes, newest first.
+let had = null; const rows = new Map(), STAY = 5200, MOST = 8;
+function loot(bag) {
+  const now = new Map(); for (const v of bag) if (v) now.set(v[0], (now.get(v[0]) || 0) + v[1]); const old = had; had = now; if (!old || isOpen()) return;
+  for (const [n, c] of now) { const more = c - (old.get(n) || 0), item = itemOf(n); if (more <= 0 || !item) continue;
+    let r = rows.get(n); if (r) r.n += more; else { const e = document.createElement("li"); e.innerHTML = `<i style="background-image:url(${url(n)})"></i><span>${esc(item.name)}</span><b></b>`; r = { e, n: more }; rows.set(n, r); q(".loot").prepend(e); }
+    r.e.lastChild.textContent = `+${num(r.n)}`; r.e.classList.remove("go", "more"); void r.e.offsetWidth; r.e.classList.add("more"); clearTimeout(r.at); r.at = setTimeout(leave, STAY, n); }
+  if (rows.size > MOST) for (const n of [...rows.keys()].slice(0, rows.size - MOST)) leave(n);
+}
+function leave(n) { const r = rows.get(n); if (!r) return; rows.delete(n); clearTimeout(r.at); r.e.classList.add("go"); setTimeout(() => r.e.remove(), 320); }
+
 // For every new state of the engine.
 export function update(wild, world) {
-  info = wild; const { me } = wild, life = clamp(me.hp / me.most, 0, 1), hp = q(".hp"); bar(hp, life); set($("span", hp), String(Math.max(0, Math.ceil(me.hp)))); hp.style.setProperty("--m", Math.min(1.7, 0.75 + me.most / 400)); hp.classList.toggle("low", life < 0.28);
+  info = wild; loot(wild.bag); const { me } = wild, life = clamp(me.hp / me.most, 0, 1), hp = q(".hp"); bar(hp, life); set($("span", hp), String(Math.max(0, Math.ceil(me.hp)))); hp.style.setProperty("--m", Math.min(1.7, 0.75 + me.most / 400)); hp.classList.toggle("low", life < 0.28);
   const f = q(".fd"); bar(f, me.food / 100); f.classList.toggle("low", me.food < 18); const a = q(".ar"); a.hidden = me.air > 99; if (!a.hidden) { bar(a, me.air / 100); a.classList.toggle("low", me.air < 30); }
   const buffs = [me.armour > 0 && `<span title="Armadura">${glyph("shield")}${Math.round(me.armour)}</span>`, ...(me.buffs || []).map(([k, p]) => `<span class="buff" style="--v:${p.toFixed(1)};--c:${["", "#b8b0a4", "#8ae0d0", "#ffe88a", "#ff9a4a"][k]}" title="${["", "Pele de pedra", "Pernas leves", "Você brilha", "Protegido do calor"][k]}">${icon(["", "ball", "wind", "seed", "heat"][k])}</span>`), Math.abs(me.cold) > 0.45 && `<span class="${me.cold < 0 ? "ice" : "hot"}" title="${me.cold < 0 ? "Frio" : "Calor"}">${icon(me.cold < 0 ? "cool" : "heat")}</span>`].filter(Boolean).join(""), m = q(".marks"); if (m.dataset.v !== buffs) { m.dataset.v = buffs; m.innerHTML = buffs; }
   const u = ((world.time ?? 0.5) + 0.75) % 1, day = u < 0.5, w = (day ? u : u - 0.5) * 2, sky = q(".sky"), c = $("circle", sky), ang = Math.PI * (1 - w); c.setAttribute("cx", (22 + Math.cos(ang) * 18).toFixed(1)); c.setAttribute("cy", (23 - Math.sin(ang) * 18).toFixed(1)); sky.classList.toggle("night", !day); set($("b", sky), `Dia ${wild.day}`); const deep = Math.round(wild.depth * 0.65), biome = S.catalog.wild.biomes.find(b => b.key === wild.biome)?.name; set($("span", sky), wild.layer > 1 ? `${num(Math.max(1, deep))} m abaixo` : wild.layer === 0 && deep < -40 ? `${num(-deep)} m acima` : biome || "");
@@ -61,7 +73,7 @@ const numberOfKind = key => S.catalog.wild.items.findIndex(i => i.key === key);
 export function toggle(open = !isOpen()) { const o = q(".open"); if (open === !o.hidden) return; o.hidden = !open; root.classList.toggle("busy", busy()); drop(); tip(null); if (open) { if (mapOpen()) toggleMap(false); list = ""; tabs(); if (info) { for (const b of all(".open .slot", root)) paintSlot(b); recipes(); } } else if (info?.chest) send("wild open 0"); play("click"); }
 export function toggleMap(open = !mapOpen()) { q(".atlas").hidden = !open; root.classList.toggle("busy", busy()); if (open) { toggle(false); const p = act.where(); openMap(p.x, p.y); } play("click"); }
 export const refreshMap = () => { if (mapOpen()) drawMap(); };
-export function closeAll() { toggle(false); toggleMap(false); q(".card").hidden = true; root.classList.remove("busy"); goal = ""; lastHand = ""; q(".aimfor").textContent = ""; q(".aimfor").className = "aimfor"; info = null; for (const b of all(".slot", root)) delete b.dataset.v; }
+export function closeAll() { had = null; for (const n of [...rows.keys()]) leave(n); toggle(false); toggleMap(false); q(".card").hidden = true; root.classList.remove("busy"); goal = ""; lastHand = ""; q(".aimfor").textContent = ""; q(".aimfor").className = "aimfor"; info = null; for (const b of all(".slot", root)) delete b.dataset.v; }
 
 // ---- making things ----
 
@@ -98,7 +110,7 @@ export function buildHud(on) {
   root.addEventListener("contextmenu", e => e.preventDefault());
   root.addEventListener("pointerdown", e => {
     wake(); const b = e.target.closest(".slot"), m = e.target.closest("[data-make]"); if (m && e.button === 0 && e.pointerType === "mouse") { const n = +m.dataset.make; make(n); clearTimeout(repeat); repeat = setTimeout(function again() { make(n); repeat = setTimeout(again, 110); }, 420); return; }
-    if (!b) { if (carry && !e.target.closest(".mine, .craft, .bar, nav")) { const v = at_(carry.from); if (v && carry.from < 100) send(`wild drop ${carry.from} ${carry.n}`); drop(); } return; } const n = +b.dataset.s; if (!isOpen()) { send(`wild slot ${n}`); play("click"); return; } e.preventDefault(); b.releasePointerCapture?.(e.pointerId);
+    if (!b) { if (carry && !e.target.closest(".mine, .craft, .bar, nav")) { const v = at_(carry.from); if (v && carry.from < 100) send(`wild drop ${carry.from} ${carry.n}`); drop(); } return; } const n = +b.dataset.s; if (!isOpen()) { send(n === 45 ? "wild swap" : `wild slot ${n}`); play("click"); return; } e.preventDefault(); b.releasePointerCapture?.(e.pointerId);
     if (carry) { put(n); return; } const v = at_(n); if (!v) return; if (e.shiftKey && e.button === 0) { sweep = info.chest && { chest: n >= 100, seen: new Set([n]) }; quick(n); tip(null); return; } if (e.button === 2) { lift(n, Math.ceil(v[1] / 2)); follow(e); return; }
     if (coarse.matches) { q(".info").innerHTML = `<b>${esc(itemOf(v[0]).name)}</b> ${facts(itemOf(v[0])) || esc(itemOf(v[0]).about)}`; if (performance.now() - last < 320 && drag?.n === n) { drop(); quick(n); drag = null; return; } last = performance.now(); } drag = { n, x: e.clientX, y: e.clientY, moved: false }; clearTimeout(long); if (coarse.matches) long = setTimeout(() => { if (drag && !drag.moved) { lift(n, Math.ceil(v[1] / 2)); drag = null; } }, 480); lift(n); follow(e); tip(null);
   });

@@ -108,8 +108,9 @@ export function drawShot(g, kind, x, y, angle, t, at) {
 // ---- marks of mining and building, on the sharp canvas; at() is in cells ----
 
 const splits = [0, 1, 2, 3].map(n => { const r = chance("crack" + n), out = []; for (let k = 0; k < 6; k++) { let a = k / 6 * TAU + r() * 0.8, x = 2 + r() * 0.4 - 0.2, y = 2 + r() * 0.4 - 0.2; const d = [x, y]; for (let q = 0; q < 4; q++) { a += (r() - 0.5) * 1.3; x += Math.cos(a) * 0.62; y += Math.sin(a) * 0.62; d.push(x, y); } out.push(d); } return out; });
-export function drawAim(g, aim, item, t, z, { at, touch }) {
-  if (!aim) return; if (aim.does === "take") { at(aim.x, aim.y); g.strokeStyle = "rgba(255,176,140,.95)"; g.lineWidth = 1.6 / z; g.beginPath(); g.roundRect(0, 0, aim.w, aim.h, 0.6); g.stroke(); return; } const build = aim.does === "build", w = build && item?.opt?.w || SIZES[item?.key]?.[0] || 4, h = build && (item?.opt?.h || SIZES[item?.key]?.[1]) || 4;
+// show: Ctrl is held, then what would be put is seen in its place; side: the light in the other hand
+export function drawAim(g, aim, item, t, z, { at, touch, show, side }) {
+  if (!aim || aim.does === "build" && !show) return; if (show && side && aim.side) { drawAim(g, { x: aim.x, y: aim.y, ok: true, does: "build", at: aim.side }, side, t, z, { at, touch, show }); } if (aim.does === "take") { at(aim.x, aim.y); g.strokeStyle = "rgba(255,176,140,.95)"; g.lineWidth = 1.6 / z; g.beginPath(); g.roundRect(0, 0, aim.w, aim.h, 0.6); g.stroke(); return; } const build = aim.does === "build", w = build && item?.opt?.w || SIZES[item?.key]?.[0] || 4, h = build && (item?.opt?.h || SIZES[item?.key]?.[1]) || 4;
   const set = build && aim.at; if (set) at(aim.at[0], aim.at[1] + 1); else at(aim.x, aim.y);
   if (build && item) {
     const y = SIZES[item.key] && !set ? 4 : 0; g.globalAlpha = aim.ok ? 0.62 + 0.12 * Math.sin(t * 5) : 0.3; if (item.kind === "fixture") { g.save(); g.translate(0, y); paintFixture(g, item.key, w, h, { icon: true, t }); g.restore(); } else g.drawImage(tileOf(item), 0, 0, 4, 4); g.globalAlpha = 1;

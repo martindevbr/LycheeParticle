@@ -143,6 +143,13 @@ fn _aim(s World) str {
 			at = ",\"at\":[${p[0]},${p[1]}]"
 		}
 	} }
+	if does != "build" && w.bag[OFF].item >= 0 {      // where the light of the other hand would go
+		q := w.craft.items[w.bag[OFF].item]
+		if can_build(s, q) {
+			p := build_at(s, q)
+			at = ",\"side\":[${p[0]},${p[1]}]"
+		}
+	}
 	return "{\"x\":${t.x},\"y\":${t.y},\"ok\":${_flag(ok)},\"does\":\"${does}\",\"part\":${_r(part)}${need}${at}}"
 }
 

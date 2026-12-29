@@ -15,11 +15,12 @@ export function reach(ax, ay, tx, ty, l1, l2, side) { let dx = tx - ax, dy = ty 
 
 export const THIGH = 2.62, SHIN = 2.5, ARM = 1.72, FORE = 1.62, TORSO = 3.35;
 export function makePerson() {
-  const p = { ph: 0, v: 0, run: 0, air: 0, swim: 0, climb: 0, turn: 0, lean: 0, c: 0, cv: 0, dead: 0, hurt: 0, t: 0, hair: [], scarf: [], hand: [1, 2.6], tool: -0.6, off: [-0.4, 2.8], look: 0, face: 1, fallen: 0, hem: 0, hemV: 0, feet: [0, 0], blinkAt: 2, bend: 0, low: 0, duck: 0, shift: 0, twist: 0, heel: 0, step2: [0, 0], lift: [0, 0], trail: [], pair: 0, pour: 0, wet: 0, sweat: 0, dirt: 0, blood: 0 };
+  const p = { ph: 0, v: 0, run: 0, air: 0, swim: 0, climb: 0, turn: 0, lean: 0, c: 0, cv: 0, dead: 0, hurt: 0, t: 0, hair: [], scarf: [], hand: [1, 2.6], tool: -0.6, off: [-0.4, 2.8], look: 0, face: 1, fallen: 0, hem: 0, hemV: 0, feet: [0, 0], blinkAt: 2, bend: 0, low: 0, duck: 0, gait: 0, shift: 0, twist: 0, heel: 0, step2: [0, 0], lift: [0, 0], trail: [], pair: 0, pour: 0, wet: 0, sweat: 0, dirt: 0, blood: 0 };
   // me: of info.wild; dx, dy: the way made since the last picture; floor(d): how much deeper the ground lies d cells ahead
-  p.step = (me, dx, dy, ms, aim, item, floor) => {
-    const s = Math.max(0.001, ms / 1000), ease = t => 1 - Math.exp(-ms / t), dir = me.dir < 0 ? -1 : 1; if (dir !== p.face) { p.face = dir; p.ph = (p.ph + 0.5) % 1; p.trail = []; } p.t += s;
-    const way = dx * dir, speed = Math.abs(dx) / s, grounded = me.ground && me.pose !== 4 && me.pose !== 5; p.v = mix(p.v, speed, ease(70)); const stride = (5.5 + 9.5 * clamp(p.v / 36, 0, 1)) * (1 - 0.35 * p.duck);
+  // side: what the other hand holds, a light
+  p.step = (me, dx, dy, ms, aim, item, floor, side = null) => {
+    p.side = side;    const s = Math.max(0.001, ms / 1000), ease = t => 1 - Math.exp(-ms / t), dir = me.dir < 0 ? -1 : 1; if (dir !== p.face) { p.face = dir; p.ph = (p.ph + 0.5) % 1; p.trail = []; } p.t += s;
+    const way = dx * dir, speed = Math.abs(dx) / s, grounded = me.ground && me.pose !== 4 && me.pose !== 5; p.v = mix(p.v, speed, ease(70)); p.gait = clamp((p.v - 9) / 22, 0, 1) * (1 - p.duck); const stride = (5.5 + 14.5 * clamp(p.v / 36, 0, 1)) * (1 - 0.45 * p.duck);      // gait: 0 walks, 1 jogs. Faster means longer steps, not more of them
     p.run = mix(p.run, grounded ? clamp(p.v / 7, 0, 1) : 0, ease(65)); p.air = mix(p.air, !grounded && me.pose !== 4 && me.pose !== 5 ? 1 : 0, ease(grounded ? 55 : 90)); p.swim = mix(p.swim, me.pose === 4 ? 1 : 0, ease(160)); p.duck = mix(p.duck, me.pose === 6 ? 1 : 0, ease(70)); p.climb = mix(p.climb, me.pose === 5 ? 1 : 0, ease(110));
     if (grounded) p.ph = (p.ph + way / stride + 10) % 1; else if (me.pose === 5) p.ph = (p.ph - dy / 7 + 10) % 1; else if (me.pose === 4) p.ph = (p.ph + s * (0.8 + Math.min(1.6, p.v * 0.05))) % 1;
     // The knees give way on landing and spring back.
@@ -27,7 +28,7 @@ export function makePerson() {
     p.lean = mix(p.lean, grounded ? clamp(way / s * 0.0066, -0.12, 0.30) : p.air * clamp(way / s * 0.003, -0.15, 0.2) - clamp(me.vy || 0, -1, 1) * 0.06, ease(110)); p.turn = mix(p.turn, me.pose === 4 ? clamp(Math.abs(me.vx) * 1.9, 0, 1.15) + clamp(me.vy, -0.5, 0.5) * 0.7 : 0, ease(220));
     p.vy = mix(p.vy || 0, clamp(me.vy || 0, -1.4, 1.4), ease(80)); p.hurt = me.hurt > 0 ? 1 : p.hurt * Math.exp(-ms / 130); p.dead = me.dead ? Math.min(1, p.dead + s * 2.4) : 0;
     const a = clamp(aim, -1.45, 1.45), kind = item?.kind, use = me.swing > 0 ? Math.max(0.01, 1 - me.swing) : 0, bow = /^(arco|besta)/.test(item?.key || ""), staff = /^cajado/.test(item?.key || ""); p.look = mix(p.look, clamp(a * 0.45, -0.5, 0.5), ease(140)); p.charge = bow ? mix(p.charge || 0, me.charge || (use && use < 0.5 ? 0.3 : 0), ease(45)) : 0;
-    const beat = sin(p.ph * 2 * PI) * p.run, breath = sin(p.t * 1.7) * 0.05, o = item && holdOf(item, p), chop = o?.grip && /^(espada|picareta|machado)/.test(item.key), carry = item && !o.grip && !o.hang; let act = null, hand, tool = -1.2, quick = 90, pair = 0;
+    const beat = -cos((p.ph + 0.07) * 2 * PI) * p.run, breath = sin(p.t * 1.7) * 0.05, swingArm = b => { const q = p.gait * p.run; return [mix(0.05 + b * 1.7, 0.45 + b * 1.45, q), mix(3.25 - Math.abs(b) * 0.45, 1.95 - b * 0.75, q) + breath]; }, o = item && holdOf(item, p), chop = o?.grip && /^(espada|picareta|machado)/.test(item.key), carry = item && !o.grip && !o.hang; let act = null, hand, tool = -1.2, quick = 90, pair = 0;
     if (chop) { const sword = /^espada/.test(item.key), rest = sword ? [1.35 + beat * 0.45, 1.95 - Math.abs(beat) * 0.2 + breath, -1.02 + beat * 0.08] : [1.25 + beat * 0.35, 2.15 + breath, -1.0 + beat * 0.07]; pair = sword ? 0 : 1; if (use) { act = blow(use, rest, a, item.key.split("_")[0]); hand = act.slice(0, 2); tool = act[2]; quick = 9; } else { hand = rest.slice(0, 2); tool = rest[2]; } }
     else if (bow && (p.charge > 0.04 || use)) { hand = [cos(a) * 2.9, sin(a) * 2.9]; tool = a; quick = 45; }
     else if (/^lanca/.test(item?.key || "")) { if (use) { act = blow(use, [1.75, 1.0, -1.40], a, "lanca"); hand = act.slice(0, 2); tool = act[2]; quick = 9; pair = use > 0.1 && use < 0.9 ? 1 : 0; } else { hand = [1.75 + beat * 0.3, 1.0 + breath]; tool = -1.40 + beat * 0.05; } }
@@ -39,10 +40,10 @@ export function makePerson() {
     else if (item?.key === "tocha") hand = [2.05 + beat * 0.3, 0.75 + breath]; else if (item?.key === "lampiao") hand = [2.1 + beat * 0.25, 0.7 + breath];
     else if (bow) { hand = /^besta/.test(item.key) ? [1.75 + beat * 0.3, 1.55 + breath] : [1.15 + beat * 0.4, 2.25 + breath]; tool = /^besta/.test(item.key) ? 0.22 : 0.42; }
     else if (o?.hang) hand = [0.75 + beat * 0.9, 3.0 - Math.abs(beat) * 0.3 + breath]; else if (o?.grip) { hand = [1.3 + beat * 0.6, 2.1 + breath]; tool = -1.1; }
-    else if (o?.both) hand = [1.95 + beat * 0.15, 1.75 + breath + Math.abs(beat) * 0.1]; else if (item) hand = [1.75 + beat * 0.45, 1.75 + breath]; else hand = [0.35 + beat * 2, 3.2 - Math.abs(beat) * 0.75 + breath];
+    else if (o?.both) hand = [1.95 + beat * 0.15, 1.75 + breath + Math.abs(beat) * 0.1]; else if (item) hand = [1.75 + beat * 0.45, 1.75 + breath]; else hand = swingArm(beat);
     if (item?.key === "tocha") tool = -1.45 - p.lean;
     p.pour = mix(p.pour || 0, use && /^balde/.test(item?.key || "") ? sin(use * PI) * 1.9 : 0, ease(50)); p.pair = mix(p.pair || 0, pair, ease(40));
-    let off = [-0.3 - beat * 2, 3.2 - Math.abs(beat) * 0.75 + breath], hold = 60; if (bow && p.charge > 0.04) { const r = /^besta/.test(item.key) ? 3.5 : 2.28 - p.charge * 1.54; off = [cos(a) * r, sin(a) * r + (/^besta/.test(item.key) ? 0.12 : 0)]; hold = 20; } else if (/^besta/.test(item?.key || "")) off = [hand[0] + 1.0, hand[1] + 0.34];
+    let off = swingArm(-beat), hold = 60; if (bow && p.charge > 0.04) { const r = /^besta/.test(item.key) ? 3.5 : 2.28 - p.charge * 1.54; off = [cos(a) * r, sin(a) * r + (/^besta/.test(item.key) ? 0.12 : 0)]; hold = 20; } else if (/^besta/.test(item?.key || "")) off = [hand[0] + 1.0, hand[1] + 0.34];
     if (pair) { const k = /^lanca/.test(item.key) ? -1.5 : sin(use * PI) * 0.25 + 1.15; off = [hand[0] + cos(tool) * k, hand[1] + sin(tool) * k]; hold = quick; } if (carry && o.both) off = [hand[0] + 0.1, hand[1] + 0.05];
     if (p.air > 0.3 && !use && !pair && !(carry && o.both)) { const u = p.vy; off = [mix(off[0], -1.9, p.air), mix(off[1], 0.7 - u * 1.4, p.air)]; if (!item) hand = [mix(hand[0], 1.9, p.air), mix(hand[1], 0.4 - u * 1.4, p.air)]; }
     if (p.swim > 0.3) { const q = p.ph * 2 * PI; if (!use) { hand = [1.3 + 1.5 * cos(q), 1.1 + 1.9 * sin(q)]; if (o?.grip) tool = 1.15 + 0.2 * sin(q); } if (!use || !pair) off = [1.2 + 1.5 * cos(q + PI), 1.1 + 1.9 * sin(q + PI)]; if (!use) p.pair = 0; } if (p.climb > 0.3) { const q = sin(p.ph * 2 * PI); if (!use) hand = [0.75, -1.6 + q * 1.1]; off = [0.75, -1.6 - q * 1.1]; if (!use) p.pair = 0; }
@@ -51,6 +52,7 @@ export function makePerson() {
     else if (!pair) off = [mix(off[0], act[8] < 0 ? 1.75 : -1.7, Math.abs(act[8])), mix(off[1], act[8] < 0 ? 0.75 : 1.35, Math.abs(act[8]))];
     const own = (1 - p.run) * (1 - p.air) * (1 - p.swim) * (1 - p.climb), b = ease(use ? 12 : 90); p.bend = mix(p.bend, act[3] * (1 - p.swim), b); p.low = mix(p.low, act[4] * own, b); p.shift = mix(p.shift, act[5] * own, b); p.twist = mix(p.twist, act[8], b); p.heel = mix(p.heel, act[9] * own, b);
     p.step2 = p.step2.map((v, n) => { const to = mix(v, act[6 + n] * own, b); p.lift[n] = mix(p.lift[n], Math.min(0.55, Math.abs(to - v) / s * 0.055), ease(35)); return to; });
+    p.lit = side && !(bow && p.charge > 0.04) && !p.dead ? side : null; if (p.lit) { const hang = side.key === "lampiao", to = hang ? [1.55 + beat * 0.2, 1.0 + breath] : [1.95 + beat * 0.12, 0.35 + breath]; p.pair = 0; if (p.swim < 0.3 && p.climb < 0.3) { off = to; hold = 70; } p.offTool = -1.40 - p.lean * 0.6 + beat * 0.03; }
     const h = ease(quick); p.hand = [mix(p.hand[0], hand[0], h), mix(p.hand[1], hand[1], h)]; p.tool = mix(p.tool, tool, h); p.off = [mix(p.off[0], off[0], ease(hold)), mix(p.off[1], off[1], ease(hold))]; p.use = use;
     if (chop && use > 0.2 && use < 0.8) { p.trail.push([p.tool, p.t]); } p.trail = p.trail.filter(q => p.t - q[1] < 0.11 && p.t >= q[1]);
     p.feet = [0, 1].map(n => mix(p.feet[n], p.air > 0.5 ? 0 : clamp(floor((n ? -0.85 : 0.85) * dir) || 0, -1.6, 1.6), ease(60)));
@@ -91,10 +93,13 @@ export function holdOf(item, p) {
   if (k === "tocha") return { ...o, turn: p.tool + PI / 2, grip: true, tip: [0, -0.33], size: 5 };
   if (k === "lampiao") return { ...o, turn: (p.hem || 0) * 0.35, y: 0.38, hang: true, tip: [0, 0.02], size: 4.4 };
   if (f === "balde") return { ...o, turn: (p.hem || 0) * 0.3 + p.pour, y: 0.35, hang: true, tip: [0, -0.2], size: 4.6 };
+  if (p.side && item !== p.side && (item.kind === "fixture" || item.kind === "block" || item.kind === "any")) return { ...o, x: 0.02, y: -0.10, size: 4.3, tip: [0, -0.2] };      // one hand is taken
   if (item.kind === "fixture") return { ...o, both: true, y: k === "corda" ? 0.04 : -0.08, size: 5, tip: [0, -0.2] };
   if (item.kind === "block" || item.kind === "any") return { ...o, both: true, y: -0.06, size: 5.2 };
   return { ...o, y: -0.05, x: 0.05, size: 3.7, tip: [0, -0.15] };
 }
+// The light in the other hand.
+export const holdSide = p => holdOf(p.lit, { ...p, tool: p.offTool, pour: 0 });
 export const tipOf = (o, at) => { const c = cos(o.turn), n = sin(o.turn), x = o.x + o.tip[0], y = o.y + o.tip[1]; return [at[0] + (c * x - n * y) * o.size, at[1] + (n * x + c * y) * o.size]; };
 // A point of the upright body, where it is once the person swims or has fallen over.
 export function onBody(p, [x, y]) { const turn = (X, Y, a) => [cos(a) * X - sin(a) * Y, sin(a) * X + cos(a) * Y]; if (p.dead) { const k = p.dead ** 2; [x, y] = turn(x, y, -1.52 * k); y -= 0.8 * k; } if (p.swim > 0.01) { [x, y] = turn(x, y + 5.5, p.turn * p.swim); y -= 5.5; } return [x, y]; }
@@ -104,10 +109,18 @@ export function drawTrail(g, p, item, o, at) {
   g.save(); g.fillStyle = l; g.beginPath(); g.arc(at[0], at[1], R, a0, a1); for (let k = 0; k <= 16; k++) { const u = 1 - k / 16, a = mix(a0, a1, u), r = R * (1 - 0.42 * u ** 1.3); g.lineTo(at[0] + cos(a) * r, at[1] + sin(a) * r); } g.closePath(); g.fill(); g.restore();
 }
 
+// The way of a foot through the air: time, place along the step (-1 behind, 1 ahead), height, angle of the foot. Walking it
+// passes low over the ground; jogging the heel first swings up behind, then the knee brings it forward, and it reaches down.
+const STEP = [[0, -1, 0, 0.5], [0.25, -0.72, -0.62, 0.72], [0.55, 0.22, -0.42, 0.22], [0.82, 0.97, -0.32, -0.24], [1, 1, 0, -0.16]];
+const JOG = [[0, -1, 0, 0.7], [0.16, -1.16, -1.05, 1.15], [0.40, -0.52, -2.05, 1.20], [0.66, 0.60, -1.35, 0.35], [0.86, 1.08, -0.50, -0.14], [1, 1, 0, -0.16]];
+function along(K, u) { let n = 0; while (n < K.length - 2 && u > K[n + 1][0]) n++; const A = K[n], B = K[n + 1], w = B[0] - A[0], f = (u - A[0]) / w, f2 = f * f, f3 = f2 * f, pace = (m, k) => { const a = K[Math.max(0, m - 1)], b = K[Math.min(K.length - 1, m + 1)]; return (b[k] - a[k]) / (b[0] - a[0]); }; return [1, 2, 3].map(k => (2 * f3 - 3 * f2 + 1) * A[k] + (f3 - 2 * f2 + f) * w * pace(n, k) + (3 * f2 - 2 * f3) * B[k] + (f3 - f2) * w * pace(n + 1, k)); }
+
 // The feet for a pose: standing, running on the ground, in the air, swimming, climbing.
 export function footAt(p, n) {
-  const back = n ? 0.5 : 0, u = (p.ph + back) % 1, hold = 0.42, L = p.stride || 8, side = n ? -1 : 1; let run;
-  if (u < hold) run = [(0.5 - u / hold) * hold * L, 0, u > hold * 0.75 ? (u / hold - 0.75) * 2.2 : 0]; else { const k = (u - hold) / (1 - hold); run = [(-0.5 + k) * hold * L * 1.06, -sin(k * PI) * (0.7 + 1.9 * p.run) - (1 - k) * 0.5 * sin(k * PI), 0.85 * (1 - k * 1.5)]; }
+  const back = n ? 0.5 : 0, u = (p.ph + back) % 1, q = p.gait || 0, hold = mix(0.62, 0.30, q), S = hold * (p.stride || 8) / 2, side = n ? -1 : 1; let run;
+  // On the ground the foot stays where it is while the body goes over it, and rolls off over the toes.
+  if (u < hold) { const k = u / hold; run = [(1 - 2 * k) * S, 0, k < 0.15 ? -0.16 * (1 - k / 0.15) : k > 0.6 ? (k - 0.6) / 0.4 * mix(0.5, 0.7, q) : 0]; }
+  else { const k = (u - hold) / (1 - hold), a = along(STEP, k), b = along(JOG, k); run = [mix(a[0], b[0], q) * S, mix(a[1], b[1], q), mix(a[2], b[2], q)]; }
   if (p.duck) run = [run[0], run[1] * (1 - 0.82 * p.duck), run[2] * (1 - 0.5 * p.duck)];      // crouching, the feet stay low
   const stand = [side * 0.82 + p.step2[n], -p.lift[n] - (n ? p.heel * 0.20 : 0), n ? p.heel * 0.50 : p.lift[0] * -0.4], up = clamp(-p.vy, 0, 1), air = n ? [-1.35, -1.1 - 0.5 * (1 - up), 0.7] : [1.25, -2.1 * up - 0.9, 0.25], kick = sin(p.ph * 2 * PI + back * 2 * PI), swim = [kick * 0.85, -0.35 + Math.abs(kick) * 0.3, 0.9], climb = [0.75, -0.9 + kick * 1.15, 0.1];
   const f = [0, 1, 2].map(k => mix(mix(mix(mix(stand[k], run[k], p.run), air[k], p.air), swim[k], p.swim), climb[k], p.climb)); f[1] += p.feet[n] * (1 - p.air) * (1 - p.swim) * (1 - p.climb); return f;
@@ -126,7 +139,7 @@ export function figure(g, p, look, gear = {}) {
   const skin = rgb(SKINS[look.skin] || look.skin), hair = rgb(HAIRS[look.hair] || look.hair), [top, legs, accent] = (CLOTHES[look.clothes] || look.clothes).map(rgb), [helm, plate, greaves] = (gear.wear || []).map(i => i && { c: rgb(i.tint), soft: /couro/.test(i.key) }), leather = [92, 62, 42], far = c => dark(c, 0.30);
   g.save(); if (p.swim > 0.01) { g.translate(0, -5.5); g.rotate(p.turn * p.swim); g.translate(0, 5.5); }
   if (p.dead) { const k = p.dead ** 2; g.translate(0, -0.8 * k); g.rotate(-1.52 * k); }
-  const F = [footAt(p, 0), footAt(p, 1)], bob = p.run * (Math.abs(cos(p.ph * 2 * PI + 0.5)) * 0.5 - 0.3), hipY = Math.max(-5.55, -5.55 + p.c + p.low + p.duck * 2.75 + p.run * 0.45 + (p.feet[0] + p.feet[1]) * 0.25) + bob * 0.8 + p.air * -0.1, hipX = -(p.lean + p.bend) * 0.6 - p.c * 0.12 + p.shift - p.duck * 0.55;
+  const F = [footAt(p, 0), footAt(p, 1)], bob = p.run * cos((p.ph - mix(0.31, 0.15, p.gait || 0)) * 4 * PI) * mix(-0.15, 0.36, p.gait || 0), hipY = Math.max(-5.55, -5.55 + p.c + p.low + p.duck * 2.75 + p.run * 0.45 + (p.feet[0] + p.feet[1]) * 0.25) + bob * 0.8 + p.air * -0.1, hipX = -(p.lean + p.bend) * 0.6 - p.c * 0.12 + p.shift - p.duck * 0.55;
   const lean = p.lean + p.bend + p.duck * 0.62 + p.c * 0.2 + p.hurt * -0.16, neckX = hipX + sin(lean) * TORSO, neckY = hipY - cos(lean) * TORSO + sin(p.t * 1.7) * 0.035, sx = hipX + sin(lean) * (TORSO - 0.38), sy = hipY - cos(lean) * (TORSO - 0.38);
   const leg = n => {
     const f = F[n], shade = n ? far : c => c, x0 = hipX + (n ? -0.22 : 0.22), ankle = [f[0] - sin(f[2]) * 0.2, f[1] - 0.55], [kx, ky, ax, ay] = reach(x0, hipY, ...ankle, THIGH, SHIN, -1), c = shade(legs), boot = shade(leather);
@@ -143,7 +156,7 @@ export function figure(g, p, look, gear = {}) {
   const headX = neckX + sin(lean) * 0.5 + 0.12, headY = neckY - 1.12, tilt = p.look * 0.55 + lean * 0.4 + p.hurt * -0.2;
   const strand = (c, x, y, w, color) => { g.strokeStyle = css(color); g.lineCap = g.lineJoin = "round"; for (let k = 1; k < c.length; k++) { g.lineWidth = w * (1 - (k - 1) / c.length * 0.75); g.beginPath(); g.moveTo(x + c[k - 1][0], y + c[k - 1][1]); g.lineTo(x + c[k][0], y + c[k][1]); g.stroke(); } };
   const zero = [[0, 0], ...p.hair.slice(1)], cut = look.cut;
-  arm(p.off[0], p.off[1], true); leg(1);
+  arm(p.off[0], p.off[1], true); if (p.lit && gear.sprite) { const o = holdSide(p), [ex, ey, wx, wy] = reach(sx - 0.1, sy + 0.12, sx + p.off[0], sy + p.off[1], ARM, FORE, 1), at = [wx + (wx - ex) * 0.12, wy + (wy - ey) * 0.12]; p.sideTip = onBody(p, tipOf(o, at)); g.save(); g.translate(...at); g.rotate(o.turn); g.scale(o.size, o.size); g.translate(o.x, o.y); gear.sprite(g, p.lit, 0); g.restore(); } leg(1);
   if (cut === 2 && p.hair.length) { strand(zero, headX - 0.55, headY - 0.3, 1.5, dark(hair, 0.28)); strand(zero, headX - 0.38, headY - 0.4, 0.9, hair); } if (cut === 3 && p.hair.length) { strand(zero.slice(0, 4), headX - 0.95, headY - 0.35, 0.72, hair); }
   if (p.scarf.length) { strand([[0, 0], ...p.scarf.slice(1)], neckX - 0.45, neckY + 0.12, 0.72, dark(accent, 0.2)); }
   leg(0);

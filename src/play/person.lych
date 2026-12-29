@@ -27,7 +27,8 @@ const K_OTHER = 64
 
 const DAY_LONG = 6.0         // a day of this mode lasts so many usual ones: twelve minutes
 const RUN = 0.58            // some 5.5 metres in a second
-const LEAP = 2.32            // about six tiles high
+const LEAP = 1.74            // three tiles high
+const OUT = 1.74             // out of the water, over its edge
 const HUNGER = 0.001
 
 fn wild_new(seed int) World {
@@ -94,7 +95,7 @@ fn wild_step(s World) {
 		w.was = w.keys
 		_move(s, press)
 		hand_step(s, w.keys & K_USE != 0, press & K_USE != 0, let & K_USE != 0)
-		if w.keys & K_OTHER != 0 { if !take_back(s) && press & K_OTHER != 0 { _other(s) } }
+		if w.keys & K_OTHER != 0 { if !take_back(s) && press & K_OTHER != 0 && !_other(s) { if q := held_item(s) { if q.kind == "tool" || q.kind == "weapon" { build_off(s) } } } }
 		_live(s)
 		if w.hp <= 0.0 { _die_me(s) }
 	}
@@ -125,6 +126,7 @@ fn _move(s World, press int) {
 	if side != 0.0 { w.dir = int(side) }
 	if w.keys & K_USE != 0 && abs(w.ax - w.x) > 2.0 { w.dir = 1 - 2 * int(w.ax < w.x) }
 	// It swims when the water stands at its chest; what is lower it wades through, the deeper the slower.
+	if w.vy > 1.0 && wet(s, w.x, w.y) && !wet(s, w.x, w.y - w.vy - 0.6) { sound(s, "splash") }      // the feet have just gone in
 	deep := wet(s, w.x, w.y - 7.5) || w.pose == 4 && !w.ground && wet(s, w.x, w.y - 6.0)
 	if !deep {
 		stands := 0
@@ -147,7 +149,7 @@ fn _move(s World, press int) {
 		pose = 5
 		if press & K_JUMP != 0 || !solid(s, _beside(s, w.hook[0], w.hook[1])) {
 			w.hook = make([]float, 0)
-			b.vy = -LEAP * 0.8
+			b.vy = -LEAP
 		}
 		if d < 3.0 { b.vx = 0.0
 			b.vy = 0.0 }
@@ -156,7 +158,7 @@ fn _move(s World, press int) {
 		b.vy = 0.0
 		if w.keys & K_UP != 0 { b.vy = -0.75 }
 		if w.keys & K_DOWN != 0 { b.vy = 1.0 }
-		if press & K_JUMP != 0 { b.vy = -LEAP * 0.8 }
+		if press & K_JUMP != 0 { b.vy = -LEAP }
 		pose = 5
 	} else if deep {
 		b.vx += (side * fast * 0.62 - b.vx) * 0.10
@@ -164,9 +166,8 @@ fn _move(s World, press int) {
 		if w.keys & (K_JUMP | K_UP) != 0 { up = -0.72 }
 		if w.keys & K_DOWN != 0 { up = 0.7 }
 		b.vy += (up - b.vy) * 0.10
-		if jump && !wet(s, w.x, w.y - 9.0) { b.vy = -LEAP * 0.75 }      // out over the edge
+		if jump && !wet(s, w.x, w.y - 9.0) { b.vy = -OUT }      // out over the edge
 		pose = 4
-		if w.vy > 1.6 { sound(s, "splash") }
 	} else {
 		grip := 0.035
 		if w.ground {      // a body has mass: it gathers speed in steps, stops sooner than it starts
@@ -254,11 +255,12 @@ fn _rope(s World) bool {
 
 // ---- the right button: chests, doors, beds, altars ----
 
-fn _other(s World) {
+fn _other(s World) bool {
 	w := s.wild
-	if !touches(s, w.ax, w.ay) { return }
-	f := fixture_under(s, w.ax, w.ay) or return
+	if !touches(s, w.ax, w.ay) { return true }
+	f := fixture_under(s, w.ax, w.ay) or return false
 	use_fixture(s, f)
+	return true
 }
 
 fn use_fixture(s World, f Fixture) {
@@ -319,7 +321,10 @@ fn _live(s World) {
 	lamp := 0.10
 	if w.buff[3] > 0 { lamp = 0.9 }
 	if helped(s, "lamp") { lamp = max(lamp, 0.8) }
-	if q := held_item(s) { if q.key == "tocha" { lamp = max(lamp, 0.95) } }
+	for k in [w.hand, OFF] { if w.bag[k].item >= 0 {
+		key := w.craft.items[w.bag[k].item].key
+		if key == "tocha" { lamp = max(lamp, 0.95) } else if key == "lampiao" { lamp = max(lamp, 1.2) }
+	} }
 	shine(s, w.x, w.y - 8.0, lamp, 0.7)
 	if s.tick % 4 == 0 { _senses(s) }
 	if f := chest_open(s) { if hypot(float(f.x - s.realm.ox) - w.x, float(f.y - s.realm.oy) - w.y) > 44.0 { close_chest(s) } }
@@ -570,6 +575,7 @@ fn wild_command(s World, p []str) {
 		w.charge = 0.0
 		w.part = 0.0 }
 	else if c == "move" { move_slot(s, n[0], n[1], n[2]) }
+	else if c == "swap" { swap_hands(s) }
 	else if c == "quick" { quick_slot(s, n[0]) }
 	else if c == "sort" { sort_bag(s) }
 	else if c == "make" { make_it(s, n[0], clampi(n[1], 1, 99)) }
@@ -635,7 +641,7 @@ fn wild_load(text str) ?World {
 	cut := find(text, "\t")
 	if cut < 0 { return none }
 	q := json_decode[SavedWild](text[..cut]) catch e { return none }
-	if len(q.v) != 8 || len(q.n) != 9 || len(q.bag) != WORN { return none }
+	if len(q.v) != 8 || len(q.n) != 9 || len(q.bag) != WORN && len(q.bag) != WORN - 1 { return none }
 	s := realm_load_as(text[cut + 1..], q.names) or return none
 	s.wild = Wild{on: true, dir: 1}
 	w := s.wild

@@ -1,6 +1,7 @@
-// All sounds of "Sobreviver", made in code: short voices of noise and tones, an atmosphere that follows the place,
+// The sounds of "Sobreviver": recorded takes (samples.js), or short voices made in code where there is none, an atmosphere that follows the place,
 // and a slow music that is never twice the same. One limiter at the end keeps it from ever being loud.
 import { store } from "./state.js";
+import { load, take } from "./samples.js";
 
 let ctx = null, out = null, effects = null, air = null, music = null, hall = null, noise = null, beds = {}, next = 0, chord = 0, quietUntil = 0;
 export const volume = Object.assign({ effects: 0.7, music: 0.5 }, store.get("volume", {}));
@@ -15,7 +16,7 @@ export function wake() {
   const r = ctx.sampleRate * 2.6 | 0, tail = ctx.createBuffer(2, r, ctx.sampleRate); for (let c = 0; c < 2; c++) { const q = tail.getChannelData(c); let low = 0; for (let k = 0; k < r; k++) { low += (Math.random() * 2 - 1 - low) * 0.35; q[k] = low * (1 - k / r) ** 2.8; } } hall = ctx.createConvolver(); hall.buffer = tail; const back = g(0.6); hall.connect(back); back.connect(out);
   // the beds: wind, cave, water, crickets, fire of the deep
   const bed = (type, f, q, wave, deep) => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const v = g(0); const l = ctx.createOscillator(), lg = g(deep); l.frequency.value = wave; l.connect(lg); lg.connect(b.frequency); l.start(); s.connect(b); b.connect(v); v.connect(air); s.start(0, Math.random()); return v; };
-  beds = { wind: bed("bandpass", 420, 0.7, 0.07, 180), cave: bed("lowpass", 150, 0.8, 0.05, 50), water: bed("bandpass", 760, 0.6, 0.31, 240), deep: bed("lowpass", 85, 2, 0.11, 25) };
+  load(ctx); beds = { wind: bed("bandpass", 420, 0.7, 0.07, 180), cave: bed("lowpass", 150, 0.8, 0.05, 50), water: bed("bandpass", 760, 0.6, 0.31, 240), deep: bed("lowpass", 85, 2, 0.11, 25) };
 }
 const vary = (v, by = 0.1) => v * (1 + (Math.random() * 2 - 1) * by);
 // noise through a filter that glides from f0 to f1
@@ -37,7 +38,7 @@ const MATTER = {
 const recent = {};
 // key of info.wild.sounds; where: { pan, far 0..1 echo, matter } of the place
 export function play(key, { pan = 0, far = 0, matter = "stone" } = {}) {
-  if (!ctx || ctx.state !== "running" || volume.effects <= 0) return; const t = ctx.currentTime + 0.005, m = MATTER[matter] || MATTER.stone; if (t - (recent[key] || 0) < (key === "step" ? 0.13 : 0.045)) return; recent[key] = t; const o = { pan, far };
+  if (!ctx || ctx.state !== "running" || volume.effects <= 0) return; const t = ctx.currentTime + 0.005, m = MATTER[matter] || MATTER.stone; if (t - (recent[key] || 0) < (key === "step" ? 0.13 : key === "splash" ? 0.35 : 0.045)) return; recent[key] = t; const o = { pan, far }; if (take(ctx, key, matter, v => route(v, pan, far))) return;
   switch (key) {
     case "step": m(t, vary(0.24, 0.3), pan, far); break;
     case "dig": m(t, vary(0.75, 0.2), pan, far); break;

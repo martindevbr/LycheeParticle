@@ -63,14 +63,14 @@ test "a tree that is cut comes down whole, breaks and leaves wood" {
 	before := _living(s)
 	assert before > 200
 	_hold(s, "machado_ferro", 1)
-	s.wild.x = 126.0
+	s.wild.x = 132.0
 	s.wild.keys = K_USE
 	ticks := 0
 	while s.plants[k].alive && ticks < 900 {
 		// aims at the trunk near the ground
 		for x in 126..154 { if s.m[74 * s.w + x] == M_TRONCO { s.wild.ax = float(x)
 			s.wild.ay = 74.0 } }
-		s.wild.x = 126.0
+		s.wild.x = 132.0
 		_run(s, 1)
 		ticks += 1
 	}

@@ -27,7 +27,7 @@ fn _file(q Request) !Response {
 	name := path_name(q.path)
 	if name == "" || ends_with(q.path, "/") { name = "index.html" }
 	if starts_with(q.path, "/red/") { name = "red/" + name }
-	kinds := {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".svg": "image/svg+xml"}
+	kinds := {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".mp3": "audio/mpeg"}
 	if !file_exists("dist/" + name) { return Response{status: 404, type: "text/plain", body: "not found"} }
 	return Response{status: 200, type: kinds[path_ext(name)] or "application/octet-stream", file: "dist/" + name}
 }
