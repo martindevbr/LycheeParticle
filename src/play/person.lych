@@ -26,7 +26,7 @@ const K_OTHER = 64
 const DAY_LONG = 6.0         // a day of this mode lasts so many usual ones: twelve minutes
 const RUN = 0.82
 const LEAP = 2.32            // about six tiles high
-const HUNGER = 0.0013
+const HUNGER = 0.001
 
 fn wild_new(seed int) World {
 	s := realm_new(seed)
