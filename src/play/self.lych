@@ -166,7 +166,7 @@ fn hurt_me(s World, much float, push float) {
 	if w.hurt > 0 || w.dead > 0 { return }
 	n := max(1.0, much - armour(s) * 0.55)
 	w.hp -= n
-	w.hurt = 42
+	w.hurt = 54
 	w.vx += push
 	if push != 0.0 { w.vy = min(w.vy, -1.0) }
 	show_hit(s, w.x, w.y - 11.0, n, 1)
