@@ -61,9 +61,10 @@ export async function makeRenderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, tex[name]); gl.generateMipmap(gl.TEXTURE_2D); gl.deleteFramebuffer(to);
   }
   tex.uLand = texture(L, M); repeats(false);
-  let place = null, tint = [0.3, 0.4, 0.4], reef = 0; const shows = new Float32Array(3);      // how far each plane of the land has come up out of the haze
-  function setLand(key) {
-    if (key === place) return; place = key; moved = true; const l = land(key); tint = [1, 3, 5].map(k => parseInt(l[4].slice(k, k + 2), 16) / 255); reef = l[3] === "reef" || key === "paredao" || key === "abismo" ? 1 : 0; moss = l[5] >= 0.8 ? 1 : 0.15;
+  let place = null, tint = [0.3, 0.4, 0.4], reef = 0, fading = false; const shows = new Float32Array(3);      // how far each plane of the land has come up out of the haze
+  // soft: the old land sinks into the haze first (a person walks from one land into the next).
+  function setLand(key, soft) {
+    fading = false; if (key === place) return; if (soft && place && shows.some(v => v > 0.02)) { fading = true; return; } place = key; moved = true; const l = land(key); tint = [1, 3, 5].map(k => parseInt(l[4].slice(k, k + 2), 16) / 255); reef = l[3] === "reef" || key === "paredao" || key === "abismo" ? 1 : 0; moss = l[5] >= 0.8 ? 1 : 0.15;
     const use = () => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.uLand); };
     use(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SIDE.w, SIDE.h * SIDE.planes, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.generateMipmap(gl.TEXTURE_2D); shows.fill(0);
     orderLand(key, SIDE.planes, (n, c) => { use(); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, n * SIDE.h, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); shows[n] = 0.01; c.close?.(); });
@@ -340,7 +341,7 @@ export async function makeRenderer(canvas) {
   // view: x, y the cell in the middle, zoom dots for a cell, W and H the picture in dots, dot pixels of the canvas for
   // one of them, art the canvas with animals and things in the same dots.
   function draw(view, time, flash, indoor) {
-    if (!info) return; if (finished()) { done = 0; size = 0; } for (let n = 0; n < 3; n++) if (shows[n] > 0) shows[n] = Math.min(1, shows[n] + 0.03); const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
+    if (!info) return; if (finished()) { done = 0; size = 0; } for (let n = 0; n < 3; n++) if (shows[n] > 0) shows[n] = fading ? Math.max(0.001, shows[n] - 0.04) : Math.min(1, shows[n] + 0.03); const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
     if (o.W !== W || o.H !== H) { room(W, H); done = 0; size = 0; } const cut = o.place !== place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== view.x || o.y !== view.y || o.z !== z;
     o.x = view.x; o.y = view.y; o.z = z; o.W = W; o.H = H; o.place = place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
     if (moves && !cut && move < 1) { done = 0; size = move; world(rough, view, zoom * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }

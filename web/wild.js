@@ -118,4 +118,11 @@ export function wildView(clock, ms) {
   const glass = mirror(); if (glass && counts % 2 === 0) portrait(glass, scene.look, 33, { item: itemOf(info.bag[info.hand]?.[0]), wear: me.wear.map(n => n >= 0 ? itemOf(n) : null) });
   if (counts % 3 === 0) { compass(marks(), { x: info.ox + me.x, y: info.oy + me.y }); if (counts % 12 === 0) refreshMap(); } if (!stopped) place({ layer: info.layer, day: frame.info.day, wet: me.pose === 4, danger: info.foes.length > 2, rain: frame.info.weather > 1 && frame.info.weather < 4 ? 1 : 0 });
 }
+// The far land (distance.js) of the biome a person has been in for a while, so that borders do not flicker.
+const FAR = { gelo: "polo", mar: "restinga", cratera: "vulcao", vidro: "deserto", queimada: "vulcao", cristais: "montanha", ermo: "cerrado", fungos: "pantano" };
+let there = "", there_ = 0, far = null;
+export function wildLand() {
+  if (!info) { far = null; return null; } const b = info.biome || "campo", t = performance.now();
+  if (b !== there) { there = b; there_ = t; } if (!far || t - there_ > 3000) far = FAR[b] || b; return far;
+}
 export const wildInfo = () => ({ info, world, aim, scene });
