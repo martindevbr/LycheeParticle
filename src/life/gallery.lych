@@ -85,7 +85,7 @@ fn dig(s World, x int, y int, r int) int {
 	far := r + 2
 	for dy in -far..far + 1 {
 		for dx in -far..far + 1 {
-			if !inside(s, x + dx, y + dy) { continue }
+			if !inside(s, x + dx, y + dy) || y + dy < 2 { continue }      // a window deep in the earth has soil up to its top row
 			i := (y + dy) * s.w + x + dx
 			if !is_soil(s, i) { continue }
 			sand := s.m[i] == M_AREIA

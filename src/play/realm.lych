@@ -487,19 +487,35 @@ fn _chunks(s World, dx int, dy int) {
 
 fn _out(s World, x float, y float) bool { return x < 2.0 || y < 2.0 || x > float(s.w) - 3.0 || y > float(s.h) - 3.0 }
 
-fn _move_all(xs []int, by int) { for k in 0..len(xs) { xs[k] = xs[k] + by } }
+// The cells at their new places; those that left the window are gone, or the plant would be looked up outside of it.
+fn _within(s World, xs []int, ix int, iy int) []int {
+	out := make([]int, 0)
+	for i in xs {
+		x := i % s.w + ix
+		y := i / s.w + iy
+		if x > 1 && y > 1 && x < s.w - 2 && y < s.h - 2 { append(out, y * s.w + x) }
+	}
+	return out
+}
 
 fn _things(s World, ix int, iy int) {
 	dx := float(ix)
 	dy := float(iy)
 	by := iy * s.w + ix
-	for p in s.plants {
+	for k, p in s.plants {
 		if !p.alive { continue }
 		p.x += ix
 		p.y += iy
-		_move_all(p.cells, by)
-		_move_all(p.leaves, by)
-		_move_all(p.roots, by)
+		p.cells = _within(s, p.cells, ix, iy)
+		p.leaves = _within(s, p.leaves, ix, iy)
+		p.roots = _within(s, p.roots, ix, iy)
+		// A plant that came up by itself has no place of its own to wait in: it goes with its foot.
+		if _out(s, float(p.x), float(p.y)) {
+			for i in p.cells { if owns(s, k, i) { put(s, i, M_AR, s.t[i]) } }
+			p.alive = false
+			for o in s.organs { if o.alive && o.plant == k { o.alive = false } }
+			continue
+		}
 		for t in p.tips { t.x += dx
 			t.y += dy }
 		for t in p.nodes { t.x += dx
@@ -509,7 +525,8 @@ fn _things(s World, ix int, iy int) {
 		if !q.alive { continue }
 		q.x += ix
 		q.y += iy
-		_move_all(q.cells, by)
+		q.cells = _within(s, q.cells, ix, iy)
+		if _out(s, float(q.x), float(q.y)) { q.alive = false }
 	}
 	for a in s.animals {
 		a.x += dx

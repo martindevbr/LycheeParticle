@@ -134,7 +134,7 @@ fn _loose(s World, k int, p Plant) []int {
 		at += 1
 		for dy in -1..2 { for dx in -1..2 {
 			j := i + dy * s.w + dx
-			if s.mark[j] == now {
+			if j >= 0 && j < s.n && s.mark[j] == now {
 				s.mark[j] = now + 1
 				append(way, j)
 			}
