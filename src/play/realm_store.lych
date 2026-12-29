@@ -224,7 +224,7 @@ fn _get_own(r Reader) []int {
 	return own
 }
 
-fn pack_rest(out []byte, p Patch) {
+fn pack_rest(out []byte, p Patch, code []int) {
 	told := filter(p.sprouts, q => q.nth < 0 && q.state != 2 || q.nth >= 0 && (q.state == 2 || len(q.own) > 0))
 	put_num(out, len(told))
 	for q in told {
@@ -255,7 +255,7 @@ fn pack_rest(out []byte, p Patch) {
 		if f.open { flags += 2 }
 		put_num(out, flags)
 		put_num(out, len(f.items))
-		for x in f.items { put_num(out, x) }
+		for q, x in f.items { if q % 3 == 0 && x >= 0 && len(code) > 0 { put_num(out, code[x]) } else { put_num(out, x) } }
 		put_text(out, f.text)
 	}
 	put_num(out, len(p.nests))
@@ -292,6 +292,13 @@ fn unpack_rest(s World, r Reader, p Patch) {
 		f.secret = flags & 1 != 0
 		f.open = flags & 2 != 0
 		for q in 0..get_in(r, 0, 400) { append(f.items, get_in(r, -1, 1 << 30)) }
+		if len(s.realm.item) > 0 { for q in 0..len(f.items) / 3 {
+			old := f.items[q * 3]
+			now := -1
+			if old >= 0 && old < len(s.realm.item) { now = s.realm.item[old] }
+			f.items[q * 3] = now
+			if now < 0 { f.items[q * 3 + 1] = 0 }
+		} }
 		f.text = get_text(r, 400)
 		if r.bad { return }
 		append(p.things, f)

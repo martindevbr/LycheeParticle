@@ -565,7 +565,7 @@ fn wild_save(s World) str {
 	w := s.wild
 	q := SavedWild{v: [w.x + float(s.realm.ox), w.y + float(s.realm.oy), w.hp, w.most, w.food, w.air, s.time, w.cold], n: [w.home_x, w.home_y, w.day, w.ticks, w.hand, w.goal, w.event, w.rnd, w.next], did: w.did}
 	for b in w.bag { if b.item < 0 { append(q.bag, []) } else { append(q.bag, [w.craft.items[b.item].key, "${b.n}", "${b.wear}"]) } }
-	for i in w.craft.items { append(q.names, i.key) }
+	if len(s.realm.names) > 0 { q.names = s.realm.names } else { for i in w.craft.items { append(q.names, i.key) } }
 	for k, c in w.crumbs { q.crumbs[w.craft.items[k].key] = c }
 	return json_encode(q) + "\t" + realm_save(s)
 }
@@ -575,7 +575,7 @@ fn wild_load(text str) ?World {
 	if cut < 0 { return none }
 	q := json_decode[SavedWild](text[..cut]) catch e { return none }
 	if len(q.v) != 8 || len(q.n) != 9 || len(q.bag) != WORN { return none }
-	s := realm_load(text[cut + 1..]) or return none
+	s := realm_load_as(text[cut + 1..], q.names) or return none
 	s.wild = Wild{on: true, dir: 1}
 	w := s.wild
 	_ready(s)
@@ -598,14 +598,6 @@ fn wild_load(text str) ?World {
 	w.rnd = q.n[7] & 0x7fffffff
 	w.next = max(0, q.n[8])
 	w.did = q.did
-	for f in s.realm.fixtures { for k in 0..len(f.items) / 3 {
-		old := f.items[k * 3]
-		if old < 0 { continue }
-		now := -1
-		if old < len(q.names) { now = w.craft.by_key[q.names[old]] or -1 }
-		f.items[k * 3] = now
-		if now < 0 { f.items[k * 3 + 1] = 0 }
-	} }
 	for k, b in q.bag {
 		if len(b) != 3 || !has(w.craft.by_key, b[0]) { continue }
 		i := w.craft.by_key[b[0]]

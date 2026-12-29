@@ -15,6 +15,7 @@ import "realm_heart.lych"
 import "realm_make.lych"
 import "realm_life.lych"
 import "realm_store.lych"
+import "craft.lych"
 import "wild_move.lych"
 
 const WIN_W = 768
@@ -96,7 +97,7 @@ fn _calm_down(p Patch) { for q in p.sprouts { if q.state == 1 { q.state = 0 } } 
 fn _pack(s World, p Patch) str {
 	out := make([]byte, 0)
 	pack_cells(out, Cells{m: p.m, ph: p.ph, ax: p.ax, v: p.v, t: p.t, base: p.base, i0: 0, wide: SIDE}, p.t[0])
-	pack_rest(out, p)
+	pack_rest(out, p, s.realm.code)
 	return str(out)
 }
 
@@ -833,7 +834,7 @@ fn realm_save(s World) str {
 		text := make([]byte, 0)
 		i0 := (p.ry * SIDE - s.realm.oy) * s.w + p.rx * SIDE - s.realm.ox
 		_pack_live(s, d, text, i0)
-		pack_rest(text, q)
+		pack_rest(text, q, s.realm.code)
 		append(out, key + " " + str(text))
 		told[key] = 1
 	}
@@ -861,7 +862,26 @@ fn _pack_live(s World, d Desk, text []byte, i0 int) {
 		s.ph[i] = RIGID } }
 }
 
-fn realm_load(text str) ?World {
+// Things that are new since then get the next places of the list.
+fn _code(s World, names []str) {
+	c := craft_new(s.mats)
+	r := s.realm
+	at := make(map[str]int)
+	for i, key in names { append(r.names, key)
+		at[key] = i
+		append(r.item, c.by_key[key] or -1) }
+	for i, o in c.items {
+		if !has(at, o.key) { append(r.names, o.key)
+			at[o.key] = len(r.names) - 1
+			append(r.item, i) }
+		append(r.code, at[o.key])
+	}
+}
+
+fn realm_load(text str) ?World { return realm_load_as(text, []) }
+
+// names: item keys of the time when the text was written, by number.
+fn realm_load_as(text str, names []str) ?World {
 	parts := split(text, "|")
 	head := split(parts[0], " ")
 	if len(head) != 7 || head[0] != "R1" { return none }
@@ -869,6 +889,7 @@ fn realm_load(text str) ?World {
 	for t in head[1..] { append(n, parse_int(t) or return none) }
 	if n[0] < 0 || n[0] > 0xfffffff || abs(n[1]) > FAR_X || n[2] < -14 * SIDE || n[2] > DEEP_END + 2 * SIDE - WIN_H || n[1] % SIDE != 0 || n[2] % SIDE != 0 || n[3] < 1 || n[3] > 1 << 40 || abs(n[4]) > FAR_X || abs(n[5]) > 5000 { return none }
 	s := _empty(n[0])
+	if len(names) > 0 { _code(s, names) }
 	s.realm.ox = n[1]
 	s.realm.oy = n[2]
 	s.realm.next_id = n[3]

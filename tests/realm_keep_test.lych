@@ -147,6 +147,33 @@ test "a walk away and back, kept and loaded with the person" {
 	println("text of ${len(text)} letters after ${s.realm.desk.slides} slides, ${len(s.realm.desk.ready)} regions kept whole, ${len(s.realm.far)} as text")
 }
 
+test "chests far away keep their things when the table of items has changed" {
+	s := wild_new(23)
+	a := fixture_add(s, "bau", s.realm.start_x + 4, s.realm.start_y - 1, make([]int, 0))
+	one := s.wild.craft.by_key["pao"] or -1
+	two := s.wild.craft.by_key["tocha"] or -1
+	assert one >= 0 && two >= 0
+	a.items = make([]int, 90)
+	for k in 0..30 { a.items[k * 3] = -1 }
+	a.items[0] = one
+	a.items[1] = 3
+	_carry(s, 1100)
+	text := wild_save(s)
+	// The same save, written by a version whose table had these two the other way round, and a thing that is gone.
+	old := replace(replace(replace(text, "\"pao\"", "\"??\""), "\"tocha\"", "\"pao\""), "\"??\"", "\"tocha\"")
+	b := wild_load(old) or world_new(64, 48, 1)
+	assert b.wild.on && !any(b.realm.fixtures, f => f.id == a.id)
+	c := wild_load(wild_save(b)) or world_new(64, 48, 1)      // and once more, still far away
+	for q in [b, c] {
+		_carry(q, 0)
+		_carry(q, 1100)      // packed with the new table and unpacked again
+		_carry(q, 0)
+		f := filter(q.realm.fixtures, f => f.id == a.id)
+		assert len(f) == 1
+		assert f[0].items[0] == two && f[0].items[1] == 3
+	}
+}
+
 test "a long journey with much digging stays small" {
 	s := realm_new(77)
 	x := 0.0
