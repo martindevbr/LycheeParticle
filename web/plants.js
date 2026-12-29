@@ -117,18 +117,31 @@ export function makePlants() {
     // the seeds and the dry petals of a sunflower belong to its head, whatever else has their colour
     for (const a of bunches) if (a.s >= 0 && flowerKind(plant(a.s)) === "sun") for (const b of bunches) if (b.s !== a.s && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 6 && b.first[0] > b.first[2] * 1.4 && !isGreen(b.first) && (b.s < 0 || !flowers(plant(b.s), b.first))) b.s = a.s;
     for (const i of group) { const s = who[i]; if (s >= 0 && (SLIM.has(plant(s).shape) || TUBES.has(plant(s).key)) && pix[i * 4 + 3] !== FLOWER) { if (!parts.has(s)) parts.set(s, []); parts.get(s).push(i); } }
-    for (const [s, cells] of parts) {
+    for (const [s, all] of parts) {
       if (late()) yield;
-      const sp = plant(s), foot = cells.filter(i => i + w < n && firm(i)).map(i => [i % w, i / w | 0, i]).sort((a, b) => a[0] - b[0]);
-      if (!foot.length) { if (cells.some(wetAt)) loose.push(Object.assign(cells, { sp })); continue; }
-      const roots = []; for (const [x, y, i] of foot) { const q = roots[roots.length - 1]; if (q && x - q.x1 <= 1 && x - q.x0 < (sp.shape === "grass" ? 4 : 2)) { q.x1 = x; q.y = Math.max(q.y, y); } else roots.push({ i, x0: x, x1: x, y, cells: [], sp }); }
-      if (sp.shape !== "grass") {      // a leaf that touches the ground beside the stem is no root
-        const mine = new Set(cells), run = q => { let i = q.i, k = 0; while (mine.has(i)) { i -= w; k++; } return k; }; for (const q of roots) q.run = run(q);
-        for (let k = roots.length - 1; k >= 0; k--) if (roots.some((o, j) => j !== k && Math.abs(o.x0 - roots[k].x0) < 5 && (o.run > roots[k].run || o.run === roots[k].run && j < k))) roots.splice(k, 1);
+      // Each plant stands on roots of its own. A neighbour of the same species whose foot has just lost its ground must not
+      // hang its leaves on this one: they would be drawn as one blade from here to there, coming and going with the foot.
+      const sp = plant(s), each = new Map(), roots = []; for (const i of all) { const o = ownerOf(i); if (!each.has(o)) each.set(o, []); each.get(o).push(i); }
+      for (const cells of each.values()) {
+        if (late()) yield;
+        const foot = cells.filter(i => i + w < n && firm(i)).map(i => [i % w, i / w | 0, i]).sort((a, b) => a[0] - b[0]), own = [];
+        if (!foot.length && cells.some(wetAt)) { loose.push(Object.assign(cells, { sp })); continue; }
+        for (const [x, y, i] of foot) { const q = own[own.length - 1]; if (q && x - q.x1 <= 1 && x - q.x0 < (sp.shape === "grass" ? 4 : 2)) { q.x1 = x; q.y = Math.max(q.y, y); } else own.push({ i, x0: x, x1: x, y, cells: [], sp }); }
+        if (sp.shape !== "grass") {      // a leaf that touches the ground beside the stem is no root
+          const mine = new Set(cells), run = q => { let i = q.i, k = 0; while (mine.has(i)) { i -= w; k++; } return k; }; for (const q of own) q.run = run(q);
+          for (let k = own.length - 1; k >= 0; k--) if (own.some((o, j) => j !== k && Math.abs(o.x0 - own[k].x0) < 5 && (o.run > own[k].run || o.run === own[k].run && j < k))) own.splice(k, 1);
+        }
+        const wide = sp.shape === "grass" ? 4 : 7, fits = (q, x, y) => Math.abs((q.x0 + q.x1) / 2 - x) <= wide + Math.max(0, q.y - y) * 0.8;
+        let left = cells; while (left.length) {      // what is too far from every root has a foot of its own: its lowest cell
+          left = left.filter(i => !own.some(q => fits(q, i % w, i / w | 0))); if (!left.length) break;
+          const i = left.reduce((a, b) => b > a ? b : a); own.push({ i, x0: i % w, x1: i % w, y: i / w | 0, cells: [], sp });
+        }
+        for (const q of own) { q.x = q.x0 + q.x1 >> 1; q.girth = q.x1 - q.x0 + 1; }
+        for (const i of cells) { const x = i % w, y = i / w | 0; let best = null, d = 1e9; for (const q of own) { const e = Math.abs(q.x - x) + Math.max(0, y - q.y) * 9 + (fits(q, x, y) ? 0 : 1e4); if (e < d) { d = e; best = q; } } hide.push(i); blade_[i] = 1; best.cells.push([x, y, i]); }
+        roots.push(...own);
       }
-      for (const q of roots) { q.x = q.x0 + q.x1 >> 1; q.girth = q.x1 - q.x0 + 1; }
+      if (!roots.length) continue;
       const owner = (x, y) => { let best = null, d = 1e9; for (const q of roots) { const e = Math.abs(q.x - x) + Math.max(0, y - q.y) * 9; if (e < d) { d = e; best = q; } } return best; };
-      for (const i of cells) { const x = i % w, y = i / w | 0; hide.push(i); blade_[i] = 1; owner(x, y).cells.push([x, y, i]); }
       for (const b of bunches) if (b.s === s && !b.own) { const o = owner(b.x, b.lo); if (Math.abs(o.x - b.x) > (sp.shape === "pad" ? 16 : sp.shape === "grass" ? 1.2 + (o.y - b.y) * 0.16 : 3 + (o.y - b.y) * 0.25)) continue; b.own = true; hide.push(...b.cells); (o.flowers ||= []).push(b); }
       for (const q of roots) if (q.cells.length > 1 || q.flowers || roots.length < 3) { shape(q, f); if (late()) yield; }
     }
@@ -449,7 +462,7 @@ export function makePlants() {
       if (p.x < left - p.tall - p.wide || p.x > right + p.tall + p.wide || p.y - p.tall > bottom + 2 || p.y < top - 2) continue;
       const wind = breeze + (still || p.wet ? 0 : gust(p.x, t, breeze)), shove = p.shove = (p.shove || 0) + (still ? 0 : (brushed(p) - (p.shove || 0)) * 0.09); if (!still) p.limp = (p.limp || 0) + ((p.thirst || 0) - (p.limp || 0)) * 0.02; const limp = p.limp || 0; p.now += (p.tall * (1 - 0.30 * limp) - p.now) * 0.04; const [aside, under] = weighed(p), k9 = still ? 1 : 0.16; p.aside = (p.aside || 0) + (aside - (p.aside || 0)) * k9; p.squash = (p.squash ?? 1) + (Math.min(1, under / Math.max(1, p.now)) - (p.squash ?? 1)) * k9; const l = p.now * p.squash, fold = (Math.sqrt(Math.max(0, p.now * p.now - l * l)) * 0.8 + Math.min(4, p.now * 0.35) * Math.abs(p.aside)) * Math.sign(p.aside || 1), lit = light(p.x, p.y - l * 0.6, p.wet), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), sunny = p.wet ? 0 : Math.max(0, Math.min(1, (f - 0.62) * 2.6)), warm = c => [c[0] * (1 + 0.07 * sunny), c[1] * (1 + 0.03 * sunny), c[2] * (1 - 0.20 * sunny)], day = c => css(blend([14, 34, 58], warm(blend(c, [20, 74, 84], p.wet ? 0.24 : 0)), Math.min(1, 0.45 + f * 0.62)));      // light leans to yellow, shade to blue
       const base = p.color, tone = [day(dark(base, 0.62)), day(dark(base, 0.12)), day(pale(base, 0.24))], seen = c => blend([14, 34, 58], c, Math.min(1, 0.5 + f * 0.62)), tone2 = [day(dark(base, 0.7)), day(dark(base, 0.32)), day(pale(base, 0.06))];
-      const move = (k, amp = 1) => u => { const s = u * u * l * amp; return shove * u * Math.min(l, 9) + fold * u * (0.5 + 0.5 * u) + limp * u * u * u * Math.min(l, 14) * (p.seed < 0.5 ? -0.55 : 0.55) + (p.wet ? sin(t * 0.9 + p.seed * 40 + k * 1.3 + u * 2.6) * s * 0.075 : (sin(t * 1.3 + (p.x + origin.x) * 0.12 + k * 0.5 + u) * 0.035 + sin(t * 3.1 + p.seed * 50 + k) * 0.010 + wind * 0.06) * s); };
+      const move = (k, amp = 1) => u_ => { const u = Math.min(1, u_), s = u * u * l * amp; return shove * u * Math.min(l, 9) + fold * u * (0.5 + 0.5 * u) + limp * u * u * u * Math.min(l, 14) * (p.seed < 0.5 ? -0.55 : 0.55) + (p.wet ? sin(t * 0.9 + p.seed * 40 + k * 1.3 + u * 2.6) * s * 0.075 : (sin(t * 1.3 + (p.x + origin.x) * 0.12 + k * 0.5 + u) * 0.035 + sin(t * 3.1 + p.seed * 50 + k) * 0.010 + wind * 0.06) * s); };
       if (p.pads.length) lily(g, p, l, tone, tone2, t, z, seen);
       else if (p.line) ribbon(g, p, tone, t, z);
       else if (p.stem) stalk(g, p, l, tone, t, z, day);
@@ -461,13 +474,14 @@ export function makePlants() {
       }
       else if (!p.sp && p.tall < 5) { const n = l < 3 ? 3 : 4; for (let k = 0; k < n; k++) { const q = (p.seed * (k + 3) * 7.3) % 1, long = l * (k ? 0.55 + q * 0.42 : 1.02); blade(g, p.x + (q - 0.5) * 0.9, p.y, long, (k ? (q - 0.5) * 1.5 * (0.6 + l * 0.14) : p.lean * 0.8 + (q - 0.5)), Math.min(0.30, 0.13 + l * 0.012), k % 2 ? tone2 : tone, move(k), z); } }
       else {
+        const low = Math.min(1, l / Math.max(1, p.tall));      // pressed down or still coming up: its leaves and flowers go down with the stem
         const s = move(0, 0.7), at = up => { const u = Math.min(1, up / l); return [p.x + p.lean * u * u + s(u), p.y - l * u * 0.99]; };
         blade(g, p.x, p.y, l, p.lean, Math.min(0.42, 0.16 + l * 0.008), tone, s, z);
-        for (const [dx, up, side] of p.leaves) { const root = Math.max(0.5, up - 1.6 - Math.abs(dx) * 0.25), [x, y] = at(root), X = p.x + dx + s(up / l) + sin(t * 1.7 + up + p.seed * 9) * 0.12, Y = p.y - up, mx = (x + X) / 2, my = Math.min(y, Y) - Math.abs(X - x) * 0.32; const w = Math.min(0.9, 0.3 + Math.abs(dx) * 0.09); g.fillStyle = side < 0 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my - w, X + side * 0.7, Y + 0.4); g.quadraticCurveTo(mx, my + w, x, y + 0.3); g.fill(); if (z > 5) leafNear(g, x, y, mx, my, w, X, Y, side, z); }
+        for (const [dx, high, side] of p.leaves) { const up = high * low, root = Math.max(0.5, up - 1.6 - Math.abs(dx) * 0.25), [x, y] = at(root), X = p.x + dx + s(up / l) + sin(t * 1.7 + up + p.seed * 9) * 0.12, Y = p.y - up, mx = (x + X) / 2, my = Math.min(y, Y) - Math.abs(X - x) * 0.32; const w = Math.min(0.9, 0.3 + Math.abs(dx) * 0.09); g.fillStyle = side < 0 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my - w, X + side * 0.7, Y + 0.4); g.quadraticCurveTo(mx, my + w, x, y + 0.3); g.fill(); if (z > 5) leafNear(g, x, y, mx, my, w, X, Y, side, z); }
         if (!p.leaves.length) for (let k = 0; k < Math.min(5, l / 2.6 | 0); k++) { const up = l * (0.16 + k * 0.15), [x, y] = at(up), side = k % 2 ? 1 : -1, a = 1.1 + l * 0.06, X = x + side * a * 1.3, Y = y - a * 0.7; g.fillStyle = k % 2 ? tone[1] : tone2[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.4, y - a, X, Y); g.quadraticCurveTo(x + side * a * 0.9, y + 0.1, x, y); g.fill(); if (z > 5) leafNear(g, x, y, x + side * a * 0.65, y - a * 0.45, a * 0.5, X - side * 0.7, Y - 0.4, side, z); }
         for (const q of p.flowers) {
-          const u = Math.min(1, q.up / l), [sx, sy] = at(q.up), x = p.x + q.dx + s(u), y = p.y - q.up - 0.6, high = q.lo - q.hi + 1, broad = q.r - q.l + 1;
-          { g.strokeStyle = tone[1]; g.lineWidth = 0.24; g.beginPath(); g.moveTo(...at(Math.max(0, Math.min(l, q.up) - 2.2))); g.quadraticCurveTo(sx, sy, x, y); g.stroke(); }
+          const up = q.up * low, u = Math.min(1, up / l), [sx, sy] = at(up), x = p.x + q.dx + s(u), y = p.y - up - 0.6, high = q.lo - q.hi + 1, broad = q.r - q.l + 1;
+          { g.strokeStyle = tone[1]; g.lineWidth = 0.24; g.beginPath(); g.moveTo(...at(Math.max(0, Math.min(l, up) - 2.2))); g.quadraticCurveTo(sx, sy, x, y); g.stroke(); }
           const c = seen(q.c); g.save(); g.translate(x, y); const lean = clampLean((q.dx + p.lean * u) * 0.12 + sin(t + p.x) * 0.04);
           if (high > broad * 1.4 && broad < 3 && q.n > 3) { g.translate(0, -high / 2); g.rotate(lean); spike(g, c, high * 1.1, broad, c[0] > c[2] * 1.6 && c[0] < 190); }
           else { const kind = flowerKind(p.sp), s = flowerWidth(p.sp) / 2 * Math.min(1.1, 0.8 + q.n * 0.03); if (kind === "sun" && !isGreen(q.c) && q.c[1] < 150 && q.c[0] < 190) ripeSun(g, c, s, seedOn(q.x)); else bloom(g, kind, c, isGreen(q.c) ? Math.max(1.5, s) : s, seedOn(q.x), lean); } g.restore();
