@@ -1,7 +1,8 @@
 // The foes of "Sobreviver". Units are cells, 0,0 is the middle between the feet, up is negative, all face right.
 // Each painter gets the size of the catalog, its colour and q: { t, ph (steps by the way made), go 0..1, air, vx, vy, state, seed, parts, d (the walker) }.
 import { css, dark, pale, blend, rgb, ball, oval, chance } from "./paint.js";
-import { halo, flame } from "./wild_items.js";
+import { halo } from "./wild_items.js";
+import { flame } from "./wild_fire.js";
 import { melt, MELTS } from "./wild_melt.js";
 import { makePerson, figure, footAt, reach, bone, THIGH, SHIN, ARM, FORE, TORSO } from "./wild_person.js";
 

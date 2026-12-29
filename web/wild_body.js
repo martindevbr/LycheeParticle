@@ -85,7 +85,7 @@ vec4 pic(vec2 q, float l) { return textureLod(uPic, vec2((q.x + 0.6) / 1.2, (q.y
 void main() {
   vec2 q = P - uHold.xy; float c = cos(uHold.z), s = sin(uHold.z); q = vec2(c * q.x + s * q.y, -s * q.x + c * q.y) / uHold.w - uHoldZ.yz; if (abs(q.x) > 0.59 || q.y < -1.44 || q.y > 0.69) discard;
   vec2 way = q; bool fire = uKind.y == 7.0; if (fire && q.y < -0.24) way.x += sin(uTime * 13.0 + q.y * 30.0) * 0.10 * (-0.24 - q.y) + sin(uTime * 7.3 + q.y * 17.0) * 0.07 * (-0.24 - q.y);
-  vec4 t = texture(uPic, vec2((way.x + 0.6) / 1.2, (way.y + 1.45) / 2.15)); if (t.a < 0.5) discard; t.rgb /= t.a; float l = log2(max(1.0, uKind.w * 0.045)), e = 0.028;
+  vec4 t = texture(uPic, vec2((way.x + 0.6) / 1.2, (way.y + 1.45) / 2.15)); if (t.a < 0.5 || fire && q.y < -0.27) discard; t.rgb /= t.a; float l = log2(max(1.0, uKind.w * 0.045)), e = 0.028;
   vec2 g = vec2(pic(way + vec2(e, 0), l).a - pic(way - vec2(e, 0), l).a, pic(way + vec2(0, e), l).a - pic(way - vec2(0, e), l).a) * -0.95, f = vec2(dot(pic(way + vec2(0.012, 0), l - 2.0).rgb - pic(way - vec2(0.012, 0), l - 2.0).rgb, vec3(0.33)), dot(pic(way + vec2(0, 0.012), l - 2.0).rgb - pic(way - vec2(0, 0.012), l - 2.0).rgb, vec3(0.33))) * -0.8;
   vec2 n = g + f; float metal = step(q.y, uKind.x), rough = metal > 0.5 ? 0.24 + 0.10 * fract(sin(floor(q.y * 90.0) * 12.99) * 43758.5) : 0.66; if (uKind.y == 1.0 && q.y < -0.18) n = vec2(sign(q.x) * 0.42 + g.x * 0.5, g.y);      // the two faces of a blade
   n = clamp(n, vec2(-0.92), vec2(0.92)); if (length(n) > 0.95) n *= 0.95 / length(n); n = vec2(c * n.x - s * n.y, s * n.x + c * n.y); float hot = max(t.r, max(t.g, t.b)), vivid = hot - min(t.r, min(t.g, t.b));

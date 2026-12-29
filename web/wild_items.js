@@ -1,6 +1,7 @@
 // The things a person can carry, drawn in code: as icons for the bag and as they lie in the hand. Long things are
 // drawn upright from the grip at 0,0 to their head at the top, 100 long; an icon turns them to a corner.
 import { S } from "./state.js";
+import { flame } from "./wild_fire.js";
 import { mk, css, dark, pale, blend, rgb, chance, ball, oval } from "./paint.js";
 import { paintFixture, SIZES } from "./wild_things.js";
 
@@ -53,14 +54,6 @@ function chips(g, c, at) { for (const [x, y] of at) { poly(g, [x - 5, y + 2, x, 
 // (wild_scene.js), for in the canvas of the animals each would get a hard rim.
 export const glows = { list: null };
 export function halo(g, x, y, r, c, a) { if (glows.list) { glows.list.push([g.getTransform(), x, y, r, c, a * g.globalAlpha]); return; } const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, css(pale(c, 0.4), a)); f.addColorStop(0.4, css(c, a * 0.4)); f.addColorStop(1, css(c, 0)); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); }
-// A flame that stands on x, y; t moves it. gale: how hard air drives it to a side, set by who paints.
-export const gale = { v: 0 };
-export function flame(g, x, y, w, h, t, tint = [255, 132, 34]) {
-  for (const [k, c] of [[1, css(tint, 0.85)], [0.68, "rgba(255,196,70,.95)"], [0.38, "rgba(255,248,214,.98)"]]) {
-    const W = w * k * (1 + 0.08 * Math.sin(t * 17 + k * 5)), H = h * k * (1 - 0.55 * Math.min(1, Math.abs(gale.v))) * (1 + 0.12 * Math.sin(t * 13 + k * 3) + 0.07 * Math.sin(t * 29)), s = W * 0.35 * Math.sin(t * 7.3 + k * 2) * (1.2 - k) + Math.max(-1.6, Math.min(1.6, gale.v)) * H * 0.8; g.fillStyle = c;
-    g.beginPath(); g.moveTo(x, y + W * 0.24); g.bezierCurveTo(x + W * 0.72, y + W * 0.2, x + W * 0.55, y - H * 0.42, x + s, y - H); g.bezierCurveTo(x - W * 0.3, y - H * 0.55, x - W * 0.75, y - H * 0.1, x, y + W * 0.24); g.fill();
-  }
-}
 function bow(g, c, pull = 0) {      // held in the middle, the string at the left, drawn by pull 0..1
   const b = 10 - pull * 9, e = 58 - pull * 7; g.lineCap = "round"; for (const [w, k] of [[7.5, 0.5], [5, 0], [1.6, -0.5]]) { g.strokeStyle = css(k > 0 ? dark(c, k) : pale(c, -k)); g.lineWidth = w; g.beginPath(); g.moveTo(-b, -e); g.quadraticCurveTo(12, -34, 5, 0); g.quadraticCurveTo(12, 34, -b, e); g.stroke(); }
   g.strokeStyle = "rgba(246,242,228,.95)"; g.lineWidth = 1.3; g.beginPath(); g.moveTo(-b, -e); g.lineTo(-b - pull * 34, 0); g.lineTo(-b, e); g.stroke(); g.save(); g.translate(6, 0); wrap(g, 9, -9); g.restore();

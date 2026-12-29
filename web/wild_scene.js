@@ -7,6 +7,8 @@ import { paintBody, DAYLIGHT } from "./wild_body.js";
 import { stepFoe, paintFoe, ownLight, forgetFoes } from "./wild_foes.js";
 import { drawFixtures, drawDrop, drawShot, drawAim, drawStrains } from "./wild_things.js";
 import { itemOf, halo, glows } from "./wild_items.js";
+import { flame, sparks, gale } from "./wild_fire.js";
+import { shove } from "./ambient.js";
 
 const mix = (a, b, f) => a + (b - a) * f, calm = matchMedia("(prefers-reduced-motion: reduce)"), coarse = matchMedia("(pointer: coarse)");
 export const scene = { look: null, aim: 0, who: null, over: null };      // look: of the person; aim: angle of the hand, forward 0; over: cell under the pointer
@@ -76,6 +78,8 @@ function stage(g, k, x, y, w, h, below, paint, { flip = 1, glow = 0, wet = false
 let lights = []; const spots = new Map(), glowOf = c => { const k = rgb(c).map(v => v >> 3).join(); let p = spots.get(k); if (!p) { if (spots.size > 60) spots.clear(); p = mk(96, 96); halo(p.getContext("2d"), 48, 48, 48, c, 1); spots.set(k, p); } return p; };
 let blot = null; function shadow(g, k, x, y, wide, a) { if (!blot) { blot = mk(128, 32); const q = blot.getContext("2d"); q.scale(1, 0.25); const r = q.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, "rgba(4,10,14,.8)"); r.addColorStop(0.5, "rgba(4,10,14,.38)"); r.addColorStop(1, "rgba(4,10,14,0)"); q.fillStyle = r; q.fillRect(0, 0, 128, 128); } k.at(x, y); g.globalAlpha = a; g.drawImage(blot, -wide / 2, -wide * 0.07, wide, wide * 0.16); g.globalAlpha = 1; }
 const firm = c => c === 1 || c === 6;
+// The flame of a torch in the hand: it trails behind who runs.
+function burn(g, at, t, pace) { gale.v = clamp(-pace * 9, -0.8, 0.8) + shove(at.x, t); flame(g, 0, 0.35, 1.7, 3.6, t); sparks(g, 0, -0.6, 1.1, 6, 4, t); gale.v = 0; }
 // Rubble lies over the back and the legs of who is under it; the head and the arms look out in front.
 function under(i, k, at, p) {
   i.save(); i.globalCompositeOperation = "destination-out"; i.globalAlpha = Math.min(1, (p.pin - 0.3) * 2); const x0 = Math.floor(at.x) - 9, y0 = Math.floor(at.y) - 6;
@@ -103,8 +107,8 @@ export const guest = {
       const gear = { item, wear: (me.wear || []).map(n => n >= 0 ? itemOf(n) : null), sprite: heldSprite(6 * k.z * k.ratio) }, wash = me.burning ? `rgba(255,110,30,${0.25 + 0.12 * Math.sin(t * 21)})` : person.hurt > 0.08 ? `rgba(220,30,30,${person.hurt * 0.16})` : buffs.some(b => b[0] === 1) ? "rgba(150,150,146,.32)" : me.cold < -0.4 ? `rgba(130,190,240,${(-me.cold - 0.4) * 0.45})` : null;
       const wet = k.cell(at.x, at.y - 8) === 2, bright = item && /^(tocha|lampiao|cajado|balde_lava)/.test(item.key), self = i => { self.lit = paintBody(i, person, scene.look, gear); if (!self.lit) figure(i, person, scene.look, gear); if (person.pin > 0.3) under(i, k, at, person); }; gear.light = lightOn(at.x, at.y, wet, ms, lamp);
       stage(g, k, at.x, at.y, 34, 34, 9, self, { flip: person.face, least: 0.5, bare: true, wash, glow: (lamp ? 0.7 : 0) + (person.lit || item && /tocha|lampiao/.test(item.key) ? 0.25 : 0), wet });
-      if (bright && person.tip && !me.dead) { const fire = !/^cajado/.test(item.key); k.at(at.x + person.face * person.tip[0], at.y + person.tip[1]); halo(g, 0, 0, fire ? 9 : 4, fire ? [255, 160, 70] : rgb(item.tint), 0.42); }
-      if (person.lit && person.sideTip && !me.dead) { k.at(at.x + person.face * person.sideTip[0], at.y + person.sideTip[1]); halo(g, 0, 0, 9, [255, 160, 70], 0.42); }
+      if (bright && person.tip && !me.dead) { const fire = !/^cajado/.test(item.key); k.at(at.x + person.face * person.tip[0], at.y + person.tip[1]); halo(g, 0, 0, fire ? 9 : 4, fire ? [255, 160, 70] : rgb(item.tint), 0.42); if (item.key === "tocha") burn(g, at, t, dx / Math.max(1, ms)); }
+      if (person.lit && person.sideTip && !me.dead) { k.at(at.x + person.face * person.sideTip[0], at.y + person.sideTip[1]); halo(g, 0, 0, 9, [255, 160, 70], 0.42); if (person.lit.key === "tocha") burn(g, at, t + 3, dx / Math.max(1, ms)); }
       if (me.burning) for (let n = 0; n < 2; n++) bit(at.x + (Math.random() - 0.5) * 4, at.y - Math.random() * 9, Math.random() < 0.5 ? "#ffb040" : "#ff6a20", 9, 0.5, 0.5, 2.4); scene.person = person; scene.at = at;
     }
     drawStrains(g, now.strains, k.z, k.at);
