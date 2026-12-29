@@ -1,7 +1,7 @@
 // Starts the page and runs its loop: each picture moves the view, asks the engine for the next steps
 // and draws the cells (gl.js) and what moves over them (overlay.js). Also the map, the card of the
 // lens, the photo and the messages of failure. ?mock uses mock.js, ?scene=KEY opens a landscape,
-// ?gpu draws with WebGPU (../red/stage.js) where the browser has it.
+// WebGPU (../red/stage.js) draws where the browser has it, ?gl keeps to WebGL2.
 import { S, $, on, esc, formula, num, clamp, toast, phone, indoors } from "./state.js";
 import { link, start, send, tick } from "./link.js";
 import { makeRenderer } from "./gl.js";
@@ -42,7 +42,7 @@ async function gpuFailed(text) {
   r.grade = renderer.grade; renderer = r; if (window.lychee) window.lychee.renderer = r;
   if (S.catalog) wet(S.catalog); if (S.frame) renderer.upload(dress(S.frame));
 }
-if (query.has("gpu")) try { renderer = await import("./stage.js").then(m => m.makeStage(cells, gpuFailed)); } catch (e) { console.warn("WebGPU did not begin:", e); }
+if (navigator.gpu && !query.has("gl")) try { renderer = await import("./stage.js").then(m => m.makeStage(cells, gpuFailed)); } catch (e) { console.warn("WebGPU did not begin:", e); }
 renderer ||= await plainRenderer();
 const plants = makePlants(); let heavy = 0, light_ = 0, tries = 8, mean = 16.7, risen = false;
 const low = document.createElement("canvas"); overlay = makeOverlay(over, plants, () => cells, low); S.paintBodies = overlay.paintBodies;

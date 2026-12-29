@@ -1,12 +1,12 @@
 # LycheeParticle on the engine RedLychee
 
-State of stage 3 (engine 0.2, not published yet). With `?gpu` in the address the engine draws the whole page through
-WebGPU, and shows the same as the page without it. WebGL2 (`web/gl.js`) stays the default, and is what a browser
-without WebGPU gets, also with `?gpu`. When WebGPU stops while the world runs, WebGL2 takes over and the world goes on.
+State of stage 3 (engine 0.2, not published yet). The engine draws the whole page through WebGPU where the
+browser has it. `?gl` in the address keeps to WebGL2 (`web/gl.js`), which shows the same and is what a browser without
+WebGPU gets. When WebGPU stops while the world runs, WebGL2 takes over and the world goes on.
 
 ```
 lychee get --accept               fetches the engine (lychee.mod: from ../frameworks/redlychee-v0.2 until 0.2.0 is published)
-lychee run build.lych red serve   http://localhost:8080/?gpu&scene=recife
+lychee run build.lych red serve   http://localhost:8080/?scene=recife, and with &gl for WebGL2
 lychee run tools/same.lych 400    a number for each world: equal before and after a change that should alter nothing
 ```
 
@@ -15,7 +15,7 @@ lychee run tools/same.lych 400    a number for each world: equal before and afte
 | part of the game | from the engine | gain | risk, and what is weaker |
 |---|---|---|---|
 | angles, smooth steps (`phys/solid`, `phys/bodies`, `life/frame`, `microbes`, `burrow`, `scene/land`, `cliffs`) | **done**: `math/scalar` | 5 helpers and their loops gone; speed the same | none found: all 34 worlds equal after 2500 ticks |
-| picture of the world (`web/gl.js`) | **done** with `?gpu`: `gpu/graph`, `gpu/page` | the first visit has its full picture in 4 s and not in 20; passes and textures by name | a pass has to be added in two places while both are kept; about 0.25 ms more for a picture on the card (below) |
+| picture of the world (`web/gl.js`) | **done**: `gpu/graph`, `gpu/page` | the first visit has its full picture in 4 s and not in 20; passes and textures by name | a pass has to be added in two places while both are kept; about 0.25 ms more for a picture on the card (below) |
 | light that spreads, fog, colours (`web/light.js`, `glow.js`) | the graph runs them, the shaders are the game's | shared by both pages | the engine's own bloom is only bloom: do not take it for the light of the game |
 | animals, plants, objects (`web/overlay.js`, `plants.js`, ...) | their canvas is a texture (`graph_picture`) | | painted by the game, better than what the engine draws for 2D |
 | pointer, keys, camera (`web/input.js`) | no: `input: false` | | tools, touch with two fingers and panels are the game's |

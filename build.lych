@@ -1,7 +1,7 @@
 // Makes the website in dist/: the engine as WebAssembly and the files of web/.
 //   lychee run build.lych            then serve dist/ with any static server
 //   lychee run build.lych serve      builds, then serves it at http://localhost:8080
-//   lychee run build.lych red        also the engine RedLychee in dist/red/, which draws the page when its address has ?gpu (docs/REDLYCHEE.md)
+//   lychee run build.lych red        also the engine RedLychee in dist/red/, which draws the page where the browser has WebGPU (docs/REDLYCHEE.md)
 import "std/fs"
 import "std/http"
 import "github.com/martindevbr/redlychee/kit/make"

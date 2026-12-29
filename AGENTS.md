@@ -63,7 +63,7 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how stirred water and drops look | `findChurn` in `web/lay.js`, the liquid part of `web/shaders.js`; drops: `web/spray.js` |
 | work out something from the cells before they are drawn (depth, ground, hollows, clouds that glide) | `web/lay.js`, for both renderers |
 | add or change a pass, a texture or a uniform | `web/gl.js`, and the same in `red/red.lych` (passes) and `red/stage.js` (numbers); the shaders are shared: `red/wgsl.js` translates them |
-| draw the page with the engine RedLychee (WebGPU, `?gpu`) | `red/`, `docs/REDLYCHEE.md` |
+| draw the page with the engine RedLychee (WebGPU; `?gl` for WebGL2) | `red/`, `docs/REDLYCHEE.md` |
 | see whether a change left all worlds as they were | `lychee run tools/same.lych 400` before and after |
 | change light, fog, bloom, shadows of animals and things, or the film curve | `web/light.js` |
 | see how each thing in the world is drawn and lit | `docs/LOOK.md` |
