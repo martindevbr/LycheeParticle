@@ -1,6 +1,8 @@
 // Turns the shaders of web/ (GLSL) into WGSL while the page opens, so that both pages share one source and an effect
 // that is added there is here too. It knows the part of GLSL that the game uses and says where it does not follow.
 //   wgsl({ fragment, vertex, frame }) => { code, at: { uniform: { at, type, count } }, bytes }
+// Browsers compile WGSL so strictly that the card may not join a * b + c into one step, nor turn a division by a number
+// into a product, as it does by itself for WebGL. So that is written out here: fma, 1 / number, saturate.
 // The uniforms lie together in one struct U; `at` says at which byte. frame: what gl_FragCoord is, an expression over `pos`.
 const TYPE = { float: "f32", int: "i32", uint: "u32", bool: "bool", vec2: "vec2f", vec3: "vec3f", vec4: "vec4f", ivec2: "vec2i", ivec3: "vec3i", ivec4: "vec4i", uvec2: "vec2u", uvec3: "vec3u", uvec4: "vec4u", mat2: "mat2x2f", void: "", sampler2D: "texture_2d<f32>", usampler2D: "texture_2d<u32>", sampler3D: "texture_3d<f32>" };
 const SCALARS = ["float", "int", "uint", "bool"], TILED = ["uNoise", "uTile", "uNet", "uLand"], CLOSE = ["uPix"];
@@ -9,7 +11,9 @@ const TAKEN = new Set("active alias array as asm async atomic await become bitca
 const SAME = "abs acos asin ceil cos exp exp2 floor fract length log log2 normalize round sign sin sqrt tan dot cross".split(" "), SPREAD = "min max clamp mix step pow".split(" ");
 const LEVELS = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", ">", "<=", ">="], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]];
 const size = t => SCALARS.includes(t) ? 1 : Number(t.at(-1)), base = t => SCALARS.includes(t) ? t : t[0] === "i" ? "int" : t[0] === "u" ? "uint" : "float", vec = (b, n) => n === 1 ? b : (b === "int" ? "ivec" : b === "uint" ? "uvec" : "vec") + n;
-const HELP = [1, 2, 3, 4].map(n => { const T = TYPE[vec("float", n)]; return `fn x_ss${n}(a: ${T}, b: ${T}, x: ${T}) -> ${T} { let t = clamp((x - a) / (b - a), ${T}(0.0), ${T}(1.0)); return t * t * (3.0 - 2.0 * t); }\nfn x_mod${n}(a: ${T}, b: ${T}) -> ${T} { return a - b * floor(a / b); }`; }).join("\n");
+const HELP = [1, 2, 3, 4].map(n => { const T = TYPE[vec("float", n)]; return `fn x_ss${n}(a: ${T}, b: ${T}, x: ${T}) -> ${T} { return x_sm${n}(saturate((x - a) / (b - a))); }\nfn x_sm${n}(t: ${T}) -> ${T} { return t * t * fma(t, ${T}(-2.0), ${T}(3.0)); }\nfn x_mix${n}(a: ${T}, b: ${T}, t: ${T}) -> ${T} { return fma(b - a, t, a); }\nfn x_mod${n}(a: ${T}, b: ${T}) -> ${T} { return fma(-b, floor(a / b), a); }`; }).join("\n");
+
+const short = v => { const s = String(Math.fround(v)); return /[.e]/.test(s) ? s : s + ".0"; };      // a number for a shader
 
 function read(source) {
   const out = [], rule = /\s+|\/\/[^\n]*|\/\*[^]*?\*\/|#[^\n]*|(\d+\.\d*(?:e[+-]?\d+)?|\.\d+|\d+e[+-]?\d+|\d+u?)|([A-Za-z_]\w*)|(<<=|>>=|&&|\|\||<<|>>|[-+*\/%&|^=!<>]=|\+\+|--|.)/y;
@@ -18,7 +22,7 @@ function read(source) {
 }
 
 export function wgsl({ fragment, vertex, frame = "pos", first = "" }) {
-  const uniforms = new Map(), textures = new Map(), used = new Set(), globals = [], functions = new Map(), bodies = [], outs = [], ins = [], varying = new Map(); let points = [];
+  const uniforms = new Map(), textures = new Map(), used = new Set(), globals = [], functions = new Map(), bodies = [], outs = [], ins = [], varying = new Map(), parts = new Set(); let points = [];      // parts: uniforms that something is divided by
   for (const [source, stage] of [[vertex, "v"], [fragment, "f"]]) if (source) part(source, stage);
 
   function part(source, stage) {
@@ -42,13 +46,22 @@ export function wgsl({ fragment, vertex, frame = "pos", first = "" }) {
       let a = level(n + 1);
       while (T[i]?.o && LEVELS[n].includes(T[i].o)) {
         const o = T[i++].o; let b = level(n + 1), t = a.t; if (n > 1 && n < 5 && size(a.t) > size(b.t)) b = E(`${TYPE[a.t]}(${b.s})`, a.t, { dear: b.dear });
+        const plain = base(a.t) === "float" && base(b.t) === "float" && a.t !== "mat2" && b.t !== "mat2", dear = { dear: a.dear || b.dear };
+        const times = n === 9 && plain && (o === "*" || o === "/" && (!!b.num || b.uniform)); if (times && o === "/") b = b.uniform ? (parts.add(b.uniform), E("x_per_" + b.uniform, b.t)) : E(short(1 / b.num), "float");
+        if (times) { const by = [a, b]; a = E(`(${a.s} * ${b.s})`, size(a.t) > size(b.t) ? a.t : b.t, { ...dear, by }); continue; }
+        if (n === 8 && plain && (a.by || b.by)) { a = join(a, o, b, dear); continue; }
         if (n === 0 || n === 1 || n === 5 || n === 6) t = "bool"; else if (a.t === "mat2" && b.t !== "float") t = b.t; else if (size(b.t) > size(a.t)) t = b.t;
         a = E(n === 7 ? `(${a.s} ${o} u32(${b.s}))` : `(${a.s} ${o} ${b.s})`, t, { dear: a.dear || b.dear });
       }
       return a;
     }
+    // a + b where one of them is a product
+    function join(a, o, b, dear) {
+      const n = Math.max(size(a.t), size(b.t)), S = x => spread(x, n), less = o === "-", f = b.by ? `fma(${less ? "-" : ""}${S(b.by[0])}, ${S(b.by[1])}, ${S(a)})` : `fma(${S(a.by[0])}, ${S(a.by[1])}, ${less ? "-" : ""}${S(b)})`;
+      return E(f, vec("float", n), dear);
+    }
     function unary() {
-      if (may("-")) { const a = unary(); return E(`(-${a.s})`, a.t, { dear: a.dear }); }
+      if (may("-")) { const a = unary(); return E(`(-${a.s})`, a.t, { dear: a.dear, num: a.num === undefined ? undefined : -a.num }); }
       if (may("+")) return unary();
       if (may("!")) { const a = unary(); return E(`(!${a.s})`, "bool", { dear: a.dear }); }
       return after(first_());
@@ -62,14 +75,15 @@ export function wgsl({ fragment, vertex, frame = "pos", first = "" }) {
     }
     function first_() {
       const t = T[i++];
-      if (t.n) return E(t.n, /u$/.test(t.n) ? "uint" : /[.e]/.test(t.n) ? "float" : "int");
-      if (t.o === "(") { const a = expression(); take(")"); return E(`(${a.s})`, a.t, { dear: a.dear }); }
+      if (t.n) return /u$/.test(t.n) ? E(t.n, "uint") : /[.e]/.test(t.n) ? E(t.n, "float", { num: Number(t.n) }) : E(t.n, "int");
+      if (t.o === "(") { const a = expression(); take(")"); return E(`(${a.s})`, a.t, { dear: a.dear, num: a.num, by: a.by }); }
       if (!t.w) { i--; wrong("a value expected"); }
       if (t.w === "true" || t.w === "false") return E(t.w, "bool");
       if (may("(")) { const list = []; while (!is(")")) { list.push(expression()); may(","); } i++; return call(t.w, list); }
       const v = known(t.w); if (v) return E(v.s, v.t, { root: t.w });
       if (textures.has(t.w)) { used.add(t.w); return E(t.w, textures.get(t.w)); }
-      if (uniforms.has(t.w)) { const u = uniforms.get(t.w); return E("U." + t.w, u.type, { many: u.count }); }
+      if (t.w === "uGo") return E("1", "int");      // always 1, for the compilers of WebGL only
+      if (uniforms.has(t.w)) { const u = uniforms.get(t.w); return E("U." + t.w, u.type, { many: u.count, uniform: base(u.type) === "float" && !u.count && t.w }); }
       const g = globals.find(g => g.name === t.w); if (g) return E(name(t.w), g.type, { root: t.w });
       if (t.w === "gl_FragCoord" || t.w === "gl_Position") return E(t.w, "vec4");
       i--; wrong(`"${t.w}" is not known`);
@@ -89,6 +103,9 @@ export function wgsl({ fragment, vertex, frame = "pos", first = "" }) {
       if (functions.has(f)) { const g = functions.get(f); return E(`${name(f)}(${a.map(x => x.s).join(", ")})`, g, dear); }
       const n = Math.max(...a.map(x => size(x.t))), t = vec(base(a[0].t), n), all = a.map(x => spread(x, n)).join(", "), calls = { dear: a.some(x => x.dear) };
       if (f === "atan") return E(a.length > 1 ? `atan2(${all})` : `atan(${all})`, t, calls);
+      if (f === "smoothstep" && a[0].num !== undefined && a[1].num !== undefined) { const k = 1 / (a[1].num - a[0].num), T = TYPE[t], w = v => n === 1 ? short(v) : `${T}(${short(v)})`; return E(`x_sm${n}(saturate(fma(${spread(a[2], n)}, ${w(k)}, ${w(-a[0].num * k)})))`, t, calls); }
+      if (f === "clamp" && a[1].num === 0 && a[2].num === 1) return E(`saturate(${a[0].s})`, a[0].t, calls);
+      if (f === "mix") return E(`x_mix${n}(${all})`, t, calls);
       if (f === "smoothstep") return E(`x_ss${n}(${all})`, t, calls);
       if (f === "mod") return E(`x_mod${n}(${all})`, t, calls);
       if (f === "dFdx" || f === "dFdy") return E(`${f === "dFdx" ? "dpdx" : "dpdy"}(${all})`, t, calls);
@@ -114,6 +131,7 @@ export function wgsl({ fragment, vertex, frame = "pos", first = "" }) {
       if (!o || !/^([-+*\/%&|^]?=)$/.test(o)) return flush(`${a.dear ? "_ = " : ""}${a.s}; `);
       i++; note(a); const b = expression(); if (/^[-+*\/%&|^]?=$/.test(T[i]?.o || "")) wrong("one assignment at a time");
       if (a.parts?.length > 1) { const t = "x_t" + temps++; return flush(`{ let ${t} = ${o === "=" ? b.s : `${a.s} ${o[0]} ${b.s}`}; ${[...a.parts].map((p, k) => `${a.from.s}.${p} = ${t}.${"xyzw"[k]};`).join(" ")} } `); }
+      if ((o === "+=" || o === "-=") && b.by && base(a.t) === "float") return flush(`${a.s} = ${join(a, o[0], b).s}; `);
       return flush(`${a.s} ${o} ${b.s}; `);
     }
     const inner = f => { scopes.push(new Map()); const s = f(); scopes.pop(); return s; }, block = () => is("{") ? statement() : `{ ${inner(statement)} }`;
@@ -123,7 +141,8 @@ export function wgsl({ fragment, vertex, frame = "pos", first = "" }) {
       if (may("if")) { take("("); const c = expression(); take(")"); const head = flush(`if (${c.s}) `); let s = head + block(); if (may("else")) s += " else " + block(); return head.startsWith("if") ? s : `{ ${s} }`; }
       if (may("for")) return inner(() => {
         take("("); const start = is(";") ? "" : simple(); take(";"); const c = expression(); if (pre.length) wrong("too much in the head of a loop"); take(";"); const step = is(")") ? "" : simple().trim().replace(/;$/, ""); take(")");
-        return `{ ${start}for (; ${c.s}; ${step}) ${block()} }`;
+        const first = start.trim(), alone = first.split(";").length === 2;      // the counter inside the head: only then the browser sees that the loop ends, and leaves out a guard of its own
+        return alone ? `for (${first.replace(/;$/, "")}; ${c.s}; ${step}) ${block()}` : `{ ${start}for (; ${c.s}; ${step}) ${block()} }`;
       });
       if (may("return")) { const s = is(";") ? "return;" : flush(`return ${expression().s};`); take(";"); return s.startsWith("return") ? s : `{ ${s} }`; }
       for (const w of ["break", "continue", "discard"]) if (may(w)) { take(";"); return w + ";"; }
@@ -159,13 +178,14 @@ export function wgsl({ fragment, vertex, frame = "pos", first = "" }) {
   bytes = Math.max(16, Math.ceil(bytes / 16) * 16); if (!fields.length) fields.push("none: vec4f");
   const samplers = ["linear", "tiled", "nearest"].filter(s => used.has(s)), vary = [...varying].map(([n, v], k) => ({ n, k, ...v }));
   let start = 0; const pull = points.map(p => { const s = size(p.type), from = start; start += s; return `${p.name} = ${s === 1 ? "" : TYPE[p.type]}(${Array.from({ length: s }, (_, k) => `corners[i * STEP + ${from + k}u]`).join(", ")});`; }).join(" ").replaceAll("STEP", start + "u");
+  const per = [...parts].map(n => `x_per_${n} = 1.0 / U.${n}; `).join("");
   const V = vary.map(v => `@location(${v.k})${v.flat ? " @interpolate(flat)" : ""} ${v.n}: ${TYPE[v.type]}`).join(", ");
   const code = ["diagnostic(off, derivative_uniformity);", `struct Uniforms { ${fields.join(", ")} }`, "@use var<uniform> U: Uniforms;",
     ...[...textures].filter(([n]) => used.has(n)).map(([n, t]) => `@use var ${n}: ${TYPE[t]};`), ...samplers.map(s => `@use var ${s}: sampler;`), ...(vertex ? ["@use var<storage, read> corners: array<f32>;"] : []),
-    "var<private> gl_FragCoord: vec4f; var<private> gl_Position: vec4f;", ...globals.map(g => `var<private> ${TAKEN.has(g.name) ? g.name + "_x" : g.name}: ${TYPE[g.type]}${g.start};`), HELP, ...bodies,
+    "var<private> gl_FragCoord: vec4f; var<private> gl_Position: vec4f;", ...globals.map(g => `var<private> ${TAKEN.has(g.name) ? g.name + "_x" : g.name}: ${TYPE[g.type]}${g.start};`), ...[...parts].map(n => `var<private> x_per_${n}: ${TYPE[uniforms.get(n).type]};`), HELP, ...bodies,
     `struct Out { ${outs.map((o, k) => `@location(${k}) ${o.name}: ${TYPE[o.type]}`).join(", ")} }`,
-    vertex ? `struct Between { @builtin(position) pos: vec4f, ${V} }\n@vertex fn vs(@builtin(vertex_index) i: u32) -> Between { ${pull} main_v(); return Between(vec4f((gl_Position.xy + 1.0) * U.uFit - 1.0, 0.0, 1.0) * vec4f(1.0, -1.0, 1.0, 1.0), ${vary.map(v => v.n).join(", ")}); }`
+    vertex ? `struct Between { @builtin(position) pos: vec4f, ${V} }\n@vertex fn vs(@builtin(vertex_index) i: u32) -> Between { ${pull} ${per}main_v(); return Between(vec4f((gl_Position.xy + 1.0) * U.uFit - 1.0, 0.0, 1.0) * vec4f(1.0, -1.0, 1.0, 1.0), ${vary.map(v => v.n).join(", ")}); }`
       : "@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0); }",
-    `@fragment fn fs(${vertex ? "b: Between" : "@builtin(position) pos: vec4f"}) -> Out { ${vertex ? "let pos = b.pos; " + vary.map(v => `${v.n} = b.${v.n};`).join(" ") : ""} gl_FragCoord = ${frame}; ${first} main_f(); return Out(${outs.map(o => o.name).join(", ")}); }`, ""].join("\n");
+    `@fragment fn fs(${vertex ? "b: Between" : "@builtin(position) pos: vec4f"}) -> Out { ${vertex ? "let pos = b.pos; " + vary.map(v => `${v.n} = b.${v.n};`).join(" ") : ""} gl_FragCoord = ${frame}; ${per}${first} main_f(); return Out(${outs.map(o => o.name).join(", ")}); }`, ""].join("\n");
   return { code, at, bytes };
 }

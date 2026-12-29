@@ -74,7 +74,7 @@ fn _frame(s Stage, news []str) ! {
 	if !s.planned {
 		s.planned = true
 		graph_clear(r)
-		_plan(s)
+		_plan(s)?
 		graph_build(r)?
 	}
 	for w in pics { graph_picture(r, w[1], w[2], parse_int(w[3])?, parse_int(w[4])?)? }
@@ -88,14 +88,13 @@ fn _frame(s Stage, news []str) ! {
 	}
 	numbers := make([]byte, s.total)
 	stage_numbers(numbers, s.total)
-	for b in s.blocks { gpu_write_bytes(r.g, r.bufs["u_" + b.name].id, 0, numbers, b.from, b.bytes) }
+	gpu_write_bytes(r.g, r.bufs["numbers"].id, 0, numbers, 0, s.total)
 	graph_frame(r)
 }
 
 fn _block(s Stage, name str, from, bytes int) {
 	append(s.blocks, Block{name: name, from: from, bytes: bytes})
 	s.total = max(s.total, from + bytes)
-	graph_buf(s.r, "u_" + name, bytes / 4, GPU_UNIFORM)
 }
 
 // The strips of the trunks: n corners of 7 numbers of 32 bits, and the draw that takes them.
@@ -108,8 +107,10 @@ fn _corners(r Graph, n int) {
 	gpu_write_ints(r.g, graph_buf(r, "corners_n", 4, GPU_INDIRECT), 0, [count, 1, 0, 0], 0, 4)
 }
 
-fn _plan(s Stage) {
+fn _plan(s Stage) ! {
 	r := s.r
+	graph_buf(r, "numbers", s.total / 4, GPU_UNIFORM)
+	for b in s.blocks { graph_buf_part(r, "u_" + b.name, "numbers", b.from, b.bytes / 4)? }
 	graph_buf(r, "corners", 7 * 300000, GPU_STORAGE)
 	graph_buf(r, "corners_n", 4, GPU_INDIRECT)
 	c := s.cells
@@ -126,7 +127,7 @@ fn _plan(s Stage) {
 	given("uLines", "rgba16float", c[0], 1)
 	for n in ["uMask", "uSolid", "uLiquid", "uGlow", "uSmoke"] { graph_tex(r, Tex{name: n, format: "rgba8unorm", w: c[0], h: c[1], smaller: true}) }
 	graph_tex(r, Tex{name: "uTubes", format: "rgba16uint", w: m[0], h: m[1]})
-	given("uArt", "rgba8unorm", m[0], m[1])
+	given("uArt", "bgra8unorm", m[0], m[1])      // as the canvas has it
 	for n in ["sheet", "rough"] { light(n, m[0], m[1]) }
 	for k in 0..6 { light("step${k}", m[0] >> (k + 1), m[1] >> (k + 1)) }
 	light("field", m[2], m[3])

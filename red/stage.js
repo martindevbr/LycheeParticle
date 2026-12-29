@@ -35,7 +35,7 @@ export async function makeStage(canvas) {
   for (const [n, s] of Object.entries(sources())) code[n] = wgsl(s);
   const utf8 = new TextEncoder(), read8 = new TextDecoder(), lay = makeLay(), pictures = {}, closing = [];
   let making = true, engine = null, numbers = null, mesh = null;
-  const block = (name, shader = name) => { const { at, bytes } = code[shader]; blocks.set(name, { at, from: total, bytes }); total += bytes; };
+  const block = (name, shader = name) => { const { at, bytes } = code[shader]; blocks.set(name, { at, from: total, bytes }); total += Math.ceil(bytes / 256) * 256; };
   for (const n of ["tubes", "plain", "scene", "grow", "trail", "seed", "gather"]) block(n); block("rough", "scene"); block("fog", "air");
   for (const k of [0, 1]) { block("bake" + k, "bake"); block("prep" + k, "prep"); block("final" + k, "final"); }
   for (let k = 0; k < 6; k++) { block("down" + k, "down"); if (k) block("up" + k, "up"); } for (let k = 0; k < CASCADES; k++) block("cascade" + k, "cascade");
