@@ -176,7 +176,7 @@ fn sweep_step(s World) {
 	y := s.tick % s.h
 	for i in y * s.w..(y + 1) * s.w {
 		// Worlds of an older version keep air that is hard where a trunk once lay.
-		if s.m[i] == M_AR && s.ph[i] != GAS {
+		if s.m[i] == M_AR && s.ph[i] != GAS && (len(s.body) != s.n || s.body[i] == 0) {
 			clear(s, i)
 			wake(s, i)
 			continue
