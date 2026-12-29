@@ -11,8 +11,8 @@ import { buildPalette, hold, find, paints } from "./palette.js";
 import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from "./panels.js";
 import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges, showsGhost } from "./input.js";
 import { heard } from "./ghost.js";
-import { buildMenu, openMenu, enter, menuPad, quietView, settings } from "./menu.js";
-import { wildFrame, wildLines, wildView, wildPad, wildSaved, useWorld, wildSlide, wildInfo, wildLand } from "./wild.js";
+import { buildMenu, openMenu, leaveMenu, enter, menuPad, quietView, settings } from "./menu.js";
+import { wildFrame, wildLines, wildView, wildPad, wildSaved, useWorld, wildSlide, wildInfo, wildLand, rescue, rescued } from "./wild.js";
 
 const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
 let renderer, overlay, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false, cost = 0;
@@ -50,7 +50,7 @@ link.oncatalog = c => {
   hold(find("matter", "agua") || find("matter", c.materials[0]?.key));
   const wanted = query.get("scene"), scene = c.scenes.find(s => s.key === wanted) || c.scenes.find(s => s.key === "paredao") || c.scenes[0];
   openScene(wanted ? scene.key : "floresta");
-  if (wanted) enter("create"); else openMenu();
+  if (wanted) enter("create"); else { openMenu(); rescued().then(ok => { if (ok) leaveMenu(); }); }
 };
 // The window of the endless world has slid: whatever is kept in window cells moves, before the new picture is read.
 function slideAll(dx, dy) {
@@ -80,7 +80,7 @@ link.onframe = (f, now) => {
 link.onsave = text => { if (!wildSaved(text)) saved(text); };
 link.collect = () => [...collect(), ...wildLines()];
 useWorld({ overlay, renderer, plants, clock: () => clock, picture(size) { paint(performance.now()); const c = document.createElement("canvas"), r = over.width / S.box.w, w = Math.min(S.box.w, S.box.h * 1.7) * r, h = w / 1.7; c.width = size; c.height = size / 1.7; c.getContext("2d").drawImage(cells, (cells.width - w) / 2, (cells.height - h) / 2, w, h, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.8); } });
-link.onerror = text => { console.error(text); pause(true); fail("O motor parou", text); };
+link.onerror = text => { console.error(text); if (rescue()) return; pause(true); fail("O motor parou", text); };
 on("scene", () => { fresh = true; setOwners(null, 0, 0); overlay.clear(); $("#card").hidden = true; });
 on("follow", key => { const k = S.catalog.animals.findIndex(a => a.key === key), list = S.info.animals.filter(a => a[1] === k); if (list.length) { follow = list[Math.random() * list.length | 0][0]; S.cam.z = Math.max(S.cam.z, 7); } });
 over.addEventListener("pointerdown", () => { follow = null; }); over.addEventListener("wheel", () => { follow = null; }, { passive: true });
