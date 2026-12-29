@@ -62,7 +62,7 @@ S={ # name: (files or takes, seconds, low-pass, more)
  'thunder':([('sfx100v2_thunder_01.ogg',0,5.2)],5.2,2600,dict(rise=.12)),
 }
 # A blow is heard when it is seen: no take may keep its attack for later. Milliseconds to half of its height.
-LATE=dict(step=22,door=30,open=30,close=30,pick=22,swing=30,splash=30,swim=60,foe=90,thunder=200,fell=40,creak=60,drink=60,hurt=40,die=60,bow=45,sneeze=60,boom=30,eat=30)
+LATE=dict(step=22,door=30,open=30,close=30,pick=22,swing=30,splash=30,swim=60,foe=90,thunder=200,fell=40,creak=60,drink=60,hurt=40,die=60,bow=45,sneeze=60,boom=8,eat=30)
 late=lambda k:LATE.get(k,LATE.get(k.split('_')[0],8))
 def attack(y): e=np.sqrt(np.maximum(mean(y*y,220),0)); return int(np.argmax(e>.5*e.max()))
 def prompt(k,y):
@@ -78,8 +78,21 @@ for k,(files,L,lp,more) in S.items():
         takes[k].append(soft(x,L,lp,**more))
 sw=read(F('swim.wav')); m=0      # one stroke under water, in three shapes
 for k,(a,n) in enumerate([(0,.85),(.5,.8),(1.0,.85)]): takes.setdefault('swim',[]).append(soft(sw[int(a*R):],n,2200,rise=.14,keep=True))
-for k,lp in dict(drink=3200,hurt=3200,die=2600,bow=3600,sneeze=3600,boom=2200).items():      # of the old ones, without what was sharp
+for k,lp in dict(drink=3200,hurt=3200,die=2600,bow=3600,sneeze=3600).items():      # of the old ones, without what was sharp
     for at,n in get(k): takes.setdefault(k,[]).append(soft(old[int(at*R):int((at+n)*R)],n,lp,rise=.012))
+# An explosion in layers, as it reaches the ear: the crack with the flash, the blow of deep air right behind it, a roar
+# that dies away among the hills, and what was thrown up coming down again.
+def band(x,lo,hi): return sosfilt(butter(2,[lo,hi],'band',fs=R,output='sos'),x)
+def part(x,at,n,fall): i=int(at*R); y=x[i:i+int(n*R)].copy(); y=np.pad(y,(0,int(n*R)-len(y))); y*=np.exp(-np.arange(len(y))/R/fall); return y/np.sqrt((y[:int(.12*R)]**2).mean()+1e-12)
+def peak(x): e=mean(x*x,int(.02*R)); return max(0,int(np.argmax(e))/R-.004)
+def lay(y,x,at,gain): i=int(at*R); n=min(len(x),len(y)-i); y[i:i+n]+=gain*x[:n]
+crack=read(F('explosion.ogg')); stone=['bfh1_rock_breaking_01.ogg','bfh1_rock_hit_01.ogg','qubodupImpactStone.ogg']; fall_=['bfh1_rock_falling_01.ogg','stones_02.ogg','bfh1_rock_falling_02.ogg']
+for k,n in enumerate((5,3,4)):
+    y=np.zeros(int(2.9*R)); low=read('x/ai/boom_%d.wav'%n); far=read('x/ai/thunder_3.wav'); s=read(F(stone[k])); d=read(F(fall_[k]))
+    lay(y,part(crack,peak(crack),.5,.12),0,.62); lay(y,part(s,max(0,onset(s,.2)/R),.3,.05),0,.34)
+    lay(y,part(band(low,32,170),peak(low),2.6,.55),.018,1.0); lay(y,part(band(far,90,1500),peak(far),2.8,.75),.03,.42)
+    for at,g in ((.55,.10),(.95,.06)): lay(y,part(d,max(0,onset(d,.1)/R),.8,.3),at+.07*k,g)
+    n=int(.0015*R); y[:n]*=np.linspace(0,1,n); e=int(.9*R); y[-e:]*=np.cos(np.linspace(0,np.pi/2,e))**2; y*=.17/np.sqrt(mean(y*y,int(.05*R)).max()); takes.setdefault('boom',[]).append(.62*np.tanh(y/.62))
 for k in takes:
     takes[k]=[prompt(k,y) for y in takes[k]]
     for y in takes[k]: assert attack(y)*1000/R<=late(k),(k,attack(y)*1000/R)
