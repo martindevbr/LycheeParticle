@@ -51,4 +51,6 @@ O site abre em `http://localhost:8080`. Para testar: `lychee test tests/fuzz_tes
 
 ## Licença
 
+Efeitos e ambientes sonoros gerados com [EzAudio](https://github.com/haidog-yaqub/EzAudio) (MIT).
+
 [MIT](LICENSE)

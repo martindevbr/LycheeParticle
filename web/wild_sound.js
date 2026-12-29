@@ -4,14 +4,14 @@ import { store, clamp } from "./state.js";
 import { load, take, atmosphere, bedOf } from "./samples.js";
 
 let ctx = null, out = null, effects = null, air = null, music = null, hall = null, noise = null, beds = {}, next = 0, chord = 0, quietUntil = 0;
-export const volume = Object.assign({ effects: 0.7, music: 0.5 }, store.get("volume", {}));
-export function setVolume(k, v) { volume[k] = v; store.set("volume", volume); if (ctx) { effects.gain.setTargetAtTime(v0("effects"), ctx.currentTime, 0.05); air.gain.setTargetAtTime(v0("effects") * 0.8, ctx.currentTime, 0.05); music.gain.setTargetAtTime(v0("music"), ctx.currentTime, 0.05); } }
-const v0 = k => volume[k] ** 1.6 * (k === "music" ? 0.5 : 0.85);
+export const volume = Object.assign({ all: 1, effects: 0.7, air: 0.7, music: 0.5 }, store.get("volume", {}));
+export function setVolume(k, v) { volume[k] = v; store.set("volume", volume); if (ctx) { effects.gain.setTargetAtTime(v0("effects"), ctx.currentTime, 0.05); air.gain.setTargetAtTime(v0("air") * 0.8, ctx.currentTime, 0.05); music.gain.setTargetAtTime(v0("music"), ctx.currentTime, 0.05); } }
+const v0 = k => (volume.all * volume[k]) ** 1.6 * (k === "music" ? 0.5 : 0.85);
 
 // A browser gives sound only after a touch or a key.
 export function wake() {
   if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; } const A = window.AudioContext; if (!A) return; ctx = new A({ latencyHint: "interactive" }); const g = v => { const n = ctx.createGain(); n.gain.value = v; return n; };
-  out = ctx.createDynamicsCompressor(); out.threshold.value = -20; out.ratio.value = 9; out.attack.value = 0.003; out.release.value = 0.2; const end = g(0.75); out.connect(end); end.connect(ctx.destination); effects = g(v0("effects")); air = g(v0("effects") * 0.8); music = g(v0("music")); for (const n of [effects, air, music]) n.connect(out);
+  out = ctx.createDynamicsCompressor(); out.threshold.value = -20; out.ratio.value = 9; out.attack.value = 0.003; out.release.value = 0.2; const end = g(0.75); out.connect(end); end.connect(ctx.destination); effects = g(v0("effects")); air = g(v0("air") * 0.8); music = g(v0("music")); for (const n of [effects, air, music]) n.connect(out);
   const len = ctx.sampleRate * 2; noise = ctx.createBuffer(1, len, ctx.sampleRate); const d = noise.getChannelData(0); for (let k = 0; k < len; k++) d[k] = Math.random() * 2 - 1;
   const r = ctx.sampleRate * 2.6 | 0, tail = ctx.createBuffer(2, r, ctx.sampleRate); for (let c = 0; c < 2; c++) { const q = tail.getChannelData(c); let low = 0; for (let k = 0; k < r; k++) { low += (Math.random() * 2 - 1 - low) * 0.35; q[k] = low * (1 - k / r) ** 2.8; } } hall = ctx.createConvolver(); hall.buffer = tail; const back = g(0.6); hall.connect(back); back.connect(out);
   // the beds: wind, cave, water, crickets, fire of the deep
@@ -30,48 +30,11 @@ function route(v, pan, far, to) { const p = ctx.createStereoPanner(); p.pan.valu
 
 // What a thing is made of: how it sounds under feet and tools.
 export function voiceOf(key = "", group = "") { return /neve|gelo/.test(key) ? "snow" : /areia|cascalho|cinza|sal/.test(key) ? "sand" : /madeira|tronco|carvao|bancada|porta|bau|cama|placa/.test(key) ? "wood" : /terra|lama|argila|turfa|humus|solo|grama|folha/.test(key) ? "earth" : /vidro|cristal|diamante|quartzo/.test(key) ? "glass" : /metais/.test(group) || /ferro|aco|bronze/.test(key) ? "metal" : "stone"; }
-const MATTER = {
-  water: (t, a, p, f) => hiss(t, 0.16, 1300, 500, 0.3 * a, { q: 0.6, pan: p, far: f, soft: 0.02 }),
-  earth: (t, a, p, f) => { hiss(t, 0.09, 420, 160, 0.5 * a, { type: "lowpass", pan: p, far: f }); tone(t, 0.07, vary(95), 55, 0.35 * a, { pan: p }); }, sand: (t, a, p, f) => hiss(t, 0.13, 2600, 1100, 0.26 * a, { q: 0.6, pan: p, far: f, soft: 0.02 }), snow: (t, a, p, f) => { hiss(t, 0.14, 1500, 700, 0.3 * a, { q: 1.4, pan: p, far: f, soft: 0.03 }); hiss(t + 0.05, 0.05, 3400, 2500, 0.12 * a, { pan: p }); },
-  wood: (t, a, p, f) => { tone(t, 0.09, vary(210), 130, 0.45 * a, { type: "triangle", pan: p, far: f }); hiss(t, 0.04, 1300, 600, 0.3 * a, { pan: p }); }, stone: (t, a, p, f) => { hiss(t, 0.05, 2300, 1200, 0.42 * a, { q: 1.6, pan: p, far: f }); tone(t, 0.05, vary(330), 190, 0.22 * a, { type: "triangle", pan: p, far: f }); },
-  metal: (t, a, p, f) => { for (const [k, l] of [[1, 0.2], [2.76, 0.12], [5.4, 0.06]]) tone(t, 0.32 / k + 0.06, vary(620, 0.03) * k, 610 * k, l * a, { pan: p, far: f }); hiss(t, 0.02, 4200, 3000, 0.25 * a, { pan: p }); }, glass: (t, a, p, f) => { for (const k of [1, 1.5, 2.67]) tone(t, 0.22, vary(1500, 0.05) * k, 1490 * k, 0.09 * a, { pan: p, far: f }); hiss(t, 0.03, 5200, 4200, 0.18 * a, { pan: p }); },
-};
 const recent = {};
-// key of info.wild.sounds; where: { pan, far 0..1 echo, matter } of the place
+// key of info.wild.sounds; where: { pan, far 0..1 echo, matter } of the place. Only recorded takes: what has none is silent.
 export function play(key, { pan = 0, far = 0, matter = "stone" } = {}) {
-  if (!ctx || ctx.state !== "running" || volume.effects <= 0) return; const t = ctx.currentTime + 0.005, m = MATTER[matter] || MATTER.stone; if (t - (recent[key] || 0) < (key === "step" ? 0.13 : key === "foe" ? 0.6 : key === "splash" ? 0.35 : 0.045)) return; recent[key] = t; const o = { pan, far }; if (take(ctx, key, matter, v => route(v, pan, far))) return;
-  switch (key) {
-    case "step": m(t, vary(0.24, 0.3), pan, far); break;
-    case "dig": m(t, vary(0.75, 0.2), pan, far); break;
-    case "break": m(t, 1, pan, far); m(t + 0.05, 0.6, pan, far); hiss(t, 0.2, 900, 260, 0.35, { ...o, type: "lowpass" }); break;
-    case "fell": hiss(t, 0.5, 260, 60, 0.9, { ...o, type: "lowpass" }); for (let k = 0; k < 5; k++) MATTER.wood(t + k * 0.06, 1 - k * 0.15, pan, far); hiss(t + 0.05, 0.9, 3200, 1400, 0.22, { ...o, soft: 0.1 }); break;
-    case "creak": for (let k = 0, d = 0; k < 5; k++) { d += 0.05 + Math.random() * 0.07; tone(t + d, 0.09, vary(190, 0.25), 120 + Math.random() * 60, 0.13, { ...o, type: "sawtooth", soft: 0.02 }); } hiss(t, 0.35, 700, 480, 0.1, { ...o, q: 6, soft: 0.08 }); break;
-    case "snap": hiss(t, 0.07, 3000, 900, 0.8, o); for (let k = 0; k < 4; k++) MATTER.wood(t + k * 0.045, 1 - k * 0.18, pan, far); hiss(t + 0.05, 0.5, 1800, 500, 0.24, { ...o, soft: 0.04 }); break;
-    case "place": m(t, 0.8, pan, far); tone(t, 0.07, 150, 90, 0.35, o); break;
-    case "hit": hiss(t, 0.09, 900, 220, 0.6, { ...o, type: "lowpass" }); tone(t, 0.1, vary(150), 60, 0.5, o); break;
-    case "swing": hiss(t, 0.17, 700, 2200, 0.16, { ...o, q: 1.1, soft: 0.06 }); break;
-    case "bow": tone(t, 0.16, 330, 120, 0.3, { ...o, type: "triangle" }); hiss(t + 0.02, 0.2, 2600, 900, 0.16, o); break;
-    case "boom": hiss(t, 1.1, 900, 50, 0.95, { ...o, type: "lowpass", far: 0.6 }); tone(t, 0.7, 95, 26, 0.95, o); break;
-    case "open": tone(t, 0.2, 140, 230, 0.2, { ...o, type: "sawtooth", soft: 0.05 }); MATTER.wood(t + 0.17, 0.7, pan, far); [784, 1047, 1319].forEach((f, k) => tone(t + 0.16 + k * 0.07, 0.5, f, f, 0.06, { ...o, far: 0.5 })); break;
-    case "close": MATTER.wood(t, 0.9, pan, far); tone(t, 0.1, 110, 65, 0.4, o); break;
-    case "door": MATTER.wood(t, 0.7, pan, far); break;
-    case "foe_hit": hiss(t, 0.08, 800, 200, 0.5, { ...o, type: "lowpass" }); break;
-    case "swim": hiss(t, 0.35, 900, 400, 0.12, { ...o, q: 0.6, soft: 0.1 }); break;
-    case "pick": tone(t, 0.09, vary(720, 0.06), 1180, 0.13, o); break;
-    case "eat": for (let k = 0; k < 3; k++) hiss(t + k * 0.11, 0.06, 1500, 600, 0.34, o); break;
-    case "drink": for (let k = 0; k < 3; k++) tone(t + k * 0.12, 0.09, 260 + k * 40, 430 + k * 60, 0.22, o); break;
-    case "hurt": tone(t, 0.2, vary(230), 120, 0.34, { ...o, type: "triangle" }); hiss(t, 0.1, 700, 250, 0.42, { ...o, type: "lowpass" }); break;
-    case "die": [330, 262, 220, 165].forEach((f, k) => tone(t + k * 0.24, 0.9, f, f * 0.98, 0.17, { type: "triangle", far: 0.7 })); break;
-    case "jump": hiss(t, 0.1, 500, 1100, 0.11, { ...o, soft: 0.03 }); break;
-    case "land": m(t, 0.65, pan, far); tone(t, 0.09, 110, 50, 0.4, o); break;
-    case "splash": hiss(t, 0.5, 1700, 500, 0.36, { ...o, q: 0.5, soft: 0.02 }); for (let k = 0; k < 4; k++) tone(t + 0.1 + Math.random() * 0.3, 0.07, 500 + Math.random() * 500, 900 + Math.random() * 500, 0.06, o); break;
-    case "foe": tone(t, 0.34, vary(140, 0.2), 78, 0.24, { ...o, type: "sawtooth", soft: 0.05 }); hiss(t, 0.3, 500, 300, 0.14, { ...o, soft: 0.06 }); break;
-    case "foe_die": tone(t, 0.36, 240, 50, 0.3, { ...o, type: "triangle" }); hiss(t, 0.3, 1100, 200, 0.4, { ...o, type: "lowpass" }); break;
-    case "craft": MATTER.wood(t, 0.8, 0, far); MATTER.metal(t + 0.11, 0.55, 0, far); MATTER.wood(t + 0.24, 0.7, 0, far); break;
-    case "level": [523, 659, 784, 1047].forEach((f, k) => tone(t + k * 0.09, 0.7, f, f, 0.11, { type: "triangle", far: 0.6 })); break;
-    case "thunder": hiss(t, 0.12, 5200, 900, 0.7, { far: 0.8 }); hiss(t + 0.06, 2.2, 420, 45, 0.85, { type: "lowpass", far: 0.8 }); break;
-    case "click": tone(t, 0.035, 880, 700, 0.07); break;
-  }
+  if (!ctx || ctx.state !== "running" || volume.effects <= 0) return; const t = ctx.currentTime + 0.005; if (t - (recent[key] || 0) < (key === "step" ? 0.13 : key === "foe" ? 0.6 : key === "splash" ? 0.35 : 0.045)) return; recent[key] = t;
+  if (key === "level") [523, 659, 784].forEach((f, k) => bell(t + k * 0.11, f, 0.05)); else take(ctx, key, matter, v => route(v, pan, far));
 }
 
 // Every picture or so: how much of each bed the place has. layer 0 sky .. 5 fire.

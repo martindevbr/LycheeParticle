@@ -3,9 +3,9 @@
 import { TAKES, LOOPS } from "./samples_table.js";
 
 let tape = null, asked = false; const cuts = {}, before = {};
-const AS = { step: { metal: "stone", glass: "stone" }, dig: { water: "earth" }, break: { sand: "earth", snow: "earth", metal: "stone" }, place: { sand: "earth", snow: "earth", metal: "stone", glass: "stone" } };
+const AS = { step: { metal: "stone", glass: "stone" }, dig: { water: "earth", sand: "earth" }, break: { sand: "earth", snow: "earth", metal: "stone" }, place: { sand: "earth", snow: "earth", metal: "stone", glass: "stone" } };
 // level, how much the pitch varies
-const HOW = { step: [0.34, 0.08], dig: [0.8, 0.07], break: [0.95, 0.06], place: [0.75, 0.06], fell: [1.25, 0.05], creak: [0.6, 0.12], snap: [1.15, 0.06], swing: [0.4, 0.1], hit: [0.85, 0.1], bow: [0.6, 0.05], boom: [1.6, 0.06], open: [0.7, 0.05], close: [0.75, 0.05], eat: [0.6, 0.06], drink: [0.6, 0.05], hurt: [0.75, 0.05], land: [0.7, 0.08], splash: [0.85, 0.08], jump: [0.3, 0.1], pick: [0.5, 0.08], die: [0.9, 0.03], swim: [0.4, 0.1], door: [0.7, 0.05], foe_hit: [0.8, 0.1], foe: [0.6, 0.12], foe_die: [0.85, 0.09], thunder: [1.5, 0.08], craft: [0.7, 0.05] };
+const HOW = { step: [0.34, 0.08], dig: [0.8, 0.07], break: [0.95, 0.06], place: [0.75, 0.06], fell: [1.25, 0.05], creak: [0.6, 0.12], snap: [1.15, 0.06], swing: [0.4, 0.1], hit: [0.85, 0.1], bow: [0.6, 0.05], boom: [1.6, 0.06], open: [0.7, 0.05], close: [0.75, 0.05], eat: [0.6, 0.06], drink: [0.6, 0.05], hurt: [0.75, 0.05], land: [0.7, 0.08], splash: [0.85, 0.08], jump: [0.3, 0.1], pick: [0.5, 0.08], die: [0.9, 0.03], swim: [0.4, 0.1], door_open: [0.7, 0.05], door_shut: [0.75, 0.05], sneeze: [0.7, 0.08], foe_hit: [0.8, 0.1], foe: [0.6, 0.12], foe_die: [0.85, 0.09], thunder: [1.5, 0.08], craft: [0.7, 0.05] };
 
 // An mp3 starts a little late, not the same in every browser: the start of each take is looked for near its place.
 export async function load(ctx) {
@@ -14,7 +14,7 @@ export async function load(ctx) {
     const r = await fetch("sounds.mp3"); if (!r.ok) return; const b = await ctx.decodeAudioData(await r.arrayBuffer()), d = b.getChannelData(0), R = b.sampleRate;
     for (const [k, list] of Object.entries(TAKES)) cuts[k] = list.map(([at, len]) => { const from = Math.max(0, (at - 0.03) * R | 0), to = Math.min(d.length, (at + 0.11) * R | 0); let i = from; while (i < to && Math.abs(d[i]) < 0.012) i++; const start = i < to ? Math.max(from, i - R * 0.002 | 0) / R : at; return [start, len]; });
     tape = b;
-  } catch { /* the voices made in code stay */ }
+  } catch { /* without the file there is silence */ }
 }
 
 // The atmospheres: loops without a seam, each a bed of its own whose loudness follows the place. Two takes of unlike
@@ -32,7 +32,7 @@ export async function atmosphere(ctx, to) {
 }
 export const bedOf = k => beds[k];
 
-// Plays a take of key into the node that to(gain) wires up. False when there is none: then the voice made in code is used.
+// Plays a take of key into the node that to(gain) wires up. False when there is none.
 export function take(ctx, key, matter, to) {
   if (!tape || !HOW[key]) return false; const name = AS[key] ? `${key}_${AS[key][matter] || matter}` : key, list = cuts[name]; if (!list?.length) return false;
   let n = Math.random() * list.length | 0; if (list.length > 1 && n === before[name]) n = (n + 1) % list.length; before[name] = n;
