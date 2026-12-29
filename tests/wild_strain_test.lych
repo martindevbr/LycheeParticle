@@ -413,3 +413,36 @@ test "on the bed of the sea its breath runs out, standing, walking or crouched a
 		assert w.air < 40.0
 	}
 }
+
+test "running is faster, takes breath and food, and ends when there is no breath left" {
+	way := make([]float, 0)
+	ate := make([]float, 0)
+	for how in 0..2 {
+		s := _place()
+		w := s.wild
+		for y in 60..64 { for x in 2..254 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+		w.x = 20.0
+		w.y = 60.0
+		_run(s, 30)
+		x := w.x
+		food := w.food
+		w.keys = K_RIGHT + K_RUN * how
+		_run(s, 180)
+		append(way, w.x - x)
+		append(ate, food - w.food)
+		if how == 1 {
+			assert w.runs && w.air < 80.0 && w.air > 50.0
+			for k in 0..400 { w.keys = [K_RIGHT, K_LEFT][k / 40 % 2] + K_RUN
+				_run(s, 1) }
+			assert w.spent && !w.runs
+			hp := w.hp
+			w.keys = 0
+			_run(s, 60)
+			assert w.air > 5.0 && w.air < 45.0 && w.hp >= hp - 0.5
+			_run(s, 400)
+			assert w.air > 99.0
+		}
+	}
+	println("walked ${way[0]}, ran ${way[1]}; ate ${ate[0]} and ${ate[1]}")
+	assert way[1] > way[0] * 1.35 && ate[1] > ate[0] * 1.6
+}

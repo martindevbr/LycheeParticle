@@ -24,6 +24,7 @@ fn sense_me(s World) {
 	if w.fire > 0 { w.heat = 1.6 }
 	now := 0.0
 	if abs(w.vx) > 0.40 { now = 0.7 }
+	if w.runs { now = 1.0 }
 	if w.swing > 0.5 || w.hurt > 40 || abs(w.vy) > 1.0 { now = 1.0 }
 	w.stir = max(now, w.stir - 0.02)
 }

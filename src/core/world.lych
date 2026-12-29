@@ -627,6 +627,9 @@ struct Wild {
 	dir int
 	ground bool
 	low bool         // it crouches
+	runs bool        // it runs with all its strength
+	spent bool       // it has run itself out of breath: no more running until some of it is back
+	puff int         // ticks it still pants, breath comes back slowly
 	pin float        // what is left of the load that holds it to the ground, 1 to 0; 0: free
 	pin_load float   // how heavy that is, 1 to 3
 	heave float      // 1 at each push against it, down to 0

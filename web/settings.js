@@ -9,8 +9,8 @@ export function apply() { const f = settings.bright === 1 ? "" : `brightness(${s
 
 // ---- keys ----
 
-const FIRST = { left: "a", right: "d", up: "w", down: "s", jump: " ", other: "f", bag: "e", map: "m", swap: "r", arrow: "g", leave: "q" };
-export const DOES = [["left", "Andar para a esquerda"], ["right", "Andar para a direita"], ["jump", "Pular"], ["down", "Abaixar, descer"], ["up", "Subir na escada ou corda"], ["other", "Abrir, retirar"], ["bag", "Mochila"], ["map", "Mapa"], ["swap", "Tocha na outra mão"], ["arrow", "Trocar de flecha"], ["leave", "Largar"]];
+const FIRST = { left: "a", right: "d", up: "w", down: "s", jump: " ", other: "f", bag: "e", map: "m", swap: "r", arrow: "g", leave: "q", run: "shift" };
+export const DOES = [["left", "Andar para a esquerda"], ["right", "Andar para a direita"], ["run", "Correr"], ["jump", "Pular"], ["down", "Abaixar, descer"], ["up", "Subir na escada ou corda"], ["other", "Abrir, retirar"], ["bag", "Mochila"], ["map", "Mapa"], ["swap", "Tocha na outra mão"], ["arrow", "Trocar de flecha"], ["leave", "Largar"]];
 export const binds = Object.assign({ ...FIRST }, store.get("keys", {}));
 const FIXED = [["Botão esquerdo", "Usar, quebrar, colocar"], ["Botão direito", "Abrir, retirar"], ["Ctrl", "Ver onde vai ficar"], ["1 a 0, roda", "Escolher na barra"], ["Ctrl + roda", "Aproximar"]];
 const NAMES = { " ": "Espaço", arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓", shift: "Shift", tab: "Tab", enter: "Enter", backspace: "Apagar", capslock: "Caps" }, nameOf = k => NAMES[k] || k.toUpperCase();

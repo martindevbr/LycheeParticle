@@ -26,6 +26,7 @@ const K_DOWN = 8
 const K_JUMP = 16
 const K_USE = 32
 const K_OTHER = 64
+const K_RUN = 128
 
 const DAY_LONG = 6.0         // a day of this mode lasts so many usual ones: twelve minutes
 const RUN = 0.58            // some 5.5 metres in a second
@@ -119,6 +120,20 @@ fn wild_step(s World) {
 
 // ---- moving ----
 
+// Running takes breath, some eight seconds of it, and food. Who has none left must catch some first.
+fn _runs(s World, side float) bool {
+	w := s.wild
+	if w.air <= 0.5 { w.spent = true }
+	if w.air > 30.0 { w.spent = false }
+	w.runs = w.keys & K_RUN != 0 && side != 0.0 && !w.low && w.pose < 4 && !w.spent && w.food > 0.0 && w.sick == 0
+	if w.runs && w.ground && abs(w.vx) > 0.2 {
+		w.air = max(0.0, w.air - 0.2)
+		w.food = max(0.0, w.food - 2.0 * HUNGER)
+		w.puff = 420
+	} else if w.puff > 0 { w.puff -= 1 }
+	return w.runs
+}
+
 fn _move(s World, press int) {
 	w := s.wild
 	side := 0.0
@@ -130,6 +145,7 @@ fn _move(s World, press int) {
 	if w.food <= 0.0 { fast *= 0.7 }
 	if w.sick > 0 { fast *= 0.8 }
 	fast *= 1.0 - 0.08 * w.soak      // wet clothes are heavy
+	if _runs(s, side) { fast *= 1.5 }
 	if side != 0.0 { w.dir = int(side) }
 	if w.keys & K_USE != 0 && abs(w.ax - w.x) > 2.0 { w.dir = 1 - 2 * int(w.ax < w.x) }
 	// It swims when the water stands at its chest; what is lower it wades through, the deeper the slower.
@@ -221,7 +237,9 @@ fn _move(s World, press int) {
 		else if abs(b.vx) > 0.12 {
 			pose = 1
 			w.step += abs(b.vx)
-			if w.step > 9.0 { w.step = 0.0
+			long := 9.0
+			if w.runs { long = 12.0 }
+			if w.step > long { w.step = 0.0
 				sound_foot(s, "step") }
 		}
 	}
@@ -489,7 +507,8 @@ fn _senses(s World) {
 		w.air = max(0.0, w.air - 0.55)
 		if w.air <= 0.0 && s.tick % 32 == 0 { w.hp -= 6.0
 			show_hit(s, w.x, w.y - 11.0, 6.0, 1) }
-	} else { w.air = min(100.0, w.air + 3.0) }
+	} else if w.puff == 0 { w.air = min(100.0, w.air + 3.0) }
+	else if !w.runs { w.air = min(100.0, w.air + 0.35) }
 	if s.rad[c] > 0.4 && !helped(s, "shield") { w.hp -= min(0.5, s.rad[c] * 0.02) }
 }
 
