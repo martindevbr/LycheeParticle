@@ -20,7 +20,7 @@ function slime(g, w, h, c, q) {
 }
 const DEAD = { skin: "#7f9a66", hair: "#2c2a24", cut: 1, clothes: ["#5a5548", "#3e4148", "#6d3a34"] };
 function zombie(g, w, h, c, q) {
-  const p = q.d; p.hand = [2.75, 0.15 + sin(q.t * 2.1) * 0.28]; p.off = [2.45, -0.15 + sin(q.t * 1.7 + 1) * 0.3]; p.lean = 0.13 + sin(q.t * 1.3) * 0.05; p.blinkAt = p.t + 5; g.save(); g.scale(h / 11.2, h / 11.2); figure(g, p, { ...DEAD, skin: css(blend(c, [150, 176, 120], 0.3)) }); g.restore();
+  const p = q.d; p.hand = [2.75, 0.15 + sin(q.t * 2.1) * 0.28]; p.off = [2.45, -0.15 + sin(q.t * 1.7 + 1) * 0.3]; p.lean = 0.13 + sin(q.t * 1.3) * 0.05; p.blinkAt = p.t + 5; g.save(); g.scale(h / 11.2, h / 11.2); figure(g, p, { ...DEAD, skin: blend(c, [150, 176, 120], 0.6) }); g.restore();
   g.save(); g.translate(p.lean * 5 + 0.5, -10.35); g.fillStyle = "#ffe9a0"; oval(g, 0.55, 0, 0.14, 0.14); g.fill(); g.restore();
 }
 function skeleton(g, w, h, c, q) {
