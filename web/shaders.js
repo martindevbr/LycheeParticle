@@ -45,8 +45,9 @@ uniform int uGo;      // always 1: a loop whose end the compiler does not know s
 out vec4 color;      // light, which may be brighter than white; alpha: how much of it the place gives itself
 
 // By the bits of the number: it stays without a pattern however far from the start the cell lies.
-float hash(vec2 p) { uvec2 q = floatBitsToUint(p) * uvec2(1597334677u, 3812015801u); uint n = q.x ^ q.y; n = (n ^ n >> 16) * 2654435769u; n = (n ^ n >> 15) * 2246822519u; return float(n >> 8) / 16777216.0; }
-vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 17.3)); }
+uint bits(vec2 p) { uvec2 q = floatBitsToUint(p); uint n = q.x * 1597334677u ^ (q.y * 3812015801u + 2654435769u); n = (n ^ n >> 15) * 2246822519u; return n ^ n >> 13; }
+float hash(vec2 p) { return float(bits(p) >> 8) / 16777216.0; }
+vec2 hash2(vec2 p) { uint n = bits(p); return vec2(n & 65535u, n >> 16) / 65536.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); return textureLod(uNoise, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / 256.0, 0.0).r; }
 float noise1(float x, float s) { float i = floor(x), f = fract(x); return mix(hash(vec2(i, s)), hash(vec2(i + 1.0, s)), f * f * (3.0 - 2.0 * f)); }
 float fbm(vec2 p) { return noise(p) * 0.52 + noise(p * 2.03 + 17.1) * 0.27 + noise(p * 4.1 + 5.3) * 0.14 + noise(p * 8.3) * 0.07; }
