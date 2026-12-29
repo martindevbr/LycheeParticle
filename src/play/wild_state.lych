@@ -6,6 +6,7 @@ import "craft.lych"
 import "self.lych"
 import "hand.lych"
 import "realm.lych"
+import "realm_land.lych"
 import "goals.lych"
 
 // Two decimals are enough for a picture.
@@ -78,6 +79,12 @@ fn wild_line(s World) str {
 	for k in 0..len(w.hits) / 4 { append(hits, "[${_r(w.hits[k * 4])},${_r(w.hits[k * 4 + 1])},${_r(w.hits[k * 4 + 2])},${int(w.hits[k * 4 + 3])}]") }
 	sounds := make([]str, 0)
 	for q in w.sounds { append(sounds, "[${json_encode(q)},${_r(w.x)},${_r(w.y)}]") }
+	land := "null"
+	if s.realm.on && (len(w.slid) != 2 || w.slid[0] != 0 || w.slid[1] != 0) {      // the first picture, or a slide
+		at := make([]str, 0)
+		for k in 0..s.w / 8 + 1 { append(at, "${ground_at(s.realm.desk, s.realm.ox + k * 8) - s.realm.oy}") }
+		land = "[${join(at, ",")}]"
+	}
 	home := "null"
 	if has(w.did, "bed") { home = "[${w.home_x},${w.home_y}]" }
 	goal := "null"
@@ -86,7 +93,7 @@ fn wild_line(s World) str {
 	y := int(w.y) + s.realm.oy
 	biome := ""
 	if s.realm.on { biome = realm_biome(s, int(w.x) + s.realm.ox) }
-	append(out, ",\"hits\":[${join(hits, ",")}],\"sounds\":[${join(sounds, ",")}],\"day\":${w.day + 1},\"biome\":${json_encode(biome)},\"layer\":${realm_layer(y)},\"depth\":${y / TILE},\"goal\":${goal},\"home\":${home}}")
+	append(out, ",\"hits\":[${join(hits, ",")}],\"sounds\":[${join(sounds, ",")}],\"day\":${w.day + 1},\"biome\":${json_encode(biome)},\"layer\":${realm_layer(y)},\"depth\":${y / TILE},\"goal\":${goal},\"home\":${home},\"land\":${land}}")
 	return join(out, "")
 }
 

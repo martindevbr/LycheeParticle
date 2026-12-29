@@ -31,8 +31,11 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change what a stream carries away | `_scour`, `_carries` in `src/phys/move.lych` |
 | change how water levels, leaks through plants | `_calm`, `_vessels`, `through_plants` in `src/phys/move.lych`; ground water in `weather.lych` |
 | change clouds: their water, wind, shadow and rain | `src/phys/sky.lych`, what reacts inside them `src/phys/brew.lych`; drawn by `heaps()` in `web/shaders.js` |
-| change the mode "Metamorfose": what the spirit of light can do, seeds, shades, how the world answers | `src/play/hero.lych` (rules), `web/play.js` (keys, picture, signs); tested by `tests/hero_test.lych` |
-| change the first screen, its modes and the settings, or the safari and its album | `web/menu.js`, `web/safari.js`, looks in `web/modes.css` |
+| change the mode "Sobreviver" (contract: `docs/WILD.md`): how the person moves, lives and dies, events | `src/play/person.lych`; what is solid and how a body moves `self.lych`; mining, building, weapons `hand.lych`; bag, recipes, chests `craft.lych`; foes `foes.lych`; goals `goals.lych`; tested by `tests/wild_*_test.lych` |
+| add an item, recipe, foe or what chests hold | one line in `src/data/items.lych`, `recipes.lych`, `foes.lych`, `loot.lych` |
+| change the endless land: biomes, caves, buildings, secret places, keeping | `src/play/realm*.lych`, `src/data/biomes.lych`; tested by `tests/realm_test.lych` |
+| change how that mode looks and is played on the page | `web/wild.js` (keys, order), `web/wild_*.js`, `web/wild.css` |
+| change the first screen, its modes and the settings | `web/menu.js`, looks in `web/modes.css` |
 | change how trees branch, thicken, prune or heal | `src/life/frame.lych` (the skeleton of nodes); all other plants grow by tips in `src/life/grow.lych` |
 | change what falls when it loses its hold | `src/phys/fall.lych` finds it; `src/phys/slab.lych` moves it as a rigid body (weight, turning, friction, bounce, craters, breaking); trees in `src/life/topple.lych` |
 | change how plants give under a weight | `src/life/press.lych`; leaves that part: `_part` in `src/phys/slab.lych`; branches: `limb_bears` in `src/phys/blast.lych`; on the page `weighed` in `web/plants.js` |
