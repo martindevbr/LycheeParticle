@@ -180,6 +180,9 @@ test "a new world has a person on its feet who can be kept and comes back" {
 	assert s.wild.on && s.wild.hp > 99.0 && _count(s, "tocha") == 5
 	assert !blocked(s, s.wild.x, s.wild.y, MY_HALF, MY_HIGH)
 	assert find(wild_save(s), "tocha") > 0
+	assert find(wild_line(s), "\"land\":[") > 0      // the first picture has the line of the ground
+	wild_told(s)
+	assert find(wild_line(s), "\"land\":null") > 0
 }
 
 test "all that has a recipe can be reached from what the ground and its beings give" {
