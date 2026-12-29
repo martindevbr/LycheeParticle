@@ -57,10 +57,13 @@ struct Patch {
 	critters []Critter
 	things []Fixture
 	nests []float    // species kind x y stock id deep of each
+	back []int       // the wall behind each tile, and as the generator makes it
+	back0 []int
 	seen bool        // it was in the window before
 }
 
 struct Fixture {
+	passed bool       // a door that opened by itself shuts again behind the person
 	id int
 	kind str         // key of an item
 	x int            // absolute cell of the lower left corner
@@ -133,4 +136,6 @@ struct Desk {
 	fold int                  // turn of the slow looks
 	buzz int                  // last tick with a current somewhere
 	slides int
+	flood int                 // water in the window that is not at home there
+	flood_sum int
 }

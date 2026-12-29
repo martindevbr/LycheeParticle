@@ -18,6 +18,7 @@ import "realm_store.lych"
 import "craft.lych"
 import "wild_move.lych"
 
+const POOL = 500            // cells of water that may lie about without the ground drinking them
 const WIN_W = 768
 const WIN_H = 448
 const REG_W = 12            // regions in the window
@@ -132,6 +133,7 @@ fn _blit(s World, d Desk, p Patch) {
 			k += 1
 		}
 	}
+	for b in 0..SIDE / 4 { for a in 0..SIDE / 4 { s.realm.back[(y0 / 4 + b) * s.cw + x0 / 4 + a] = p.back[b * SIDE / 4 + a] } }
 	for by in y0 / 16..y0 / 16 + 4 { for bx in x0 / 16..x0 / 16 + 4 {
 		b := by * s.bw + bx
 		s.awake[b] = 0
@@ -165,6 +167,7 @@ fn _unblit(s World, p Patch) {
 			k += 1
 		}
 	}
+	for b in 0..SIDE / 4 { for a in 0..SIDE / 4 { p.back[b * SIDE / 4 + a] = s.realm.back[(y0 / 4 + b) * s.cw + x0 / 4 + a] } }
 	p.seen = true
 }
 
@@ -209,6 +212,7 @@ fn _open_wall(s World, d Desk) {
 fn _fill(s World) {
 	d := s.realm.desk
 	d.base = make([]int, s.n)
+	s.realm.back = make([]int, s.cn)
 	d.here = make(map[str]Patch)
 	d.slot_of = make(map[int]Sprout)
 	d.queue = make([]Sprout, 0)
@@ -412,6 +416,7 @@ fn _slide(s World, mx int, my int) {
 	_rolli(s.calm, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rolli(s.breeze, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rolli(s.quiet, s.bw, s.ch, dx / 16, dy / 4, 0)
+	_rolli(s.realm.back, s.cw, s.ch, dx / 4, dy / 4, 0)
 	for k in 0..len(flying) / 4 {
 		i := flying[k * 4]
 		s.mv[i] = flying[k * 4 + 1]
@@ -653,8 +658,23 @@ fn realm_step(s World, x float, y float) {
 	if len(d.queue) > 0 { _plant_some(s, d, 1200) }
 	_still_rim(s)
 	_fold(s, d)
+	_drink(s, d)
 	if s.tick % 15 == 0 { _find(s, x, y) }
 	if s.tick % 60 == 0 { _weather_here(s, d, int(x) + s.realm.ox) }
+}
+
+// Rain that lies on the land goes into the ground, the sooner the more there is, so that no shower drowns the woods. Lakes
+// and caves keep their water, and so does a small pool that somebody made. One look at the whole window takes four seconds.
+fn _drink(s World, d Desk) {
+	part := s.tick % 240
+	if part == 0 { d.flood = d.flood_sum
+		d.flood_sum = 0 }
+	go := clampf(float(d.flood - POOL) / 2500.0, 0.0, 0.8)
+	for i in max(s.w, s.n / 240 * part)..min(s.n - s.w, s.n / 240 * (part + 1)) {
+		if s.m[i] != M_AGUA || s.ph[i] != LIQUID || d.base[i] == M_AGUA * 4 + LIQUID { continue }
+		d.flood_sum += 1
+		if go > 0.0 && s.ph[i - s.w] == GAS && rndf(s) < go { clear(s, i) }
+	}
 }
 
 // Makes one region of the ring around the window, those first that the person will need first.
@@ -836,12 +856,15 @@ fn realm_biomes() str {
 
 fn realm_save(s World) str {
 	d := s.realm.desk
-	head := "R1 ${s.realm.seed} ${s.realm.ox} ${s.realm.oy} ${s.realm.next_id} ${s.realm.start_x} ${s.realm.start_y}"
+	old := make([]str, 0)
+	for key, one in s.realm.old { append(old, key) }
+	head := "R2 ${s.realm.seed} ${s.realm.ox} ${s.realm.oy} ${s.realm.next_id} ${s.realm.start_x} ${s.realm.start_y} ${join(old, ";")}"
 	out := [head]
 	adopt(s, d)
 	told := make(map[str]int)
 	for key, p in d.here {
-		q := Patch{rx: p.rx, ry: p.ry}
+		q := Patch{rx: p.rx, ry: p.ry, back: make([]int, SIDE * SIDE / 16), back0: p.back0}
+		for b in 0..SIDE / 4 { for a in 0..SIDE / 4 { q.back[b * SIDE / 4 + a] = s.realm.back[((p.ry * SIDE - s.realm.oy) / 4 + b) * s.cw + (p.rx * SIDE - s.realm.ox) / 4 + a] } }
 		for o in p.sprouts {
 			c := Sprout{...o, own: o.own}
 			if c.state == 1 && !portrait(s, d, c) { c.state = 2 }
@@ -901,9 +924,10 @@ fn realm_load(text str) ?World { return realm_load_as(text, []) }
 fn realm_load_as(text str, names []str) ?World {
 	parts := split(text, "|")
 	head := split(parts[0], " ")
-	if len(head) != 7 || head[0] != "R1" { return none }
+	first := len(head) == 7 && head[0] == "R1"      // from before the back walls
+	if !first && (len(head) != 8 || head[0] != "R2") { return none }
 	n := make([]int, 0)
-	for t in head[1..] { append(n, parse_int(t) or return none) }
+	for t in head[1..7] { append(n, parse_int(t) or return none) }
 	if n[0] < 0 || n[0] > 0xfffffff || abs(n[1]) > FAR_X || n[2] < -14 * SIDE || n[2] > DEEP_END + 2 * SIDE - WIN_H || n[1] % SIDE != 0 || n[2] % SIDE != 0 || n[3] < 1 || n[3] > 1 << 40 || abs(n[4]) > FAR_X || abs(n[5]) > 5000 { return none }
 	s := _empty(n[0])
 	if len(names) > 0 { _code(s, names) }
@@ -912,6 +936,7 @@ fn realm_load_as(text str, names []str) ?World {
 	s.realm.next_id = n[3]
 	s.realm.start_x = n[4]
 	s.realm.start_y = n[5]
+	if !first { for key in split(head[7], ";") { if key != "" && len(key) < 24 { s.realm.old[key] = 1 } } }
 	for t in parts[1..] {
 		at := find(t, " ")
 		if at < 3 || at > 24 { return none }
@@ -921,6 +946,7 @@ fn realm_load_as(text str, names []str) ?World {
 		ry := parse_int(xy[1]) or return none
 		if abs(rx) > FAR_X / SIDE + 20 || abs(ry) > 100 { return none }
 		s.realm.far[key_of(rx, ry)] = t[at + 1..]
+		if first { s.realm.old[key_of(rx, ry)] = 1 }
 	}
 	_fill(s)
 	_still_rim(s)

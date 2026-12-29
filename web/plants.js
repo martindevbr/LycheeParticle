@@ -267,8 +267,9 @@ export function makePlants() {
     // something stands or floats in the water: the line goes on behind it when there is water beneath
     for (let x = 1, from = -1; x < w; x++) {
       if (top[x] >= 0) { from = x; continue; } if (from < 0 || x - from > 1) continue; let b = x; while (b < w && top[b] < 0 && b - from < 30) b++;
-      if (b >= w || top[b] < 0 || Math.abs(top[b] - top[from]) > 3) continue;
-      let wet = true; for (let k = x; k < b && wet; k++) { wet = false; for (let y = Math.round(top[from]); y < Math.min(h, top[from] + 14); y++) if (LIQ(y * w + k)) { wet = true; break; } }
+      const thin = b - from < 6;      // a root or a stem from the top to the bed: the same water stands on both sides
+      if (b >= w || top[b] < 0 || Math.abs(top[b] - top[from]) > (thin ? 8 : 3)) continue;
+      let wet = true; for (let k = x; k < b && wet && !thin; k++) { wet = false; for (let y = Math.round(top[from]); y < Math.min(h, top[from] + 14); y++) if (LIQ(y * w + k)) { wet = true; break; } }
       if (wet) for (let k = x; k < b; k++) top[k] = top[from] + (top[b] - top[from]) * (k - from) / (b - from);
     }
     for (let a = 0; a < w; a++) {

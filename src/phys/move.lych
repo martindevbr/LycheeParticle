@@ -118,7 +118,8 @@ fn _beside(s World, i int, side int, id int) int {
 	return -1
 }
 
-fn _lets(s World, i int, id int) bool { return s.m[i] == id && s.ph[i] == LIQUID || _green(s, i) || _taken(s, i) }
+// Roots that hang in a pool part it no more than stems do.
+fn _lets(s World, i int, id int) bool { return s.m[i] == id && s.ph[i] == LIQUID || _green(s, i) || s.m[i] == M_RAIZ && s.ph[i] == RIGID || _taken(s, i) }
 
 fn _taken(s World, i int) bool { return len(s.body) == s.n && s.body[i] > 0 }      // something floats there
 
@@ -1155,4 +1156,20 @@ test "a stream wears down loose ground and roots hold it" {
 	}
 	print("sand moved: loose ${moved[0]}, held ${moved[1]}")
 	assert moved[0] > 4 && moved[1] < moved[0]
+}
+
+test "a root that hangs through a pool does not hold the water up on one side" {
+	s := world_new(128, 64, 3)
+	for x in 0..128 { for y in 50..64 { put(s, y * 128 + x, M_GRANITO, 20.0) } }
+	for y in 20..50 { put(s, y * 128 + 1, M_GRANITO, 20.0)
+		put(s, y * 128 + 126, M_GRANITO, 20.0)
+		put(s, y * 128 + 60, M_RAIZ, 20.0) }
+	for y in 30..50 { for x in 2..60 { put(s, y * 128 + x, M_AGUA, 20.0) } }
+	for y in 38..50 { for x in 61..126 { put(s, y * 128 + x, M_AGUA, 20.0) } }
+	for k in 0..900 { s.tick += 1
+		move_step(s) }
+	high := make([]int, 2)
+	for side in 0..2 { for y in 20..50 { if s.ph[y * 128 + 40 + side * 45] == LIQUID && s.ph[(y + 1) * 128 + 40 + side * 45] == LIQUID { high[side] = y
+		break } } }
+	assert abs(high[0] - high[1]) <= 2
 }

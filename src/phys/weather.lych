@@ -175,6 +175,7 @@ fn _forced(s World) {
 	if s.count[M_AGUA] > s.n / 3 { return }
 	often := 9             // one cell is a bucket of water: a shower leaves puddles, a storm fills the hollows
 	if s.weather == 4 { often = 4 }
+	if s.realm.on { often = often * 5 / 2 }      // the endless world has no drain: its showers are light
 	for k in 0..s.w / 220 + 1 {
 		if rnd(s) % often != 0 { continue }
 		x := _under_cloud(s)
