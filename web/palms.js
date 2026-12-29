@@ -2,6 +2,7 @@
 // far the crown reaches; hear() keeps the line of each frond when the engine sends them (info.palms), else paint()
 // makes them up from the size of the crown. A frond is a feather, a fan or a whole blade, by species. The picture
 // is kept until the palm has changed. strip() takes the leaf cells away.
+import { places } from "./slide.js";
 import { ownerOf, speciesOf, owned } from "./species.js";
 import { mk, css, chance } from "./paint.js";
 const { abs, min, max, round, sin, hypot } = Math, clamp = (v, a, b) => max(a, min(b, v)), mix = (a, b, f) => a + (b - a) * f;
@@ -10,7 +11,7 @@ const SCALES = [5, 9, 16, 26], ROOM = 20e6, NIGHT = [14, 34, 58];
 const STYLE = { tamareira: [15, 0.12, 0.15], acai: [8, 0.17, 0.8], jucara: [8, 0.17, 0.8] }, USUAL = [11, 0.15, 0.5], FORM = { bananeira: "blade", buriti: "fan", carnauba: "fan", mamoeiro: "hand" };
 
 export function makePalms() {
-  let trees = new Map(), hide = [], w = 0, tick = 0, room = 0, turn = 0, lines = null, heard = 0;
+  let trees = new Map(), hide = [], far = 0, w = 0, tick = 0, room = 0, turn = 0, lines = null, heard = 0;
 
   function hear(f) { if (f.info.tick < heard) lines = null; heard = f.info.tick; if (f.info.palms) lines = new Map(f.info.palms.map(([id, ...all]) => [id, all.filter(l => l.length > 3)])); }
 
@@ -88,5 +89,8 @@ export function makePalms() {
     if (room > ROOM) for (const o of trees.values()) if (!o.seen && o.pic && room > ROOM * 0.6) { room -= o.size; o.pic = o.dark = null; }
   }
   function strip(all, raw) { for (const i of hide) if (raw[i] >>> 29 === 5) all[i] = 0; }
-  return { hear, read, draw, strip, get size() { return trees.size; }, get room() { return room; } };
+  function slide(dx, dy, h) {
+    far += dx; hide = places(hide, w, h, dx, dy); for (const o of trees.values()) { const q = o.want; q.x += dx; q.y += dy; q.foot += dy; q.own = q.own?.map(l => l.map((v, k) => v + (k & 1 ? dy : dx))); if (o.box) { o.box[0] += dx; o.box[1] += dy; } } if (lines) for (const [id, all] of lines) lines.set(id, all.map(l => l.map((v, k) => v + (k & 1 ? dy : dx))));
+  }
+  return { slide, hear, read, draw, strip, get size() { return trees.size; }, get room() { return room; } };
 }
