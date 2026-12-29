@@ -173,3 +173,35 @@ test "a bench by hand, a better pick at the bench" {
 	assert len(stations(s)) == 1
 	assert make_("picareta_pedra") == 1
 }
+
+test "a new world has a person on its feet who can be kept and comes back" {
+	s := wild_new(7)
+	_run(s, 1)
+	assert s.wild.on && s.wild.hp > 99.0 && _count(s, "tocha") == 5
+	assert !blocked(s, s.wild.x, s.wild.y, MY_HALF, MY_HIGH)
+	assert find(wild_save(s), "tocha") > 0
+}
+
+test "all that has a recipe can be reached from what the ground and its beings give" {
+	s := _place()
+	c := s.wild.craft
+	have := make([]bool, len(c.items))
+	for k in ["madeira", "fibra", "fruta", "cogumelo_c", "carne_crua", "pele", "balde_agua"] { have[item_no(s, k)] = true }
+	for f in c.foes { for q in f.leaves { have[int(q[0])] = true } }
+	pow := 0
+	for round in 0..6 {
+		for k, i in c.items { if i.kind == "block" && needs_pow(s, i.mat) <= pow && (s.mats.group[i.mat] == "minerios" || s.mats.group[i.mat] == "rochas") { have[k] = true } }
+		for r in c.recipes {
+			ok := r.at == "" || have[item_no(s, r.at)]
+			for q in r.needs { if !have[q[0]] && c.items[q[0]].kind != "any" { ok = false } }
+			if !ok { continue }
+			have[r.out] = true
+			pow = max(pow, int(opt(c.items[r.out], "pow")))
+		}
+	}
+	lost := make([]str, 0)
+	for r in c.recipes { if !have[r.out] { append(lost, c.items[r.out].key) } }
+	for k in lost { println("cannot be made: ${k}") }
+	assert len(lost) == 0
+	assert pow == 6
+}
