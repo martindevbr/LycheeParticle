@@ -8,6 +8,7 @@ import "../src/play/hand.lych"
 import "../src/play/foes.lych"
 import "../src/play/person.lych"
 import "../src/play/strain.lych"
+import "../src/play/realm_desk.lych"
 
 // A small flat place: granite floor from row 80, the person on it.
 fn _place() World {
@@ -234,4 +235,36 @@ test "a petal that falls by holds nothing up" {
 		_run(s, 1)
 	}
 	assert !_hard_at(s, 22, 10)
+}
+
+test "a wide trunk with ragged sides falls once it is cut, and the hidden chest in it comes down" {
+	s := _yard()
+	wood := s.mats.by_key["madeira"]
+	for y in 24..80 { for x in 99 - y % 2..118 + y % 3 {
+		if y > 63 && y < 76 && x > 103 && x < 113 { continue }
+		i := y * s.w + x
+		put(s, i, wood, 20.0)
+		s.ph[i] = RIGID
+		s.held[i] = 1
+	} }
+	append(s.realm.fixtures, Fixture{id: 1, kind: "bau", x: 104, y: 75, w: 8, h: 8, loot: 3, secret: true, items: make([]int, 0)})
+	_run(s, 60)
+	assert len(s.slabs) == 0 && s.realm.fixtures[0].y == 75
+	for y in 60..80 { for x in 96..122 { clear(s, y * s.w + x) } }
+	for x in 24..31 { touch_built(s, x * 4, 60, false) }
+	_run(s, 36)
+	assert len(s.slabs) > 0
+	_run(s, 400)
+	assert s.realm.fixtures[0].y == 79
+	n := 0
+	for y in 20..40 { for x in 90..130 { if s.m[y * s.w + x] == wood { n += 1 } } }
+	assert n == 0
+}
+
+test "a rock parted from the land falls too, the land stays" {
+	s := _yard()
+	_put(s, "granito", 40, 12, 43, 13)
+	s.wild.built = make(map[int]int)
+	_run(s, 60)
+	assert !_hard_at(s, 40, 12) && _hard_at(s, 41, 19) && _hard_at(s, 41, 22)
 }
