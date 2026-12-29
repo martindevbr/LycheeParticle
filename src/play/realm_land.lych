@@ -270,15 +270,19 @@ fn slot_at(d Desk, j int) Lot {
 	if j == 0 || j == -1 { return z }
 	r := roll(j, 3, n)
 	if is_sea(d, p) {
-		if d.biomes[p.bio].key == "mar" && p.mix == 0.0 && r < 0.3 { z.kind = ON_WRECK
+		if d.biomes[p.bio].key == "mar" && p.mix == 0.0 && (r < 0.05 || d.crowded && r < 0.3) { z.kind = ON_WRECK
 			z.half = 26
 			z.row = int(raw_row(d, z.x, p)) }
 		return z
 	}
 	wet := contains(b.flags, "wet")
-	lake := 0.27
-	if wet { lake = 0.6 }
-	if contains(b.flags, "dry") || contains(b.flags, "burnt") || b.key == "vidro" { lake = 0.12 }
+	arid := contains(b.flags, "dry") || contains(b.flags, "burnt") || b.key == "vidro"
+	lake := 0.04
+	if d.crowded { lake = 0.27 }
+	if wet { lake = 0.18
+		if d.crowded { lake = 0.6 } }
+	if arid { lake = 0.01
+		if d.crowded { lake = 0.12 } }
 	if r < lake {
 		z.kind = ON_LAKE
 		z.half = 26 + int(roll(j, 4, n) * 34.0)
@@ -307,7 +311,18 @@ fn slot_at(d Desk, j int) Lot {
 		z.row = fdiv(int(raw_row(d, z.x, p)), 4) * 4
 		return z
 	}
-	// What was built is rare: some hundred blocks lie between one and the next.
+	// What was built is rare: a chance of 1 to 3 in a hundred for each kind, every forty blocks.
+	if !d.crowded {
+		c := roll(j, 6, n) * 100.0
+		if c < 2.0 { z.kind = ON_HUT } else if c < 4.0 { z.kind = ON_RUIN
+			z.half = 34 } else if c < 5.0 { z.kind = ON_TOWER } else if c < 6.0 { z.kind = ON_WELL
+			z.half = 14 } else if c < 9.0 { z.kind = ON_MARK
+			z.half = 12 } else if c < 12.0 { z.kind = ON_FALLEN
+			z.half = 26 } else if c < 14.0 { z.kind = ON_CAMP
+			z.half = 18 } else if c < 26.0 { z.kind = ON_MOUTH } else { return z }      // a way down is no building
+		z.row = fdiv(int(raw_row(d, z.x, p)), 4) * 4
+		return z
+	}
 	if q < 0.24 { z.kind = ON_MOUTH } else if q < 0.27 { z.kind = ON_HUT } else if q < 0.305 { z.kind = ON_RUIN
 		z.half = 34 } else if q < 0.32 { z.kind = ON_TOWER } else if q < 0.35 { z.kind = ON_WELL
 		z.half = 14 } else if q < 0.40 { z.kind = ON_MARK

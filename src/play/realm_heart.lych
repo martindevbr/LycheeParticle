@@ -9,6 +9,19 @@ import "realm_build.lych"
 
 // ---- below ----
 
+// The chance of each kind in a hundred, for every 32 x 32 blocks of rock: 1 to 5, so that finding one is an event.
+fn _rare_heart(r float, y int) int {
+	list := [IN_HALL, 4, IN_POOL, 2, IN_MINE, 4, IN_GAS_BAG, 2, IN_TOMB, 3, IN_VAULT, 2, IN_FUNGUS, 3, IN_ANTS, 4, IN_GEODE, 3, IN_MAZE, 1]
+	if y > 420 { list = [IN_HALL, 4, IN_POOL, 2, IN_MINE, 4, IN_GAS_BAG, 2, IN_OIL_BAG, 3, IN_TOMB, 3, IN_VAULT, 2, IN_FUNGUS, 3, IN_TEMPLE, 3, IN_GEODE, 4, IN_LAB, 3, IN_MAZE, 1, IN_ICE, 2, IN_SHAFT, 2] }
+	if y > 1400 { list = [IN_HALL, 4, IN_POOL, 1, IN_FIRE, 5, IN_GAS_BAG, 2, IN_OIL_BAG, 3, IN_TOMB, 3, IN_VAULT, 3, IN_FUNGUS, 3, IN_TEMPLE, 3, IN_GEODE, 5, IN_LAB, 4, IN_MAZE, 2, IN_ICE, 2, IN_SHAFT, 2] }
+	if y > 2560 { list = [IN_HALL, 4, IN_FIRE, 5, IN_TEMPLE, 4, IN_GEODE, 5, IN_VAULT, 4, IN_TOMB, 3, IN_LAB, 4, IN_MAZE, 2] }
+	if y > FIRE_SEA - FIELD { list = [IN_VAULT, 5] }
+	left := r * 100.0
+	for k in 0..len(list) / 2 { left -= float(list[k * 2 + 1])
+		if left < 0.0 { return list[k * 2] } }
+	return 0
+}
+
 fn heart_at(d Desk, i int, j int) Heart {
 	n := d.seed + 70
 	h := Heart{seed: hash3(i, j, n) & 0xffffff}
@@ -23,6 +36,7 @@ fn heart_at(d Desk, i int, j int) Heart {
 	h.kind = kinds[int(r * float(len(kinds)))]
 	if h.kind == IN_VAULT && y < FIRE_SEA - FIELD && h.seed >> 7 & 1 == 0 { h.kind = IN_GEODE }
 	if h.kind == IN_MAZE && h.seed >> 7 & 1 == 0 { h.kind = IN_HALL }
+	if !d.crowded { h.kind = _rare_heart(r, y) }
 	h.x = i * FIELD + FIELD / 2 + (hash3(i, j, n + 2) % 25 - 12)
 	h.y = y + FIELD / 2 + (hash3(i, j, n + 3) % 25 - 12)
 	big := roll(i, j, n + 4)
@@ -552,7 +566,7 @@ fn isle_at(d Desk, j int) Isle {
 	e.rx = 24 + hash3(j, 3, n) % 44
 	e.deep = 14 + e.rx / 3 + hash3(j, 4, n) % 12
 	e.y = -330 + hash3(j, 5, n) % 110
-	e.on = roll(j, 6, n) < 0.42
+	e.on = roll(j, 6, n) < 0.05 || d.crowded && roll(j, 6, n) < 0.42
 	return e
 }
 

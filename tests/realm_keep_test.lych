@@ -204,10 +204,11 @@ test "a long journey with much digging stays small" {
 test "a world begun when houses stood closer keeps them, a new one has few" {
 	s := realm_new(5)
 	text := realm_save(s)
-	assert text[..3] == "R3 "
+	assert text[..3] == "R4 "
 	new := realm_load(text) or return
 	old := realm_load("R2 " + text[3..]) or return
-	assert realm_save(new)[..3] == "R3 " && realm_save(old)[..3] == "R2 "
+	mid := realm_load("R3 " + text[3..]) or return
+	assert realm_save(new)[..3] == "R4 " && realm_save(mid)[..3] == "R3 " && realm_save(old)[..3] == "R2 "
 	few := 0
 	many := 0
 	for j in 1..200 {
@@ -216,4 +217,23 @@ test "a world begun when houses stood closer keeps them, a new one has few" {
 	}
 	println("huts: ${few} now, ${many} before")
 	assert few > 0 && many > few * 2
+}
+
+test "water and what was built are rare in a new world" {
+	many := make([]int, 12)
+	below := make([]int, 17)
+	slots := 0
+	fields := 0
+	for seed in 1..5 {
+		d := realm_new(seed).realm.desk
+		for j in 1..900 { slots += 1
+			many[slot_at(d, j).kind] += 1 }
+		for i in 0..60 { for j in 0..24 { fields += 1
+			below[heart_at(d, i, j).kind] += 1 } }
+	}
+	println("above of ${slots}: ${many}")
+	println("below of ${fields}: ${below}")
+	for k in 1..12 { if k != ON_MOUTH && k != ON_CRATER { assert many[k] > 0 && many[k] * 100 < slots * 7 } }
+	assert many[ON_WELL] * 100 < slots * 2
+	for k in 1..17 { assert below[k] > 0 && below[k] * 100 < fields * 6 }
 }
