@@ -80,7 +80,7 @@ vec3 film(vec3 c) { vec3 x = pow(max(c, 0.0), vec3(2.2)) * 0.74; x = x * (2.51 *
 // Lights are added as real light, not as numbers of the screen: a faint one beside a strong one hardly counts.
 vec3 join(vec3 a, vec3 b) { return pow(pow(max(a, 0.0), vec3(2.2)) + pow(max(b, 0.0), vec3(2.2)), vec3(1.0 / 2.2)); }
 float bayer(ivec2 p) { int x = p.x & 3, y = p.y & 3, v = x ^ y; return (float(((v & 1) << 3) | ((y & 1) << 2) | (v & 2) | ((y & 2) >> 1)) + 0.5) / 16.0 - 0.5; }
-float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float grain(vec2 p) { uvec2 q = floatBitsToUint(p); uint n = q.x * 1597334677u ^ (q.y * 3812015801u + 2654435769u); n = (n ^ n >> 15) * 2246822519u; return float((n ^ n >> 13) >> 8) / 16777216.0; }      // whole numbers: the same on every card
 vec4 art(ivec2 k) { vec4 a = texelFetch(uArt, clamp(k, ivec2(0), ivec2(uView) - 1), 0); return a; }
 // The same picture softened, for shades and volumes that are many dots wide from near: soft_ is the step of nearness it is read at.
 float soft_ = 0.0;
