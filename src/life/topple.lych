@@ -165,7 +165,7 @@ fn _rest(s World, f Fell) {
 		i := f.at[q]
 		litter(s, i)
 		// The trunk stays whole; the weight of things (phys/fall.lych) brings it to the ground.
-		if f.id[q] == M_TRONCO { s.ph[i] = RIGID }
+		if s.m[i] == M_MADEIRA { s.ph[i] = RIGID }
 	}
 }
 
@@ -175,6 +175,12 @@ fn is_falling(s World, i int) bool { return s.ax[i] % 4096 == NOBODY }
 fn sweep_step(s World) {
 	y := s.tick % s.h
 	for i in y * s.w..(y + 1) * s.w {
+		// Worlds of an older version keep air that is hard where a trunk once lay.
+		if s.m[i] == M_AR && s.ph[i] != GAS {
+			clear(s, i)
+			wake(s, i)
+			continue
+		}
 		if s.m[i] == M_ORGANICO {
 			// Litter turns brown, then to humus.
 			if s.v[i] > 255 && rnd(s) & 15 == 0 { paint(s, i, mix_color(color_of(s, i, 0x5a4028), 0x5a4028, 0.2)) }
