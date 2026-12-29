@@ -34,52 +34,35 @@ fn _shade(c int, f float) int {
 
 // One block, from x0 to before x1. Its face has few flat tones with hard borders, and the end is a side in shade.
 fn _block(s World, x0 int, y0 int, x1 int, y1 int, seed int) {
-	base := STONES[rnd(s) % len(STONES)]
-	wide := x1 - x0
-	high := max(1, y1 - y0)
-	side := x1 - max(3, wide / 5)
-	stands := rnd(s) % 5 < 2      // it stands out of the wall: light falls on its top
 	for y in max(1, y0)..min(y1, s.h - 1) { for x in max(1, x0)..min(x1, s.w - 1) {
-		i := y * s.w + x
-		put(s, i, M_GRANITO, clampf(s.base_temp, 3.0, 28.0))
-		n := _cloud(float(x + y / 2) / 11.0, float(y) / 17.0, seed)      // slanting facets
-		f := 1.0
-		if n > 0.60 { f = 1.16 } else if n < 0.36 { f = 0.86 }
-		f -= 0.09 * float((y - y0) * 3 / high)
-		if x >= side { f -= 0.20 }
-		if x == x0 || x == x1 - 1 || y == y1 - 1 { f -= 0.16 }
-		c := _shade(base, max(0.45, f))
-		if y - y0 < high * 2 / 3 && _cloud(float(x) / 6.0, float(y) / 4.0, seed + 5) > 0.88 { c = mix_color(c, 0xcfae98, 0.7) }
-		if stands && y - y0 < 3 { c = mix_color(c, LEDGE, 0.75 - 0.2 * float(y - y0)) }
-		_smooth(s, i, c)
+		put(s, y * s.w + x, M_GRANITO, clampf(s.base_temp, 3.0, 28.0))
+		stone_face(s, x, y, seed, false)
 	} }
 }
 
-// The same look for rock that is there already: the block to which a place belongs is worked out from the place.
+// Natural rock: large slanting faces, thin layers, and dark clefts between them; the colour goes over slowly from one
+// kind of stone to the next. Dry land has warmer stone with moss.
 fn stone_face(s World, x int, y int, seed int, dry bool) {
-	row := (y + int(_cloud(float(x) / 60.0, 2.0, seed) * 9.0)) / 17
-	shift := int(_spot(row, 5, seed) * 30.0)
-	col := (x + shift) / 27
-	cut := 9 + int(_spot(col, row, seed + 1) * 12.0)      // each 27 columns are two blocks
-	at := (x + shift) % 27
-	left := at < cut
-	wide := 27 - cut
-	if left { wide = cut } else { at -= cut }
-	low := (y + int(_cloud(float(x) / 60.0, 2.0, seed) * 9.0)) % 17
-	n := _cloud(float(x) / 8.0, float(y) / 12.0, seed)
-	f := 1.0 + 0.10 * (_spot(col * 2 + wide, row, seed + 4) - 0.5) - 0.09 * float(low * 3 / 17)
-	if n > 0.60 { f += 0.16 } else if n < 0.36 { f -= 0.14 }
-	if at >= wide - max(3, wide / 5) { f -= 0.16 }
-	if low == 16 || at == 0 { f -= 0.16 }
+	a := float(x)
+	b := float(y)
+	bend := _cloud(a / 31.0, b / 27.0, seed)
+	big := _cloud((a + b * 0.5) / 19.0, (b - a * 0.25) / 13.0, seed + 1)
+	fine := _cloud(a / 5.0, b / 4.0, seed + 2)
+	f := 0.80 + 0.34 * big + 0.14 * fine
+	if int(b + bend * 26.0 + a * 0.12) % 9 == 0 { f -= 0.10 }      // layers
+	cleft := abs(_cloud((a + bend * 12.0) / 12.0, (b + bend * 20.0) / 23.0, seed + 3) - 0.5)
+	if cleft < 0.030 { f -= 0.30 } else if cleft < 0.055 { f -= 0.12 }
 	kinds := STONES
 	lid := LEDGE
 	if dry {
 		kinds = EARTHY
 		lid = MOSS
 	}
-	c := _shade(kinds[int(_spot(col * 2 + wide, row, seed + 2) * 4.99)], max(0.45, f))
-	if low < 3 && _spot(col * 2 + wide, row, seed + 6) > 0.6 { c = mix_color(c, lid, 0.70 - 0.2 * float(low)) }
-	_smooth(s, y * s.w + x, c)
+	n := _cloud(a / 47.0, b / 39.0, seed + 4) * 3.99
+	k := int(n)
+	c := _shade(mix_color(kinds[k], kinds[k + 1], n - float(k)), max(0.42, f))
+	if dry && fine > 0.62 && big > 0.55 { c = mix_color(c, lid, 0.45) }
+	paint(s, y * s.w + x, c)
 }
 
 // Paint without the grain that each cell has of its own.

@@ -59,7 +59,7 @@ export function makeFirs() {
     for (const o of trees.values()) {
       const q = o.want, a = q.axis[q.n >> 1]; o.seen = a > box.left - 30 && a < box.right + 30 && q.top < box.bottom + 4 && q.top + q.n > box.top - 4; if (!o.seen) continue;
       const other = o.level !== S, stale = o.print !== q.print && turn - o.at > 240 || o.sun !== sun && turn - o.at > 60; if (!o.pic ? performance.now() - from < 16 || !painted : !painted && (other || stale)) { paint(o, S, sun); o.level = S; painted++; }
-      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(a, q.top + q.n * 0.35, false), shade = clamp(1 - (0.26 + (l[0] + l[1] + l[2]) / 3 * 0.82), 0, 0.8), lean = (sin(t * 0.8 + a * 0.1) * 0.35 + wind * 0.25) * 0.006;
+      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(a, q.top + q.n * 0.35, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94), 0, 0.86), lean = (sin(t * 0.8 + a * 0.1) * 0.35 + wind * 0.25) * 0.006;
       g.save(); g.transform(1, 0, -lean, 1, lean * q.foot, 0); g.drawImage(o.pic, x, y, W, H);
       if (shade > 0.03) { if (!o.dark) { const c = o.dark = mk(max(1, o.pic.width >> 1), max(1, o.pic.height >> 1)), k = c.getContext("2d"); k.drawImage(o.pic, 0, 0, c.width, c.height); k.globalCompositeOperation = "source-in"; k.fillStyle = css(NIGHT); k.fillRect(0, 0, c.width, c.height); } const old = g.globalAlpha; g.globalAlpha = shade; g.drawImage(o.dark, x, y, W, H); g.globalAlpha = old; }
       g.restore();

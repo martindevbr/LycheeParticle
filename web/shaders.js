@@ -22,7 +22,7 @@ void main() {
   bool solid = c == 1 || c == 6;
   if (uPart < 0.5) {
     a = vec4(c == 1, c == 6, c == 5, c == 2);                                  // what: solid, glass, leaf, liquid
-    b = solid ? vec4(t.rgb, c != 1 || (v & 31) == 2 ? 0.0 : (v & 31) == 1 || (v & 31) == 5 ? 1.0 : 0.25) : vec4(0.0);  // colour of solids; loose grains 1, stone 1/4, metal 0
+    b = solid ? vec4(t.rgb, c != 1 || (v & 31) == 2 ? 0.0 : (v & 31) == 1 || (v & 31) == 5 ? 1.0 : (v & 31) == 4 ? 0.051 : 0.25) : vec4(0.0);  // colour of solids; loose grains 1, stone 1/4, made by hand 1/20, metal 0
     d = c == 2 ? vec4(t.rgb, e) : vec4(0.0);                                   // colour of liquids, opacity
   } else {
     a = c == 4 ? vec4(t.rgb * (0.45 + 0.55 * e), 1.0) : vec4(0.0);             // what gives light
@@ -99,8 +99,7 @@ vec2 skyAt(float side) { float a = (uHour - 0.25) * 6.28318; return vec2(uSize.x
 // A plane of the far land (distance.js): foot is the line on which it stands, wide the cells of two of its dots.
 vec4 plane8(int n, vec2 p, float slow, float foot, float wide) {
   vec2 d = vec2((p.x - uCam.x * slow) / wide * 2.0 + float(n) * 276.0, 350.0 - (foot - p.y) / wide * 2.0); if (d.y < 0.5) return vec4(0.0); d.y = min(d.y, 382.5);
-  float lod = max(0.0, log2(2.2 / uZoom / wide)); if (lod < 0.01) d = floor(d) + 0.5;
-  d.y = clamp(d.y, exp2(ceil(lod)), 384.0 - exp2(ceil(lod))); vec4 t = textureLod(uLand, vec2(d.x / 1024.0, (d.y + float(n) * 384.0) / 1152.0), lod); return vec4(t.rgb, smoothstep(0.3, 0.7, t.a));
+  float lod = max(0.0, log2(3.4 / uZoom / wide)), edge = 0.5 * exp2(ceil(lod)); d.y = clamp(d.y, edge, 384.0 - edge); vec4 t = textureLod(uLand, vec2(d.x / 1024.0, (d.y + float(n) * 384.0) / 1152.0), lod); return vec4(t.rgb / max(t.a, 0.004), t.a);
 }
 vec3 backdrop(vec2 p, vec2 px) {
   vec2 v = px / uView;
@@ -312,13 +311,13 @@ void main() {
     vec4 own = cubic(uSolid, p), wide = soft(uSolid, uv, 2.6), round_ = soft(uMask, uv, 2.6); float body_ = solid, gap = open;
     // stone and earth are read a little beside the place, by a rough field: edges are chipped, and where two
     // materials meet they bite into each other in place of running together
-    float raw_ = solid > 0.02 ? own.a / solid : wide.a / max(0.02, round_.r), rough = smoothstep(0.05, 0.22, raw_) * smoothstep(1.6, 4.0, uZoom) * (1.0 - 0.85 * uReef);
+    float raw_ = solid > 0.02 ? own.a / solid : wide.a / max(0.02, round_.r), rough = smoothstep(0.05, 0.22, raw_) * smoothstep(1.6, 4.0, uZoom);
     if (rough > 0.01) { vec2 q = p + rough * ((vec2(noise(p * 0.85), noise(p * 0.85 + 9.0)) - 0.5) * 1.5 + (vec2(noise(p * 2.7 + 3.0), noise(p * 2.7 + 13.0)) - 0.5) * 0.45); vec4 m = cubic(uMask, q); own = cubic(uSolid, q); body_ = m.r + m.g; gap = max(0.0, 1.0 - body_ - m.b - m.a - hot.a) + max(0.0, m.a - what.a); }
     vec3 far = wide.rgb / max(0.02, round_.r + round_.g), near2 = body_ > 0.02 ? own.rgb / body_ : far, base = mix(near2, far, 0.5 * (1.0 - smoothstep(0.05, 0.22, length(near2 - far)) * 0.85));
     float cover = smoothstep(0.36 - aa, 0.36 + aa, body_ / (body_ + gap + what.a + hot.a + 1e-4) + rough * (1.0 - smoothstep(0.3, 0.9, raw_)) * (noise(p * 4.3) - 0.5) * 0.11), glass = what.g / max(solid, 0.01), loose = clamp((raw_ - 0.3) / 0.7, 0.0, 1.0);
     vec2 e = vec2(1.2, 0.0) / uSize, u = vec2(0.0, 1.2) / uSize;
     float lit = (textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r) * 0.8 + (textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r) * 0.35;
-    float inside = soft(uMask, uv, 3.4).r, over_ = deep_.r * 255.0, deep = smoothstep(0.0, 80.0, p.y - ground), seen5 = mix(mix(smoothstep(0.0, 0.95, deep_.a), 1.0, 0.16 + 0.14 * uDay), 1.0, uIndoor);      // sky light that gets so far into the earth
+    float inside = soft(uMask, uv, 3.4).r, over_ = deep_.r * 255.0, deep = smoothstep(0.0, 80.0, p.y - ground), seen5 = mix(mix(smoothstep(0.0, 0.95, deep_.a), 1.0, 0.22 + 0.20 * uDay), 1.0, uIndoor);      // sky light that gets so far into the earth
     // How far up is the open air? Near it the ground takes the shadows of what stands over it, and corners lie in shade.
     vec2 face_ = p; float up_ = 0.0; for (int k = 0; k < 6; k++) { if (textureLod(uMask, face_ / uSize, 0.0).r < 0.5) break; face_.y -= 1.4; up_ += 1.4; }
     float bare = (1.0 - smoothstep(3.0, 8.0, up_)) * (1.0 - glass), cast_ = bare > 0.01 && direct > 0.01 ? mix(1.0, shadow(face_ - vec2(0.0, 0.5), sunAt), bare * direct) : 1.0;
@@ -344,10 +343,9 @@ void main() {
     // stone: its own colour cell by cell, small pits, crisp grain and light on the edges of its relief
     float rock = (1.0 - loose) * (1.0 - glass) * (1.0 - brown) * smoothstep(1.6, 4.0, uZoom) * mix(smoothstep(0.42, 0.68, inside), 0.35 + 0.65 * smoothstep(0.08, 0.35, inside), rough) * (1.0 - smoothstep(0.70, 0.82, dot(base, vec3(0.35, 0.5, 0.15)))); vec4 here = texelFetch(uPix, clamp(ivec2(p), ivec2(0), ivec2(uSize) - 1), 0); if ((int(here.a * 255.0 + 0.5) & 31) == 2) rock = 0.0;
     if (rock > 0.01) {
-      vec3 own_ = near2, crisp = mix(own_, far, 0.12) * (1.0 + lit * 0.62) * (1.0 - 0.38 * deep);
+      vec3 own_ = near2, crisp = mix(own_, far, 0.12) * (1.0 + lit * 0.62) * (1.0 - 0.38 * deep); crisp += vec3(0.085, 0.075, 0.072) * (1.0 - smoothstep(0.16, 0.42, dot(crisp, vec3(0.35, 0.5, 0.15))));
       body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 1.5), rock);
     }
-    float cliff = 0.0; if (uReef > 0.5) { int kind5 = int(here.a * 255.0 + 0.5); if (kind5 == 32 && dune < 0.3 && loose < 0.5) { cliff = 1.0; cover = 1.0; body = here.rgb * 1.10 * (1.0 + 0.30 * lit); rock = 0.0; } else if (kind5 >> 5 == 2 && loose < 0.5) cover = 0.0; }      // blocks of the sea: flat faces, straight borders
     // Normal and roughness of the place: the relief of its material on the slope of its edge.
     vec2 slope_ = vec2(textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r, textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r), bump = vec2(0.0); float metal = (1.0 - smoothstep(0.02, 0.06, raw_)) * (1.0 - glass) * (1.0 - brown), pit = 0.0;
     if (near_ > 0.01 && (rock > 0.01 || earth > 0.01)) { float lod_ = max(0.0, log2(16.0 / uZoom)); vec2 a4 = textureLod(uTile, (p + vec2(0.30, 0.0)) / 128.0, lod_).ra, b4 = textureLod(uTile, (p + vec2(0.0, 0.30)) / 128.0, lod_).ra, low4 = textureLod(uTile, p / 128.0, lod_ + 3.6).ra, w4 = vec2(earth * 1.5, rock * 2.4);
@@ -381,8 +379,8 @@ void main() {
       if (over_ > 0.5) body += body * vec3(0.8, 1.0, 0.85) * caustic(p * 1.3 + noise(p * 0.05) * 9.0, uTime) * 1.3 * top_ * uDay * smoothstep(0.5, 3.0, over_) * (1.0 - smoothstep(8.0, 60.0, over_));
       body *= 1.0 - 0.34 * clamp(textureLod(uMask, uv - vec2(0.0, 7.0) / uSize, 3.0).b * 1.3 + textureLod(uMask, uv - vec2(0.0, 20.0) / uSize, 4.2).b * 0.8, 0.0, 1.0) * top_ * uDay;
     }
-    if (cliff > 0.5) tone = mix(tone, vec3(1.0) * mix(0.42, 1.0, uDay) * mix(vec3(0.74, 0.82, 0.94), vec3(1.04), cast_) * mix(1.0, seen5, 0.55) + lamp, 0.8);
-    vec3 lit3 = body * max(tone, vec3(0.185, 0.190, 0.235));
+    if (uReef > 0.5) tone = mix(tone, mix(0.42, 1.0, uDay) * mix(vec3(0.70, 0.84, 0.98), vec3(1.04), cast_) * mix(1.0, seen5, 0.55) * 1.12 * mix(vec3(1.0), vec3(0.40, 0.46, 0.58), uDark * smoothstep(0.2, 0.9, p.y / uSize.y)) + lamp, 0.8);      // light comes from all the water around
+    vec3 lit3 = body * max(tone, vec3(0.355, 0.355, 0.375) * (0.62 + 0.38 * uDay));
     lit3 = mix(lit3, lit3 * 0.80 + sky * (0.55 * clamp(lit, 0.0, 1.0) + 0.10 * tile.g) * (0.35 + 0.65 * uDay), uWet * (1.0 - glass) * (1.0 - smoothstep(0.5, 4.0, under)));      // rain leaves a dark shine
     if (glass > 0.01) {
       float sheen = pow(0.5 + 0.5 * sin((p.x * 0.7 + p.y) * 0.16), 12.0) * 0.10 + clamp(lit, 0.0, 1.0) * 0.2 + 0.10;

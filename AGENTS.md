@@ -57,7 +57,8 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how animal portraits are painted | `web/portrait.js`; `studio.js` hands them to workers (`painter.js`) |
 | change what the first visit shows while the card makes the full picture ready | `PLAIN` in `web/shaders.js`, `finished()` in `web/gl.js` |
 | change how stirred water and drops look | `findChurn` in `web/gl.js`, the liquid part of `web/shaders.js`; drops: `web/spray.js` |
-| change light, fog, bloom, the film curve or the look of large dots | `web/light.js`; size of a dot: `inDots` in `web/app.js` |
+| change light, fog, bloom, shadows of animals and things, or the film curve | `web/light.js` |
+| see how each thing in the world is drawn and lit | `docs/LOOK.md` |
 | change light that spreads, trails, exposure or colour grading | `web/glow.js` |
 | change what is seen where things meet (splash, dust, sparks, squeezed balls) | `web/contact.js`; the swinging surface: `web/waves.js` |
 | add an animal shape | `web/sprites.js`, `docs/PROTOCOL.md` |

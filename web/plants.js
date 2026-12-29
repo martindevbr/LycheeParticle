@@ -176,6 +176,7 @@ export function makePlants() {
   function strip(f, on, blades = true) {
     hour = f.info?.time ?? hour; if (f.info?.wilt) { dry = f.info.wilt; for (const p of list) p.thirst = thirst(p); }
     lastPix = f.pix; if (!on) { work = null; trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
+    if ((f.info?.tick ?? 0) < tick) { near = null; w = 0; count = 0; trunks.clear(); } tick = f.info?.tick ?? 0;      // another world
     if (f.w !== w || f.h !== h || blades !== near) {
       near = blades; if (blades) readNow(f); else { work = null; list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } readAt = count + 10;
     } else if (work) { if (go(2)) readAt = count + 10; } else if (blades && count >= readAt) begin(f);
@@ -193,7 +194,7 @@ export function makePlants() {
 
   // Small pockets of gas inside a liquid become round bubbles for draw(); the liquid closes over their cells.
   const drops = [];
-  let air = [], trace = [], near = null;
+  let air = [], trace = [], near = null, tick = 0;
   const free = (all, i) => { const k = all[i] >>> 29; return k === 0 || k === 3; };
   function bubbles(all, raw) {
     drops.length = 0; const found = [], n = raw.length - 3 * w;

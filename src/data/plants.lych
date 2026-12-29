@@ -209,7 +209,7 @@ coral_c|Coral-de-dedo|A|coral|10-16|2|8|0|f0922c,f8b858,f0922c,-,-|20,31|0|120|a
 coral_cogumelo|Coral-cogumelo|A|coral|4-6|3|4|0|a86a8c,d090b0,a86a8c,-,-|21,31|0|80|agua|Um pólipo solitário que consegue andar pelo fundo.
 coral_fogo|Coral-de-fogo|A|coral|12-20|1|9|0|d88a28,f0b858,d88a28,-,-|20,32|0|100|agua|Parente das águas-vivas, queima a pele de quem o toca.
 coral_negro|Coral-negro|A|coral|16-28|1|10|0|3c2c28,5a443c,3c2c28,-,-|4,26|0|300|agua|Alguns têm mais de quatro mil anos.
-coral_frio|Coral-de-águas-frias|A|coral|12-20|1|10|0|f4e4dc,fcf4ec,f4e4dc,-,-|3,14|0|300|agua|Vive no escuro, sem algas, a centenas de metros de fundo.
+coral_frio|Coral-de-águas-frias|A|coral|12-20|1|10|0|f0a486,f8dccb,f0a486,-,-|3,14|0|300|agua|Vive no escuro, sem algas, a centenas de metros de fundo.
 leque_mar|Leque-do-mar|A|coral|14-24|1|10|0|a03cc8,c46ce4,a03cc8,-,-|18,31|0|100|agua|Fica de frente para a corrente e filtra o que passa.
 anemona|Anêmona-magnífica|A|coral|5-8|2|7|0|c88ac0,8ae0a0,c88ac0,-,-|18,32|0|80|agua|Seus tentáculos queimam a todos, menos ao peixe-palhaço.
 anemona_verde|Anêmona-verde-gigante|A|coral|4-7|3|5|0|3cc87c,74e8a4,3cc87c,-,-|6,20|0|80|agua|Abriga algas nos tentáculos e vive em poças de maré do Pacífico.
