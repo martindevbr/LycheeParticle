@@ -289,6 +289,7 @@ fn on_leaves(s World) int {
 		if s.m[i] != M_TERRA && s.m[i] != M_HUMUS && s.m[i] != M_AREIA || !is_crown(s, i + s.w) { continue }
 		k := s.ax[i + s.w] % 4096
 		if k >= len(s.plants) || i / s.w > s.plants[k].y - 7 { continue }
+		if s.flora[s.plants[k].sp].shape == SH_PAD { continue }      // a pad afloat carries what falls on it
 		n += 1
 	}
 	return n

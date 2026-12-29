@@ -3,6 +3,7 @@ import "std/json"
 import "../core/world.lych"
 import "../phys/light.lych"
 import "../phys/bodies.lych"
+import "../play/hero.lych"
 import "../life/body.lych"
 import "../life/grow_wood.lych"
 import "../scene/land.lych"
@@ -69,6 +70,7 @@ fn info(s World, stats bool, probe_text str) str {
 		append(xs, "[${a.id},${a.sp},${_r(a.x)},${_r(a.y)},${a.dir},${_r(length(s, a))},${a.state},${sick},${_r(age01(s, a))},${a.act},${_r(a.vy)},${ground},${a.load},${mood},${coat}]")
 	}
 	append(out, ",\"animals\":[${join(xs, ",")}]")
+	append(out, ",\"hero\":" + hero_line(s))
 	if s.hook.on { append(out, ",\"hook\":[${_r(s.hook.x)},${_r(s.hook.y)},${s.hook.fish},${_r(s.hook.pull)}]") }
 	xs = make([]str, 0)
 	for w in s.webs { append(xs, "[${_r(w.x0)},${_r(w.y0)},${_r(w.x1)},${_r(w.y1)},${w.kind},${w.age},${_r(w.hurt)}]") }

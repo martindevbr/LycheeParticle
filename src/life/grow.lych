@@ -572,7 +572,8 @@ fn grow_now(s World, sp int, x int, y int, part float) int {
 	s.plants[k].rush = false
 	// No room between the others, or a trunk that ran into the crown of its neighbour.
 	wood := is_wood(s.flora[sp]) || s.flora[sp].shape == SH_PALM
-	if len(s.plants[k].cells) < 2 || part >= 1.0 && wood && len(s.plants[k].leaves) < 12 {
+	foot := len(s.plants[k].roots) > 0 || is_aquatic(s.flora[sp]) || s.flora[sp].shape == SH_MOSS || s.flora[sp].shape == SH_PAD || s.flora[sp].shape == SH_CORAL || is_own(s, k, s.plants[k].x, s.plants[k].y)       // else it stands on the stem of another
+	if !foot || len(s.plants[k].cells) < 2 || part >= 1.0 && wood && len(s.plants[k].leaves) < 12 {
 		for i in s.plants[k].cells {
 			if !is_own(s, k, i % s.w, i / s.w) { continue }
 			id := M_AR

@@ -438,6 +438,51 @@ struct Bait {
 }
 
 // A hook on a line, held by a person.
+// The spirit of light of the mode "Metamorfose" (play/hero.lych).
+struct Hero {
+	on bool
+	x float
+	y float
+	vx float
+	vy float
+	keys int         // held down: 1 left, 2 right, 4 up, 8 down, 16 jump, 32 change
+	was int          // the same in the last tick
+	light float      // its life, 0 to 100
+	form int         // id of the animal it is in, 0 for none
+	left int         // ticks until it must leave it
+	dir int
+	ground bool
+	late int         // ticks since it stood: a jump still counts just after an edge
+	near int         // id of the animal it could enter
+	hurt int         // ticks it cannot be hurt again
+	state int        // 0 plays, 1 won, 2 lost
+	got int
+	falls int
+	ticks int
+	home_x float
+	home_y float
+	safe_x float     // where it comes back
+	safe_y float
+	worn []int       // species it has been
+	seeds []Seed
+	shades []Shade
+}
+
+struct Seed {
+	x float
+	y float
+	kind int         // 0 on the ground, 1 in the sky, 2 in the water, 3 in the earth
+	got bool
+}
+
+struct Shade {
+	x float
+	y float
+	vx float
+	vy float
+	sees bool
+}
+
 struct Hook {
 	on bool
 	x float
@@ -627,6 +672,7 @@ struct World {
 	rifts []Rift     // open cracks (phys/volcano.lych)
 	baits []Bait     // food that was given (life/bait.lych)
 	hook Hook
+	hero Hero
 	// colour of the water (chem/stain.lych), all of chunks
 	stain []float    // how strong, 0 to 1, and which
 	stain_c []int

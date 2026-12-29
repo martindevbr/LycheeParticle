@@ -6,6 +6,7 @@ import "../core/world.lych"
 import "../sim.lych"
 import "../life/grow.lych"
 import "../life/plants.lych"
+import "../life/hold.lych"
 import "../life/organs.lych"
 import "../life/body.lych"
 import "../life/gallery.lych"
@@ -90,6 +91,7 @@ fn land_make(line str, seed int) World {
 	chunks_all(s)
 	if has(o, "cliffs") { _sow_ledges(s, l) } else { _sow(s, l) }
 	_crops(s, l)
+	trim_loose(s)
 	chunks_all(s)
 	organs_bloom(s)
 	_animals(s, l)
@@ -560,5 +562,15 @@ fn _germs(s World, l Land) {
 			i := from[rnd(s) % len(from)]
 			microbe_new(s, sp, float(i % s.w) + rndf(s), float(i / s.w) + rndf(s))
 		}
+	}
+}
+
+test "no plant of a new world comes down" {
+	for line in scene_lines() {
+		key := split(line, "|")[0]
+		if key != "campo" && key != "taiga" { continue }
+		s := land_make(line, 1)
+		for t in 0..40 { sim_step(s)
+			assert len(s.slabs) == 0 }
 	}
 }

@@ -18,7 +18,7 @@ const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.create
 export function makePlants() {
   let api = null;
   const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), willows = makeWillows(), contacts = makeContacts();
-  const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), FLOWER = 191;      // leaf, extra 31
+  const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), TUBES = new Set(["sarracenia", "darlingtonia", "heliamphora"]), FLOWER = 191;      // leaf, extra 31
   let blossoms = [], leafy = [], blade_ = new Uint8Array(0), dust = [], litter = [], lastPix = null, who = new Int16Array(0), list = [], turf = [], hide = [], old = new Map(), count = 0, drawn = 0, w = 0, h = 0, out = null;
 
   // The search for the plants is long. It runs in slices on one frame, with lists of its apart, and what is shown
@@ -112,7 +112,7 @@ export function makePlants() {
     }
     // the seeds and the dry petals of a sunflower belong to its head, whatever else has their colour
     for (const a of bunches) if (a.s >= 0 && flowerKind(plant(a.s)) === "sun") for (const b of bunches) if (b.s !== a.s && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 6 && b.first[0] > b.first[2] * 1.4 && !isGreen(b.first) && (b.s < 0 || !flowers(plant(b.s), b.first))) b.s = a.s;
-    for (const i of group) { const s = who[i]; if (s >= 0 && SLIM.has(plant(s).shape) && pix[i * 4 + 3] !== FLOWER) { if (!parts.has(s)) parts.set(s, []); parts.get(s).push(i); } }
+    for (const i of group) { const s = who[i]; if (s >= 0 && (SLIM.has(plant(s).shape) || TUBES.has(plant(s).key)) && pix[i * 4 + 3] !== FLOWER) { if (!parts.has(s)) parts.set(s, []); parts.get(s).push(i); } }
     for (const [s, cells] of parts) {
       if (late()) yield;
       const sp = plant(s), foot = cells.filter(i => i + w < n && firm(i)).map(i => [i % w, i / w | 0, i]).sort((a, b) => a[0] - b[0]);
@@ -173,13 +173,13 @@ export function makePlants() {
   // Want of water, 0..1: a thirsty stem hangs over, and it rises again when it has drunk.
   const thirst = p => { let v = 0; if (dry.length && !p.wet) for (const [x, y, much] of dry) if (Math.abs(x + 0.5 - p.x) < 4 && Math.abs(y - p.y) < 5) v = Math.max(v, much / 100); return v; };
   const ambient = makeAmbient();
-  function strip(f, on, blades = true) {
+  function strip(f, on) {
     hour = f.info?.time ?? hour; if (f.info?.wilt) { dry = f.info.wilt; for (const p of list) p.thirst = thirst(p); }
     lastPix = f.pix; if (!on) { work = null; trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
     if ((f.info?.tick ?? 0) < tick) { near = null; w = 0; count = 0; trunks.clear(); } tick = f.info?.tick ?? 0;      // another world
-    if (f.w !== w || f.h !== h || blades !== near) {
-      near = blades; if (blades) readNow(f); else { work = null; list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } readAt = count + 10;
-    } else if (work) { if (go(2)) readAt = count + 10; } else if (blades && count >= readAt) begin(f);
+    if (f.w !== w || f.h !== h || !near) {
+      near = true; readNow(f); readAt = count + 10;
+    } else if (work) { if (go(2)) readAt = count + 10; } else if (count >= readAt) begin(f);
     count++;
     palms.hear(f); if (count % 10 === 1) corals.read(f); if (trunks.step(f, count % 24 === 3 || count < 3)) { firs.read(f, trunks.axes); palms.read(f); willows.read(f); }
     if (!out || out.length !== f.pix.length) out = new Uint8Array(f.pix.length); out.set(f.pix);
@@ -347,13 +347,25 @@ export function makePlants() {
     if (half * z > 6) near_(g, P, Q, at, half, l, z, x);
     else if (half * z > 2.4) { g.beginPath(); for (let i = 0; i <= N; i += 1) g.lineTo(...at(i / N)); g.strokeStyle = "rgba(225,245,185,.22)"; g.lineWidth = half * 0.22; g.stroke(); }
   }
+  // A pitcher plant of the bog: trumpets of different age that rise from one root, each with a red lip and a lid.
+  function trumpets(g, p, l, day, move, z) {
+    const n = Math.max(4, Math.min(8, 3 + p.girth + Math.round(Math.sqrt(p.many) * 0.5))), order = [...Array(n).keys()].sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2));
+    for (const k of order) {
+      const e = Math.abs(sin((p.seed * 53 + k) * 12.99) * 43758.5) % 1, u = n > 1 ? k / (n - 1) * 2 - 1 : 0, long = l * (0.55 + 0.45 * e) * (1 - Math.abs(u) * 0.25), lean = u * long * 0.42 + move(k, 0.6)(1), R = Math.min(1.05, 0.34 + long * 0.055), x = p.x + u * 0.5, X = x + lean, Y = p.y - long, mx = x + lean * 0.25, my = p.y - long * 0.55, skin = blend([126, 164, 74], [168, 70, 58], 0.15 + e * 0.45);
+      const f = g.createLinearGradient(X - R, 0, X + R, 0); f.addColorStop(0, day(dark(skin, 0.38))); f.addColorStop(0.38, day(pale(skin, 0.22))); f.addColorStop(1, day(dark(skin, 0.46))); g.fillStyle = f;
+      g.beginPath(); g.moveTo(x - 0.14, p.y); g.quadraticCurveTo(mx - 0.18, my, X - R, Y); g.lineTo(X + R, Y); g.quadraticCurveTo(mx + 0.30, my, x + 0.14, p.y); g.fill();
+      if (z > 6) { g.strokeStyle = day([150, 44, 48]); g.lineWidth = 0.05; for (const o of [-0.55, -0.1, 0.4]) { g.beginPath(); g.moveTo(X + o * R, Y + 0.1); g.quadraticCurveTo(X + o * R * 0.7, Y + long * 0.16, mx + o * 0.2 + (X - mx) * 0.4, Y + long * 0.34); g.stroke(); } }
+      g.fillStyle = day([58, 20, 26]); g.beginPath(); g.ellipse(X, Y, R, R * 0.3, 0, 0, TAU); g.fill(); g.strokeStyle = day([206, 92, 78]); g.lineWidth = 0.15; g.stroke();
+      const s = u < 0 ? -1 : 1; g.fillStyle = day(blend(skin, [196, 70, 62], 0.45)); g.beginPath(); g.moveTo(X + s * R * 0.9, Y); g.bezierCurveTo(X + s * R * 1.5, Y - R * 1.7, X - s * R * 0.7, Y - R * 1.9, X - s * R * 0.75, Y - R * 0.85); g.quadraticCurveTo(X, Y - R * 0.75, X + s * R * 0.55, Y - 0.05); g.fill();
+    }
+  }
   // A clump of grass: many thin blades of different height that bend outwards, in three tones.
   function clump(g, p, l, tone, tone2, t, wind, z) {
-    const n = Math.min(26, (z < 6 ? 5 : 8) + p.girth * 3 + (l > 8 ? 3 : 0)), half = p.girth / 2 + 0.35;
+    const n = Math.min(48, 9 + p.girth * 4 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06), thin = 0.55 / z;      // as many blades from far as from near
     for (let layer = 0; layer < 3; layer++) {
       const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone; f.addColorStop(0, c[0]); f.addColorStop(0.55, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
       for (let k = layer; k < n; k += 3) {
-        const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = Math.max(0.075, 0.10 + l * 0.004) * (0.8 + d * 0.5);
+        const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = Math.max(thin, (0.13 + l * 0.007) * (0.8 + d * 0.6));
         const s = (u * 0.30 + (d - 0.5) * 0.42) * long + (sin(t * 1.3 + p.x * 0.12 + k * 0.4) * 0.05 + sin(t * 3.1 + k + p.seed * 50) * 0.012 + wind * 0.07) * long, X = x + s, Y = p.y - long * (1 - Math.abs(s) / long * 0.22), mx = x + s * 0.22, my = p.y - long * 0.58;
         g.moveTo(x - w, p.y); g.quadraticCurveTo(mx - w, my, X, Y); g.quadraticCurveTo(mx + w, my, x + w, p.y);
       }
@@ -364,7 +376,7 @@ export function makePlants() {
   function lawn(g, z, left, right, t, light, breeze) {
     const rows = [["#2c4a1c", 1.5, 0], ["#4a7a2c", 1.25, 1], ["#7aa845", 0.95, 2]];
     for (const [c, long, row] of rows) {
-      let q = null; g.lineWidth = Math.max(0.16, 1 / z);
+      let q = null; g.lineWidth = Math.max(0.22, 1.2 / z);
       for (let k = 0; k < turf.length; k++) {
         const [x, y, thick] = turf[k]; if (x < left - 3 || x > right + 3) continue; const wind = breeze + (t ? gust(x, t, breeze) : 0);
         if (k % 8 === 0 || !q) { if (q) g.stroke(); const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62); g.strokeStyle = g.fillStyle = css(blend([14, 34, 58], c, f)); g.beginPath(); q = true; }
@@ -415,6 +427,7 @@ export function makePlants() {
       if (p.pads.length) lily(g, p, l, tone, tone2, t, z, seen);
       else if (p.line) ribbon(g, p, tone, t, z);
       else if (p.stem) stalk(g, p, l, tone, t, z, day);
+      else if (p.sp && TUBES.has(p.sp.key)) trumpets(g, p, l, day, move, z);
       else if (p.wet) { const n = l < 4 ? 2 : Math.min(6, 3 + (p.many / l | 0)); for (let k = n - 1; k >= 0; k--) { const a = (k * 3 % n + p.seed) / n, long = l * (1 - 0.16 * (k * 3 % n) * 5 / n); blade(g, p.x + (k - (n - 1) / 2) * 0.42, p.y, long, p.lean * 0.5 + (k - (n - 1) / 2) * long * 0.10 + (a - 0.5) * 0.5, Math.min(0.62, 0.20 + l * 0.022), k % 2 ? tone2 : tone, move(k), z); } }
       else if (p.sp ? p.sp.shape === "grass" : p.tall < 14 && !p.leaves.length && !p.flowers.length) {
         clump(g, p, l, tone, tone2, t, wind, z);
