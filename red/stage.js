@@ -18,7 +18,7 @@ const STRIP = "uniform int uParts, uTurn; uniform vec2 uFull;\n", strips = part 
 const GROW = `#version 300 es
 uniform sampler2D uFrom; uniform vec2 uFull, uPart; out vec4 color;
 void main() { color = textureLod(uFrom, min(gl_FragCoord.xy / uFull * uPart, uPart - 0.5) / uFull, 0.0); }`;
-const sources = () => ({
+export const sources = () => ({
   bake: { fragment: BAKE }, prep: { fragment: PREP }, plain: { fragment: PLAIN }, grow: { fragment: GROW }, air: { fragment: AIR }, down: { fragment: DOWN }, up: { fragment: UP }, trail: { fragment: TRAIL }, seed: { fragment: SEED }, cascade: { fragment: CASCADE }, gather: { fragment: GATHER },
   tubes: { fragment: TUBES.fragment, vertex: swap(TUBES.vertex, "uniform vec2 uView", "uniform vec2 uFit, uView") },
   scene: { fragment: swap(SCENE, "uniform int uGo;", STRIP + "uniform int uGo;"), first: strips(" if (pos.x > U.uView.x || pos.y > U.uView.y) { discard; }") },

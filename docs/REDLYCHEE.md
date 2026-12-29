@@ -1,11 +1,12 @@
 # LycheeParticle on the engine RedLychee
 
-State of stage 1 (engine 0.1.0). The page in `web/` is still the game; nothing of it was taken away.
+State of stage 2 (engine 0.2, not published yet). With `?gpu` in the address the engine draws the whole page through
+WebGPU, and shows the same as the page without it. WebGL2 (`web/gl.js`) stays the default, and is what a browser
+without WebGPU gets, also with `?gpu`.
 
 ```
-lychee get                        fetches the engine once (lychee.mod, lychee.lock)
-lychee run build.lych red         builds dist/ and dist/red/, the trial
-lychee run build.lych red serve   http://localhost:8080/red/?scene=recife
+lychee get --accept               fetches the engine (lychee.mod: from ../frameworks/redlychee-v0.2 until 0.2.0 is published)
+lychee run build.lych red serve   http://localhost:8080/?gpu&scene=recife
 lychee run tools/same.lych 400    a number for each world: equal before and after a change that should alter nothing
 ```
 
@@ -14,74 +15,60 @@ lychee run tools/same.lych 400    a number for each world: equal before and afte
 | part of the game | from the engine | gain | risk, and what is weaker |
 |---|---|---|---|
 | angles, smooth steps (`phys/solid`, `phys/bodies`, `life/frame`, `microbes`, `burrow`, `scene/land`, `cliffs`) | **done**: `math/scalar` | 5 helpers and their loops gone; speed the same | none found: all 34 worlds equal after 2500 ticks |
-| picture of the world (`web/gl.js`, `shaders.js`) | **trial**: `gpu/graph`, `gpu/page`, bloom of `draw/flat`, `core/input` | less time for a picture, far less for the shaders on a first visit (below) | effects still to be moved; shaders stay the game's own |
-| light that spreads, fog (`web/light.js`, `glow.js`) | the graph can run them; the engine has no light in the plane | compute shaders instead of drawing into textures | the engine's bloom is only bloom: do not take it for the light of the game |
-| animals, plants, objects (`web/overlay.js`, `plants.js`, ...) | nothing until lack 2 is there | | painted by the game, better than what the engine draws for 2D |
-| pointer, keys, camera (`web/input.js`) | `core/input` can carry the camera (trial) | small | tools, touch with two fingers and panels are the game's; the engine turns the left part of a touch screen into a stick |
+| picture of the world (`web/gl.js`) | **done** with `?gpu`: `gpu/graph`, `gpu/page` | the first visit has its full picture in 4 s and not in 20; passes and textures by name | a pass has to be added in two places while both are kept; slower on the card, by a quarter or more (below) |
+| light that spreads, fog, colours (`web/light.js`, `glow.js`) | the graph runs them, the shaders are the game's | shared by both pages | the engine's own bloom is only bloom: do not take it for the light of the game |
+| animals, plants, objects (`web/overlay.js`, `plants.js`, ...) | their canvas is a texture (`graph_picture`) | | painted by the game, better than what the engine draws for 2D |
+| pointer, keys, camera (`web/input.js`) | no: `input: false` | | tools, touch with two fingers and panels are the game's |
 | panels and texts (`web/panels.js`) | no | | HTML with real buttons is better for people and for screen readers |
 | sound | `kit` and the page of the engine | the game has none today | a new feature, not a conversion |
 | dice (`rnd`) and noise by hash | could be `math/dice`, `math/noise` | about 30 lines | no: every world, seed and saved game would change |
-| rigid bodies (`phys/solid`, `bodies`, `slab`) | `phys2` only with lack 6 | perhaps 1000 lines | no for now: ours touch the cells directly, float, burn, carry current and ropes; `phys2` knows only its own cells |
+| rigid bodies (`phys/solid`, `bodies`, `slab`) | `phys2` only with what `red/lacks/bodies.lych` shows | perhaps 1000 lines | no for now: ours touch the cells directly, float, burn, carry current and ropes; `phys2` knows only its own cells |
 | cells (`src/core`, `phys/move`) | no | | `cells2` has about 30 kinds and no chemistry; ours is the richer one |
 | chemistry, life, scenes, weather, save | no | | this is the game |
 
-## The trial, `red/`
+## How it works, `red/`
 
-`red.lych` is a program of the engine: camera, plan of the passes, bloom. `lay.lych` finds depth, ground, water line,
-hollows and the light of the sky from the cells (tested). `shaders/cell_*.wgsl` are the shaders of the page in WGSL.
-`feed.js` runs the present `sim.wasm` in the present `worker.js` and hands over its buffers. Without WebGPU, or without
-a card for it, `feed.js` goes to the present page with the same address options.
+- `stage.js` has the calls of `web/gl.js` (`upload`, `draw`, `boom`, ...), so `app.js` and all the rest do not know which
+  one draws. It says in each picture which lists of passes run, and fills in their numbers.
+- `red.lych` is the program of the engine: 24 textures, the passes in their order, the pictures of the page as textures.
+- `wgsl.js` translates the shaders of `web/` from GLSL while the page opens (40 ms). There is one source: an effect that is
+  added there is on both pages. It stops with a clear message at what it does not know. `stage.js` changes three places
+  by text and stops too when they are gone.
+- `web/lay.js` is what both renderers work out from the cells: depth, stirred water, ground, hollows, light of the sky,
+  clouds that glide, weights on plants. It was a part of `gl.js`.
+- A new pass or uniform goes into `gl.js`, and into `red.lych` (pass) and `stage.js` (number). A number that is missing
+  is an error with its name.
 
-It has: sky, sun, moon, stars, clouds, far land, reef walls, water with nets of light, stone, earth, grains, glass,
-leaves, smoke, fire, shadows of the sun, lamps by chunk, bloom, large dots, pan and zoom, change of scene.
+## Compared
 
-It has not: animals and every plant, trunk, coral and object that `web/` paints; light that spreads, fog, shafts of
-light under water, mirror of the land in water, foam and drops, melt and glowing metal, the ten forms of leaves,
-pockets under the ground, the colour grade of each scene, tools and panels, fewer effects on slow cards.
+By eye, side by side, same seed, place and hour: `floresta`, `recife`, `vulcao`, `savana` by day, `floresta` and `vulcao` at
+night, storm, winter, `laboratorio`, a view of the temperature, an explosion, a world that grew, the grades for slow
+machines at rest and in motion, a change of the window. The means of the colours differ by less than 1 of 255, and the
+photo by nothing in the place looked at; what differs from point to point is time: waves, rays and animals.
 
-Measured on one PC (RTX 3060, hidden Edge, no limit of pictures per second, same scene, seed and view). The trial
-draws **less** than the page, so the first two rows are a promise and not yet a result:
+Measured on one PC (RTX 3060, hidden Edge), one page after the other, both drawing the same:
 
-| | page, WebGL2 | trial, WebGPU |
+| | WebGL2 | WebGPU |
 |---|---|---|
-| ms per picture, 1366 x 768, `floresta` / `recife` | 3.3 to 4.4 / 3.2 | 0.5 to 1.2 / 0.7 to 1.2 |
-| ms per picture, 1920 x 1080 | 6.0 to 6.8 / 5.0 | 0.8 / 0.7 |
-| first visit, first picture | 1.8 to 3.5 s (a simple one) | 3.8 to 4.7 s (the full one, no cache at all) |
-| first visit, full picture | 18 to 41 s | the same 3.8 to 4.7 s |
-| second visit, full picture | 1.0 to 2.0 s | 0.6 s |
+| ms per picture, 1366 x 768: `floresta` / `recife` / `vulcao` / `savana` | 1.8 / 1.5 / 1.6 / 1.5 to 1.9 | 2.4 or 4.3 / 1.9 / 2.0 / 2.0 |
+| the same, 1920 x 1080 (once, other programs on the card) | 3.4 / 2.6 / 2.9 / 2.6 | 4.9 / 7.1 / 3.4 / 3.4 |
+| work of the main thread for a picture | 0.03 to 0.06 ms | 0.2 ms |
+| first visit, simple picture | 2.6 to 3.0 s | 2.1 to 2.3 s |
+| first visit, full picture | 18 to 21 s | 3.4 to 4.2 s |
+| later visits, full picture | 0.4 to 0.5 s | 0.5 to 0.8 s |
 
-Another program used the processor during all of this: the ranges are from that. In the trial the work on the main
-thread is 0.1 ms for a picture and 2.8 ms for each new state of the cells, most of it the search for depth and sky.
+The time of the card goes into the shader of the world (1.5 of 2.1 ms). `floresta` takes
+2.4 ms in some runs and 4.3 in others, with the same build; why is not known. Two causes were tried and explain neither
+this nor the slower card: the checks of WebGPU at the edges of textures (about 3 %) and the sampler of the repeated tiles.
 
-## What the engine needs, by worth
+## What is missing before it can be the page for browsers that have WebGPU
 
-Each has a small program in `red/lacks/`.
-
-1. **Files and functions of the game's own page** (`own.lych`). `make_game` writes a fixed `index.html`, and the list
-   of what a program may call is fixed too: the program compiles and does not start. `feed.js` works round it by
-   catching the object `LYCHEE`. Wanted: `page.js` and `index.html` beside the game, `redlychee.imports`, and a word of
-   the game when there is no WebGPU. Without it the panels, the worker and the present page cannot live with the engine.
-2. **A picture as a texture** (`image.lych`). All animals and plants are painted into canvases. Only letters reach the
-   card today. Wanted: `page_picture(texture, x, y, name)`.
-3. **Smaller copies of a texture** (`mips.lych`). 31 of the 51 passes of the trial only do this. Wanted: made by the
-   graph after level 0 is written.
-4. **Bytes** (`bytes.lych`). Only 64-bit numbers can be sent. 153600 cells cost about 0.7 ms and twice the memory; the
-   largest worlds are many times that. Wanted: `gpu_write_bytes`, and mail with bytes from the page.
-5. **Times of passes that run on request** (`times.lych`). Exactly the passes for new cells are not timed.
-6. **Bodies among foreign cells** (`bodies.lych`). Wanted: a join that asks the game what is solid.
-7. **A first picture before all shaders are ready.** `ready` comes once, for all. The page shows a simple picture while
-   the card works; for this the graph must say which list is ready. No program: the trial shows it, dark for 4 s.
-
-Light that spreads in the plane, as in `web/glow.js`, would be good for other games too; this one brings its own.
-
-## Stage 2, a proposal
-
-1. Engine 0.2: lacks 1, 2, 3 and 5. Small things, and the first two decide everything else.
-2. The canvases of animals and plants as textures over the world: then the trial shows the whole game.
-3. The effects that are missing, one by one, each compared with the page by picture: light that spreads and fog
-   first, then water, melt, leaves, the colour grade. Then measure again, now with equal pictures.
-4. The panels and tools of `web/` over the canvas of the engine, unchanged; the simple first picture (lack 7).
-5. Browsers with WebGPU get it as the main page only when pictures and tests are equal and phones have been tried.
-   The WebGL2 page stays for the others, so both are kept for a time: that is the price.
+1. Engine 0.2.0 published, and `lychee.mod` set to it: until then the build on GitHub cannot fetch it.
+2. Other cards and systems: AMD, Intel, Mac, phones, Firefox and Safari. Nothing of that was tried.
+3. `node red/check.mjs` (translates all shaders, needs no card) as a step on GitHub, so that a change in `web/` cannot
+   break `?gpu` unseen. It does not compile the WGSL.
+4. A choice in `app.js`: WebGPU by default, WebGL2 by `?gl` and where WebGPU fails after its start (today a failure then
+   shows the message with "Recarregar").
+5. The slower picture on the card: find the cause, and try it on a slow card.
 
 Dice, noise, cells and bodies stay as they are.

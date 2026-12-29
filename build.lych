@@ -2,7 +2,6 @@
 //   lychee run build.lych            then serve dist/ with any static server
 //   lychee run build.lych serve      builds, then serves it at http://localhost:8080
 //   lychee run build.lych red        also the engine RedLychee in dist/red/, which draws the page when its address has ?gpu (docs/REDLYCHEE.md)
-//   lychee run build.lych lacks      small pages that show what the engine lacks (red/lacks/)
 import "std/fs"
 import "std/http"
 import "github.com/martindevbr/redlychee/kit/make"
@@ -18,7 +17,6 @@ fn main() !{
 		make_game(["red/red.lych", "build"])?
 		for f in ["stage.js", "wgsl.js"] { copy_file("red/" + f, "dist/" + f)? }
 	}
-	if contains(a, "lacks") { for f in ["own", "image", "bytes"] { make_game(["red/lacks/${f}.lych", "build"])? } }
 	if contains(a, "serve") {
 		println("http://localhost:8080")
 		http_serve(8080, _file)?
