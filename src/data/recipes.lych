@@ -45,6 +45,11 @@ cal 1|fornalha|calcario:1
 concreto 6|bancada|cal:1 areia:3 cascalho:3
 carvao 2|fornalha|madeira:3
 carne_assada 1|fornalha|carne_crua:1
+amido 1||fibra:4
+S 1|fornalha|pirita:3
+salitre 2|bancada|terra:8 fibra:6
+borracha 1|fornalha|fibra:6 carvao:1
+Ag 1|fornalha|galena:5
 pao 1|fornalha|amido:2
 torta 1|fornalha|fruta:4 amido:2
 bigorna 1|bancada|Fe:8
