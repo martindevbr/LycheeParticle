@@ -117,7 +117,7 @@ export async function makeStage(canvas, broken = () => { }) {
   }
   function world(list, view, zoom, W, H, time, flash, indoor, parts, part) {
     if (!lay.raw) drawTubes(view, zoom, W, H); const i = lay.info, puffs = lay.glide(), weights = lay.press(view);
-    fill(list, { ...about(view, zoom, W, H, time), uParts: parts, uTurn: part, uCloud: puffs.far, uCloud2: puffs.more, uClouds: puffs.n, uMoon: i.moon ?? 0.5, uSeason: i.season, uWeather: i.weather, uWind: lay.wind, uLevel: lay.level, uPush: weights.list, uPushes: weights.n, uReef: lay.reef, uDark: lay.place === "abismo" ? 1 : 0, uMoss: lay.moss, uWet: lay.wetness, uHeat: lay.heat, uFlash: flash, uRaw: lay.raw ? 1 : 0, uIndoor: indoor ? 1 : 0, uWater: water, uTint: lay.tint, uShows: shows, uBark: bark }); ask(list);
+    fill(list, { ...about(view, zoom, W, H, time), uParts: parts, uTurn: part, uCloud: puffs.far, uCloud2: puffs.more, uClouds: puffs.n, uMoon: i.moon ?? 0.5, uSeason: i.season, uWeather: i.weather, uWind: lay.wind, uLevel: lay.level, uPush: weights.list, uPushes: weights.n, uReef: lay.reef, uDark: lay.place === "abismo" ? 1 : 0, uTorch: lay.torch ? 1 : 0, uMoss: lay.moss, uWet: lay.wetness, uHeat: lay.heat, uFlash: flash, uRaw: lay.raw ? 1 : 0, uIndoor: indoor ? 1 : 0, uWater: water, uTint: lay.tint, uShows: shows, uBark: bark }); ask(list);
   }
   function finish(view, time, indoor) {
     const { W, H, zoom } = view, raw = lay.raw, fx = !raw && grade < 3, deep = grade < 2, i = lay.info, all = about(view, zoom, W, H, time), up = [], sea = lay.reef;

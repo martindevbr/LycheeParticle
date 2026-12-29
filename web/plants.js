@@ -254,8 +254,16 @@ export function makePlants() {
   function level(all) {
     if (surface.length !== w * 2) { surface = new Float32Array(w * 2); line = new Float32Array(w).fill(-99); }
     const top = new Float32Array(w).fill(-1), kind = i => all[i] >>> 29, LIQ = i => kind(i) === 2, loose = i => { const c = kind(i); return c === 0 || c === 3; };
-    for (let x = 0; x < w; x++) { surface[x * 2] = -99; surface[x * 2 + 1] = 0; const from = line[x] > 16 && kind((line[x] - 14 | 0) * w + x) === 0 ? line[x] - 14 | 0 : 1; for (let y = from; y < h - 2; y++) {      // begins near the line of the last picture
-       const i = y * w + x, c = kind(i); if (c === 2) { if (LIQ(i + w) && LIQ(i + 2 * w)) { top[x] = y; break; } } else if (c !== 0 && c !== 3 && c !== 5) break; } }
+    // First under what is in view: in a cave there is a roof over the water. Of several pools one above the other the one
+    // of the last picture is kept, else the lowest that is seen. Then from the sky down.
+    const y0 = Math.max(1, (eye ? eye[1] : 0) - 6 | 0), y1 = Math.min(h - 3, (eye ? eye[3] : 0) + 6 | 0);
+    for (let x = 0; x < w; x++) {
+      surface[x * 2] = -99; surface[x * 2 + 1] = 0; let best = -1, near = 1e9; const old = line[x];
+      for (let y = y0, i = y0 * w + x, over = kind(i - w); y < y1; y++, i += w) { const c = all[i] >>> 29; if (c === 2 && (over === 0 || over === 3) && all[i + w] >>> 29 === 2 && all[i + 2 * w] >>> 29 === 2) { const d = old > 0 ? Math.abs(y - old) : h - y; if (d < near) { near = d; best = y; } } over = c; }
+      if (best >= 0) { top[x] = best; continue; }
+      const from = old > 16 && kind((old - 14 | 0) * w + x) === 0 ? old - 14 | 0 : 1;      // begins near the line of the last picture
+      for (let y = from; y < h - 2; y++) { const i = y * w + x, c = kind(i); if (c === 2) { if (LIQ(i + w) && LIQ(i + 2 * w)) { top[x] = y; break; } } else if (c !== 0 && c !== 3 && c !== 5) break; }
+    }
     // something stands or floats in the water: the line goes on behind it when there is water beneath
     for (let x = 1, from = -1; x < w; x++) {
       if (top[x] >= 0) { from = x; continue; } if (from < 0 || x - from > 1) continue; let b = x; while (b < w && top[b] < 0 && b - from < 30) b++;

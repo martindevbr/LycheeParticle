@@ -174,7 +174,9 @@ export function makeLay() {
   let fading = false; const shows = new Float32Array(3);
   // The colours that belong to a scene. True when it is another one and its far land may be painted.
   // soft: the old land sinks into the haze first (a person walks from one land into the next).
+  let torch = false;      // a person walks here: caves are black without a light
   function setLand(key, soft) {
+    torch = !!soft;
     fading = false; if (key === place) return false; if (soft && place && shows.some(v => v > 0.02)) { fading = true; return false; } shows.fill(0); place = key; moved = true; const l = land(key); tint = [1, 3, 5].map(k => parseInt(l[4].slice(k, k + 2), 16) / 255); reef = l[3] === "reef" || key === "paredao" || key === "abismo" ? 1 : 0; moss = l[5] >= 0.8 ? 1 : 0.15; return true;
   }
 
@@ -212,7 +214,7 @@ export function makeLay() {
   function rings(time) { booms = booms.filter(b => time - b.t < 1.6 && time >= b.t); return [0, 1, 2, 3].flatMap(k => { const b = booms[booms.length - 1 - k]; return b ? [b.x, b.y, time - b.t, b.power] : [0, 0, 0, 0]; }); }
 
   return {
-    puffs, shows, read, ripple, setLand, setGround(land) { natural = land; landed = true; }, slide, look, sky, glide, press, mist, boom, rings,
+    get torch() { return torch; }, puffs, shows, read, ripple, setLand, setGround(land) { natural = land; landed = true; }, slide, look, sky, glide, press, mist, boom, rings,
     // true once for each change: the picture of depths, the picture of leaf forms
     get news() { const v = news; news = false; return v; }, get fresh() { const v = fresh; fresh = false; return v; },
     get w() { return w; }, get h() { return h; }, get info() { return info; }, get trunks() { return trunks; }, get raw() { return raw; }, get bytes() { return bytes; }, get forms() { return forms; }, get lines() { return lines; }, get booms() { return booms; },

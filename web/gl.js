@@ -179,7 +179,7 @@ export async function makeRenderer(canvas) {
     const puffs = lay.glide(); gl.uniform4fv(scene.at["uCloud[0]"], puffs.far); gl.uniform4fv(scene.at["uCloud2[0]"], puffs.more); gl.uniform1i(scene.at.uClouds, puffs.n); one("uMoon", info.moon ?? 0.5);
     one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", lay.wind); sky(scene, cam); one("uLevel", lay.level);
     const weights = lay.press(cam); gl.uniform4fv(scene.at["uPush[0]"], weights.list); gl.uniform1i(scene.at.uPushes, weights.n);
-    gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", lay.reef); one("uDark", lay.place === "abismo" ? 1 : 0); one("uMoss", lay.moss); one("uWet", lay.wetness); one("uHeat", lay.heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
+    gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", lay.reef); one("uDark", lay.place === "abismo" ? 1 : 0); one("uTorch", lay.torch ? 1 : 0); one("uMoss", lay.moss); one("uWet", lay.wetness); one("uHeat", lay.heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
     gl.uniform3fv(scene.at.uWater, water); gl.uniform3fv(scene.at.uTint, lay.tint); gl.uniform3fv(scene.at.uShows, shows); gl.uniform4fv(scene.at["uBark[0]"], bark);
     if (parts === 1) { gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
