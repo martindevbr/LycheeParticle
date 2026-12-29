@@ -93,6 +93,15 @@ In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w
 - Speed is 1x in this mode. Target: a tick below 4 ms and a picture below 6 ms of the main thread on this PC, 60 pictures a second.
 - Texts for players Portuguese, short; code and comments simple English, no em dashes. No marks of AI in commits.
 
+## The person in the picture
+
+- `web/wild_person.js` makes the pose (`makePerson().step`), the blows and the grips. `BLOWS` moves the whole body: trunk, hips, feet,
+  shoulders, hands and tool, key by key. `holdOf(item, p)` says how each item lies in the hand; both painters use it.
+- `web/wild_body.js` paints that pose with volume in a WebGL2 canvas of its own: shapes, then buffers (colour, normal, roughness, metal,
+  depth, thickness), then light. While its shaders are not ready, or without WebGL2, `figure()` draws the flat person.
+- Its light comes from `lightOn` in `web/wild_scene.js`, which knows places only, never the zoom. In the dark a floor remains.
+- Wet, sweat, dirt and blood live in the picture only (`weather` in `web/wild_scene.js`); the engine and saved worlds do not know them.
+
 ## The slide in the picture
 
 - `web/slide.js` holds `origin`, the absolute cell of the window's first one. `renderer.setOrigin(ox, oy)` sets it. Every seed and every
