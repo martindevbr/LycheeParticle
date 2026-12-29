@@ -437,51 +437,8 @@ struct Bait {
 	left int
 }
 
-// A hook on a line, held by a person.
-// The spirit of light of the mode "Metamorfose" (play/hero.lych).
-struct Hero {
-	on bool
-	x float
-	y float
-	vx float
-	vy float
-	keys int         // held down: 1 left, 2 right, 4 up, 8 down, 16 jump, 32 change
-	was int          // the same in the last tick
-	light float      // its life, 0 to 100
-	form int         // id of the animal it is in, 0 for none
-	left int         // ticks until it must leave it
-	dir int
-	ground bool
-	late int         // ticks since it stood: a jump still counts just after an edge
-	near int         // id of the animal it could enter
-	hurt int         // ticks it cannot be hurt again
-	state int        // 0 plays, 1 won, 2 lost
-	got int
-	falls int
-	ticks int
-	home_x float
-	home_y float
-	safe_x float     // where it comes back
-	safe_y float
-	worn []int       // species it has been
-	seeds []Seed
-	shades []Shade
-}
 
-struct Seed {
-	x float
-	y float
-	kind int         // 0 on the ground, 1 in the sky, 2 in the water, 3 in the earth
-	got bool
-}
 
-struct Shade {
-	x float
-	y float
-	vx float
-	vy float
-	sees bool
-}
 
 struct Hook {
 	on bool
@@ -517,6 +474,42 @@ struct Cloud {
 
 fn cloud_new(x float, y float, wide float, water float, seed float) Cloud {
 	return Cloud{x: x, y: y, wide: wide, water: water, rains: false, seed: seed, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, fumes: 0.0, base: 0.0, salt: 0.0, fuel: 0.0, ozone: 0.0, brown: 0.0, stir: 0.0, seeded: 0}
+}
+
+// Where the window lies in the endless world, and what stands there (src/play/realm.lych).
+struct Realm {
+	on bool
+	seed int
+	ox int           // absolute cell = window cell + ox, oy
+	oy int
+	start_x int      // absolute, dry land
+	start_y int
+	slid []int       // cells added to every window coordinate since the last picture
+	fixtures []Fixture
+	next_id int
+	far map[str]str  // regions that are not in the window, packed, by "rx,ry"
+	made map[str]int // regions that were ever made
+}
+
+struct Fixture {
+	id int
+	kind str         // key of an item
+	x int            // absolute cell of the lower left corner
+	y int
+	w int
+	h int
+	items []int      // item number, count, wear in thousandths, for each place
+	loot int         // 0 none or taken, 1 simple, 2 good, 3 secret, 4 deep
+	secret bool
+	open bool
+}
+
+struct Wild {
+	on bool
+	x float          // middle of the feet, window cells
+	y float
+	vx float
+	vy float
 }
 
 struct World {
@@ -672,7 +665,8 @@ struct World {
 	rifts []Rift     // open cracks (phys/volcano.lych)
 	baits []Bait     // food that was given (life/bait.lych)
 	hook Hook
-	hero Hero
+	realm Realm      // the endless world of the mode "Sobreviver" (docs/WILD.md)
+	wild Wild        // and the person in it
 	// colour of the water (chem/stain.lych), all of chunks
 	stain []float    // how strong, 0 to 1, and which
 	stain_c []int

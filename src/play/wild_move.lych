@@ -1,0 +1,7 @@
+// Moves what the person and the rules of the mode "Sobreviver" keep in window cells when the window slides.
+import "../core/world.lych"
+
+fn wild_moved(s World, dx int, dy int) {
+	s.wild.x += float(dx)
+	s.wild.y += float(dy)
+}

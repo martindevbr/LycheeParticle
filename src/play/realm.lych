@@ -1,0 +1,28 @@
+// The endless world of the mode "Sobreviver": a window that slides over regions (docs/WILD.md).
+import "../core/world.lych"
+import "../scene/land.lych"
+import "wild_move.lych"
+
+fn realm_new(seed int) World {
+	s := world_new(768, 448, seed)
+	for line in scene_lines() { if line.starts_with("campo|") { s = land_make(line, seed) } }
+	s.realm = Realm{on: true, seed: seed, slid: [0, 0], next_id: 1, start_x: s.w / 2, start_y: s.h / 3}
+	return s
+}
+
+fn realm_step(s World, x float, y float) {}
+
+fn realm_biome(s World, x int) str { return "campo" }
+
+fn realm_layer(y int) int { return 1 }
+
+fn realm_save(s World) str { return "" }
+
+fn realm_load(text str) ?World { return none }
+
+fn fixture_add(s World, kind str, x int, y int, items []int) Fixture {
+	f := Fixture{id: s.realm.next_id, kind: kind, x: x, y: y, w: 8, h: 8, items: items}
+	s.realm.next_id += 1
+	append(s.realm.fixtures, f)
+	return f
+}

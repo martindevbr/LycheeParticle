@@ -1,0 +1,17 @@
+// The person of the mode "Sobreviver" and the order of a tick of the mode (docs/WILD.md).
+import "../core/world.lych"
+import "realm.lych"
+
+fn wild_new(seed int) World {
+	s := realm_new(seed)
+	s.wild = Wild{on: true, x: float(s.realm.start_x - s.realm.ox), y: float(s.realm.start_y - s.realm.oy)}
+	return s
+}
+
+fn wild_step(s World) { realm_step(s, s.wild.x, s.wild.y) }
+
+fn wild_command(s World, p []str) {}
+
+fn wild_save(s World) str { return realm_save(s) }
+
+fn wild_load(text str) ?World { return realm_load(text) }

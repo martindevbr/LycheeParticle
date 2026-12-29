@@ -1,0 +1,7 @@
+// The object `wild` of info and of the catalog as JSON (docs/WILD.md).
+import "../core/world.lych"
+
+fn wild_line(s World) str {
+	if !s.wild.on { return "null" }
+	return "{\"ox\":${s.realm.ox},\"oy\":${s.realm.oy},\"me\":{\"x\":${s.wild.x},\"y\":${s.wild.y}}}"
+}

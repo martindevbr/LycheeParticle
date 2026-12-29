@@ -21,7 +21,7 @@ import "life/microbes.lych"
 import "life/plants.lych"
 import "life/organs.lych"
 import "view/ghost.lych"
-import "play/hero.lych"
+import "play/person.lych"
 
 struct App {
 	s World
@@ -130,10 +130,12 @@ fn command(a App, line str) {
 	else if c == "click" { _click(s, int(x), int(y)) }
 	else if c == "event" { _event(a, _k(p, 1), clampf(x, 2.0, float(s.w - 3)), clampf(y, 2.0, float(s.h - 3))) }
 	else if c == "set" { _set(s, _k(p, 1), _n(p, 2)) }
-	else if c == "play" {
-		if _k(p, 1) == "keys" { s.hero.keys = _i(p, 2) }
-		else if _k(p, 1) == "start" { hero_start(s) }
-		else { hero_stop(s) }
+	else if c == "wild" {
+		if _k(p, 1) == "new" { _world(a, wild_new(_i(p, 2))) }
+		else if _k(p, 1) == "stop" { _world(a, sim_new(64, 64, 1)) }
+		else if _k(p, 1) == "load" { if w := wild_load(line[min(10, len(line))..]) { _world(a, w) } }
+		else if _k(p, 1) == "save" { a.saved = wild_save(s) }
+		else { wild_command(s, p[1..]) }
 	}
 	else if c == "view" { a.view = _k(p, 1) }
 	else if c == "probe" { a.probe = probe(s, int(x), int(y)) }
