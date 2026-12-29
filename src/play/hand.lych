@@ -320,7 +320,7 @@ fn _build(s World, i Item) {
 	take_hand(s)
 	w.cool = 7
 	w.swing = 1.0
-	w.did["place"] = 1
+	w.did[i.key + "_put"] = 1
 	sound(s, "place")
 }
 

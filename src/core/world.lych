@@ -639,6 +639,7 @@ struct Wild {
 	rnd int          // dice of its own
 	boss int         // id of the boss that lives
 	craft Craft
+	veil []float     // of shine(), kept to save work
 	slid []int       // cells the window slid since the last picture
 }
 
