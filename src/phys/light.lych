@@ -53,6 +53,12 @@ fn light_all(s World) {
 	for k in 0..12 { _lamps(s) }
 }
 
+// After a slide of the window: the sun at once, the other light in its own time.
+fn light_moved(s World) {
+	_sunbeams(s, 0, s.ch)
+	s.lit = make([]int, s.ch, GLOWS)
+}
+
 fn _sunbeams(s World, from int, to int) {
 	cw := s.cw
 	slope := clampf((s.time - 0.5) * 3.0, -0.8, 0.8)
@@ -64,6 +70,8 @@ fn _sunbeams(s World, from int, to int) {
 		for x in 0..cw {
 			s.sun[x] = 1.0
 			if held { s.sun[x] = 1.0 - s.cover[x] }
+			// In the endless world the top of the window may lie in the ground.
+			if s.realm.on && len(s.realm.desk.open) == cw { s.sun[x] = s.sun[x] * s.realm.desk.open[x] }
 		}
 	}
 	for cy in max(1, from)..to {

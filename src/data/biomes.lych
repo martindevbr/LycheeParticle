@@ -1,0 +1,26 @@
+// The lands of the endless world (mode "Sobreviver"), one per line:
+//   key | name | scene whose plants and animals live here (- none) | temp °C | swing of the seasons | earth, cells deep |
+//   surface,soil,rock | row of the land (0 is the sea, up is negative) | height of hills | rough | trees 0..9 | herbs 0..9 | flags | more plants | more animals
+// flags: sand (loose), snow, sea, wet (many ponds), cliffs, crater, wild (rare and strange), burnt, spikes=material, waste, dark; hot dry cold: its place in the climate
+fn data_biomes() str {
+	return "campo|Campo florido|campo|22|.5|26|humus,terra,granito|-16|13|.8|5|9|mild||
+floresta|Mata|floresta|25|.15|30|humus,terra,granito|-20|20|1|9|7|mild damp||
+outono|Bosque de outono|outono|16|.6|26|humus,terra,calcario|-20|18|1|9|7|cool||
+montanha|Montanha|montanha|13|.6|12|terra,terra,granito|-52|36|1.5|6|6|cool cliffs||
+taiga|Taiga|taiga|3|.7|20|humus,terra,granito|-24|18|1|8|7|cold||
+gelo|Terra gelada|tundra|-9|.3|14|neve,terra,granito|-30|24|1.2|2|4|cold snow cliffs|pinheiro:6 abeto:6|
+pantano|Pântano|pantano|26|.2|28|humus,terra,argila|-7|4|.8|6|9|damp wet||
+amazonia|Amazônia|amazonia|28|.05|30|humus,terra,argila|-14|11|.9|9|8|hot damp wet||
+cerrado|Cerrado|cerrado|28|.15|28|terra,terra,xisto|-20|14|.8|5|9|hot||
+savana|Savana|savana|31|.1|22|terra,terra,arenito|-13|7|.6|4|9|hot dry||
+caatinga|Caatinga|caatinga|34|.1|16|terra,terra,arenito|-17|12|1|5|6|hot dry cliffs||
+deserto|Deserto|deserto|37|.1|26|areia,areia,arenito|-22|17|.45|4|4|hot dry sand||
+jardim|Vale das flores|jardim|23|.3|28|humus,terra,marmore|-12|8|.7|4|9|mild||
+mar|Mar de corais|recife|24|.1|16|areia,areia,calcario|42|17|1|3|3|sea sand||
+cratera|Campo de crateras|-|19|.2|6|cascalho,terra,basalto|-20|12|1|1|2|wild crater|liquen_cinza:20 liquen_laranja:20 capim:40|escorpiao:2 besouro:2 lagarto:2
+vidro|Deserto de vidro|-|41|.1|16|areia,areia,arenito|-18|12|.5|1|1|wild sand spikes=vidro|cacto:5 agave:6 coroa_frade:8|escorpiao_imperador:2 diabo_espinhoso:2 calango:2
+queimada|Mata queimada|-|30|.1|18|cinza,terra,granito|-17|13|1|0|3|wild burnt|capim:60 feto_aguia:20 liquen_sangue:10|besouro:4 mosca:3 lagarto:1
+cristais|Terra dos cristais|-|15|.1|14|terra,terra,marmore|-26|22|1.4|1|5|wild cliffs spikes=ametista|musgo_branco:20 lavanda:60 azul_mata:20 jacaranda:5|borboleta:4 vagalume:5 caracol:2
+ermo|Ermo radioativo|-|24|.1|14|terra,terra,basalto|-14|11|1.1|2|4|wild waste|capim:70 dente_leao:20 cacto:4 betula:3|barata:5 rato:3 mosca:4 escorpiao:2
+fungos|Floresta de cogumelos|-|20|.1|26|humus,terra,argila|-18|15|1|0|9|wild damp|gigante_termitas:90 parasol:70 bioluminescente:60 cogumelo_v:50 lactario_indigo:30 veu_noiva:20 azul_mata:30 musgo_pluma:12 samambaia:20|vagalume:6 lesma:3 caracol:3 colembolo:5 sapo:2"
+}

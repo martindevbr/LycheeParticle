@@ -1,0 +1,66 @@
+// The endless world (docs/WILD.md): the same whatever way one walks, still when nobody touches it, kept when it is left.
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/realm.lych"
+import "../src/play/realm_land.lych"
+import "../src/play/realm_make.lych"
+import "../src/play/realm_life.lych"
+
+fn _all_there(s World) {
+	d := s.realm.desk
+	while len(d.queue) > 0 { realm_step(s, float(s.w / 2), float(s.h / 2)) }
+}
+
+// Cells of the window that are not the same in both, without the wall.
+fn _other(a World, b World, plants bool) int {
+	n := 0
+	for y in 1..a.h - 1 { for x in 1..a.w - 1 {
+		i := y * a.w + x
+		p := is_leafy(a, i) || is_leafy(b, i)
+		if p { if plants && (is_leafy(a, i) != is_leafy(b, i) || a.m[i] != b.m[i]) { n += 1 }
+			continue }
+		if a.m[i] != b.m[i] || a.ph[i] != b.ph[i] { n += 1 }
+	} }
+	return n
+}
+
+fn is_leafy(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
+
+// Walks with the window alone, no tick of the world: the person goes to an absolute place.
+fn _walk(s World, x int, y int) {
+	px := s.realm.ox + s.w / 2
+	py := s.realm.oy + s.h / 2
+	while px != x || py != y {
+		px += clampi(x - px, -16, 16)
+		py += clampi(y - py, -16, 16)
+		s.tick += 1
+		realm_step(s, float(px - s.realm.ox), float(py - s.realm.oy))
+	}
+	_all_there(s)
+}
+
+test "the same place on two ways" {
+	a := realm_new(11)
+	b := realm_new(11)
+	assert _other(a, b, true) == 0
+	_walk(a, 900, 40)
+	_walk(a, 900, 600)
+	_walk(b, 0, 600)
+	_walk(b, 900, 600)
+	assert a.realm.ox == b.realm.ox && a.realm.oy == b.realm.oy
+	println("two ways: ${_other(a, b, true)}")
+	assert _other(a, b, true) == 0
+	assert len(a.realm.fixtures) == len(b.realm.fixtures)
+}
+
+test "there and back" {
+	a := realm_new(12)
+	b := realm_new(12)
+	_walk(a, 1500, 0)
+	_walk(a, 0, a.realm.start_y)
+	_walk(a, -20, a.realm.start_y)
+	println("back: ${a.realm.ox},${a.realm.oy} ${b.realm.ox},${b.realm.oy} other ${_other(a, b, true)}")
+	assert a.realm.ox == b.realm.ox && a.realm.oy == b.realm.oy
+	assert _other(a, b, true) == 0
+	assert len(a.realm.fixtures) == len(b.realm.fixtures)
+}

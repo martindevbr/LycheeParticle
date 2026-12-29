@@ -207,6 +207,7 @@ fn nest_deeper(s World, n Nest, most int) {
 // Where roots died or a wall gave way under the turf, loose earth fills the hall again from its floor up.
 // Looks at one row each tick.
 fn mend_halls(s World) {
+	if s.realm.on { return }      // the caves of the endless world stay open
 	y := s.h - 3 - s.tick % (s.h - 5)
 	for x in 2..s.w - 2 {
 		i := y * s.w + x

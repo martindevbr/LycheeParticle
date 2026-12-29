@@ -1,0 +1,135 @@
+// What the endless world of the mode "Sobreviver" keeps besides the cells: regions made ahead of the window,
+// grown plants to be stamped, the plants and beings that wait for their place (docs/WILD.md, realm.lych).
+
+// A plant species as it looks when grown, taken once from a small world; the world gets copies of it.
+struct Mould {
+	sp int
+	ok bool
+	dx []int         // from the foot
+	dy []int
+	m []int
+	v []int
+	x0 int           // how far it goes to each side, up and down
+	x1 int
+	y0 int
+	y1 int
+	low int          // and to either side near the ground
+	wood int         // cells that are not leaves
+	size float
+	tone int
+	grown int
+	age int
+	stage []int      // of each flower or fruit: stage, age, place, first of its cells in `part`, how many
+	part []int       // places in dx
+}
+
+// A plant of a region: made by the generator (nth is its number there) or grown later (nth -1).
+struct Sprout {
+	nth int
+	sp int
+	look int          // which of the moulds
+	x int            // absolute, the cell over the ground
+	y int
+	state int        // 0 waits for its place, 1 stands, 2 gone
+	slot int         // place in World.plants while it stands
+	own []int        // when it is no longer as made: dx, dy, material, 0 for each cell
+	wood int         // cells that are not leaves when it was put there
+}
+
+struct Critter {
+	sp int
+	x float          // absolute
+	y float
+	v []float        // e hp size age sex, empty for a new one
+}
+
+// A region as it comes into the window.
+struct Patch {
+	rx int
+	ry int
+	m []int
+	ph []int
+	ax []int
+	v []int
+	t []float
+	base []int       // material * 4 + phase as the generator makes it
+	sprouts []Sprout
+	critters []Critter
+	things []Fixture
+	nests []float    // species kind x y stock id deep of each
+	seen bool        // it was in the window before
+}
+
+struct Fixture {
+	id int
+	kind str         // key of an item
+	x int            // absolute cell of the lower left corner
+	y int
+	w int
+	h int
+	items []int      // item number, count, wear in thousandths, for each place
+	loot int         // 0 none or taken, 1 simple, 2 good, 3 secret, 4 deep
+	secret bool
+	open bool
+	text str         // of a sign
+}
+
+// What the generator knows of 72 columns: those of a region and four on each side.
+struct Strip {
+	rx int
+	g []int          // absolute row of the highest solid cell
+	level []int      // absolute row of the water over it, DRY for none
+	bio []int        // place in Desk.biomes
+	steep []int      // 1: bare rock
+	calm []int       // 1: no cave comes near
+	hx []int         // hearts: see realm_make
+	sprouts []Sprout
+	critters []Critter
+}
+
+struct Biome {
+	key str
+	name str
+	temp float
+	swing float
+	soil int
+	top int
+	under int
+	rock int
+	base int         // how high the land lies, absolute row
+	amp int
+	rough float
+	sand bool
+	snow bool
+	flags str
+	trees []int      // species, share in thousandths of all, for each
+	herbs []int
+	reeds []int      // under water
+	crowd float      // trees for a place where one could stand, 0 to 1
+	turf float       // the same for herbs
+	weeds float
+	beings []int     // species, how many in 640 columns
+}
+
+struct Desk {
+	seed int
+	biomes []Biome
+	bio_of map[str]int
+	strips map[int]Strip
+	ready map[str]Patch       // regions made ahead
+	moulds map[int]Mould      // by species * 8 + variant
+	here map[str]Patch        // regions in the window: what grows there and what they were like when new
+	base []int                // of every cell of the window: as the generator makes it
+	rim []int                 // the cells under the outer wall: place, m, ph, ax, v
+	rim_t []float
+	queue []Sprout            // plants that wait to be put into the window
+	slot_of map[int]Sprout    // by place in World.plants
+	air []float               // blocks: temperature of the air
+	open []float              // columns of chunks: 1 where the sky is over the window
+	shades []int              // rocks: material * 8 + shade to a colour
+	sky bool                  // clouds are in the window
+	lava []int                // blocks: 1 where molten rock lies at home
+	low int                   // rows of the window over this one have the weather of the open land
+	fold int                  // turn of the slow looks
+	slides int
+}
