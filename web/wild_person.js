@@ -15,7 +15,7 @@ export function reach(ax, ay, tx, ty, l1, l2, side) { let dx = tx - ax, dy = ty 
 
 export const THIGH = 2.62, SHIN = 2.5, ARM = 1.72, FORE = 1.62, TORSO = 3.35;
 export function makePerson() {
-  const p = { ph: 0, v: 0, run: 0, air: 0, swim: 0, climb: 0, turn: 0, lean: 0, c: 0, cv: 0, dead: 0, hurt: 0, t: 0, hair: [], scarf: [], hand: [1, 2.6], tool: -0.6, off: [-0.4, 2.8], look: 0, face: 1, fallen: 0, hem: 0, hemV: 0, feet: [0, 0], blinkAt: 2, bend: 0, low: 0, duck: 0, gait: 0, shift: 0, twist: 0, heel: 0, step2: [0, 0], lift: [0, 0], trail: [], pair: 0, pour: 0, wet: 0, sweat: 0, dirt: 0, blood: 0 };
+  const p = { ph: 0, v: 0, run: 0, air: 0, swim: 0, climb: 0, turn: 0, lean: 0, c: 0, cv: 0, dead: 0, hurt: 0, t: 0, hair: [], scarf: [], hand: [1, 2.6], tool: -0.6, off: [-0.4, 2.8], look: 0, face: 1, fallen: 0, hem: 0, hemV: 0, feet: [0, 0], blinkAt: 2, bend: 0, low: 0, duck: 0, gait: 0, shift: 0, twist: 0, heel: 0, step2: [0, 0], lift: [0, 0], trail: [], pair: 0, pour: 0, wet: 0, sweat: 0, dirt: 0, blood: 0, pin: 0, push: 0, claw: 0 };
   // me: of info.wild; dx, dy: the way made since the last picture; floor(d): how much deeper the ground lies d cells ahead
   // side: what the other hand holds, a light
   p.step = (me, dx, dy, ms, aim, item, floor, side = null) => {
@@ -27,6 +27,7 @@ export function makePerson() {
     if (grounded && p.wasAir && p.fallen > 0.25) p.cv += Math.min(26, p.fallen * 9); p.wasAir = !grounded; p.fallen = grounded ? 0 : Math.max(0, me.vy || 0); for (let k = 0; k < 3; k++) { p.cv += (-p.c * 260 - p.cv * 21) * s / 3; p.c = clamp(p.c + p.cv * s / 3, -0.4, 2.1); }
     p.lean = mix(p.lean, grounded ? clamp(way / s * 0.0066, -0.12, 0.30) : p.air * clamp(way / s * 0.003, -0.15, 0.2) - clamp(me.vy || 0, -1, 1) * 0.06, ease(110)); p.turn = mix(p.turn, me.pose === 4 ? clamp(Math.abs(me.vx) * 1.9, 0, 1.15) + clamp(me.vy, -0.5, 0.5) * 0.7 : 0, ease(220));
     p.vy = mix(p.vy || 0, clamp(me.vy || 0, -1.4, 1.4), ease(80)); p.hurt = me.hurt > 0 ? 1 : p.hurt * Math.exp(-ms / 130); p.dead = me.dead ? Math.min(1, p.dead + s * 2.4) : 0;
+    const held = me.pin || [0, 0]; p.pin = mix(p.pin, held[0] > 0 ? 1 : 0, ease(held[0] > 0 ? 70 : 150)); if (held[1] > p.push + 0.3) p.claw++; p.push = mix(p.push, held[1], ease(45)); if (held[0] > 0) { side = null; p.side = null; }
     const a = clamp(aim, -1.45, 1.45), kind = item?.kind, use = me.swing > 0 ? Math.max(0.01, 1 - me.swing) : 0, bow = /^(arco|besta)/.test(item?.key || ""), staff = /^cajado/.test(item?.key || ""); p.look = mix(p.look, clamp(a * 0.45, -0.5, 0.5), ease(140)); p.charge = bow ? mix(p.charge || 0, me.charge || (use && use < 0.5 ? 0.3 : 0), ease(45)) : 0;
     // After a shot: a hand goes over the shoulder for the next arrow and sets it to the string; the string of a crossbow is pulled back first.
     const load = bow && me.load > 0 ? 1 - me.load : 0, cross = /^besta/.test(item?.key || ""); p.wind = !cross ? 0 : load ? clamp((load - 0.2) / 0.42, 0, 1) : 1;
@@ -54,6 +55,8 @@ export function makePerson() {
     if (pair) { const k = /^lanca/.test(item.key) ? -1.5 : sin(use * PI) * 0.25 + 1.15; off = [hand[0] + cos(tool) * k, hand[1] + sin(tool) * k]; hold = quick; } if (carry && o.both) off = [hand[0] + 0.1, hand[1] + 0.05];
     if (p.air > 0.3 && !use && !pair && !(carry && o.both)) { const u = p.vy; off = [mix(off[0], -1.9, p.air), mix(off[1], 0.7 - u * 1.4, p.air)]; if (!item) hand = [mix(hand[0], 1.9, p.air), mix(hand[1], 0.4 - u * 1.4, p.air)]; }
     if (p.swim > 0.3) { const q = p.ph * 2 * PI; if (!use) { hand = [1.3 + 1.5 * cos(q), 1.1 + 1.9 * sin(q)]; if (o?.grip) tool = 1.15 + 0.2 * sin(q); } if (!use || !pair) off = [1.2 + 1.5 * cos(q + PI), 1.1 + 1.9 * sin(q + PI)]; if (!use) p.pair = 0; } if (p.climb > 0.3) { const q = sin(p.ph * 2 * PI); if (!use) hand = [0.75, -1.6 + q * 1.1]; off = [0.75, -1.6 - q * 1.1]; if (!use) p.pair = 0; }
+    // Under rubble it lies on its face: the arms reach ahead in turn and claw back, all of the body strains at each push.
+    if (p.pin > 0.3) { const n = p.claw % 2, k = p.push, slow = sin(p.t * 1.9) * 0.18, one = [0.75 - k * 0.35, -2.75 + k * 2.1], two = [0.95, -2.0 - k * 0.6 + slow]; hand = n ? one : two; off = n ? two : one; quick = hold = 70; tool = -1.5; p.pair = 0; act = null; p.look = mix(p.look, -0.42 - k * 0.3 + slow * 0.4, ease(110)); }
     // The trunk, the hips and the feet: of a blow; else a little of them in all that is done, and a firm stance to draw a bow.
     if (!act) { const k = use ? sin(use * PI) : 0, q = bow ? p.charge : 0; act = [0, 0, 0, k * 0.10 - q * 0.06, 0.10 + k * 0.22 + q * 0.25, k * 0.35 - q * 0.12, k * 0.55 + q * 0.55, -k * 0.2 - q * 0.45, k * 0.6 - q * 0.7, k * 0.3]; }
     else if (!pair) off = [mix(off[0], act[8] < 0 ? 1.75 : -1.7, Math.abs(act[8])), mix(off[1], act[8] < 0 ? 0.75 : 1.35, Math.abs(act[8]))];
@@ -111,7 +114,10 @@ export function holdOf(item, p) {
 export const holdSide = p => holdOf(p.lit, { ...p, tool: p.offTool, pour: 0 });
 export const tipOf = (o, at) => { const c = cos(o.turn), n = sin(o.turn), x = o.x + o.tip[0], y = o.y + o.tip[1]; return [at[0] + (c * x - n * y) * o.size, at[1] + (n * x + c * y) * o.size]; };
 // A point of the upright body, where it is once the person swims or has fallen over.
-export function onBody(p, [x, y]) { const turn = (X, Y, a) => [cos(a) * X - sin(a) * Y, sin(a) * X + cos(a) * Y]; if (p.dead) { const k = p.dead ** 2; [x, y] = turn(x, y, -1.52 * k); y -= 0.8 * k; } if (p.swim > 0.01) { [x, y] = turn(x, y + 5.5, p.turn * p.swim); y -= 5.5; } return [x, y]; }
+// Lying under rubble: on its face, the middle over the place where it stood; a push lifts the back a little.
+const flat = p => ({ a: 1.5 * p.pin - 0.10 * p.push * p.pin, x: -5.2 * p.pin, y: (-1.35 - 0.45 * p.push) * p.pin });
+export function layFlat(g, p) { if (p.pin > 0.01) { const q = flat(p); g.translate(q.x, q.y); g.rotate(q.a); } }
+export function onBody(p, [x, y]) { const turn = (X, Y, a) => [cos(a) * X - sin(a) * Y, sin(a) * X + cos(a) * Y]; if (p.pin > 0.01) { const q = flat(p); [x, y] = turn(x, y, q.a); x += q.x; y += q.y; } if (p.dead) { const k = p.dead ** 2; [x, y] = turn(x, y, -1.52 * k); y -= 0.8 * k; } if (p.swim > 0.01) { [x, y] = turn(x, y + 5.5, p.turn * p.swim); y -= 5.5; } return [x, y]; }
 // The way of a blow: one crescent that fades towards where it began.
 export function drawTrail(g, p, item, o, at) {
   if (p.trail.length < 2) return; const a1 = o.turn - PI / 2; let a0 = p.trail[0][0]; a0 = Math.max(a0, a1 - 1.9); if (a1 - a0 < 0.12) return; const R = o.size * (/^espada/.test(item.key) ? 1.18 : 0.98), l = g.createConicGradient(a0, at[0], at[1]), c = pale(rgb(item.tint), 0.7), full = (a1 - a0) / (2 * PI); l.addColorStop(0, css(c, 0)); l.addColorStop(full * 0.6, css(c, 0.16)); l.addColorStop(Math.min(1, full), css(c, 0.5)); l.addColorStop(Math.min(1, full + 0.001), css(c, 0));
@@ -132,7 +138,7 @@ export function footAt(p, n) {
   else { const k = (u - hold) / (1 - hold), a = along(STEP, k), b = along(JOG, k); run = [mix(a[0], b[0], q) * S, mix(a[1], b[1], q), mix(a[2], b[2], q)]; }
   if (p.duck) run = [run[0], run[1] * (1 - 0.82 * p.duck), run[2] * (1 - 0.5 * p.duck)];      // crouching, the feet stay low
   const stand = [side * 0.82 + p.step2[n], -p.lift[n] - (n ? p.heel * 0.20 : 0), n ? p.heel * 0.50 : p.lift[0] * -0.4], up = clamp(-p.vy, 0, 1), air = n ? [-1.35, -1.1 - 0.5 * (1 - up), 0.7] : [1.25, -2.1 * up - 0.9, 0.25], kick = sin(p.ph * 2 * PI + back * 2 * PI), swim = [kick * 0.85, -0.35 + Math.abs(kick) * 0.3, 0.9], climb = [0.75, -0.9 + kick * 1.15, 0.1];
-  const f = [0, 1, 2].map(k => mix(mix(mix(mix(stand[k], run[k], p.run), air[k], p.air), swim[k], p.swim), climb[k], p.climb)); f[1] += p.feet[n] * (1 - p.air) * (1 - p.swim) * (1 - p.climb); return f;
+  const f = [0, 1, 2].map(k => mix(mix(mix(mix(stand[k], run[k], p.run), air[k], p.air), swim[k], p.swim), climb[k], p.climb)); if (p.pin > 0.01) { const beat = (n ? 1 : -1) * p.push * 0.9; f[0] = mix(f[0], -0.35 + side * 0.25 + beat * 0.5, p.pin); f[1] = mix(f[1], -0.25 - Math.max(0, beat) * 1.3, p.pin); f[2] = mix(f[2], 0.95, p.pin); } f[1] += p.feet[n] * (1 - p.pin) * (1 - p.air) * (1 - p.swim) * (1 - p.climb); return f;
 }
 
 // ---- painting ----
@@ -147,7 +153,7 @@ const metal = (g, x0, y0, x1, y1, c) => { const l = g.createLinearGradient(x0, y
 export function figure(g, p, look, gear = {}) {
   const skin = rgb(SKINS[look.skin] || look.skin), hair = rgb(HAIRS[look.hair] || look.hair), [top, legs, accent] = (CLOTHES[look.clothes] || look.clothes).map(rgb), [helm, plate, greaves] = (gear.wear || []).map(i => i && { c: rgb(i.tint), soft: /couro/.test(i.key) }), leather = [92, 62, 42], far = c => dark(c, 0.30);
   g.save(); if (p.swim > 0.01) { g.translate(0, -5.5); g.rotate(p.turn * p.swim); g.translate(0, 5.5); }
-  if (p.dead) { const k = p.dead ** 2; g.translate(0, -0.8 * k); g.rotate(-1.52 * k); }
+  layFlat(g, p); if (p.dead) { const k = p.dead ** 2; g.translate(0, -0.8 * k); g.rotate(-1.52 * k); }
   const F = [footAt(p, 0), footAt(p, 1)], bob = p.run * cos((p.ph - mix(0.31, 0.15, p.gait || 0)) * 4 * PI) * mix(-0.15, 0.36, p.gait || 0), hipY = Math.max(-5.55, -5.55 + p.c + p.low + p.duck * 2.75 + p.run * 0.45 + (p.feet[0] + p.feet[1]) * 0.25) + bob * 0.8 + p.air * -0.1, hipX = -(p.lean + p.bend) * 0.6 - p.c * 0.12 + p.shift - p.duck * 0.55;
   const lean = p.lean + p.bend + p.duck * 0.62 + p.c * 0.2 + p.hurt * -0.16, neckX = hipX + sin(lean) * TORSO, neckY = hipY - cos(lean) * TORSO + sin(p.t * 1.7) * 0.035, sx = hipX + sin(lean) * (TORSO - 0.38), sy = hipY - cos(lean) * (TORSO - 0.38);
   const leg = n => {

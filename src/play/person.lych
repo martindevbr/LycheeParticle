@@ -2,6 +2,7 @@
 import "std/math"
 import "std/json"
 import "../core/world.lych"
+import "../phys/slab.lych"
 import "../life/body.lych"
 import "../phys/light.lych"
 import "../phys/meteor.lych"
@@ -95,9 +96,11 @@ fn wild_step(s World) {
 		let := w.was & (w.keys ^ w.was)
 		w.was = w.keys
 		_doors(s)
-		_move(s, press)
-		hand_step(s, w.keys & K_USE != 0, press & K_USE != 0, let & K_USE != 0)
-		if w.keys & K_OTHER != 0 { if !take_back(s) && press & K_OTHER != 0 && !_other(s) { if q := held_item(s) { if q.kind == "tool" || q.kind == "weapon" { build_off(s) } } } }
+		_buried(s)
+		if w.pin > 0.0 { _struggle(s, press) } else { _move(s, press) }
+		free := w.pin <= 0.0
+		hand_step(s, free && w.keys & K_USE != 0, free && press & K_USE != 0, free && let & K_USE != 0)
+		if free && w.keys & K_OTHER != 0 { if !take_back(s) && press & K_OTHER != 0 && !_other(s) { if q := held_item(s) { if q.kind == "tool" || q.kind == "weapon" { build_off(s) } } } }
 		_live(s)
 		if w.hp <= 0.0 { _die_me(s) }
 	}
@@ -227,6 +230,69 @@ fn _move(s World, press int) {
 }
 
 // Something fell on it or grew into it: up, if there is room above; else it stays under it and must dig.
+// Something heavy comes down on it: it is thrown on its face and lies under the load.
+fn _buried(s World) {
+	w := s.wild
+	if w.freed > 0 { w.freed -= 1 }
+	if w.pin > 0.0 || w.freed > 0 || w.dead > 0 || !w.ground || wet(s, w.x, w.y - 3.0) { return }
+	n := 0
+	load := 0.0
+	for yy in int(w.y - my_high(s)) - 7..int(w.y - 2.0) { for xx in int(w.x) - 4..int(w.x) + 5 {
+		i := cell_at(s, float(xx), float(yy))
+		if s.ph[i] == RIGID && comes_down(s, i) > 0.75 { n += 1
+			load += max(0.3, s.mats.dens[s.m[i]]) }
+	} }
+	if n < 20 || load < 12.0 { return }
+	w.pin = 1.0
+	w.pin_load = min(3.0, 0.8 + load / 60.0)
+	w.heave = 0.0
+	w.low = false
+	w.vx = 0.0
+	w.hook = make([]float, 0)
+	w.charge = 0.0
+	close_chest(s)
+	hurt_me(s, min(40.0, 6.0 + load * 0.25), 0.0)
+	sound(s, "land")
+}
+
+// Each push of a key heaves at the load; time alone loosens it too, slowly. Then it crawls out.
+fn _struggle(s World, press int) {
+	w := s.wild
+	w.vx = 0.0
+	b := Box{x: w.x, y: w.y, vx: 0.0, vy: min(FASTEST, w.vy + WEIGH), half: MY_HALF, high: MY_FLAT, step: 0, ground: w.ground}
+	if !blocked(s, w.x, w.y, MY_HALF, 1.0) { go(s, b)
+		w.y = b.y
+		w.vy = b.vy
+		w.ground = b.ground } else { w.vy = 0.0 }
+	w.pose = 7
+	w.heave = max(0.0, w.heave - 0.045)
+	w.pin -= 0.0009 / w.pin_load
+	if press & (K_LEFT | K_RIGHT | K_JUMP | K_UP | K_USE) != 0 && w.heave < 0.45 {
+		w.heave = 1.0
+		w.pin -= 0.17 / w.pin_load
+		sound(s, "creak")
+		for k in 0..5 {
+			x := w.x + between(s, -6.0, 6.0)
+			i := cell_at(s, x, w.y - 5.0)
+			if solid(s, i) && len(w.chips) < 150 { append(w.chips, [x, w.y - 6.0, float(s.m[i])]...) }
+		}
+	}
+	if w.pin > 0.0 { return }
+	// It gets on its knees; what lay on it there goes to its sides as pieces.
+	w.pin = 0.0
+	w.heave = 0.0
+	w.freed = 240
+	w.low = true
+	w.pose = 6
+	for yy in int(w.y - MY_LOW) - 1..int(w.y) { for xx in int(w.x - MY_HALF) - 1..int(w.x + MY_HALF) + 2 {
+		i := cell_at(s, float(xx), float(yy))
+		if !solid(s, i) || s.mats.hard[s.m[i]] > 50000.0 { continue }
+		append(w.spill, [float(xx), float(yy), float(s.m[i])]...)
+		clear(s, i)
+	} }
+	sound(s, "dig")
+}
+
 fn _dig_out(s World, b Box) {
 	for q in 1..7 { if !blocked(s, b.x, b.y - float(q), MY_HALF, my_high(s)) {
 		b.y -= float(q)
@@ -365,6 +431,26 @@ fn _live(s World) {
 	if realm_layer(int(w.y) + s.realm.oy) >= 4 { w.did["deep"] = 1 }
 }
 
+// Is there water where it breathes? A bubble or a weed before the mouth is no air: what counts is all that lies
+// round the head, and over it when only plants are there.
+fn _under_water(s World) bool {
+	w := s.wild
+	y := w.y - my_high(s) + 1.6
+	water := 0
+	air := 0
+	for yy in -1..2 { for xx in -2..3 {
+		i := cell_at(s, w.x + float(xx), y + float(yy))
+		if s.ph[i] == LIQUID { water += 1 } else if s.ph[i] == GAS { air += 1 }
+	} }
+	if water + air >= 3 { return water * 2 > air }
+	for k in 2..24 {
+		i := cell_at(s, w.x, y - float(k))
+		if s.ph[i] == LIQUID { return true }
+		if s.ph[i] == GAS { return false }
+	}
+	return false
+}
+
 // All that its body touches, each fourth tick.
 fn _senses(s World) {
 	w := s.wild
@@ -377,7 +463,7 @@ fn _senses(s World) {
 		if s.t[i] > hot { hot = s.t[i] }
 		if s.m[i] == M_FOGO || s.m[i] == M_PLASMA { flame = true }
 		if s.ph[i] == LIQUID && s.mats.fl[s.m[i]] & (F_ACID | F_BASE) != 0 { sour = true }
-		if yy <= int(w.y - my_high(s)) && s.ph[i] == RIGID && s.vel[i] > 260 && s.mv[i] >= s.tick - 1 { crush += float(s.vel[i]) / 256.0 * max(0.5, s.mats.dens[s.m[i]]) * 0.8 }
+		if yy <= int(w.y - my_high(s)) && s.ph[i] == RIGID && comes_down(s, i) > 1.0 { crush += comes_down(s, i) * max(0.5, s.mats.dens[s.m[i]]) * 0.8 }
 	} }
 	safe := w.buff[4] > 0 || helped(s, "cool")
 	if hot > 400.0 && !safe { hurt_me(s, 34.0, 0.0)
@@ -385,6 +471,7 @@ fn _senses(s World) {
 	else if (hot > 75.0 || flame) && !safe { hurt_me(s, 9.0, 0.0)
 		if flame || hot > 200.0 { w.fire = max(w.fire, 70) } }
 	if sour { hurt_me(s, 12.0, 0.0) }
+	if w.pin > 0.0 { crush *= 0.35 }      // the pile over it takes most of the next blows
 	if crush > 3.0 { hurt_me(s, min(80.0, crush * 2.2), 0.0) }
 	place := my_place(s)
 	c := chunk_of(s, place)
@@ -396,8 +483,8 @@ fn _senses(s World) {
 	if s.lr[c] > 0.45 && want < 0.0 { want = 0.0 }
 	w.cold += (want - w.cold) * 0.01
 	if abs(w.cold) > 0.75 && s.tick % 60 == 0 && !(w.cold > 0.0 && safe) { w.hp -= 2.0 }
-	head := cell_at(s, w.x, w.y - 9.0)
-	stifled := s.ph[head] == LIQUID || solid(s, head) || s.o2[chunk_of(s, head)] < 0.35 || s.ph[head] == GAS && s.m[head] != M_AR && s.mats.fl[s.m[head]] & F_TOXIC != 0
+	head := cell_at(s, w.x, w.y - my_high(s) + 1.6)
+	stifled := _under_water(s) || w.pin <= 0.0 && solid(s, head) || s.o2[chunk_of(s, head)] < 0.35 || s.ph[head] == GAS && s.m[head] != M_AR && s.mats.fl[s.m[head]] & F_TOXIC != 0
 	if stifled && !(helped(s, "lung") && !solid(s, head)) {
 		w.air = max(0.0, w.air - 0.55)
 		if w.air <= 0.0 && s.tick % 32 == 0 { w.hp -= 6.0
@@ -443,6 +530,7 @@ fn _die_me(s World) {
 	w := s.wild
 	w.hp = 0.0
 	w.dead = 1
+	w.pin = 0.0
 	w.fire = 0
 	w.hook = make([]float, 0)
 	close_chest(s)

@@ -65,7 +65,7 @@ wild again                    after death, at the bed or the start
 
 ```
 { ox, oy, seed, slid: [dx, dy] since the last picture,
-  me: { x, y (middle of the feet, window cells), vx, vy, dir, ground, pose: 0 stands 1 runs 2 jumps 3 falls 4 swims 5 climbs 6 crouches, swing 0..1 (use of the hand),
+  me: { x, y (middle of the feet, window cells), vx, vy, dir, ground, pose: 0 stands 1 runs 2 jumps 3 falls 4 swims 5 climbs 6 crouches 7 lies under rubble, pin: [what is left of the load 1..0, push 1..0], swing 0..1 (use of the hand),
         hp, most, food, air (0..100), cold (-1 freezes .. 1 burns), soak (water in the clothes, 0..1), sick (what is left of a cold, 0..1), hurt (ticks), dead, armour, wear: [item of head, body, legs or -1] },
   hand: 0..9, bag: [[item, count, wear 0..1] or null, ... 46],
   aim: { x, y (window cell of the tile corner), ok, does: "mine" "build" "hit" "open" "", part 0..1, need (power of pick it lacks), at: place of what the hand would build, side: place of the light of the other hand } or null,

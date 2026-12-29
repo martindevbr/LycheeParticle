@@ -3,7 +3,7 @@
 // how metallic it is, its depth, its thickness and its creases; a second pass lights that. Nothing is painted beforehand:
 // the "textures" are formulas, so they are sharp at every size. Units are cells: x forward, y down, z to the viewer.
 import { rgb, mk } from "./paint.js";
-import { pullOf, SKINS, HAIRS, CLOTHES, THIGH, SHIN, ARM, FORE, TORSO, reach, footAt, holdOf, holdSide, drawTrail, tipOf, onBody, thrown } from "./wild_person.js";
+import { layFlat, pullOf, SKINS, HAIRS, CLOTHES, THIGH, SHIN, ARM, FORE, TORSO, reach, footAt, holdOf, holdSide, drawTrail, tipOf, onBody, thrown } from "./wild_person.js";
 import { paintHeld, glows, delit } from "./wild_items.js";
 
 const sin = Math.sin, cos = Math.cos, PI = Math.PI, mix = (a, b, f) => a + (b - a) * f, ROWS = 192;
@@ -232,7 +232,7 @@ export const DAYLIGHT = { l: [0.86, 0.90, 0.96], r: [0.98, 0.97, 0.94], u: [1, 1
 // g: a canvas whose units are cells and whose 0,0 lies between the feet. gear.light: as DAYLIGHT, in the world (facing right).
 // gives false while the shaders are not ready, or where they cannot be: then figure() draws the flat person.
 export function paintBody(g, p, look, gear = {}) {
-  if (!state) begin(); if (state !== 2 || gl.isContextLost()) return false; g.save(); if (p.swim > 0.01) { g.translate(0, -5.5); g.rotate(p.turn * p.swim); g.translate(0, 5.5); } if (p.dead) { const k = p.dead ** 2; g.translate(0, -0.8 * k); g.rotate(-1.52 * k); } const m = g.getTransform(), s = Math.hypot(m.a, m.b), flip = m.a * m.d - m.b * m.c < 0 ? -1 : 1, { things } = body(p, look, gear), held = things.filter(Boolean), light = gear.light || DAYLIGHT;
+  if (!state) begin(); if (state !== 2 || gl.isContextLost()) return false; g.save(); if (p.swim > 0.01) { g.translate(0, -5.5); g.rotate(p.turn * p.swim); g.translate(0, 5.5); } layFlat(g, p); if (p.dead) { const k = p.dead ** 2; g.translate(0, -0.8 * k); g.rotate(-1.52 * k); } const m = g.getTransform(), s = Math.hypot(m.a, m.b), flip = m.a * m.d - m.b * m.c < 0 ? -1 : 1, { things } = body(p, look, gear), held = things.filter(Boolean), light = gear.light || DAYLIGHT;
   let x0 = 99, y0 = 99, x1 = -99, y1 = -99; for (const q of parts) { x0 = Math.min(x0, q.box[0]); y0 = Math.min(y0, q.box[1]); x1 = Math.max(x1, q.box[2]); y1 = Math.max(y1, q.box[3]); } 
   for (const o of held) { const { hold, at } = o, c = cos(hold.turn), n = sin(hold.turn), z = hold.size, box = o.box = [99, 99, -99, -99]; for (const u of [-0.6, 0.6]) for (const v of [-1.45, 0.70]) { const X = at[0] + (c * (u + hold.x) - n * (v + hold.y)) * z, Y = at[1] + (n * (u + hold.x) + c * (v + hold.y)) * z; box[0] = Math.min(box[0], X); box[1] = Math.min(box[1], Y); box[2] = Math.max(box[2], X); box[3] = Math.max(box[3], Y); } x0 = Math.min(x0, box[0]); y0 = Math.min(y0, box[1]); x1 = Math.max(x1, box[2]); y1 = Math.max(y1, box[3]); }
   x0 -= 3 / s; y0 -= 3 / s; x1 += 3 / s; y1 += 3 / s; const W = x1 - x0, H = y1 - y0, px = Math.min(s * 2, 1500 / Math.max(W, H)), w = Math.ceil(W * px), h = Math.ceil(H * px); if (w < 2 || h < 2) { g.restore(); return true; } const view = [x0, y0, px / w, px / h]; room(w, h);

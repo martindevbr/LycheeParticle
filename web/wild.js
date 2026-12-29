@@ -147,7 +147,7 @@ export function wildView(clock, ms) {
   const left = shakeUntil - performance.now(); if (left > 0) cam.x += Math.sin(left * 0.09) * left / 220 * 2.4 / cam.z;
   if (aim.mode === "touch") { aim.x = at.x + aim.dx; aim.y = at.y + aim.dy; } else if (aim.px != null) { aim.x = cam.x + (aim.px - box.w / 2) / cam.z; aim.y = cam.y + (aim.py - box.h / 2) / cam.z; } else { aim.x = at.x + 8; aim.y = at.y - 5; }
   scene.over = [aim.x, aim.y]; const dir = me.dir < 0 ? -1 : 1; scene.aim = Math.atan2(aim.y - (at.y - 8.3), (aim.x - at.x) * dir); if (Math.abs(scene.aim) > Math.PI / 2) scene.aim = Math.sign(scene.aim) * (Math.PI - Math.abs(scene.aim)); scene.busy = busy();
-  const glass = mirror(); if (glass && counts % 2 === 0) portrait(glass, scene.look, 33, { item: itemOf(info.bag[info.hand]?.[0]), wear: me.wear.map(n => n >= 0 ? itemOf(n) : null) });
+  const glass = mirror(); if (glass && counts % 2 === 0) portrait(glass, scene.look, 33, { item: null, wear: me.wear.map(n => n >= 0 ? itemOf(n) : null) });
   if (counts % 3 === 0) { compass(marks(), { x: info.ox + me.x, y: info.oy + me.y }); if (counts % 12 === 0) refreshMap(); } if (!stopped) place({ layer: info.layer, day: frame.info.day, wet: under(me), danger: info.foes.length > 2, rain: frame.info.weather === 2 || frame.info.weather === 4 ? 1 : 0, wind: Math.min(1, Math.abs(frame.info.wind || 0) / 6), ...nearby(me) });
 }
 // The far land (distance.js) of the biome a person has been in for a while, so that borders do not flicker.

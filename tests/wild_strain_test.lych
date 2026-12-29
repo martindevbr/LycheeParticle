@@ -349,3 +349,56 @@ test "water stops an arrow, puts out its fire and brings it up again" {
 	_run(s, 400)
 	assert abs(w.drops[0].y - 80.0) < 2.5
 }
+
+test "a roof that comes down pins the person, who struggles free" {
+	s := _place()
+	w := s.wild
+	_run(s, 30)
+	for ty in 11..14 { for tx in 25..36 { for yy in 0..4 { for xx in 0..4 {
+		i := (ty * 4 + yy) * s.w + tx * 4 + xx
+		put(s, i, s.mats.by_key["madeira"], 20.0)
+		s.ph[i] = RIGID
+	} } } }
+	k := 0
+	for w.pin <= 0.0 && k < 200 { _run(s, 1)
+		k += 1
+	}
+	println("pinned after ${k} ticks, hp ${w.hp}, load ${w.pin_load}")
+	assert w.pin > 0.9 && w.hp < 100.0 && w.hp > 40.0
+	x := w.x
+	w.keys = K_RIGHT
+	_run(s, 40)
+	assert w.pose == 7 && w.x == x      // holding a key does not free it
+	n := 0
+	for w.pin > 0.0 && n < 60 {
+		w.keys = K_LEFT + (K_RIGHT - K_LEFT) * (n % 2)
+		_run(s, 14)
+		n += 1
+	}
+	println("free after ${n} pushes, hp ${w.hp}")
+	assert n >= 5 && n < 30 && w.hp > 25.0
+	w.keys = K_RIGHT
+	_run(s, 240)
+	println("went ${w.x - x} cells, hp ${w.hp}, dead ${w.dead}")
+	assert w.dead == 0 && w.pin == 0.0
+}
+
+test "on the bed of the sea its breath runs out, standing, walking or crouched among weeds" {
+	for how in 0..3 {
+		s := _place()
+		w := s.wild
+		for y in 30..80 { for x in 60..180 { put(s, y * s.w + x, M_AGUA, 20.0) } }
+		for y in 30..80 { for x in [59, 180] { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+		for k in 0..600 {
+			if how > 0 { w.keys = K_DOWN + [K_RIGHT, K_LEFT][k / 90 % 2] * (how - 1) }
+			if k % 9 == 0 {      // weeds and bubbles at its mouth
+				i := cell_at(s, w.x, w.y - my_high(s) + 1.6)
+				put(s, i, s.mats.by_key["folha"], 20.0)
+				put(s, i - s.w, M_AR, 20.0)
+			}
+			_run(s, 1)
+		}
+		println("way ${how}: air ${w.air}, pose ${w.pose}")
+		assert w.air < 40.0
+	}
+}

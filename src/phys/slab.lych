@@ -23,6 +23,13 @@ fn _flows(s World, i int) bool { return s.ph[i] == GAS || s.ph[i] == LIQUID }
 
 fn in_slab(s World, i int) bool { return len(s.slabbed) == s.n && s.slabbed[i] != 0 }
 
+// How fast a cell comes down, cells per tick: alone or in a piece.
+fn comes_down(s World, i int) float {
+	if in_slab(s, i) { for b in s.slabs { if b.num == s.slabbed[i] { return b.vy + b.w * (float(i % s.w) - b.x) } } }
+	if s.mv[i] >= s.tick - 2 { return float(s.vel[i]) / 256.0 }
+	return 0.0
+}
+
 // Takes the cells out as one body with the speed vy down. False when it is too small or there are too many.
 fn slab_start(s World, cells []int, vy float) bool {
 	if len(cells) < 4 || len(s.slabs) >= MOST_SLABS { return false }

@@ -37,7 +37,7 @@ fn wild_line(s World) str {
 	if len(w.hook) == 2 { hook = "[${_r(w.hook[0])},${_r(w.hook[1])}]" }
 	append(out, ",\"me\":{\"x\":${_r(w.x)},\"y\":${_r(w.y)},\"vx\":${_r(w.vx)},\"vy\":${_r(w.vy)},\"dir\":${w.dir},\"ground\":${_flag(w.ground)},\"pose\":${w.pose},\"swing\":${_r(w.swing)}")
 	append(out, ",\"hp\":${_r(w.hp)},\"most\":${_r(w.most)},\"food\":${_r(w.food)},\"air\":${_r(w.air)},\"cold\":${_r(w.cold)},\"soak\":${_r(w.soak)},\"sick\":${_r(float(w.sick) / 10800.0)},\"hurt\":${w.hurt},\"dead\":${w.dead},\"armour\":${_r(armour(s))}")
-	append(out, ",\"wear\":[${join(wear, ",")}],\"buffs\":[${join(buffs, ",")}],\"charge\":${_r(w.charge)},\"load\":${_r(float(w.load) / float(max(1, w.load_of)))},\"hook\":${hook},\"burning\":${_flag(w.fire > 0)}}")
+	append(out, ",\"wear\":[${join(wear, ",")}],\"buffs\":[${join(buffs, ",")}],\"charge\":${_r(w.charge)},\"load\":${_r(float(w.load) / float(max(1, w.load_of)))},\"hook\":${hook},\"burning\":${_flag(w.fire > 0)},\"pin\":[${_r(w.pin)},${_r(w.heave)}]}")
 	bag := make([]str, 0)
 	for q in w.bag { append(bag, _slot(q)) }
 	quiver := -1
