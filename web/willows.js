@@ -71,7 +71,7 @@ export function makeWillows() {
     for (const o of trees.values()) {
       const q = o.want, high = min(...q.T); o.seen = q.l + q.n > box.left - 5 && q.l < box.right + 5 && high < box.bottom + 4 && q.foot > box.top - 4; if (!o.seen) continue;
       const stale = o.print !== q.print && turn - o.at > 240 || o.sun !== sun && turn - o.at > 60; if (!o.pic ? performance.now() - from < 12 || !painted : !painted && (o.level !== S || stale)) { paint(o, S, sun); o.level = S; painted++; }
-      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(q.x, high + H * 0.4, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94), 0, 0.86);
+      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(q.x, high + H * 0.4, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94) * l[3], 0, 0.96);
       const m = g.getTransform(), on = v => (round((y + v * H) * m.d + m.f) - m.f) / m.d;      // strips meet on whole points of the screen, or a seam shows
       const hang = pic => { const h = pic.height / STRIPS; for (let k = 0; k < STRIPS; k++) { const d = (k + 0.5) / STRIPS, a = round(k * h), b = round((k + 1) * h), sway = d * d * (sin(t * 0.8 + (q.x - far) * 0.1 - d * 1.6) * (0.5 + abs(wind) * 0.8) + wind * 1.6); const from = on(a / pic.height), to = on(b / pic.height); if (to > from) g.drawImage(pic, 0, a, pic.width, b - a, x + sway, from, W, to - from); } };
       hang(o.pic);

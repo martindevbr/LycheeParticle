@@ -1,6 +1,6 @@
 // Mushrooms, and the cactus that is a globe, painted whole in the form of their kind. read() finds
 // the cells of each one by its owner; draw() fits the form to their height and width. All sizes are in cells.
-import { blend, css, dark, pale, rgb, chance, sin, cos, TAU } from "./paint.js";
+import { blend, css, dark, litBy, pale, rgb, chance, sin, cos, TAU } from "./paint.js";
 import { origin, places, seedAt } from "./slide.js";
 import { ownerOf, owned, speciesOf } from "./species.js";
 
@@ -25,7 +25,7 @@ export function makeFungi() {
   function draw(g, z, box, t, light, still) {
     for (const m of list) {
       if (m.x + m.half + 3 < box.left || m.x - m.half - 3 > box.right || m.y - m.tall - 3 > box.bottom || m.y + 2 < box.top) continue;
-      const k = still ? 1 : 0.05; m.now[0] += (m.tall - m.now[0]) * k; m.now[1] += (m.half - m.now[1]) * k; const l = light(m.x, m.y - m.tall * 0.6, false), f = Math.min(1.05, (l[0] + l[1] + l[2]) / 3), day = (c, a) => css(blend([14, 30, 52], c, Math.min(1, 0.42 + f * 0.62)), a);
+      const k = still ? 1 : 0.05; m.now[0] += (m.tall - m.now[0]) * k; m.now[1] += (m.half - m.now[1]) * k; const l = light(m.x, m.y - m.tall * 0.6, false), f = Math.min(1.05, (l[0] + l[1] + l[2]) / 3), day = (c, a) => css(litBy(l, c, [14, 30, 52]), a);
       g.save(); g.translate(m.x, m.y); g.lineCap = g.lineJoin = "round"; paint(g, m, z, day, sin(t * 1.1 + (m.x + origin.x) * 0.2) * 0.02); g.restore();
     }
   }

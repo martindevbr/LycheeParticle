@@ -64,7 +64,7 @@ export function makeOverlay(canvas, plants, under_, low) {
     }
     // the same light as in shaders.js
     const e = Math.sin((i.time - 0.25) * 6.2832), day = clamp((e + 0.12) / 0.47, 0, 1), dusk = Math.exp(-(((e - 0.04) / 0.2) ** 2)), grey = i.weather > 3 ? 0.75 : i.weather > 1 ? 0.5 : 0, s = i.day * (1 - grey * 0.45) * 0.57;
-    ambient = [mix(0.15, 0.44, day), mix(0.2, 0.48, day), mix(0.4, 0.54, day)];
+    ambient = [mix(0.23 + 0.12 * dusk, 0.44, day), mix(0.32 + 0.04 * dusk, 0.48, day), mix(0.50 + 0.05 * dusk, 0.54, day)];
     sun = [s, mix(0.95, 0.62, dusk) * s, mix(0.86, 0.38, dusk) * s];
   }
 
@@ -81,9 +81,11 @@ export function makeOverlay(canvas, plants, under_, low) {
   // How far below its middle an animal of the land finds the ground, or null in the air.
   function ground(x, y, size) { const end = size * 0.6 + 3; for (let d = 0; d < end; d++) { const c = cell(x, y + d); if (c === 1 || c === 6) return d; } return null; }
 
+  // Red, green, blue, and how much of any light gets there at all: 0 deep in a cave, 1 under the sky, by night too.
   function light(x, y, water) {
     const o = (clamp(y >> 2, 0, now.ch - 1) * now.cw + clamp(x >> 2, 0, now.cw - 1)) * 4, l = now.light, r = Math.sqrt(l[o] / 255);
-    return [0, 1, 2].map(k => Math.max(0.2, (ambient[k] * (0.45 + 0.55 * r) + sun[k] * r + l[o + 1 + k] / 255 * 1.45 + 0.06 + 0.105 * r + flash * 0.3)) * (water ? [0.72, 0.9, 1][k] : 1) * 1.02);
+    const lit = [0, 1, 2].map(k => Math.max(0.2, (ambient[k] * (0.45 + 0.55 * r) + sun[k] * r + l[o + 1 + k] / 255 * 1.45 + 0.06 + 0.105 * r + flash * 0.3)) * (water ? [0.72, 0.9, 1][k] : 1) * 1.02);
+    lit.push(water ? 1 : clamp(Math.max(r * 3, Math.max(l[o + 1], l[o + 2], l[o + 3]) / 255 * 5), 0.05, 1)); return lit;
   }
 
   // Crates, balls, wheels and what ties them; at(x, y, sx, sy, turn) sets the canvas, in cells.

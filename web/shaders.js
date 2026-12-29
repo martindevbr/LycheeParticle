@@ -266,7 +266,7 @@ void main() {
   dusk = exp(-pow((sin((uHour - 0.25) * 6.28318) - 0.04) / 0.2, 2.0)); grey = uWeather > 3.5 ? 0.8 : uWeather > 1.5 ? 0.55 : 0.0;
   vec4 l = textureLod(uLight, uv, 0.0), air = textureLod(uAux, uv, 0.0);
   float sun = sqrt(l.r), aa = clamp(0.8 / uZoom, 0.03, 0.4);
-  float full7 = 0.5 - 0.5 * cos(uMoon * 6.28318); vec3 lamp = min(l.gba * 1.3 * (0.92 + 0.16 * noise(vec2(uTime * 2.6, P.x * 0.021 + P.y * 0.013))), vec3(1.6)) + uFlash * 0.4, sky = mix(vec3(0.27, 0.34, 0.52) * (0.86 + 0.22 * full7), mix(vec3(1.0), vec3(1.08, 0.85, 0.70), dusk * 0.7), uDay) * (1.0 - grey * 0.18);
+  float full7 = 0.5 - 0.5 * cos(uMoon * 6.28318); vec3 lamp = min(l.gba * 1.3 * (0.92 + 0.16 * noise(vec2(uTime * 2.6, P.x * 0.021 + P.y * 0.013))), vec3(1.6)) + uFlash * 0.4, sky = mix(vec3(0.36, 0.47, 0.70) * (0.86 + 0.22 * full7) + vec3(0.16, 0.06, 0.07) * dusk, mix(vec3(1.0), vec3(1.08, 0.85, 0.70), dusk * 0.7), uDay) * (1.0 - grey * 0.18);
   vec3 light = sky * (0.58 + 0.42 * sun) + lamp;
 
   // near a flat surface the cells are read a little higher or lower, which gives it slopes and ripples
@@ -381,7 +381,7 @@ void main() {
     vec2 face_ = p; float up_ = 0.0; for (int k = 0; k < 6; k++) { if (textureLod(uMask, face_ / uSize, 0.0).r < 0.5) break; face_.y -= 1.4; up_ += 1.4; }
     float bare = (1.0 - smoothstep(3.0, 8.0, up_)) * (1.0 - glass), cast_ = bare > 0.01 && direct > 0.01 ? mix(1.0, shadow(face_ - vec2(0.0, 0.5), sunAt), bare * direct) : 1.0;
     float corner = max(smoothstep(0.58, 0.92, textureLod(uMask, (face_ - vec2(0.0, 1.5)) / uSize, 2.6).r), smoothstep(0.55, 0.90, textureLod(uMask, (face_ - vec2(0.0, 3.0)) / uSize, 3.8).r)), shut = 1.0 - 0.42 * corner * bare;
-    vec3 tone = (sky * (0.66 + 0.34 * sun) * mix(vec3(0.54, 0.60, 0.72), vec3(1.05, 1.03, 0.99), cast_) * seen5 + vec3(0.085, 0.11, 0.19) * seen5 * (1.0 - uDay) + lamp) * shut * mix(vec3(1.0), vec3(0.80, 0.90, 0.92), smoothstep(0.0, 40.0, over_) * (0.8 - 0.55 * loose));
+    vec3 tone = (sky * (0.66 + 0.34 * sun) * mix(vec3(0.54, 0.60, 0.72), vec3(1.05, 1.03, 0.99), cast_) * seen5 + (vec3(0.085, 0.11, 0.19) * seen5 + (vec3(0.33, 0.42, 0.62) + vec3(0.28, 0.10, 0.07) * dusk) * exp(-up_ * 0.10 - max(0.0, p.y - ground) * 0.030) * sun * mix(0.6, 1.0, cast_)) * (1.0 - uDay) + lamp) * shut * mix(vec3(1.0), vec3(0.80, 0.90, 0.92), smoothstep(0.0, 40.0, over_) * (0.8 - 0.55 * loose));
     vec3 body = mix(base, vec3(dot(base, vec3(0.3, 0.55, 0.15))), 0.06) * 1.20 * (1.0 + lit * 0.42) * (1.0 - 0.38 * deep) * (0.97 + 0.06 * noise(P * 0.9));
     float dune = smoothstep(1.2, 1.4, base.r / max(base.b, 0.01)) * smoothstep(0.76, 0.80, base.g / max(base.r, 0.01)) * smoothstep(0.34, 0.40, dot(base, vec3(0.35, 0.5, 0.15))) * step(0.0, under) * (1.0 - glass); loose = max(loose, dune);      // sand that rests, as round a gallery, has grains too
     // loose grains are small lit pebbles near the face of the pile
@@ -476,7 +476,7 @@ void main() {
     if (roof8 > 0.01) { vec2 g8 = vec2(P.x * 0.42 + sin(uTime * 0.8 + P.x * 0.08) * (0.10 + 0.05 * abs(uWind)), P.y * 0.75); float spot8 = smoothstep(0.54, 0.66, noise(g8) * 0.68 + noise(g8 * 2.3 + 9.0) * 0.32); c *= mix(vec3(1.0), mix(vec3(0.70, 0.75, 0.86), vec3(1.42, 1.32, 1.08), spot8), roof8 * direct * smoothstep(7.0, 1.5, under)); }
   }
   // trunks and branches
-  float woodShade = texelFetch(uTubes, ivec2(gl_FragCoord.xy), 0).w == 0u ? 1.0 : mix(1.0, 0.50 + 0.55 * through(p, sunAt), direct); vec4 wood_ = bark(p, sunAt, sky * (0.62 + 0.38 * sun) * mix(vec3(0.86, 0.94, 1.08), vec3(1.0), clamp(woodShade, 0.0, 1.0)) * woodShade, lamp); if (wood_.a > 0.0) wood_.a *= (1.0 - smoothstep(0.62, 1.0, soft(uMask, uv, 1.3).r + (noise(P * 1.7) - 0.5) * 0.35)) * (1.0 - smoothstep(1.2, 2.8, under + (noise(P * 1.1) - 0.5) * 1.2) * smoothstep(0.40, 0.62, soft(uMask, uv, 2.6).r));      // the foot goes into the soil without an edge, and stays out of the galleries under it
+  float woodShade = texelFetch(uTubes, ivec2(gl_FragCoord.xy), 0).w == 0u ? 1.0 : mix(1.0, 0.50 + 0.55 * through(p, sunAt), direct); vec4 wood_ = bark(p, sunAt, (sky + vec3(0.30, 0.33, 0.40) * (1.0 - uDay)) * (0.62 + 0.38 * sun) * mix(vec3(0.86, 0.94, 1.08), vec3(1.0), clamp(woodShade, 0.0, 1.0)) * woodShade, lamp); if (wood_.a > 0.0) wood_.a *= (1.0 - smoothstep(0.62, 1.0, soft(uMask, uv, 1.3).r + (noise(P * 1.7) - 0.5) * 0.35)) * (1.0 - smoothstep(1.2, 2.8, under + (noise(P * 1.1) - 0.5) * 1.2) * smoothstep(0.40, 0.62, soft(uMask, uv, 2.6).r));      // the foot goes into the soil without an edge, and stays out of the galleries under it
   if (wood_.a > 0.0) c = mix(c, wood_.rgb * mix(vec3(1.0), vec3(0.45, 0.75, 0.85), smoothstep(0.0, 24.0, cubic(uDepth, p).r * 255.0)), wood_.a);
 
   // leaves: many small lit ones over the cells of a crown
@@ -562,6 +562,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     vec3 leaf5 = leaf * glow_ * mix(vec3(0.72, 0.80, 0.90), vec3(1.10, 1.08, 1.0), thin) + vec3(0.05, 0.06, 0.02) * max(lit, 0.0) * sky;
     leaf5 += (bells > 0.5 ? own5 * 0.45 : vec3(own5.r * 1.0 + own5.g * 0.16, own5.g * 1.0, own5.b * 0.45)) * thin * direct * (0.06 + 0.16 * (1.0 - smoothstep(0.35, 0.95, inside))) * wet + sky * pow(max(lit, 0.0), 2.0) * 0.10 * thin * direct;
     leaf5 += sky * vec3(1.0, 0.94, 0.66) * edge * smoothstep(0.04, 0.40, lit) * direct * 0.20 * wet;      // the rim of the crown before the light
+    float reach5 = clamp(max(sun * 3.0, max(lamp.r, max(lamp.g, lamp.b)) * 4.0), 0.08, 1.0); c = mix(c, c * reach5, mass * (1.0 - cover)); leaf5 *= reach5;      // where no light comes a crown is dark, as the grass
     c = mix(c, leaf5, cover); seam7 *= max(cover, mass); c += vec3(1.55, 0.50, 0.09) * seam7 * (0.75 + 0.35 * noise(vec2(uTime * 3.0, P.x * 0.4))); shines = max(shines, seam7 * 0.8);
   }
   p = free; uv = p / uSize;

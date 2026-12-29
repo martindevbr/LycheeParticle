@@ -72,3 +72,7 @@ export function limb(g, d, w, c, end = 0.55) {      // joints x,y,x,y..., thinne
 export function hairline(g, d, w, color) { g.strokeStyle = color; g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.moveTo(d[0], d[1]); if (d.length === 4) g.lineTo(d[2], d[3]); else g.quadraticCurveTo(d[2], d[3], d[4], d[5]); g.stroke(); }
 // A soft tube of n rings along at(u) = [x, y]; wide(u) its half width, paint(u) its colour.
 export function tube(g, n, at, wide, paint, rings = 0.12) { for (let k = 0; k <= n; k++) { const u = k / n, [x, y] = at(u), r = wide(u); ball(g, x, y, r, r, k % 2 && rings ? dark(paint(u), rings) : paint(u), 0, 0.2); } }
+// A colour under a light of overlay.js, as the ground and the trees have it in the shader: every channel takes its own
+// part, so the moon turns it blue and a torch warm. In the shade it goes to blue under the sky, to black in a cave.
+const part = v => v >= 1 ? 1 : v <= 0 ? 0 : v + 0.9 * v * v * (1 - v);
+export const litBy = (l, c, deep = [14, 34, 58]) => { const all = part((l[0] + l[1] + l[2]) / 3), far = l[3] ?? 1; return rgb(c).map((v, k) => { const w = (all * 0.35 + part(l[k]) * 0.65) * far; return v * w + deep[k] * far * (1 - w) * 0.8; }); };

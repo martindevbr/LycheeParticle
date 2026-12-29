@@ -81,7 +81,7 @@ export function makePalms() {
     for (const o of trees.values()) {
       const q = o.want; o.seen = q.x + q.r > box.left - 4 && q.x - q.l < box.right + 4 && q.y - q.up < box.bottom + 4 && q.y + q.low > box.top - 4; if (!o.seen) continue;
       const stale = o.print !== q.print && turn - o.at > 240 || o.sun !== sun && turn - o.at > 60; if (!o.pic ? performance.now() - from < 12 || !painted : !painted && (o.level !== S || stale)) { paint(o, S, sun); o.level = S; painted++; }
-      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(q.x, q.y - 2, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94), 0, 0.86), lean = (sin(t * 0.9 + q.x * 0.1) * 0.5 + wind * 0.4) * 0.03;
+      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(q.x, q.y - 2, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94) * l[3], 0, 0.96), lean = (sin(t * 0.9 + q.x * 0.1) * 0.5 + wind * 0.4) * 0.03;
       g.save(); g.transform(1, lean * 0.4, -lean, 1, lean * q.y, -lean * 0.4 * q.x); g.drawImage(o.pic, x, y, W, H);      // it turns about the top of the trunk
       if (shade > 0.03) { if (!o.dark) { const c = o.dark = mk(max(1, o.pic.width >> 1), max(1, o.pic.height >> 1)), k = c.getContext("2d"); k.drawImage(o.pic, 0, 0, c.width, c.height); k.globalCompositeOperation = "source-in"; k.fillStyle = css(NIGHT); k.fillRect(0, 0, c.width, c.height); } const old = g.globalAlpha; g.globalAlpha = shade; g.drawImage(o.dark, x, y, W, H); g.globalAlpha = old; }
       g.restore();
