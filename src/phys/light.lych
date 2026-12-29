@@ -53,6 +53,12 @@ fn light_all(s World) {
 	for k in 0..12 { _lamps(s) }
 }
 
+// After a slide of the window: the sun at once, the other light in its own time.
+fn light_moved(s World) {
+	_sunbeams(s, 0, s.ch)
+	s.lit = make([]int, s.ch, GLOWS)
+}
+
 fn _sunbeams(s World, from int, to int) {
 	cw := s.cw
 	slope := clampf((s.time - 0.5) * 3.0, -0.8, 0.8)
@@ -61,9 +67,14 @@ fn _sunbeams(s World, from int, to int) {
 	if slope < 0.0 { step = -1 }
 	if from == 0 {
 		held := len(s.cover) == cw
+		// The shade of a cloud falls aslant from the height of the clouds, not from the window's top, which moves.
+		lean := 0
+		if s.realm.on { lean = int(slope * float(s.realm.oy + 256) / 4.0) }
 		for x in 0..cw {
 			s.sun[x] = 1.0
-			if held { s.sun[x] = 1.0 - s.cover[x] }
+			if held { s.sun[x] = 1.0 - s.cover[clampi(x - lean, 0, cw - 1)] }
+			// In the endless world the top of the window may lie in the ground.
+			if s.realm.on && len(s.realm.desk.open) == cw { s.sun[x] = s.sun[x] * s.realm.desk.open[x] }
 		}
 	}
 	for cy in max(1, from)..to {
@@ -79,7 +90,7 @@ fn _sunbeams(s World, from int, to int) {
 			if cx < cw - 1 { r = up + 1 }
 			b := (s.sun[l] * s.trans[l] + s.sun[r] * s.trans[r]) * 0.5
 			v := a * 0.8 + b * 0.2
-			if s.hum[c] > 1.2 && cy < s.ch / 3 { v = v * 0.985 }
+			if s.hum[c] > 1.2 && cy < s.ch / 3 && !s.realm.on { v = v * 0.985 }      // in the endless world the top of the window says nothing
 			s.sun[c] = v
 		}
 	}

@@ -1,0 +1,82 @@
+// A map of the endless world without the page: lychee run tools/realm_map.lych SEED X Y WIDE HIGH STEP out.ppm
+// (absolute cells, WIDE and HIGH in regions of 64, one pixel for STEP cells; plants as they are planned)
+import "std/fs"
+import "../src/sim.lych"
+import "../src/play/realm_make.lych"
+
+fn main() {
+	a := map(args()[..6], x => parse_int(x) or 0)
+	s := sim_new(64, 48, 1)
+	d := desk_new(s, a[0])
+	rx := fdiv(a[1], SIDE)
+	ry := fdiv(a[2], SIDE)
+	step := max(1, a[5])
+	w := a[3] * SIDE / step
+	h := a[4] * SIDE / step
+	pix := make([]byte, w * h * 3)
+	t0 := time_ms()
+	worst := 0
+	plants := 0
+	beings := 0
+	chests := [0, 0]
+	for i in 0..a[3] { for j in 0..a[4] {
+		t := time_ms()
+		p := patch_make(s, d, rx + i, ry + j)
+		worst = max(worst, time_ms() - t)
+		plants += len(p.sprouts)
+		beings += len(p.critters)
+		look := make([]int, SIDE * SIDE, -1)
+		for k in 0..SIDE * SIDE {
+			id := p.m[k]
+			c := s.mats.c_solid[id]
+			if p.v[k] >> 8 > 0 { c = (p.v[k] >> 8) - 1 }
+			if p.ph[k] == LIQUID { c = s.mats.c_liquid[id] }
+			if p.ph[k] == GAS { c = 0x17141c
+				y := (ry + j) * SIDE + k / SIDE
+				if y < ground_at(d, (rx + i) * SIDE + k % SIDE) { c = 0x9cc4e4 }
+				if id != M_AR { c = 0xa0d890 } }
+			if p.t[k] > 900.0 { c = 0xff7a18 }
+			look[k] = c
+		}
+		for f in p.things {
+			if f.kind == "bau" || f.kind == "bau_ouro" { if f.secret { chests[1] = chests[1] + 1 } else { chests[0] = chests[0] + 1 } }
+			for dy in 0..f.h { for dx in 0..f.w {
+				k := (f.y - (ry + j) * SIDE - dy) * SIDE + f.x - (rx + i) * SIDE + dx
+				if dx + f.x - (rx + i) * SIDE < SIDE && k >= 0 && k < SIDE * SIDE { look[k] = 0xffe020
+					if f.secret { look[k] = 0xff20d0 }
+					if f.kind == "tocha" { look[k] = 0xffb060 } }
+			} }
+		}
+		for k in 0..SIDE * SIDE {
+			x := i * SIDE + k % SIDE
+			y := j * SIDE + k / SIDE
+			if x % step > 0 || y % step > 0 { continue }
+			o := (y / step * w + x / step) * 3
+			pix[o] = byte(look[k] >> 16 & 255)
+			pix[o + 1] = byte(look[k] >> 8 & 255)
+			pix[o + 2] = byte(look[k] & 255)
+		}
+	} }
+	for i in 0..a[3] { for j in 0..a[4] { for q in sprouts_at(s, d, rx + i, ry + j) {
+		u := mould_of(s, d, q.sp, q.look)
+		f := s.flora[q.sp]
+		for k in 0..len(u.dx) {
+			x := q.x + u.dx[k] - rx * SIDE
+			y := q.y + u.dy[k] - ry * SIDE
+			if x < 0 || y < 0 || x / step >= w || y / step >= h || x % step > 0 || y % step > 0 || u.m[k] == M_RAIZ { continue }
+			c := f.c_leaf
+			if u.m[k] == M_TRONCO || u.m[k] == M_CAULE { c = f.c_stem }
+			if u.m[k] == M_FLOR && f.c_flower >= 0 { c = f.c_flower }
+			o := (y / step * w + x / step) * 3
+			pix[o] = byte(c >> 16 & 255)
+			pix[o + 1] = byte(c >> 8 & 255)
+			pix[o + 2] = byte(c & 255)
+		}
+	} } }
+	println("${a[3] * a[4]} regions in ${time_ms() - t0} ms, the slowest ${worst}; ${len(d.moulds)} moulds, ${plants} plants, ${beings} animals, ${chests[0]} chests and ${chests[1]} secret")
+	out := bytes("P6 ${w} ${h} 255\n")
+	append(out, pix...)
+	write_file(args()[6], str(out)) catch e { println("${e}") }
+}
+
+fn sprouts_at(s World, d Desk, rx int, ry int) []Sprout { return patch_make(s, d, rx, ry).sprouts }

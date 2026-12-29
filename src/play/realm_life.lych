@@ -1,0 +1,265 @@
+// Plants, animals and fixtures of the endless world come into the window with their region and go with it.
+import "../core/world.lych"
+import "../life/body.lych"
+import "../life/breed.lych"
+import "../life/grow.lych"
+import "../life/plants.lych"
+import "../life/organs.lych"
+import "../life/colony.lych"
+import "realm_land.lych"
+import "realm_make.lych"
+import "realm_store.lych"
+
+const EDGE = 3              // a plant keeps so far from the wall
+
+fn key_of(rx int, ry int) str { return "${rx},${ry}" }
+
+// Does the whole plant lie in the window?
+fn fits(s World, d Desk, q Sprout) bool {
+	x := q.x - s.realm.ox
+	y := q.y - s.realm.oy
+	if len(q.own) > 0 {
+		for k in 0..len(q.own) / 4 {
+			xx := x + q.own[k * 4]
+			yy := y + q.own[k * 4 + 1]
+			if xx < EDGE || yy < EDGE || xx >= s.w - EDGE || yy >= s.h - EDGE { return false }
+		}
+		return true
+	}
+	u := mould_of(s, d, q.sp, q.look)
+	return x + u.x0 >= EDGE && x + u.x1 < s.w - EDGE && y + u.y0 >= EDGE && y + u.y1 < s.h - EDGE
+}
+
+// Puts a plant into the window. Where something else stands now it has less of itself.
+fn stamp(s World, d Desk, q Sprout) {
+	q.state = 2
+	f := s.flora[q.sp]
+	x := q.x - s.realm.ox
+	y := q.y - s.realm.oy
+	u := mould_of(s, d, q.sp, q.look)
+	own := len(q.own) > 0
+	if !u.ok && !own { return }
+	k := -1
+	for i, p in s.plants { if !p.alive { k = i
+		break } }
+	if k < 0 && len(s.plants) >= MAX_PLANTS { q.state = 0
+		return }
+	p := Plant{alive: true, sp: q.sp, x: x, y: y, e: 0.7, water: 0.8, size: u.size, tone: u.tone, grown: u.grown, age: u.age, done: true, lead: -1}
+	if k < 0 { k = len(s.plants)
+		append(s.plants, p) } else { s.plants[k] = p }
+	owner := k + q.sp * OWNER
+	n := len(u.dx)
+	if own { n = len(q.own) / 4 }
+	at := make([]int, n, -1)
+	wet := is_aquatic(f)
+	wood := 0
+	for c in 0..n {
+		dx := 0
+		dy := 0
+		m := 0
+		if own {
+			dx = q.own[c * 4]
+			dy = q.own[c * 4 + 1]
+			m = q.own[c * 4 + 2]
+		} else {
+			dx = u.dx[c]
+			dy = u.dy[c]
+			m = u.m[c]
+		}
+		xx := x + dx
+		yy := y + dy
+		if xx < 2 || yy < 2 || xx >= s.w - 2 || yy >= s.h - 2 { continue }
+		i := yy * s.w + xx
+		o := s.m[i]
+		free := false
+		if m == M_RAIZ { free = o == M_TERRA || o == M_HUMUS || o == M_ARGILA || o == M_AREIA || o == M_CASCALHO }
+		else if wet { free = o == M_AGUA && s.ph[i] == LIQUID || own && s.ph[i] == GAS }
+		else { free = s.ph[i] == GAS && o != M_FOGO || o == M_AGUA && s.ph[i] == POWDER || f.home == 'P' && o == M_AGUA }
+		if !free { continue }
+		s.m[i] = m
+		s.ph[i] = RIGID
+		s.ax[i] = owner
+		s.t[i] = clampf(s.t[i], -30.0, 45.0)
+		s.held[i] = 0
+		if !own { s.v[i] = u.v[c] }
+		else { s.v[i] = hash3(q.x + dx, q.y + dy, 9) & 255 }
+		at[c] = i
+		append(p.cells, i)
+		if m == M_RAIZ { if len(p.roots) < 60 { append(p.roots, i) } }
+		else if m == M_FOLHA || m == M_ALGA || m == M_CORAL || m == M_MUSGO { append(p.leaves, i) }
+		if m != M_FOLHA && m != M_FLOR && m != M_FRUTO { wood += 1 }
+	}
+	if wood * 2 < u.wood && !own || len(p.cells) == 0 {
+		// No room for it any more.
+		for i in p.cells { _give_back(s, d, i) }
+		p.alive = false
+		return
+	}
+	if !own { for o in 0..len(u.stage) / 6 {
+		cells := make([]int, 0)
+		for c in u.stage[o * 6 + 4]..u.stage[o * 6 + 4] + u.stage[o * 6 + 5] { if at[u.part[c]] >= 0 { append(cells, at[u.part[c]]) } }
+		if len(cells) == 0 { continue }
+		z := organ_new(s, k, s.stages[u.stage[o * 6]].organ, s.stages[u.stage[o * 6]].name, x + u.stage[o * 6 + 2], y + u.stage[o * 6 + 3], cells)
+		if z >= 0 { s.organs[z].age = u.stage[o * 6 + 1] }
+	} }
+	q.wood = wood
+	q.state = 1
+	q.slot = k
+	d.slot_of[k] = q
+}
+
+// What was there before the plant.
+fn _give_back(s World, d Desk, i int) {
+	b := d.base[i]
+	m := b >> 2
+	ph := b & 3
+	if s.m[i] == M_RAIZ {
+		if ph != RIGID && ph != POWDER || m >= M_RAIZ && m <= M_CORAL { m = M_TERRA
+			ph = RIGID }
+	} else if ph != LIQUID || m != M_AGUA { m = M_AR
+		ph = GAS }
+	s.m[i] = m
+	s.ph[i] = ph
+	s.ax[i] = 0
+	if m == M_TERRA || m == M_HUMUS { s.ax[i] = 40 }
+	s.v[i] = s.v[i] & 255
+	s.held[i] = 0
+	if ph == RIGID { s.held[i] = 1 }
+}
+
+fn stands(s World, q Sprout) bool {
+	if q.slot >= len(s.plants) { return false }
+	p := s.plants[q.slot]
+	return p.alive && p.sp == q.sp && abs(p.x + s.realm.ox - q.x) < 4 && abs(p.y + s.realm.oy - q.y) < 16
+}
+
+// How the plant of this place is now; false when it has died.
+fn portrait(s World, d Desk, q Sprout) bool {
+	if !stands(s, q) { return false }
+	p := s.plants[q.slot]
+	wood := 0
+	own := make([]int, 0)
+	s.marks += 1
+	now := s.marks * 2
+	for i in p.cells {
+		if s.mark[i] == now || !owns(s, q.slot, i) { continue }
+		s.mark[i] = now
+		m := s.m[i]
+		if m != M_FOLHA && m != M_FLOR && m != M_FRUTO { wood += 1 }
+		append(own, [i % s.w + s.realm.ox - q.x, i / s.w + s.realm.oy - q.y, m, 0]...)
+	}
+	if len(own) == 0 { return false }
+	// A young one is grown when the person comes back; one that lost nothing is as it was made.
+	if !p.done || wood * 100 >= q.wood * 88 && len(q.own) == 0 { return true }
+	q.own = own
+	return true
+}
+
+fn lift(s World, d Desk, q Sprout) {
+	if !portrait(s, d, q) { q.state = 2
+		if o := d.slot_of[q.slot] { if o.x == q.x && o.y == q.y { delete(d.slot_of, q.slot) } }
+		return }
+	p := s.plants[q.slot]
+	for i in p.cells { if owns(s, q.slot, i) { _give_back(s, d, i) } }
+	p.alive = false
+	for o in s.organs { if o.alive && o.plant == q.slot { o.alive = false } }
+	delete(d.slot_of, q.slot)
+	q.state = 0
+}
+
+// Plants that came up by themselves or by the hand of the person belong to the region of their foot.
+fn adopt(s World, d Desk) {
+	for k, p in s.plants {
+		if !p.alive || len(p.cells) == 0 { continue }
+		if q := d.slot_of[k] { if q.state == 1 && stands(s, q) { continue } }
+		x := p.x + s.realm.ox
+		y := p.y + s.realm.oy
+		home := d.here[key_of(fdiv(x, SIDE), fdiv(y, SIDE))] or continue
+		q := Sprout{nth: -1, sp: p.sp, look: k % VARIANTS, x: x, y: y, state: 1, slot: k}
+		for i in p.cells { if s.m[i] != M_FOLHA && s.m[i] != M_FLOR && s.m[i] != M_FRUTO { q.wood += 1 } }
+		append(home.sprouts, q)
+		d.slot_of[k] = q
+	}
+}
+
+// ---- animals ----
+
+fn critter_of(s World, a Animal) Critter {
+	return Critter{sp: a.sp, x: a.x + float(s.realm.ox), y: a.y + float(s.realm.oy), v: [a.e, a.hp, a.size, float(a.age) / DAY_TICKS, float(a.sex)]}
+}
+
+fn critter_in(s World, c Critter) {
+	x := c.x - float(s.realm.ox)
+	y := c.y - float(s.realm.oy)
+	if len(s.animals) >= MAX_ANIMALS || x < 3.0 || y < 3.0 || x > float(s.w) - 4.0 || y > float(s.h) - 4.0 { return }
+	f := s.fauna[c.sp]
+	i := int(y) * s.w + int(x)
+	if len(c.v) < 5 {
+		if f.mode == SWIM && s.ph[i] != LIQUID { return }
+		if f.mode == FLY && s.ph[i] != GAS { return }
+		n := len(s.animals)
+		animal_add(s, c.sp, x, y)
+		if len(s.animals) > n && f.mode == WALK && s.ph[cell_at(s, s.animals[n].x, s.animals[n].y)] == RIGID { s.animals[n].hp = 0.0
+			delete(s.by_id, s.animals[n].id)
+			pop(s.animals) }
+		return
+	}
+	a := animal_new(s, c.sp, x, y)
+	a.e = clampf(c.v[0], 0.1, 1.5)
+	a.hp = clampf(c.v[1], 0.05, 1.0)
+	a.size = clampf(c.v[2], 0.3, 2.0)
+	a.age = int(clampf(c.v[3], 0.0, f.life * 0.95) * DAY_TICKS)
+	a.sex = int(clampf(c.v[4], 0.0, 1.0))
+	append(s.animals, a)
+	s.by_id[a.id] = a
+}
+
+// ---- a region leaves or comes ----
+
+fn _inside(p Patch, x int, y int) bool { return fdiv(x, SIDE) == p.rx && fdiv(y, SIDE) == p.ry }
+
+fn things_of(s World, p Patch, take bool) {
+	p.things = make([]Fixture, 0)
+	left := make([]Fixture, 0)
+	for f in s.realm.fixtures { if _inside(p, f.x, f.y) { append(p.things, f) } else { append(left, f) } }
+	if take { s.realm.fixtures = left }
+	p.critters = make([]Critter, 0)
+	n := 0
+	for a in s.animals {
+		if a.hp > 0.0 && _inside(p, int(a.x) + s.realm.ox, int(a.y) + s.realm.oy) {
+			append(p.critters, critter_of(s, a))
+			if take { delete(s.by_id, a.id)
+				continue }
+		}
+		if take { s.animals[n] = a
+			n += 1 }
+	}
+	if take { while len(s.animals) > n { pop(s.animals) } }
+	p.nests = make([]float, 0)
+	n = 0
+	for q in s.nests {
+		if _inside(p, int(q.x) + s.realm.ox, int(q.y) + s.realm.oy) {
+			append(p.nests, [float(q.sp), float(q.kind), q.x + float(s.realm.ox), q.y + float(s.realm.oy), q.stock, float(q.id), float(q.deep)]...)
+			if take { continue }
+		}
+		if take { s.nests[n] = q
+			n += 1 }
+	}
+	if take { while len(s.nests) > n { pop(s.nests) } }
+}
+
+fn things_in(s World, d Desk, p Patch) {
+	for f in p.things {
+		if f.id == 0 { f.id = s.realm.next_id
+			s.realm.next_id += 1 }
+		append(s.realm.fixtures, f)
+	}
+	for c in p.critters { critter_in(s, c) }
+	p.critters = make([]Critter, 0)
+	for k in 0..len(p.nests) / 7 {
+		v := p.nests[k * 7..k * 7 + 7]
+		if v[0] < 0.0 || int(v[0]) >= len(s.fauna) || !_inside(p, int(v[2]), int(v[3])) { continue }
+		append(s.nests, Nest{sp: int(v[0]), kind: clampi(int(v[1]), 1, 5), x: v[2] - float(s.realm.ox), y: v[3] - float(s.realm.oy), stock: clampf(v[4], 0.0, 200.0), id: int(v[5]), deep: clampi(int(v[6]), 0, 200), age: 60, way: make([]int, 0)})
+	}
+	p.nests = make([]float, 0)
+}

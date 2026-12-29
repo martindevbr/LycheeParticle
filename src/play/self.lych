@@ -1,0 +1,194 @@
+// What person and foes share: a box that moves through the cells, blows, light, and what is solid for them.
+import "std/math"
+import "../core/world.lych"
+import "../phys/light.lych"
+import "../phys/chunks.lych"
+import "../life/body.lych"
+import "craft.lych"
+
+const WEIGH = 0.11        // cells for each tick and tick
+const FASTEST = 4.6
+const VEIL = 31          // coarse cells across the widest glow
+const MY_HALF = 2.0
+const MY_HIGH = 10.6
+
+struct Box {
+	x float          // middle of the feet
+	y float
+	vx float
+	vy float
+	half float
+	high float
+	step int         // how high it walks up without a jump
+	ground bool
+	wall bool        // something stopped it sideways
+	fell float       // speed with which it came down in this tick
+}
+
+// Plants give way; grains that are just falling do too.
+fn solid(s World, i int) bool {
+	p := s.ph[i]
+	if p == GAS || p == LIQUID { return len(s.body) == s.n && s.body[i] > 0 }
+	if s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL { return false }
+	if p == POWDER && s.vel[i] > 120 && s.mv[i] >= s.tick - 1 { return false }
+	return true
+}
+
+fn blocked(s World, x float, y float, half float, high float) bool {
+	for yy in int(y - high)..int(y - 0.02) + 1 { for xx in int(x - half)..int(x + half) + 1 {
+		if xx < 2 || yy < 2 || xx >= s.w - 2 || yy >= s.h - 2 { return true }
+		if solid(s, yy * s.w + xx) { return true }
+	} }
+	return door_at(s, x, y, half, high)
+}
+
+// Closed doors, in window cells.
+fn door_at(s World, x float, y float, half float, high float) bool {
+	for f in s.realm.fixtures {
+		if f.open || f.kind != "porta" { continue }
+		fx := float(f.x - s.realm.ox)
+		fy := float(f.y - s.realm.oy) + 1.0
+		if x + half > fx + 1.0 && x - half < fx + float(f.w) - 1.0 && y > fy - float(f.h) && y - high < fy { return true }
+	}
+	return false
+}
+
+fn go(s World, b Box) {
+	b.wall = false
+	b.fell = 0.0
+	n := 1 + int(max(abs(b.vx), abs(b.vy)) / 0.9)
+	for k in 0..n {
+		dx := b.vx / float(n)
+		dy := b.vy / float(n)
+		if dx != 0.0 {
+			if !blocked(s, b.x + dx, b.y, b.half, b.high) { b.x += dx }
+			else {
+				up := 0
+				for q in 1..b.step + 1 { if up == 0 && !blocked(s, b.x + dx, b.y - float(q), b.half, b.high) { up = q } }
+				if up > 0 && b.vy >= -0.4 {
+					b.x += dx
+					b.y -= float(up)
+				} else {
+					b.vx = 0.0
+					b.wall = true
+				}
+			}
+		}
+		if dy != 0.0 {
+			if !blocked(s, b.x, b.y + dy, b.half, b.high) {
+				b.y += dy
+				b.ground = false
+			} else {
+				if dy > 0.0 {
+					b.fell = b.vy
+					b.y = float(int(b.y + dy))
+					if blocked(s, b.x, b.y, b.half, b.high) { b.y = float(int(b.y)) }
+					b.ground = true
+				}
+				b.vy = 0.0
+			}
+		}
+	}
+	// Down a slope the feet stay on the ground.
+	if b.ground && b.vy >= 0.0 && b.step > 1 && !blocked(s, b.x, b.y + 1.0, b.half, b.high) {
+		for q in 2..b.step + 1 { if blocked(s, b.x, b.y + float(q), b.half, b.high) {
+			b.y += float(q - 1)
+			return
+		} }
+	}
+}
+
+fn wet(s World, x float, y float) bool { return s.ph[cell_at(s, x, y)] == LIQUID }
+
+fn my_place(s World) int { return cell_at(s, s.wild.x, s.wild.y - 7.0) }
+
+// Light of a lamp, a torch or a flame: a round glow that open air carries far and rock swallows.
+// Each coarse cell takes what the one before it on the way from the lamp let through.
+fn shine(s World, x float, y float, much float, warm float) {
+	if s.tick & 1 == 1 || abs(x - s.wild.x) > 280.0 || abs(y - s.wild.y) > 190.0 { return }      // light.lych spreads at even ticks
+	w := s.wild
+	if len(w.veil) != VEIL * VEIL { w.veil = make([]float, VEIL * VEIL) }
+	c := chunk_of(s, cell_at(s, x, y))
+	cx := c % s.cw
+	cy := c / s.cw
+	wide := 4.0 + 10.5 * min(1.0, much)
+	r := min(VEIL / 2, int(wide))
+	green := 1.0 - 0.24 * warm
+	blue := 1.0 - 0.62 * warm
+	mid := VEIL / 2 * VEIL + VEIL / 2
+	w.veil[mid] = 1.0
+	much *= 1.35
+	_lit(s, c, much, green, blue)
+	for n in 1..r + 1 {
+		k := 0
+		while k < n * 8 {      // round the square ring of that distance
+			dx := k - n
+			dy := -n
+			if k >= n * 6 { dx = -n
+				dy = n * 7 - k }
+			else if k >= n * 4 { dx = n * 5 - k
+				dy = n }
+			else if k >= n * 2 { dx = n
+				dy = k - n * 3 }
+			k += 1
+			px := (dx * (n - 1) * 2 + n * 101) / (n * 2) - 50
+			py := (dy * (n - 1) * 2 + n * 101) / (n * 2) - 50
+			qx := cx + dx
+			qy := cy + dy
+			at := mid + dy * VEIL + dx
+			w.veil[at] = 0.0
+			if qx < 1 || qy < 1 || qx >= s.cw - 1 || qy >= s.ch - 1 { continue }
+			o := qy * s.cw + qx
+			v := w.veil[mid + py * VEIL + px] * (0.80 + 0.20 * s.trans[o])
+			w.veil[at] = v
+			d := 1.0 - hypot(float(dx), float(dy)) / (wide + 0.5)
+			if d > 0.0 && v > 0.01 { _lit(s, o, much * v * d * (0.3 + 0.7 * d), green, blue) }
+		}
+	}
+}
+
+fn _lit(s World, c int, much float, green float, blue float) {
+	s.lr[c] = max(s.lr[c], much)
+	s.lg[c] = max(s.lg[c], much * green)
+	s.lb[c] = max(s.lb[c], much * blue)
+	if len(s.lit) == s.ch { s.lit[c / s.cw] = GLOWS }
+}
+
+fn sound(s World, key str) { if len(s.wild.sounds) < 12 { append(s.wild.sounds, key) } }
+
+fn show_hit(s World, x float, y float, much float, sort int) {
+	if len(s.wild.hits) < 80 { for v in [x, y, much, float(sort)] { append(s.wild.hits, v) } }
+}
+
+// push: which way it throws the person. Armour takes a part, never all.
+fn hurt_me(s World, much float, push float) {
+	w := s.wild
+	if w.hurt > 0 || w.dead > 0 { return }
+	n := max(1.0, much - armour(s) * 0.55)
+	w.hp -= n
+	w.hurt = 54
+	w.vx += push
+	if push != 0.0 { w.vy = min(w.vy, -1.0) }
+	show_hit(s, w.x, w.y - 11.0, n, 1)
+	sound(s, "hurt")
+	for k in 40..43 { if w.bag[k].item >= 0 { w.bag[k].wear = min(1.0, w.bag[k].wear + 0.0015) } }
+}
+
+fn hurt_foe(s World, f Monster, much float, push float) {
+	k := s.wild.craft.foes[f.kind]
+	f.hp -= much
+	f.state = 3
+	f.cool = max(f.cool, 12)
+	light := clampf(60.0 / k.life, 0.05, 1.0)
+	f.vx += push * light
+	if push != 0.0 && k.way != "dig" { f.vy = min(f.vy, -0.9 * light) }
+	show_hit(s, f.x, f.y - k.h, much, 0)
+	sound(s, "foe")
+}
+
+fn heal_me(s World, n float) {
+	w := s.wild
+	if n <= 0.0 { return }
+	w.hp = min(w.most, w.hp + n)
+	show_hit(s, w.x, w.y - 11.0, n, 2)
+}

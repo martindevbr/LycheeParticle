@@ -6,10 +6,18 @@ import "move.lych"
 
 // Temperature of the open air at a height.
 fn ambient(s World, y int) float {
+	if s.realm.on { return _wild_air(s, s.base_temp, y, clampf(1.0 - float(y + s.realm.oy - 24) / 90.0, 0.0, 1.0)) }
 	day := sin_day(s) * 5.0
 	cold := float_of(s.season == 3) * 14.0 + float_of(s.season == 2) * 5.0 + float_of(s.season == 0) * 3.0
 	high := (1.0 - float(y) / float(s.h)) * 10.0
 	return s.base_temp - s.haze * 9.0 + day - cold * s.swing - high + 4.0
+}
+
+// The endless world: `air` is what the place has by its land and depth; the day is felt only near the open.
+fn _wild_air(s World, air float, y int, near float) float {
+	if near <= 0.0 { return air }
+	cold := float_of(s.season == 3) * 14.0 + float_of(s.season == 2) * 5.0 + float_of(s.season == 0) * 3.0
+	return air + (sin_day(s) * 4.0 - cold * s.swing - s.haze * 9.0) * near
 }
 
 fn float_of(b bool) float {
@@ -28,8 +36,15 @@ fn heat_step(s World) {
 	if len(s.calm) != s.bn { s.calm = make([]int, s.bn) }
 	for by in 0..s.bh {
 		amb := ambient(s, by * 16 + 8)
+		wild := s.realm.on && len(s.realm.desk.air) == s.bn
+		near := 0.0
+		if wild { near = clampf(1.0 - float(by * 16 + s.realm.oy - 16) / 90.0, 0.0, 1.0) }
 		for bx in 0..s.bw {
 			b := by * s.bw + bx
+			if wild {
+				if s.realm.desk.lava[b] == 1 { continue }      // lava at home stays as it is until something stirs it
+				amb = _wild_air(s, s.realm.desk.air[b], by * 16 + 8, near)
+			}
 			ease := 0.004
 			pace := 1.0
 			if s.warm[b] > 0 {

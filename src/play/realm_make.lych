@@ -1,0 +1,770 @@
+// Makes the regions of the endless world: soil, rock and ore, caves, then what realm_heart.lych puts in, then the
+// places of plants and animals. A region follows from the seed and its place alone, whatever way one came to it.
+import "../core/world.lych"
+import "../life/grow.lych"
+import "../life/hold.lych"
+import "../life/organs.lych"
+import "realm_land.lych"
+import "realm_heart.lych"
+
+const KNOTS = 19            // points of a lattice of 4 cells that spans a sheet
+
+fn desk_new(s World, seed int) Desk {
+	d := Desk{seed: seed & 0xfffffff, biomes: biomes_read(s)}
+	for i, b in d.biomes { d.bio_of[b.key] = i }
+	d.shades = make([]int, 512 * 8)
+	for id in 0..min(512, s.mats.n) {
+		c := s.mats.c_solid[id]
+		for k in 0..8 { d.shades[id * 8 + k] = mix_color(mix_color(c, 0x1c1820, 0.34), mix_color(c, 0xf8ecd8, 0.08), float(k) / 7.0) }
+	}
+	return d
+}
+
+// 0 sky, 1 surface, 2 earth, 3 rock, 4 deep, 5 fire.
+fn layer_of(y int) int {
+	if y < -100 { return 0 }
+	if y < 70 { return 1 }
+	if y < 420 { return 2 }
+	if y < 1400 { return 3 }
+	if y < 2560 { return 4 }
+	return 5
+}
+
+// How warm the air of a cave is; the surface has the weather of its biome.
+fn depth_heat(y int) float {
+	if y < 1400 { return 15.0 + float(y) * 0.006 }
+	if y < 2560 { return 23.4 + float(y - 1400) * 0.013 }
+	return 38.5 + float(y - 2560) * 0.03
+}
+
+fn air_of(d Desk, x int, y int, surface float) float {
+	if y >= FIELD_TOP {
+		h := heart_at(d, fdiv(x, FIELD), fdiv(y - FIELD_TOP, FIELD))
+		if h.kind == IN_ICE && far_of(h, x, y) < 2.2 { return -9.0 }
+	}
+	if y > 90 && lining(d, x, y) == LINE_ICE { return -8.0 }
+	if y < 24 { return surface - max(0.0, float(-y)) * 0.02 }
+	k := min(1.0, float(y - 24) / 90.0)
+	return surface * (1.0 - k) + depth_heat(y) * k
+}
+
+// The biome under a sky place: its temperature, the two lands mixed.
+fn land_heat(d Desk, x int) float {
+	p := spot_at(d, x)
+	return d.biomes[p.bio].temp * (1.0 - p.mix) + d.biomes[p.other].temp * p.mix
+}
+
+// ---- caves ----
+
+// Above 0 in a cave: winding ways of two kinds, halls, shafts; below 2560 great open rooms.
+fn cave_at(x int, y int, seed int) float {
+	u := float(x)
+	v := float(y)
+	n := seed + 120
+	bend := (wave2(u / 60.0, v / 60.0, n) - 0.5) * 46.0
+	way := 0.085 * clampf(wave2(u / 170.0, v / 120.0, n + 1) * 2.6 - 0.55, 0.0, 1.25) - abs(wave2((u + bend) / 128.0, (v - bend) / 84.0, n + 2) - 0.5)
+	b := 0.058 * clampf(wave2(u / 150.0, v / 190.0, n + 3) * 2.6 - 0.9, 0.0, 1.1) - abs(wave2((u - bend * 0.6) / 58.0, v / 230.0, n + 4) - 0.5)
+	hall := (wave2(u / 74.0, (v + bend * 0.5) / 40.0, n + 5) - 0.80) * 0.9
+	if y > 2500 { hall = max(hall, (wave2(u / 130.0, (v + bend) / 70.0, n + 6) - 0.62) * min(1.0, float(y - 2500) / 200.0) * 0.9 - max(0.0, 200.0 - float(y - 2500)) * 0.001) }
+	best := max(way, max(b, hall))
+	// The walls are not smooth.
+	return best + (wave2(u / 9.0, v / 9.0, n + 7) - 0.5) * 0.022
+}
+
+// ---- ore ----
+
+const ORES = 27
+
+// material, first row, row where there is most, last row, how often, thickness in tenths
+fn _ore(k int) []int {
+	return [
+		[M_CARVAO, 30, 260, 1500, 24, 30], [M_CALCOPIRITA, 50, 300, 1200, 13, 24], [M_MALAQUITA, 40, 200, 700, 7, 22], [29, 260, 800, 1700, 6, 20],
+		[M_CASSITERITA, 70, 420, 1500, 12, 22], [M_FERRUGEM, 60, 520, 2200, 20, 27], [M_MAGNETITA, 420, 1300, 2900, 13, 24], [M_BAUXITA, 90, 500, 1100, 7, 28],
+		[M_GALENA, 260, 800, 1700, 7, 22], [47, 480, 1300, 2500, 9, 18], [79, 760, 1900, 3600, 9, 16], [M_RUTILO, 1100, 2200, 3700, 9, 21],
+		[74, 1700, 2900, 3960, 9, 19], [M_URANINITA, 1500, 2600, 3900, 6, 19], [M_DIAMANTE, 1900, 3200, 3960, 7, 13], [M_RUBI, 1300, 2600, 3900, 5, 13],
+		[M_ESMERALDA, 900, 1700, 2900, 4, 13], [M_SAFIRA, 1000, 2000, 3300, 4, 13], [M_TOPAZIO, 500, 1200, 2300, 4, 14], [M_AMETISTA, 200, 700, 1800, 5, 16],
+		[M_QUARTZO, 40, 500, 2600, 8, 18], [16, 1200, 2400, 3300, 5, 21], [M_SAL_ROSA, 200, 500, 1200, 5, 40], [M_GRAFITE, 600, 1500, 3000, 4, 20],
+		[M_LAPIS_LAZULI, 300, 900, 1700, 4, 16], [M_AREIA, 60, 200, 900, 11, 60], [M_CASCALHO, 40, 300, 2000, 13, 48]
+	][k]
+}
+
+fn _much(o []int, y int) float {
+	if y < o[1] || y > o[3] { return 0.0 }
+	if y < o[2] { return 0.25 + 0.75 * float(y - o[1]) / float(o[2] - o[1]) }
+	return 0.35 + 0.65 * float(o[3] - y) / float(o[3] - o[2])
+}
+
+// The veins that begin in one region: a crooked line of balls, drawn where there is rock.
+fn _veins(d Desk, q Sheet, rx int, ry int, table [][]int) {
+	n := d.seed + 200
+	yy := ry * SIDE + 32
+	if yy < 0 { return }
+	many := 2 + hash3(rx, ry, n) % 3 + min(4, yy / 700)
+	for k in 0..many {
+		y := ry * SIDE + hash3(rx * 16 + k, ry, n + 1) % SIDE
+		sum := 0.0
+		for o in table { sum += _much(o, y) * float(o[4]) }
+		r := roll(rx * 16 + k, ry, n + 2) * sum
+		ore := table[0]
+		for o in table {
+			r -= _much(o, y) * float(o[4])
+			if r < 0.0 { ore = o
+				break }
+		}
+		id := ore[0]
+		u := float(rx * SIDE + hash3(rx * 16 + k, ry, n + 3) % SIDE)
+		v := float(y)
+		a := roll(rx * 16 + k, ry, n + 4) * 6.28
+		thick := float(ore[5]) * 0.1 * (0.75 + 0.5 * roll(rx * 16 + k, ry, n + 5))
+		long := 3 + hash3(rx * 16 + k, ry, n + 6) % 7
+		if id == M_AREIA || id == M_CASCALHO { long = 2 + long / 3 }
+		for step in 0..long {
+			_ball(q, u, v, thick * (1.0 - 0.4 * float(step) / float(long)), id, k * 31 + step)
+			a += (roll(rx * 16 + k, ry * 16 + step, n + 7) - 0.5) * 1.5
+			u += fast_sin(a) * thick * 1.3
+			v += fast_cos(a) * thick * 0.9
+		}
+	}
+}
+
+fn _ball(q Sheet, x float, y float, r float, id int, salt int) {
+	if x + r < float(q.x0) || y + r < float(q.y0) || x - r > float(q.x0 + WIDE) || y - r > float(q.y0 + WIDE) { return }
+	most := r * r
+	for yy in max(q.y0, int(y - r) - 1)..min(q.y0 + WIDE, int(y + r) + 2) { for xx in max(q.x0, int(x - r) - 1)..min(q.x0 + WIDE, int(x + r) + 2) {
+		dx := float(xx) - x
+		dy := float(yy) - y
+		if dx * dx + dy * dy > most { continue }
+		i := (yy - q.y0) * WIDE + xx - q.x0
+		if q.ph[i] != RIGID || q.m[i] == M_PAREDE { continue }
+		if r < 5.0 && hash3(xx, yy, salt) & 7 == 0 { continue }      // rock between the ore
+		q.m[i] = id
+		q.v[i] = 0
+		q.ax[i] = 0
+		if id == M_AREIA || id == M_CASCALHO { q.ph[i] = POWDER }
+	} }
+}
+
+// ---- a region ----
+
+fn _rock_of(layer int, part int, b Biome) int {
+	if layer <= 2 { return [b.rock, M_GRANITO, M_CALCARIO, b.rock, M_ARENITO, M_XISTO][part % 6] }
+	if layer == 3 { return [M_GRANITO, M_CALCARIO, M_XISTO, M_GRANITO, M_MARMORE, M_ARENITO, M_FOLHELHO, M_XISTO][part % 8] }
+	if layer == 4 { return [M_GRANITO, M_BASALTO, M_XISTO, M_BASALTO, M_GRANITO, M_OBSIDIANA][part % 6] }
+	return [M_BASALTO, M_BASALTO, M_OBSIDIANA, M_GRANITO][part % 4]
+}
+
+const LINE_MOSS = 1
+const LINE_GEM = 2
+const LINE_ICE = 3
+const LINE_GLOW = 4
+const LINE_SULFUR = 5
+
+// The caves of a part of the underground have a skin of their own.
+fn lining(d Desk, x int, y int) int {
+	u := fdiv(x + int(wave1(float(y) / 40.0, d.seed + 151) * 90.0), 420)
+	v := fdiv(y + int(wave1(float(x) / 50.0, d.seed + 152) * 80.0), 260)
+	r := roll(u, v, d.seed + 150)
+	if y < 90 { return 0 }
+	if r < 0.16 { return LINE_MOSS }
+	if r < 0.28 { return LINE_GLOW }
+	if r < 0.38 && y > 300 { return LINE_GEM }
+	if r < 0.46 && y < 2300 { return LINE_ICE }
+	if r < 0.54 && y > 1300 { return LINE_SULFUR }
+	return 0
+}
+
+fn _line(s World, d Desk, q Sheet, i int, x int, y int, kind int, open float) bool {
+	q.ph[i] = RIGID
+	r := hash3(x, y, d.seed + 153)
+	if kind == LINE_MOSS || kind == LINE_GLOW {
+		q.m[i] = M_HUMUS
+		q.ax[i] = 58
+		if kind == LINE_MOSS {
+			if open < -0.006 { return false }
+			q.v[i] = [0x4f7a2e, 0x5d8c34, 0x436a2a, 0x6b9a3c][r % 4] + 1
+		}
+		else { q.v[i] = [0x4a3a5e, 0x5a4470, 0x3e3452, 0x6a4f86][r % 4] + 1 }
+		return true
+	}
+	if kind == LINE_ICE {
+		q.m[i] = M_AGUA
+		q.hot[i] = 2
+		return true
+	}
+	if kind == LINE_GEM {
+		if wave2(float(x) / 14.0, float(y) / 14.0, d.seed + 154) < 0.55 { return false }
+		list := [M_QUARTZO, M_AMETISTA, M_FLUORITA, M_CALCITA]
+		if y > 1200 { list = [M_AMETISTA, M_TOPAZIO, M_QUARTZO, M_ESMERALDA] }
+		if y > 2200 { list = [M_RUBI, M_AMETISTA, M_SAFIRA, M_QUARTZO] }
+		q.m[i] = list[hash3(fdiv(x, 60), fdiv(y, 60), d.seed + 155) % 4]
+		return true
+	}
+	if wave2(float(x) / 9.0, float(y) / 9.0, d.seed + 156) < 0.6 { return false }
+	q.m[i] = 16
+	return true
+}
+
+fn _plain(s World, d Desk, q Sheet, t Strip) {
+	// The strongest forms are known at the knots of a lattice and bent smoothly between them.
+	deep := q.y0 + WIDE > -92
+	cave := make([]float, KNOTS * KNOTS, -1.0)
+	lump := make([]float, KNOTS * KNOTS)
+	if deep { for b in 0..KNOTS { for a in 0..KNOTS {
+		x := q.x0 + a * 4
+		y := q.y0 + b * 4
+		cave[b * KNOTS + a] = cave_at(x, y, d.seed)
+		lump[b * KNOTS + a] = wave2(float(x) / 37.0, float(y) / 23.0, d.seed + 131) * 0.75 + wave2(float(x) / 11.0, float(y) / 8.0, d.seed + 132) * 0.25
+	} } }
+	slots := [slot_at(d, fdiv(q.x0, SLOT)), slot_at(d, fdiv(q.x0 + WIDE - 1, SLOT))]
+	folds := make([]int, 0)
+	fold0 := q.y0 - 60
+	if deep { for k in 0..WIDE + 170 {
+		f := fold0 + k
+		part := hash3(fdiv(f + int(wave1(float(f) / 40.0, d.seed + 141) * 30.0), 58), 1, d.seed + 140)
+		append(folds, part * 8 + int(wave1(float(f) / 5.0, d.seed + 142) * 7.99))
+	} }
+	lands := make([]int, 0)
+	if deep { for k in 0..WIDE + 160 { append(lands, deep_land(d, q.x0 - 80 + k)) } }
+	drips := make([]float, WIDE)
+	if deep { for a in 0..WIDE {
+		x := q.x0 + a
+		for k in fdiv(x, 6) - 1..fdiv(x, 6) + 2 {
+			tall := roll(k, 1, d.seed + 148)
+			off := abs(float(x - k * 6 - hash3(k, 2, d.seed + 148) % 6))
+			if off < 3.2 { drips[a] = max(drips[a], tall * tall * tall * 0.075 * (1.0 - off / 3.2)) }
+		}
+	} }
+	bends := make([]int, 0)
+	if deep { for r in 0..WIDE { append(bends, 80 + int((wave1(float(q.y0 + r) / 46.0, d.seed + 146) - 0.5) * 100.0 + (wave1(float(q.y0 + r) / 9.0, d.seed + 147) - 0.5) * 12.0)) } }
+	for a in 0..WIDE {
+		x := q.x0 + a
+		g := t.g[a]
+		b := d.biomes[t.bio[a]]
+		level := t.level[a]
+		soil := b.soil + int(wave1(float(x) / 23.0, d.seed + 143) * float(b.soil) * 0.5)
+		if t.steep[a] == 2 { soil = -6 }
+		fold := int(wave1(float(x) / 90.0, d.seed + 144) * 70.0 + wave1(float(x) / 27.0, d.seed + 145) * 14.0)
+		wet := level != DRY && g > level
+		ka := a >> 2
+		fa := float(a & 3) * 0.25
+		for r in 0..WIDE {
+			y := q.y0 + r
+			i := r * WIDE + a
+			if y < g {
+				if wet && y >= level { q.m[i] = M_AGUA
+					q.ph[i] = LIQUID
+					if b.snow && y < level + 5 || b.temp < -3.0 && y < level + 5 { q.ph[i] = RIGID
+						q.hot[i] = 2 }
+					else if level == 0 && hash3(x, y, d.seed) % 9 == 0 { q.ax[i] = M_SAL } }
+				continue
+			}
+			if y >= DEEP_END { q.m[i] = M_PAREDE
+				q.ph[i] = RIGID
+				continue }
+			down := y - g
+			kb := (r >> 2) * KNOTS + ka
+			fb := float(r & 3) * 0.25
+			open := (cave[kb] * (1.0 - fa) + cave[kb + 1] * fa) * (1.0 - fb) + (cave[kb + KNOTS] * (1.0 - fa) + cave[kb + KNOTS + 1] * fa) * fb
+			open -= clampf(float(t.calm[a] + 16 - down) * 0.007, 0.0, 0.12)      // domes, not flat roofs, under the turf
+			if down < t.calm[a] { open = -1.0
+				if t.steep[a] == 2 && down > 1 && !wet { open = (cave[kb] + cave[kb + KNOTS + 1]) * 0.5 - 0.004 } }      // overhangs in a cliff
+			for z in slots { if z.kind == ON_MOUTH { open = max(open, mouth_at(z, x, y, g)) } }
+			// Stone hangs from the roof and stands on the floor, in some caves.
+			if open > -0.02 && down > 20 && drips[a] > 0.0 { open -= drips[a] * clampf(wave2(float(x) / 90.0, float(y) / 60.0, d.seed + 149) * 3.0 - 1.1, 0.0, 1.0) }
+			if open > 0.0 {
+				if y > FIRE_SEA { q.m[i] = M_BASALTO
+					q.ph[i] = LIQUID
+					q.hot[i] = 1 }
+				continue
+			}
+			if open > -0.011 && down > 24 && y < FIRE_SEA - 20 {
+				kind := lining(d, x, y)
+				if kind > 0 && _line(s, d, q, i, x, y, kind, open) { continue }
+			}
+			lumpy := (lump[kb] * (1.0 - fa) + lump[kb + 1] * fa) * (1.0 - fb) + (lump[kb + KNOTS] * (1.0 - fa) + lump[kb + KNOTS + 1] * fa) * fb
+			q.ph[i] = RIGID
+			layer := layer_of(y)
+			c := d.biomes[lands[a + 80 + (bends[r] - 80) * min(down, 60) / 60]]      // deep down the lands reach under each other
+			if down < soil {
+				id := c.under
+				if c.sand { id = M_AREIA }
+				if down < 3 { id = b.top
+					if c.sand != b.sand && down > 0 { id = c.under }
+					if wet && !b.sand { id = b.under } }
+				q.m[i] = id
+				if id == M_AGUA { q.ph[i] = POWDER
+					q.hot[i] = 2 }
+				else if id == M_AREIA || id == M_CINZA { q.ph[i] = POWDER }
+				else if id == M_CASCALHO && down < 2 { q.ph[i] = POWDER }
+				else if id == M_TERRA || id == M_HUMUS {
+					q.ax[i] = 46
+					if b.sand || contains(b.flags, "dry") { q.ax[i] = 18 }
+					if level != DRY || t.calm[a] > STILL { q.ax[i] = 60 }
+				}
+				continue
+			}
+			f := folds[clampi(y + fold - fold0, 0, len(folds) - 1)]
+			shade := f & 7
+			// Earth goes over into rock little by little.
+			if layer <= 2 && lumpy > 0.30 + float(down) * 0.0011 && !c.sand && (t.steep[a] < 2 || down > 30) {
+				q.m[i] = M_TERRA
+				q.ax[i] = 40
+				if lumpy > 0.78 { q.m[i] = M_ARGILA
+					q.ax[i] = 0 }
+				if level != DRY { q.ax[i] = 60 }
+				if down > soil + 14 && q.m[i] == M_TERRA { q.v[i] = d.shades[M_TERRA * 8 + min(7, 1 + shade / 2 + int(lumpy * 4.0))] + 1 }
+				continue
+			}
+			id := _rock_of(layer_of(y + fold - 40), f >> 3, c)
+			if layer > 2 && lumpy > 0.86 { id = [M_CALCITA, M_BASALTO, M_QUARTZO][layer - 3] }
+			q.m[i] = id
+			q.v[i] = d.shades[id * 8 + clampi(shade + int((lumpy - 0.5) * 5.0), 0, 7)] + 1
+		}
+	}
+}
+
+// Crystals, glass and burnt trees on the open land of the strange biomes.
+fn _spikes(s World, d Desk, q Sheet, t Strip) {
+	if q.y0 > 70 || q.y0 + WIDE < -160 { return }
+	for j in fdiv(q.x0 - 16, 26)..fdiv(q.x0 + WIDE + 16, 26) + 1 {
+		n := d.seed + 160
+		x := j * 26 + hash3(j, 1, n) % 20
+		b := d.biomes[spot_at(d, x).bio]
+		if !contains(b.flags, "wild") || roll(j, 2, n) > 0.62 { continue }
+		z := slot_at(d, fdiv(x, SLOT))
+		if z.kind != ON_NOTHING && abs(x - z.x) < z.half + 26 { continue }
+		g := ground_at(d, x)
+		high := 12 + hash3(j, 3, n) % 30
+		lean := (roll(j, 4, n) - 0.5) * 0.7
+		if contains(b.flags, "burnt") {
+			// A black trunk, some with a bough.
+			for k in -5..high + 14 { fill_box(s, q, x + int(float(k) * lean * 0.3) - 1 - max(0, 4 - k) / 3, g - k, x + int(float(k) * lean * 0.3) + 1, g - k, M_CARVAO) }
+			for k in 0..high / 3 { dot(s, q, x + 2 + k + int(float(high) * lean * 0.2), g - high * 2 / 3 - k / 2, M_CARVAO)
+				dot(s, q, x + 2 + k + int(float(high) * lean * 0.2), g - high * 2 / 3 - k / 2 - 1, M_CARVAO) }
+			continue
+		}
+		at := find(b.flags, "spikes=")
+		if at < 0 { continue }
+		id := s.mats.by_key[split(b.flags[at + 7..], " ")[0]]
+		if id == M_AMETISTA { id = [M_AMETISTA, M_QUARTZO, M_FLUORITA, M_TOPAZIO, M_AMETISTA][hash3(j, 5, n) % 5] }
+		for k in -8..high {
+			half := (1.0 - float(max(0, k)) / float(high)) * (2.0 + float(high) * 0.11)
+			mid := float(x) + float(k) * lean
+			for xx in int(mid - half)..int(mid + half) + 1 { dot(s, q, xx, g - k, id) }
+		}
+	}
+}
+
+fn _firm(p int) bool { return p == RIGID || p == POWDER }
+
+// Loose grains only where they lie at rest: on firm ground, no steeper than they can.
+fn _rest(q Sheet) {
+	ph := q.ph
+	for r in 0..WIDE - 2 { for a in 0..WIDE {
+		i := r * WIDE + a
+		if ph[i] != POWDER { continue }
+		rests := a >= 3 && a < WIDE - 3 && _firm(ph[i + WIDE]) && _firm(ph[i + WIDE - 1]) && _firm(ph[i + WIDE + 1])
+		if rests { for side in [-1, 1] {
+			if _firm(ph[i + side]) { continue }
+			if !_firm(ph[i + side * 2 + WIDE]) || !_firm(ph[i + side * 3 + WIDE]) && !_firm(ph[i + side * 3 + WIDE * 2]) { rests = false }
+		} }
+		if rests { continue }
+		if q.m[i] == M_AREIA { q.m[i] = M_ARENITO }
+		if q.m[i] == M_CINZA { q.m[i] = M_TERRA
+			q.ax[i] = 20
+			q.v[i] = 0x5a5450 + 1 }
+		ph[i] = RIGID
+	} }
+}
+
+// What lies against lava is of a kind that bears it.
+fn _bed_of_fire(s World, q Sheet) {
+	dark := mix_color(s.mats.c_solid[M_GRANITO], 0x1c1014, 0.62) + 1
+	for i in WIDE..WIDE * WIDE - WIDE {
+		if q.m[i] != M_BASALTO || q.ph[i] != LIQUID { continue }
+		for o in [i - 1, i + 1, i - 2, i + 2, i - WIDE, i + WIDE, i - WIDE * 2, i + WIDE * 2, i - WIDE - 1, i - WIDE + 1, i + WIDE - 1, i + WIDE + 1] {
+			if o < 0 || o >= WIDE * WIDE || q.ph[o] != RIGID && q.ph[o] != POWDER || q.m[o] == M_PAREDE || s.mats.mp[q.m[o]] > 1230.0 && s.mats.ign[q.m[o]] > 1300.0 && q.ph[o] == RIGID { continue }
+			q.m[o] = M_GRANITO
+			q.ph[o] = RIGID
+			q.ax[o] = 0
+			q.v[o] = dark
+			q.hot[o] = 0
+		}
+	}
+}
+
+fn sheet_make(s World, d Desk, rx int, ry int) Sheet {
+	z := WIDE * WIDE
+	q := Sheet{x0: rx * SIDE - RIM, y0: ry * SIDE - RIM, m: make([]int, z), ph: make([]int, z, GAS), ax: make([]int, z), v: make([]int, z), hot: make([]int, z)}
+	t := strip_of(d, rx)
+	if q.y0 + WIDE > -92 {
+		_plain(s, d, q, t)
+		if q.y0 > -100 {
+			table := make([][]int, 0)
+			for k in 0..ORES { append(table, _ore(k)) }
+			for b in -1..2 { for a in -1..2 { _veins(d, q, rx + a, ry + b, table) } }
+		}
+	}
+	_spikes(s, d, q, t)
+	draw_hearts(s, d, q)
+	draw_slots(s, d, q)
+	draw_isles(s, d, q)
+	_rest(q)
+	if q.y0 > 300 { _bed_of_fire(s, q) }
+	return q
+}
+
+fn patch_make(s World, d Desk, rx int, ry int) Patch {
+	q := sheet_make(s, d, rx, ry)
+	n := SIDE * SIDE
+	p := Patch{rx: rx, ry: ry, m: make([]int, n), ph: make([]int, n), ax: make([]int, n), v: make([]int, n), t: make([]float, n), base: make([]int, n)}
+	heat := land_heat(d, rx * SIDE + 32)
+	for b in 0..SIDE {
+		air := 0.0
+		for a in 0..SIDE {
+			i := b * SIDE + a
+			k := (b + RIM) * WIDE + a + RIM
+			if a & 15 == 0 { air = air_of(d, rx * SIDE + a + 8, (ry * SIDE + b) / 16 * 16 + 8, heat) }
+			p.m[i] = q.m[k]
+			p.ph[i] = q.ph[k]
+			p.ax[i] = q.ax[k]
+			p.v[i] = hash3(a, b, 5) & 255 | q.v[k] << 8
+			p.base[i] = q.m[k] * 4 + q.ph[k]
+			p.t[i] = air
+			if q.hot[k] == 1 { p.t[i] = LAVA_HOT }
+			else if q.hot[k] == 2 { p.t[i] = min(-8.0, air) }
+			else if q.m[k] == M_AGUA && q.ph[k] == LIQUID { p.t[i] = clampf(air, 3.0, 40.0) }
+		}
+	}
+	p.things = q.things
+	_sow(s, d, q, p)
+	_stock(s, d, q, p)
+	return p
+}
+
+// ---- plants ----
+
+const VARIANTS = 4
+
+// A small world to grow the moulds in. It has the tables of the other, but cells and chance of its own.
+fn _nursery(s World, w int, h int, seed int) World {
+	n := w * h
+	cn := n / 16
+	bn := n / 256
+	o := World{...s, w: w, h: h, n: n, cw: w / 4, ch: h / 4, cn: cn, bw: w / 16, bh: h / 16, bn: bn, m: make([]int, n), t: make([]float, n, 20.0), ph: make([]int, n, GAS), ax: make([]int, n), v: make([]int, n),
+		el: make([]int, n, -99), mv: make([]int, n, -1), hum: make([]float, cn), rad: make([]float, cn), nut: make([]float, cn), org: make([]float, cn), sun: make([]float, cn, 1.0), vx: make([]float, cn), vy: make([]float, cn),
+		awake: make([]int, bn), warm: make([]int, bn), plants: make([]Plant, 0), organs: make([]Organ, 0), animals: make([]Animal, 0), held: make([]int, 0), mark: make([]int, 0), slabbed: make([]int, 0), body: make([]int, 0),
+		news: make([]str, 0), said: make(map[str]int), labels: make([]Label, 0), flakes: make([]Flake, 0), realm: Realm{}, seed: seed, season: 1, swing: 0.0, marks: 0}
+	return o
+}
+
+fn mould_of(s World, d Desk, sp int, look int) Mould {
+	key := sp * VARIANTS + look
+	if has(d.moulds, key) { return d.moulds[key] }
+	f := s.flora[sp]
+	w := clampi((f.spread * 5 + f.high) / 16 * 16 + 48, 64, 256)
+	over := f.high * 5 / 4 + 16
+	soil := 16 + f.high / 5
+	h := (over + soil + 31) / 16 * 16
+	o := _nursery(s, w, h, hash3(sp, look, 77) | 1)
+	g := h - soil
+	aquatic := is_aquatic(f)
+	for y in g..h - 1 { for x in 1..w - 1 { i := y * w + x
+		o.m[i] = M_TERRA
+		o.ph[i] = POWDER
+		o.ax[i] = 50 } }
+	deep := f.high + 6
+	if f.shape == SH_PAD { deep = pad_deep(f, look) }
+	if aquatic { for y in max(2, g - deep)..g { for x in 1..w - 1 { i := y * w + x
+		o.m[i] = M_AGUA
+		o.ph[i] = LIQUID } } }
+	part := 1.0
+	if look == 3 && f.high > 26 { part = 0.7 }
+	u := Mould{sp: sp}
+	d.moulds[key] = u
+	k := grow_now(o, sp, w / 2, g - 1, part)
+	if k < 0 { return u }
+	organs_bloom(o)
+	trim_loose(o)
+	p := o.plants[k]
+	if !p.alive { return u }
+	u.ok = true
+	u.size = p.size
+	u.tone = p.tone
+	u.grown = p.grown
+	u.age = p.age
+	place := make(map[int]int)
+	for i in p.cells {
+		if has(place, i) || !owns(o, k, i) { continue }
+		x := i % w - p.x
+		y := i / w - p.y
+		place[i] = len(u.dx)
+		append(u.dx, x)
+		append(u.dy, y)
+		append(u.m, o.m[i])
+		append(u.v, o.v[i])
+		u.x0 = min(u.x0, x)
+		u.x1 = max(u.x1, x)
+		u.y0 = min(u.y0, y)
+		u.y1 = max(u.y1, y)
+		if y <= 0 && y > -14 { u.low = max(u.low, abs(x)) }
+		if o.m[i] != M_FOLHA && o.m[i] != M_FLOR && o.m[i] != M_FRUTO { u.wood += 1 }
+	}
+	for z in o.organs {
+		if !z.alive || z.plant != k { continue }
+		first := len(u.part)
+		for i in z.cells { if has(place, i) { append(u.part, place[i]) } }
+		if len(u.part) > first { append(u.stage, [z.stage, z.age, z.x - p.x, z.y - p.y, first, len(u.part) - first]...) }
+	}
+	return u
+}
+
+// A lily fits one depth of water.
+fn pad_deep(f Flora, look int) int { return clampi(f.low + (f.high - f.low) * look / VARIANTS, 6, f.high - 2) }
+
+fn _wide(u Mould) int { return max(-u.x0, u.x1) }
+
+// Which of two that want the same room gets it.
+fn _before(d Desk, a int, b int, salt int) bool {
+	p := hash3(a, salt, d.seed)
+	q := hash3(b, salt, d.seed)
+	return p > q || p == q && a > b
+}
+
+const TREES = 18            // columns for each place of a tree, and of a herb
+const HERBS = 4
+
+struct Wish {
+	on bool
+	x int
+	sp int
+	look int
+	wide int
+	low int
+}
+
+fn _tree_wish(s World, d Desk, j int) Wish {
+	n := d.seed + 300
+	x := j * TREES + hash3(j, 1, n) % TREES
+	b := d.biomes[biome_at(d, x)]
+	w := Wish{x: x, sp: -1}
+	if len(b.trees) == 0 || roll(j, 2, n) > b.crowd * (0.35 + wave1(float(x) / 90.0, n + 3)) { return w }
+	w.sp = pick_by(b.trees, roll(j, 4, n))
+	w.look = hash3(j, 5, n) % VARIANTS
+	if w.sp < 0 || !_stands(d, x, s.flora[w.sp]) { return w }
+	u := mould_of(s, d, w.sp, w.look)
+	w.on = u.ok
+	w.wide = _wide(u)
+	w.low = u.low
+	return w
+}
+
+// Flat dry ground without a building.
+fn _stands(d Desk, x int, f Flora) bool {
+	rx := fdiv(x, SIDE)
+	t := strip_of(d, rx)
+	i := x - rx * SIDE + RIM
+	if t.level[i] != DRY || t.steep[i] > 1 || t.steep[i] == 1 && f.high > 26 { return false }
+	z := slot_at(d, fdiv(x, SLOT))
+	off := abs(x - z.x)
+	if z.kind == ON_LAKE { return off > z.half + 3 }
+	if z.kind == ON_MOUTH { return off > 26 }
+	if z.kind == ON_CRATER || z.kind == ON_NOTHING { return true }
+	return off > z.half + 8 + f.spread * 2 / 3
+}
+
+fn _tree_lives(s World, d Desk, j int) Wish {
+	w := _tree_wish(s, d, j)
+	if !w.on { return w }
+	for k in -7..8 {
+		if k == 0 { continue }
+		o := _tree_wish(s, d, j + k)
+		if o.on && abs(o.x - w.x) <= o.wide + w.wide + 1 && _before(d, j + k, j, 6) { w.on = false
+			return w }
+	}
+	return w
+}
+
+fn _herb_wish(s World, d Desk, j int) Wish {
+	n := d.seed + 310
+	x := j * HERBS + hash3(j, 1, n) % HERBS
+	b := d.biomes[biome_at(d, x)]
+	w := Wish{x: x, sp: -1}
+	if len(b.herbs) == 0 || roll(j, 2, n) > b.turf * (0.55 + 0.7 * wave1(float(x) / 40.0, n + 3)) { return w }
+	w.sp = pick_by(b.herbs, roll(j, 4, n))
+	w.look = hash3(j, 5, n) % VARIANTS
+	if w.sp < 0 || !_stands(d, x, s.flora[w.sp]) { return w }
+	u := mould_of(s, d, w.sp, w.look)
+	w.on = u.ok
+	w.wide = _wide(u)
+	return w
+}
+
+// All plants of the open land in one region column, in the order of their places.
+fn sow_strip(s World, d Desk, rx int) {
+	t := strip_of(d, rx)
+	if len(t.hx) > 0 { return }
+	t.hx = [1]
+	x0 := rx * SIDE
+	trees := make([]Wish, 0)
+	for j in fdiv(x0 - 40, TREES)..fdiv(x0 + SIDE + 40, TREES) + 1 {
+		w := _tree_lives(s, d, j)
+		if w.on { append(trees, w) }
+	}
+	for w in trees { if w.x >= x0 && w.x < x0 + SIDE { _plan(t, w, ground_at(d, w.x) - 1) } }
+	first := fdiv(x0 - 24, HERBS)
+	wishes := make([]Wish, 0)
+	for j in first..fdiv(x0 + SIDE + 24, HERBS) + 1 {
+		w := _herb_wish(s, d, j)
+		if w.on { for o in trees { if abs(o.x - w.x) <= o.low + 2 + w.wide / 2 { w.on = false } } }
+		append(wishes, w)
+	}
+	for k, w in wishes {
+		if !w.on || w.x < x0 || w.x >= x0 + SIDE { continue }
+		free := true
+		for q in max(0, k - 6)..min(len(wishes), k + 7) {
+			o := wishes[q]
+			if q != k && o.on && abs(o.x - w.x) <= o.wide + w.wide && _before(d, first + q, first + k, 7) { free = false }
+		}
+		if free { _plan(t, w, ground_at(d, w.x) - 1) }
+	}
+	// Under water: weeds and lilies, each with its own room.
+	last := -99
+	for k in 0..SIDE / 5 {
+		x := x0 + k * 5 + hash3(x0 + k, 1, d.seed + 320) % 5
+		i := x - x0 + RIM
+		if t.level[i] == DRY || t.g[i] <= t.level[i] { continue }
+		z := slot_at(d, fdiv(x, SLOT))
+		if z.kind == ON_WRECK && abs(x - z.x) < 34 || z.kind == ON_LAKE && abs(x - z.x) < 14 && z.seed % 5 == 0 { continue }
+		b := d.biomes[t.bio[i]]
+		if len(b.reeds) == 0 || b.temp < -3.0 || roll(x0 + k, 2, d.seed + 320) > 0.75 { continue }
+		sp := pick_by(b.reeds, roll(x0 + k, 3, d.seed + 320))
+		if sp < 0 { continue }
+		f := s.flora[sp]
+		look := hash3(x0 + k, 4, d.seed + 320) % VARIANTS
+		deep := t.g[i] - t.level[i]
+		if f.shape == SH_PAD { if deep != pad_deep(f, look) { continue } }
+		u := mould_of(s, d, sp, look)
+		if !u.ok || f.shape != SH_PAD && -u.y0 + 3 > deep || x - _wide(u) <= last || x - _wide(u) < x0 || x + _wide(u) >= x0 + SIDE { continue }
+		if f.shape == SH_CORAL && t.steep[i] > 0 { continue }
+		last = x + _wide(u)
+		append(t.sprouts, Sprout{nth: len(t.sprouts), sp: sp, look: look, x: x, y: t.g[i] - 1})
+	}
+}
+
+fn _plan(t Strip, w Wish, y int) { append(t.sprouts, Sprout{nth: len(t.sprouts), sp: w.sp, look: w.look, x: w.x, y: y}) }
+
+// Which plants have their foot in this region: those of the open land, of caves and of islands.
+fn _sow(s World, d Desk, q Sheet, p Patch) {
+	y0 := p.ry * SIDE
+	x0 := p.rx * SIDE
+	if y0 <= 70 && y0 + SIDE > -110 {
+		sow_strip(s, d, p.rx)
+		for o in d.strips[p.rx].sprouts { if o.y >= y0 && o.y < y0 + SIDE {
+			// A building or a stone may stand there now.
+			i := at_sheet(q, o.x, o.y)
+			under := q.m[i + WIDE]
+			if q.ph[i] == RIGID || q.ph[i] == POWDER || !_feeds(s.flora[o.sp], under) { continue }
+			append(p.sprouts, Sprout{...o, nth: len(p.sprouts)})
+		} }
+	}
+	n := d.seed + 330
+	isle := len(q.beds) > 0 && y0 < -150
+	fungi := ["bioluminescente", "micena", "cogumelo_b", "cogumelo_v", "azul_mata", "lactario_indigo", "parasol", "gigante_termitas", "fantasma"]
+	for k in 0..SIDE / 6 {
+		x := x0 + k * 6 + hash3(x0 + k, p.ry, n) % 6
+		for y in y0..y0 + SIDE {
+			i := at_sheet(q, x, y)
+			if q.ph[i] != GAS || q.ph[i + WIDE] != RIGID || q.ph[i + WIDE - 1] != RIGID || q.ph[i + WIDE + 1] != RIGID { continue }
+			below := q.m[i + WIDE]
+			if below != M_TERRA && below != M_HUMUS { continue }
+			key := ""
+			if isle {
+				key = ["grama", "margarida", "samambaia", "grama", "lavanda", "grama", "ipe", "cerejeira"][hash3(x, 1, n) % 8]
+				if key == "ipe" || key == "cerejeira" { if hash3(x, 2, n) % 3 > 0 || x - x0 < 26 || x - x0 > SIDE - 27 { key = "grama" } }
+			}
+			else if y > ground_at(d, x) + 8 {
+				bed := false
+				for z in 0..len(q.beds) / 4 { if q.beds[z * 4 + 3] == BED_FUNGUS && x >= q.beds[z * 4] && x <= q.beds[z * 4 + 1] && abs(y - q.beds[z * 4 + 2]) < 40 { bed = true } }
+				if !bed && hash3(x, y, n + 1) % 5 > 0 { continue }
+				key = fungi[hash3(x, y, n + 2) % len(fungi)]
+				if !bed && hash3(x, y, n + 3) % 3 == 0 { key = "samambaia" }
+			}
+			if key == "" { continue }
+			sp := flora_find(s.flora, key)
+			u := mould_of(s, d, sp, hash3(x, y, n + 4) % VARIANTS)
+			if !u.ok { continue }
+			room := true
+			for up in 1..min(20, -u.y0 + 2) { j := i - up * WIDE
+				if j >= 0 && q.ph[j] != GAS { room = false } }
+			for o in p.sprouts { if abs(o.y - y) < 24 && abs(o.x - x) <= _wide(u) + _wide(mould_of(s, d, o.sp, o.look)) { room = false } }
+			if room { append(p.sprouts, Sprout{nth: len(p.sprouts), sp: sp, look: hash3(x, y, n + 4) % VARIANTS, x: x, y: y}) }
+		}
+	}
+}
+
+fn _feeds(f Flora, id int) bool {
+	if id == M_TERRA || id == M_HUMUS { return true }
+	if is_aquatic(f) { return id != M_AR }
+	if f.home == 'S' { return id == M_AREIA || id == M_ARENITO }
+	if f.home == 'R' { return id != M_AR && id != M_MADEIRA }
+	return false
+}
+
+// ---- animals ----
+
+fn _stock(s World, d Desk, q Sheet, p Patch) {
+	n := d.seed + 340
+	y0 := p.ry * SIDE
+	x0 := p.rx * SIDE
+	if y0 <= 70 && y0 + SIDE > -200 {
+		t := strip_of(d, p.rx)
+		b := d.biomes[t.bio[RIM + 32]]
+		for k in 0..len(b.beings) / 2 {
+			sp := b.beings[k * 2]
+			f := s.fauna[sp]
+			many := float(b.beings[k * 2 + 1]) * float(SIDE) / 640.0
+			// Those that live in groups come together.
+			lot := 1
+			if f.social { lot = min(4, b.beings[k * 2 + 1]) }
+			if roll(p.rx, k, n) > many / float(lot) { continue }
+			for one in 0..lot {
+				x := x0 + 2 + hash3(p.rx * 8 + one, k, n + 1) % (SIDE - 4)
+				g := t.g[x - x0 + RIM]
+				level := t.level[x - x0 + RIM]
+				y := g - 2
+				if f.mode == FLY { y = g - 10 - hash3(p.rx * 8 + one, k, n + 2) % 36 }
+				if f.mode == BURROW { y = g + 4 + hash3(p.rx * 8 + one, k, n + 2) % 6 }
+				if f.mode == SWIM {
+					if level == DRY || g - level < 8 { continue }
+					y = level + 3 + hash3(p.rx * 8 + one, k, n + 2) % (g - level - 5)
+				}
+				else if level != DRY && f.mode != FLY { continue }
+				if y < y0 || y >= y0 + SIDE { continue }
+				append(p.critters, Critter{sp: sp, x: float(x), y: float(y)})
+			}
+		}
+	}
+	for z in 0..len(q.life) / 4 {
+		x := q.life[z * 4]
+		y := q.life[z * 4 + 1]
+		if x < x0 || x >= x0 + SIDE || y < y0 || y >= y0 + SIDE { continue }
+		_guests(s, p, x, y, q.life[z * 4 + 2], q.life[z * 4 + 3])
+	}
+}
+
+fn _guests(s World, p Patch, x int, y int, kind int, seed int) {
+	list := ""
+	if kind == IN_HALL { list = ["morcego morcego aranha", "lacraia grilo", "morcego barata barata", "piolho_cobra aranha"][seed % 4] }
+	if kind == IN_POOL { list = ["axolote lagostim", "salamandra planaria", "bagre_vidro bagre_vidro", "sapo mosquito"][seed % 4] }
+	if kind == IN_FUNGUS { list = ["vagalume vagalume caracol lesma", "besouro colembolo vagalume"][seed % 2] }
+	if kind == IN_ANTS { list = ["formiga formiga formiga formiga formiga formiga", "cupim cupim cupim cupim cupim cupim"][seed % 2] }
+	if kind == IN_MINE { list = ["morcego rato", "rato rato barata", "aranha morcego"][seed % 3] }
+	if kind == IN_TOMB { list = ["viuva_negra", "barata barata", "escorpiao"][seed % 3] }
+	if kind == IN_TEMPLE { list = ["escorpiao_imperador", "caranguejeira", "morcego morcego"][seed % 3] }
+	if kind == -ON_HUT || kind == -ON_TOWER { list = ["rato", "aranha", "barata", ""][seed % 4] }
+	if list == "" { return }
+	for k, key in split(list, " ") {
+		for i, f in s.fauna { if f.key == key { append(p.critters, Critter{sp: i, x: float(x + hash3(k, 1, seed) % 15 - 7), y: float(y + hash3(k, 2, seed) % 5)}) } }
+	}
+}

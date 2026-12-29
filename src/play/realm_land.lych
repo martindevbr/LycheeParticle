@@ -1,0 +1,417 @@
+// The lie of the endless land: which biome is where, how high the ground stands in each column, the lakes, seas,
+// craters and building grounds. Every answer follows from the seed and the absolute place alone.
+import "../core/world.lych"
+import "../data/biomes.lych"
+import "../data/scenes.lych"
+
+const SIDE = 64             // cells of a region
+const RIM = 4               // cells that the makers look over its border
+const WIDE = 72             // SIDE + 2 * RIM
+const DRY = 1000000
+const ZONE = 512            // columns of a biome, more or less
+const SLOT = 160            // columns in which one thing of the surface stands: a lake, a hut ...
+const STILL = 16             // cells under the turf without caves
+
+// ---- chance that depends on the place ----
+
+const LAVA_HOT = 1190.0      // over the melting point of basalt, under that of granite
+
+fn fdiv(a int, b int) int {
+	if a >= 0 { return a / b }
+	return -((b - 1 - a) / b)
+}
+
+fn fmod(a int, b int) int { return a - fdiv(a, b) * b }
+
+// 32 bits of a place and a salt.
+fn hash3(x int, y int, seed int) int {
+	h := (x * 374761393 + y * 668265263 + seed * 1442695040 + seed) & 0xffffffff
+	h = ((h ^ (h >> 15)) * 1274126177) & 0xffffffff
+	h = ((h ^ (h >> 13)) * 1103515245) & 0xffffffff
+	return h ^ (h >> 16)
+}
+
+fn roll(x int, y int, seed int) float { return float(hash3(x, y, seed)) / 4294967296.0 }
+
+fn ease(t float) float { return t * t * (3.0 - 2.0 * t) }
+
+fn _low(x float) int {
+	i := int(x)
+	if float(i) > x { return i - 1 }
+	return i
+}
+
+// Smooth noise 0..1 along a line and in the plane, for places on both sides of zero.
+fn wave1(x float, seed int) float {
+	i := _low(x)
+	k := ease(x - float(i))
+	return roll(i, 7, seed) * (1.0 - k) + roll(i + 1, 7, seed) * k
+}
+
+fn wave2(x float, y float, seed int) float {
+	i := _low(x)
+	j := _low(y)
+	k := ease(x - float(i))
+	q := ease(y - float(j))
+	a := roll(i, j, seed) * (1.0 - k) + roll(i + 1, j, seed) * k
+	b := roll(i, j + 1, seed) * (1.0 - k) + roll(i + 1, j + 1, seed) * k
+	return a * (1.0 - q) + b * q
+}
+
+// ---- the biomes ----
+
+fn _find(xs []str, key str) int {
+	for i, x in xs { if x == key { return i } }
+	return -1
+}
+
+fn _keys(text str) []str { return filter(split(text, " "), x => contains(x, ":")) }
+
+fn biomes_read(s World) []Biome {
+	out := make([]Biome, 0)
+	plant := map(s.flora, f => f.key)
+	animal := map(s.fauna, f => f.key)
+	scenes := make(map[str][]str)
+	for line in split(data_scenes(), "\n") { p := split(line, "|")
+		scenes[p[0]] = p }
+	for line in split(data_biomes(), "\n") {
+		p := split(line, "|")
+		mats := split(p[6], ",")
+		b := Biome{key: p[0], name: p[1], temp: parse_float(p[3]) or 20.0, swing: parse_float(p[4]) or 0.0, soil: parse_int(p[5]) or 16, base: parse_int(p[7]) or -10, amp: parse_int(p[8]) or 10,
+			rough: parse_float(p[9]) or 1.0, flags: p[12], crowd: float(parse_int(p[10]) or 0) / 9.0, turf: float(parse_int(p[11]) or 0) / 9.0}
+		b.snow = mats[0] == "neve"
+		if b.snow { b.top = M_AGUA } else { b.top = s.mats.by_key[mats[0]] }
+		b.under = s.mats.by_key[mats[1]]
+		b.rock = s.mats.by_key[mats[2]]
+		b.sand = contains(b.flags, "sand")
+		plants := _keys(p[13])
+		beings := _keys(p[14])
+		if has(scenes, p[2]) {
+			append(plants, _keys(scenes[p[2]][5])...)
+			append(beings, _keys(scenes[p[2]][7])...)
+		}
+		// Trees, herbs and what lives under water are sown apart; the numbers of the scenes are for 1000 columns.
+		for kv in plants {
+			q := split(kv, ":")
+			k := _find(plant, q[0])
+			if k < 0 { continue }
+			f := s.flora[k]
+			n := parse_int(q[1]) or 1
+			if is_aquatic(f) { append(b.reeds, k)
+				append(b.reeds, n) }
+			else if is_tall(f) { append(b.trees, k)
+				append(b.trees, n) }
+			else { append(b.herbs, k)
+				append(b.herbs, n) }
+		}
+		for kv in beings {
+			q := split(kv, ":")
+			k := _find(animal, q[0])
+			if k >= 0 { append(b.beings, k)
+				append(b.beings, parse_int(q[1]) or 1) }
+		}
+		b.weeds = 0.5
+		append(out, b)
+	}
+	return out
+}
+
+fn is_tall(f Flora) bool { return f.high > 20 && f.shape != SH_STALK && f.shape != SH_GRASS }
+
+// One of a list of pairs, by their weights.
+fn pick_by(list []int, r float) int {
+	all := 0
+	for k in 0..len(list) / 2 { all += list[k * 2 + 1] }
+	at := r * float(all)
+	for k in 0..len(list) / 2 {
+		at -= float(list[k * 2 + 1])
+		if at < 0.0 { return list[k * 2] }
+	}
+	return -1
+}
+
+fn _border(d Desk, k int) int { return k * ZONE + int((roll(k, 1, d.seed) - 0.5) * 190.0) - ZONE / 2 }
+
+// The biome of zone k. The start lies in a friendly one; of each seven zones one is a sea and one is wild.
+fn zone_kind(d Desk, k int) int {
+	a := _kind(d, k, 0)
+	if k & 1 == 0 || k == 1 || k == -1 { return a }
+	// No land goes on in the next zone: the odd ones give way.
+	for turn in 1..4 { if a == _kind(d, k - 1, 0) || a == _kind(d, k + 1, 0) { a = _kind(d, k, turn) } }
+	return a
+}
+
+fn _kind(d Desk, k int, turn int) int {
+	if k == 0 { return d.bio_of["campo"] }
+	seven := fdiv(k + 3, 7)
+	at := fmod(k + 3, 7)
+	sea := 0
+	if roll(seven, 2, d.seed) > 0.5 { sea = 5 }
+	odd := 1
+	if sea == 0 { odd = 5 }
+	if roll(seven, 3, d.seed) > 0.5 && seven != 0 { odd = 3 }
+	if at == sea { return d.bio_of["mar"] }
+	r := roll(k, 4, d.seed)
+	if at == odd { return _among(d, "wild", roll(k, 4 + turn * 40, d.seed), k) }
+	// Warm and cold lands lie far apart, damp and dry ones less so.
+	heat := wave1(float(k) * 0.31 + 0.5, d.seed + 5) + (roll(k, 6, d.seed) - 0.5) * 0.16
+	if k == 1 || k == -1 { heat = 0.5 }
+	want := "mild"
+	if heat < 0.27 { want = "cold" } else if heat < 0.42 { want = "cool" }
+	else if heat > 0.58 { want = "hot damp"
+		if wave1(float(k) * 0.6, d.seed + 8) > 0.45 { want = "hot dry" }
+		if r > 0.7 { want = "hot" } }
+	else if r > 0.6 { want = "damp" }
+	r = roll(k, 9 + turn * 40, d.seed)
+	if turn == 3 { want = "mild" }
+	return _among(d, want, r, k)
+}
+
+fn _among(d Desk, want str, r float, k int) int {
+	fit := make([]int, 0)
+	words := split(want, " ")
+	for i, b in d.biomes {
+		have := split(b.flags, " ")
+		if want != "wild" && contains(have, "wild") || contains(have, "sea") { continue }
+		if all(words, w => contains(have, w)) { append(fit, i) }
+	}
+	return fit[int(r * float(len(fit)))]
+}
+
+fn zone_of(d Desk, x int) int {
+	k := fdiv(x + ZONE / 2, ZONE)
+	if x < _border(d, k) { return k - 1 }
+	if x >= _border(d, k + 1) { return k + 1 }
+	return k
+}
+
+const BLEND = 56            // columns on each side of a border where two lands mix
+
+struct Spot {
+	bio int
+	other int        // the neighbour, or the same
+	mix float        // 0 in the middle of its land to 0.5 at the border
+}
+
+fn spot_at(d Desk, x int) Spot {
+	k := zone_of(d, x)
+	p := Spot{bio: zone_kind(d, k)}
+	p.other = p.bio
+	a := x - _border(d, k)
+	b := _border(d, k + 1) - 1 - x
+	if a < BLEND { p.other = zone_kind(d, k - 1)
+		p.mix = 0.5 * (1.0 - float(a) / float(BLEND)) }
+	else if b < BLEND { p.other = zone_kind(d, k + 1)
+		p.mix = 0.5 * (1.0 - float(b) / float(BLEND)) }
+	return p
+}
+
+fn is_sea(d Desk, p Spot) bool { return d.biomes[p.bio].key == "mar" || d.biomes[p.other].key == "mar" }
+
+// The land before lakes and buildings.
+fn raw_row(d Desk, x int, p Spot) float {
+	a := d.biomes[p.bio]
+	b := d.biomes[p.other]
+	k := p.mix * 2.0 * p.mix * 2.0 * 0.5
+	base := float(a.base) * (1.0 - k) + float(b.base) * k
+	amp := float(a.amp) * (1.0 - k) + float(b.amp) * k
+	rough := a.rough * (1.0 - k) + b.rough * k
+	u := float(x)
+	n := d.seed + 20
+	v := wave1(u / 210.0, n) * 0.56 + wave1(u / 77.0, n + 1) * 0.27 + (wave1(u / 29.0, n + 2) * 0.12 + wave1(u / 11.0, n + 3) * 0.05) * rough
+	y := base + (v - 0.5) * 3.3 * amp
+	if a.base < 20 && b.base < 20 { y -= (wave1(u / 700.0, n + 5) - 0.4) * 34.0 }      // uplands and lowlands
+	if contains(a.flags, "cliffs") {
+		// Steps with steep faces, some of them only.
+		step := 26.0
+		part := y / step
+		low := float(_low(part))
+		t := part - low
+		t = clampf((t - 0.5) * 5.0 + 0.5, 0.0, 1.0)
+		much := clampf((wave1(u / 140.0, n + 4) - 0.35) * 4.0, 0.0, 1.0) * (1.0 - k * 2.0)
+		y = y * (1.0 - much) + (low + ease(t)) * step * much
+	}
+	if !is_sea(d, p) && y > -14.0 { y = -4.0 - 100.0 / (y + 24.0) }      // valleys end softly over the level of the sea
+	return clampf(y, -92.0, 62.0)
+}
+
+// ---- what stands on the surface: one thing in each slot of 160 columns ----
+
+const ON_NOTHING = 0
+const ON_LAKE = 1
+const ON_MOUTH = 2          // a way down into the caves
+const ON_HUT = 3
+const ON_RUIN = 4
+const ON_TOWER = 5
+const ON_WELL = 6
+const ON_MARK = 7           // stones over a buried chest
+const ON_TRUNK = 8          // a dead hollow tree
+const ON_CRATER = 9
+const ON_WRECK = 10
+const ON_CAMP = 11
+
+struct Lot {
+	kind int
+	x int            // its middle
+	half int
+	row int          // of the ground there, or of the water
+	deep int
+	bio int
+	seed int
+}
+
+fn slot_at(d Desk, j int) Lot {
+	n := d.seed + 40
+	z := Lot{x: j * SLOT + SLOT / 2 + int((roll(j, 1, n) - 0.5) * 30.0), seed: hash3(j, 2, n) & 0xffffff}
+	z.x = fdiv(z.x, 4) * 4
+	p := spot_at(d, z.x)
+	b := d.biomes[p.bio]
+	z.bio = p.bio
+	if j == 0 || j == -1 { return z }
+	r := roll(j, 3, n)
+	if is_sea(d, p) {
+		if d.biomes[p.bio].key == "mar" && p.mix == 0.0 && r < 0.3 { z.kind = ON_WRECK
+			z.half = 26
+			z.row = int(raw_row(d, z.x, p)) }
+		return z
+	}
+	wet := contains(b.flags, "wet")
+	lake := 0.27
+	if wet { lake = 0.6 }
+	if contains(b.flags, "dry") || contains(b.flags, "burnt") || b.key == "vidro" { lake = 0.12 }
+	if r < lake {
+		z.kind = ON_LAKE
+		z.half = 26 + int(roll(j, 4, n) * 34.0)
+		z.deep = 10 + int(roll(j, 5, n) * 24.0)
+		if wet { z.deep = 6 + z.deep / 3 }
+		left := raw_row(d, z.x - z.half, spot_at(d, z.x - z.half))
+		right := raw_row(d, z.x + z.half, spot_at(d, z.x + z.half))
+		z.row = int(max(left, right)) + 2
+		return z
+	}
+	if contains(b.flags, "crater") && r < 0.9 {
+		z.kind = ON_CRATER
+		z.half = 30 + int(roll(j, 4, n) * 34.0)
+		z.deep = z.half * 2 / 5
+		z.row = int(raw_row(d, z.x, p))
+		return z
+	}
+	q := (r - lake) / (1.0 - lake)
+	z.half = 24
+	if q < 0.22 { z.kind = ON_MOUTH } else if q < 0.34 { z.kind = ON_HUT } else if q < 0.46 { z.kind = ON_RUIN
+		z.half = 34 } else if q < 0.54 { z.kind = ON_TOWER } else if q < 0.62 { z.kind = ON_WELL
+		z.half = 14 } else if q < 0.74 { z.kind = ON_MARK
+		z.half = 12 } else if q < 0.84 { z.kind = ON_TRUNK
+		z.half = 16 } else if q < 0.9 { z.kind = ON_CAMP
+		z.half = 18 } else { return z }
+	z.row = fdiv(int(raw_row(d, z.x, p)), 4) * 4
+	return z
+}
+
+fn _shaped(d Desk, x int, y float, z Lot) float {
+	if z.kind == ON_NOTHING || z.kind == ON_WRECK || z.kind == ON_MOUTH { return y }
+	off := abs(x - z.x)
+	if z.kind == ON_LAKE {
+		u := float(off) / float(z.half)
+		level := float(z.row)
+		if u < 1.0 { return level + (1.0 - u * u) * float(z.deep) + 1.0 }
+		if u < 1.45 {
+			k := ease((u - 1.0) / 0.45)
+			return min(level - 2.0, (level - 2.0) * (1.0 - k) + y * k)
+		}
+		return y
+	}
+	if z.kind == ON_CRATER {
+		u := float(off) / float(z.half)
+		if u < 1.0 { return float(z.row) - 5.0 + (1.0 - u * u) * float(z.deep) }
+		if u < 1.4 { k := ease((u - 1.0) / 0.4)
+			return (float(z.row) - 5.0) * (1.0 - k) + y * k }
+		return y
+	}
+	if off <= z.half { return float(z.row) }
+	if off < z.half + 24 { k := ease(float(off - z.half) / 24.0)
+		return float(z.row) * (1.0 - k) + y * k }
+	return y
+}
+
+// The strip of a region column, made once and kept while the window is near.
+fn strip_of(d Desk, rx int) Strip {
+	if has(d.strips, rx) { return d.strips[rx] }
+	t := Strip{rx: rx, g: make([]int, WIDE), level: make([]int, WIDE, DRY), bio: make([]int, WIDE), steep: make([]int, WIDE), calm: make([]int, WIDE, STILL)}
+	x0 := rx * SIDE - RIM
+	row := make([]int, WIDE + 12)       // six more on each side, for the slopes
+	before := Lot{seed: -1}
+	at := -DRY
+	for k in 0..WIDE + 12 {
+		x := x0 - 6 + k
+		p := spot_at(d, x)
+		if fdiv(x, SLOT) != at { at = fdiv(x, SLOT)
+			before = slot_at(d, at) }
+		y := _shaped(d, x, raw_row(d, x, p), before)
+		row[k] = _low(y + 0.5)
+		i := k - 6
+		if i < 0 || i >= WIDE { continue }
+		t.g[i] = row[k]
+		// Two lands reach into each other in clumps.
+		t.bio[i] = p.bio
+		if p.mix > 0.0 && wave1(float(x) / 9.0, d.seed + 33) * 0.7 + roll(x, 3, d.seed) * 0.3 < p.mix { t.bio[i] = p.other }
+		if is_sea(d, p) && row[k] > 0 { t.level[i] = 0
+			t.calm[i] = 26 }
+		if before.kind == ON_LAKE && abs(x - before.x) < before.half && row[k] > before.row { t.level[i] = before.row }
+		if before.kind == ON_LAKE && abs(x - before.x) < before.half + 12 { t.calm[i] = before.deep + 26 }
+		if is_sea(d, p) && row[k] > -7 { t.bio[i] = d.bio_of["mar"] }
+	}
+	for i in 0..WIDE {
+		most := 0
+		for q in 1..4 { most = max(most, max(abs(row[i + 6 + q] - row[i + 6]), abs(row[i + 6 - q] - row[i + 6]))) }
+		if most > 1 { t.steep[i] = 1 }
+		far := max(abs(row[i + 12] - row[i + 6]), abs(row[i] - row[i + 6]))
+		if far > 9 { t.steep[i] = 2 }
+	}
+	d.strips[rx] = t
+	return t
+}
+
+// The row of the ground in one absolute column.
+fn ground_at(d Desk, x int) int {
+	rx := fdiv(x, SIDE)
+	return strip_of(d, rx).g[x - rx * SIDE + RIM]
+}
+
+// The same without the clumps in which two lands mix on the grass.
+fn deep_land(d Desk, x int) int {
+	p := spot_at(d, x)
+	if is_sea(d, p) && ground_at(d, x) > -7 { return d.bio_of["mar"] }
+	return p.bio
+}
+
+fn biome_at(d Desk, x int) int {
+	rx := fdiv(x, SIDE)
+	return strip_of(d, rx).bio[x - rx * SIDE + RIM]
+}
+
+test "the land is the same whoever asks, and the start is dry" {
+	s := world_new(64, 48, 1)
+	for seed in [1, 2, 99] {
+		d := Desk{seed: seed, biomes: biomes_read(s)}
+		for i, b in d.biomes { d.bio_of[b.key] = i }
+		e := Desk{seed: seed, biomes: d.biomes, bio_of: d.bio_of}
+		for k in -20..20 { strip_of(d, k) }
+		for k in 0..40 { q := 19 - k
+			assert strip_of(e, q).g == d.strips[q].g }
+		names := ""
+		for k in -12..13 { names += d.biomes[zone_kind(d, k)].key + " " }
+		println(names)
+		for x in -60..60 { assert strip_of(d, fdiv(x, SIDE)).level[x - fdiv(x, SIDE) * SIDE + RIM] == DRY }
+	}
+}
+
+// Key and name of each biome.
+fn biome_names() [][]str {
+	out := make([][]str, 0)
+	for line in split(data_biomes(), "\n") {
+		c := split(line, "|")
+		if len(c) > 5 { append(out, [trim(c[0]), trim(c[1])]) }
+	}
+	return out
+}

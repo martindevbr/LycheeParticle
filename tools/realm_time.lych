@@ -1,0 +1,43 @@
+// How long each tick of the endless world takes. The world goes the same way each time, so tools/realm_time.js
+// runs it some times and keeps the shortest time of each tick: what other programs on the computer took is gone.
+//   lychee build --target wasm tools/realm_time.lych -o dist/t.wasm && node tools/realm_time.js dist/t.wasm 3
+import "../src/sim.lych"
+import "../src/play/realm.lych"
+import "../src/play/person.lych"
+
+extern "clock" "micros" fn page_micros() int
+
+fn main() {
+	t := page_micros()
+	s := wild_new(7)
+	println("new 0 0 ${page_micros() - t}")
+	_way(s, "surface", 0, 0, 0.8, 0.0, 3000)
+	_way(s, "fall", 300, 0, 0.3, 1.6, 900)
+	_way(s, "rock", 0, 900, -0.8, 0.0, 800)
+	_way(s, "deep", 0, 2200, 0.8, 0.2, 800)
+	_way(s, "lava", 300, 3560, 0.8, 0.0, 800)
+}
+
+// The person is carried along and comes to no harm.
+fn _way(s World, name str, x0 int, y0 int, vx float, vy float, ticks int) {
+	realm_go(s, x0, y0)
+	w := s.wild
+	x := float(x0)
+	y := float(y0)
+	for k in 0..ticks {
+		x += vx
+		y += vy
+		w.x = x - float(s.realm.ox)
+		w.y = y - float(s.realm.oy)
+		w.vx = 0.0
+		w.vy = 0.0
+		w.from = 0.0
+		w.hp = 100.0
+		w.air = 100.0
+		w.event = 1000000000
+		was := s.realm.desk.slides
+		t := page_micros()
+		sim_step(s)
+		println("${name} ${k} ${s.realm.desk.slides - was} ${page_micros() - t}")
+	}
+}

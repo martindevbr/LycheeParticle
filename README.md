@@ -8,10 +8,9 @@ O motor é escrito em [Lychee](https://github.com/martindevbr/lychee) e compilad
 
 ## Modos
 
-- **Metamorfose**: você é uma pequena luz que não constrói nada. Entre no corpo dos bichos para nadar, voar, cavar e escalar, ache sete sementes e volte antes que as sombras alcancem você. Teclado, toque ou controle.
+- **Sobreviver**: você acorda com uma picareta num mundo sem fim e nunca igual. Cave, junte, construa, forje, ache baús escondidos e aguente as noites, os meteoros e dois chefes. Teclado e mouse, toque ou controle; o mundo fica guardado no navegador.
 - **Criação**: o mundo inteiro nas suas mãos.
 - **Laboratório**: vulcão, reator, circuitos, aquários e lâminas de microscópio prontos.
-- **Safári**: passeie e fotografe; cada espécie nova entra no álbum.
 
 ## O que há no mundo
 

@@ -80,6 +80,7 @@ fn render(s World, f Frame) {
 		f.whole = true
 	}
 	if f.season != s.season { f.whole = true }
+	if len(s.wild.slid) == 2 && (s.wild.slid[0] != 0 || s.wild.slid[1] != 0) { f.whole = true }      // the window has slid: light and air of all chunks are new too
 	f.season = s.season
 	f.turn += 1
 	w := s.w

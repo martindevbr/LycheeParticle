@@ -14,7 +14,7 @@ extern "stage" "numbers" fn stage_numbers(to ptr, n int)
 extern "stage" "corners" fn stage_corners(to ptr, n int)
 extern "stage" "full" fn stage_full()
 
-const SHADERS = ["bake", "prep", "tubes", "plain", "scene", "grow", "air", "down", "up", "trail", "seed", "cascade", "gather", "final"]
+const SHADERS = ["bake", "prep", "tubes", "plain", "scene", "grow", "air", "down", "up", "trail", "seed", "cascade", "gather", "soften", "final"]
 
 struct Block { name str  from, bytes int }
 
@@ -126,6 +126,7 @@ fn _plan(s Stage) ! {
 	for n in ["uMask", "uSolid", "uLiquid", "uGlow", "uSmoke"] { graph_tex(r, Tex{name: n, format: "rgba8unorm", w: c[0], h: c[1], smaller: true}) }
 	graph_tex(r, Tex{name: "uTubes", format: "rgba16uint", w: m[0], h: m[1]})
 	given("uArt", "bgra8unorm", m[0], m[1])      // as the canvas has it
+	graph_tex(r, Tex{name: "uSoft", format: "rgba8unorm", w: m[0], h: m[1], smaller: true})
 	for n in ["sheet", "rough"] { light(n, m[0], m[1]) }
 	for k in 0..6 { light("step${k}", m[0] >> (k + 1), m[1] >> (k + 1)) }
 	light("field", m[2], m[3])
@@ -147,6 +148,7 @@ fn _plan(s Stage) ! {
 	graph_pass(r, Pass{name: "scene", to: ["sheet"], keep: true, bind: {"U": "u_scene"}, when: "scene"})      // keeps the strips that are not painted now
 	add("rough", "rough", "scene", ["rough"], {})
 	graph_pass(r, Pass{name: "grow", to: ["sheet"], bind: {"U": "u_grow", "uFrom": "rough"}, when: "rough"})
+	add("near", "soften", "soften", ["uSoft"], {})
 	add("fog", "fog", "air", ["fog"], {})
 	for k in 0..6 {
 		from := "sheet"

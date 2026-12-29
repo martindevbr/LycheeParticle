@@ -7,8 +7,9 @@ precision highp float;
 uniform sampler2D uNoise;
 uniform float uPart, uSide;
 out vec4 color;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 17.3)); }
+uint bits(vec2 p) { uvec2 q = floatBitsToUint(p); uint n = q.x * 1597334677u ^ (q.y * 3812015801u + 2654435769u); n = (n ^ n >> 15) * 2246822519u; return n ^ n >> 13; }
+float hash(vec2 p) { return float(bits(p) >> 8) / 16777216.0; }
+vec2 hash2(vec2 p) { uint n = bits(p); return vec2(n & 65535u, n >> 16) / 65536.0; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); return textureLod(uNoise, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / 256.0, 0.0).r; }
 float relief(vec2 p) { vec2 q = p + (vec2(noise(p * 0.31), noise(p * 0.31 + 17.0)) - 0.5) * 3.0; return noise(q * vec2(0.17, 0.46)) * 0.85 + noise(q * 0.95) * 0.46 + noise(p * 2.6) * 0.16; }
 float ring(vec2 p, float n) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 a = mod(i, n) + n, b = mod(i + 1.0, n) + n; return mix(mix(hash(a), hash(vec2(b.x, a.y)), f.x), mix(hash(vec2(a.x, b.y)), hash(b), f.x), f.y); }

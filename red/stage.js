@@ -10,6 +10,7 @@ import { SEED, CASCADE, GATHER, TRAIL, CASCADES, grading } from "./glow.js";
 import { TUBES } from "./bark.js";
 import { SIDE } from "./distance.js";
 import { orderLand } from "./studio.js";
+import { setOrigin } from "./slide.js";
 import { wgsl } from "./wgsl.js";
 
 const ACROSS = 4, GRADES = [{ parts: 1, move: 1 }, { parts: 2, move: 0.8 }, { parts: 2, move: 0.65 }, { parts: 3, move: 0.5 }];      // as in gl.js
@@ -19,12 +20,17 @@ const STRIP = "uniform int uParts, uTurn; uniform vec2 uFull;\n", strips = part 
 const GROW = `#version 300 es
 uniform sampler2D uFrom; uniform vec2 uFull, uPart; out vec4 color;
 void main() { color = textureLod(uFrom, min(gl_FragCoord.xy / uFull * uPart, uPart - 0.5) / uFull, 0.0); }`;
+// The canvas of animals and plants once more, for its smaller levels: only near things need them.
+const SOFTEN = `#version 300 es
+uniform sampler2D uArt; out vec4 color;
+void main() { color = texelFetch(uArt, ivec2(gl_FragCoord.xy), 0); }`;
 export const sources = () => ({
   bake: { fragment: BAKE }, prep: { fragment: PREP }, plain: { fragment: PLAIN }, grow: { fragment: GROW }, air: { fragment: AIR }, down: { fragment: DOWN }, up: { fragment: UP }, trail: { fragment: TRAIL }, seed: { fragment: SEED }, cascade: { fragment: CASCADE }, gather: { fragment: GATHER },
   tubes: { fragment: TUBES.fragment, vertex: swap(TUBES.vertex, "uniform vec2 uView", "uniform vec2 uFit, uView") },
   scene: { fragment: swap(SCENE, "uniform int uGo;", STRIP + "uniform int uGo;"), first: strips(" if (pos.x > U.uView.x || pos.y > U.uView.y) { discard; }") },
   // the screen begins at the top here, and so does the canvas of animals and plants
-  final: { fragment: swap(FINAL, "vec4 art(ivec2 k) {", "vec4 art(ivec2 k) { k.y = int(uView.y) - 1 - k.y;"), frame: "vec4f(pos.x, U.uFull.y - pos.y, 0.0, 1.0)" },
+  soften: { fragment: SOFTEN },
+  final: { fragment: swap(swap(FINAL, "vec4 art(ivec2 k) {", "uniform sampler2D uSoft;\nvec4 art(ivec2 k) { k.y = int(uView.y) - 1 - k.y;"), "textureLod(uArt, (vec2(clamp(k, ivec2(0), ivec2(uView) - 1)) + 0.5) / uView, soft_)", "textureLod(uSoft, (vec2(clamp(k, ivec2(0), ivec2(uView) - 1)) + 0.5) / uView * vec2(1.0, -1.0) + vec2(0.0, 1.0), soft_)"), frame: "vec4f(pos.x, U.uFull.y - pos.y, 0.0, 1.0)" },
 });
 // Numbers of 16 bits, for a texture that can be read smoothly.
 const wide = new Float32Array(1), bits = new Uint32Array(wide.buffer);
@@ -37,7 +43,7 @@ export async function makeStage(canvas, broken = () => { }) {
   const utf8 = new TextEncoder(), read8 = new TextDecoder(), lay = makeLay(), pictures = {}, closing = [];
   let making = true, dead = false, begun = false, engine = null, numbers = null, mesh = null;
   const block = (name, shader = name) => { const { at, bytes } = code[shader]; blocks.set(name, { at, from: total, bytes }); total += Math.ceil(bytes / 256) * 256; };
-  for (const n of ["tubes", "plain", "scene", "grow", "trail", "seed", "gather"]) block(n); block("rough", "scene"); block("fog", "air");
+  for (const n of ["tubes", "plain", "scene", "grow", "trail", "seed", "gather", "soften"]) block(n); block("rough", "scene"); block("fog", "air");
   for (const k of [0, 1]) { block("bake" + k, "bake"); block("prep" + k, "prep"); block("final" + k, "final"); }
   for (let k = 0; k < 6; k++) { block("down" + k, "down"); if (k) block("up" + k, "up"); } for (let k = 0; k < CASCADES; k++) block("cascade" + k, "cascade");
   numbers = new ArrayBuffer(total); const F = new Float32Array(numbers), I = new Int32Array(numbers);
@@ -63,14 +69,14 @@ export async function makeStage(canvas, broken = () => { }) {
   if (!began || dead) { dead = true; return null; }
   engine = self.redlychee; const ask = (...lists) => lists.forEach(l => engine.send("ask " + l)), pic = (texture, data, width, height, y = 0, name = texture) => { pictures[name] = data.getContext || width === undefined ? data : { data, width, height }; engine.send(`pic ${texture} ${name} 0 ${y}`); };
   engine.send(`land ${SIDE.w} ${SIDE.h * SIDE.planes}`); for (const [n, b] of blocks) engine.send(`block ${n} ${b.from} ${b.bytes}`);
-  let w = 0, h = 0, cw = 0, ch = 0, water = [0.2, 0.5, 0.7], trunks = null, woodSeen = -1, grade = 1, done_ = 0, turn = 0, size = 0, trailAt = null; const shows = new Float32Array(3), bark = new Float32Array(128), last = {}, wood = {}, o = {}, halves = { a: null };
+  let w = 0, h = 0, cw = 0, ch = 0, water = [0.2, 0.5, 0.7], trunks = null, woodSeen = -1, grade = 1, done_ = 0, turn = 0, size = 0, trailAt = null; const shows = lay.shows, bark = new Float32Array(128), last = {}, wood = {}, o = {}, halves = { a: null };
   const steady = () => {      // what a new plan of textures has to be told again
     pic("uNoise", grain, 256, 256); for (const k of [0, 1]) { const { N, d } = grading(k); pictures["uGrade" + k] = { data: d, width: N, height: N, depth: N }; engine.send(`pic uGrade${k} uGrade${k} 0 0`); }
   }, grain = Uint8Array.from({ length: 65536 }, () => Math.random() * 256);
-  for (const k of [0, 1]) { fill("bake" + k, { uPart: k, uSide: k ? 512 : 2048 }); fill("prep" + k, { uPart: k }); } fill("gather", {}); steady();
+  for (const k of [0, 1]) { fill("bake" + k, { uPart: k, uSide: k ? 512 : 2048 }); fill("prep" + k, { uPart: k }); } fill("gather", {}); fill("soften", {}); steady();
 
-  function setLand(key) {
-    if (!lay.setLand(key)) return; shows.fill(0); pic("uLand", new Uint8Array(SIDE.w * SIDE.h * SIDE.planes * 4), SIDE.w, SIDE.h * SIDE.planes, 0, "bare");
+  function setLand(key, soft) {
+    if (!lay.setLand(key, soft)) return; pic("uLand", new Uint8Array(SIDE.w * SIDE.h * SIDE.planes * 4), SIDE.w, SIDE.h * SIDE.planes, 0, "bare");
     orderLand(key, SIDE.planes, (n, c) => { if (lay.place !== key) return c.close?.(); pic("uLand", c, undefined, undefined, n * SIDE.h, "land" + n); shows[n] = 0.01; closing.push(c); });
   }
   const sendLines = () => { const l = lay.lines; if (halves.a?.length !== l.length) halves.a = new Uint16Array(l.length); for (let k = 0; k < l.length; k++) halves.a[k] = half(l[k]); pic("uLines", halves.a, w, 1); };
@@ -87,7 +93,7 @@ export async function makeStage(canvas, broken = () => { }) {
     const s = Math.max(2, W / 320); o.fw = Math.ceil(W / s / 16) * 16; o.fh = Math.ceil(H / s / 16) * 16; o.aw = Math.min(480, Math.max(1, canvas.width >> 2)); o.ah = Math.max(1, Math.round(o.aw * H / W)); o.steps = Array.from({ length: 6 }, (_, k) => [Math.max(1, W >> k + 1), Math.max(1, H >> k + 1)]);
     engine.send(`room ${W} ${H} ${o.fw} ${o.fh} ${o.aw} ${o.ah}`); trailAt = null; wood.W = 0;
   }
-  const about = (view, zoom, W, H, time) => ({ uView: [W, H], uCam: [view.x, view.y], uSize: [w, h], uZoom: zoom, uTime: time % 3600, uHour: lay.info.time, uDay: lay.info.day, uHorizon: lay.horizon, uSpan: 1, uGo: 1, uFull: [view.W, view.H] });
+  const about = (view, zoom, W, H, time) => ({ uView: [W, H], uCam: [view.x, view.y], uSize: [w, h], uZoom: zoom, uTime: time % 3600, uHour: lay.info.time, uDay: lay.info.day, ...lay.sky(view), uSpan: 1, uGo: 1, uFull: [view.W, view.H] });
   function drawTubes(view, zoom, W, H) {
     const m = trunks?.mesh, version = m ? m.version : -1; if (wood.x === view.x && wood.y === view.y && wood.zoom === zoom && wood.W === W && wood.H === H && wood.version === version) return;
     Object.assign(wood, { x: view.x, y: view.y, zoom, W, H, version });
@@ -109,14 +115,14 @@ export async function makeStage(canvas, broken = () => { }) {
         fill("seed", { ...all, uField: [o.fw, o.fh] }); for (let k = 0; k < CASCADES; k++) fill("cascade" + k, { uField: [o.fw, o.fh], uLevel: k, uPer: 5 / zoom, uGo: 1 }); ask("fx");
       }
     }
-    pic("uArt", view.art);
+    pic("uArt", view.art); if (zoom * 0.24 > 4) ask("near");
     fill("final" + sea, { ...all, uFull: [W * view.dot, H * view.dot], uAirSize: [o.aw, o.ah], uBoom: lay.rings(time), uDot: view.dot, uIndoor: indoor ? 1 : 0, uSea: sea, uRaw: raw ? 1 : 0, uFx: fx ? 1 : 0, uWind: lay.wind }); ask("final" + sea);
     engine.frame(performance.now()); for (const c of closing.splice(0)) c.close?.();
   }
 
   // As in gl.js: while the view rests strips of it are painted in turn, while it moves the whole with fewer points.
   function draw(view, time, flash, indoor) {
-    if (!lay.info) return; for (let n = 0; n < 3; n++) if (shows[n] > 0) shows[n] = Math.min(1, shows[n] + 0.03);
+    if (!lay.info) return; lay.look(view);
     const { W, H, zoom } = view, { parts, move } = GRADES[grade], z = Math.round(zoom * 1e4), l = last, raw = lay.raw, place = lay.place;
     if (l.W !== W || l.H !== H) { room(W, H); done_ = 0; size = 0; } const cut = l.place !== place || l.indoor !== indoor || l.raw !== raw || l.W !== W || l.H !== H, moves = l.x !== view.x || l.y !== view.y || l.z !== z, all = (1 << parts) - 1;
     Object.assign(l, { x: view.x, y: view.y, z, W, H, place, indoor, raw });
@@ -127,11 +133,14 @@ export async function makeStage(canvas, broken = () => { }) {
     finish(view, time, indoor);
   }
 
+  // The window of the endless world has slid: what is kept in its cells moves along.
+  function slide(dx, dy) { lay.slide(dx, dy); last.x += dx; last.y += dy; if (trailAt) { trailAt.x += dx; trailAt.y += dy; } }
+
   // A first plan with any size: the card begins with the shaders now, and not when the world is there.
   engine.send("cells 8 8 4 4"); room(Math.max(64, canvas.width), Math.max(64, canvas.height)); engine.frame(performance.now());
 
   // What goes wrong here (a uniform of a new shader that is not filled in above) also ends in WebGL2.
   const safe = f => (...a) => { if (!dead) try { f(...a); } catch (e) { stop(String(e.message || e)); } };
   if (dead) return null; begun = true;
-  return { boom: lay.boom, get booms() { return lay.booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done_ = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand: safe(setLand), upload: safe(upload), ripple: safe(ripple), draw: safe(draw), hollow: lay.hollow, bedAt: lay.bedAt, get raw() { return lay.raw; }, get horizon() { return lay.horizon; }, get peak() { return lay.peak; } };
+  return { boom: lay.boom, get booms() { return lay.booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done_ = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand: safe(setLand), upload: safe(upload), ripple: safe(ripple), draw: safe(draw), slide: safe(slide), setOrigin, setGround: lay.setGround, hollow: lay.hollow, bedAt: lay.bedAt, get raw() { return lay.raw; }, get horizon() { return lay.horizon; }, get peak() { return lay.peak; } };
 }

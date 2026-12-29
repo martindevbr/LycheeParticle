@@ -12,8 +12,10 @@ import { makeFirs } from "./firs.js";
 import { makePalms } from "./palms.js";
 import { makeWillows } from "./willows.js";
 import { makeContacts } from "./contact.js";
+import { places, moved, carry, origin, seedAt, seedOn } from "./slide.js";
 
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const comes = (z, a, b) => { const v = Math.max(0, Math.min(1, (z - a) / (b - a))); return v * v * (3 - 2 * v); };      // finer detail comes up softly between two nearnesses
 const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.createPattern(leafSkin(), "repeat"); p.setTransform(new DOMMatrix().scale(1 / 240)); skins.set(g, p); } return skins.get(g); };
 export function makePlants() {
   let api = null;
@@ -41,7 +43,7 @@ export function makePlants() {
     const drop = (cells, wet, what = "leaf") => { hide.push(...cells); for (let k = 0; k < cells.length && k < 24; k += 3) put(cells[k], wet, what); };
     // Seeds, petals and dead matter that the leaves hold up would hang in the air among thin blades: they
     // lie on the ground instead, and nothing grows on them.
-    const put = (i, wet, what) => { const x = i % w; let y = i / w | 0; for (; y < h - 1; y++) { const c = kind(y * w + x); if (c === 1 || c === 6 || c === 2 && !wet) break; } litter.push({ x: x + 0.5, y, c: [0, 1, 2].map(k => pix[i * 4 + k]), what, seed: i * 0.618 % 1 }); };
+    const put = (i, wet, what) => { const x = i % w; let y = i / w | 0; for (; y < h - 1; y++) { const c = kind(y * w + x); if (c === 1 || c === 6 || c === 2 && !wet) break; } litter.push({ x: x + 0.5, y, c: [0, 1, 2].map(k => pix[i * 4 + k]), what, seed: seedAt(i, w) }); };
     for (let s = w; s < n - w; s++) {
       if (s % 4096 === 0 && late()) yield;
       if (seen[s] || pix[s * 4 + 3] !== 33 || kind(s + w) !== 5) continue;
@@ -86,7 +88,7 @@ export function makePlants() {
       if (!tie) { drop(cells.map(c => c[2]), true); continue; }      // of no plant: it lies on the bed
       const way = (tie ? [tie] : []).concat(cells), line = []; for (const c of way) { const l = line[line.length - 1]; if (!l || Math.hypot(l[0] - c[0], l[1] - c[1]) >= 2.4) line.push([c[0], c[1]]); else if (c === way[way.length - 1]) line[line.length - 1] = [c[0], c[1]]; }
       const [a] = cells, c = [0, 1, 2].map(k => cells.reduce((v, q) => v + pix[q[2] * 4 + k], 0) / cells.length), xs = way.map(q => q[0]);
-      list.push({ id: a[2], x: a[0] + 0.5, y: a[1] + 1, tall: 1 + Math.max(...way.map(q => q[1])) - Math.min(...way.map(q => q[1])), pads: [], lean: 0, wide: Math.max(...xs) - Math.min(...xs), color: c, wet: true, tied: !!tie, line, seed: a[2] * 0.618 % 1, cells: [], leaves: [], flowers: [], many: cells.length });
+      list.push({ id: a[2], x: a[0] + 0.5, y: a[1] + 1, tall: 1 + Math.max(...way.map(q => q[1])) - Math.min(...way.map(q => q[1])), pads: [], lean: 0, wide: Math.max(...xs) - Math.min(...xs), color: c, wet: true, tied: !!tie, line, seed: seedAt(a[2], w), cells: [], leaves: [], flowers: [], many: cells.length });
     }
     // The edge of living soil in the open is grassy: near plants, not in water, not on sand or rock.
     if (late()) yield; turf = []; const alive = new Uint8Array(w); for (let i = 0; i < n; i++) if (kind(i) === 5 && (kind(Math.max(0, i - w)) !== 2)) alive[i % w] = 1;
@@ -125,7 +127,7 @@ export function makePlants() {
       for (const q of roots) { q.x = q.x0 + q.x1 >> 1; q.girth = q.x1 - q.x0 + 1; }
       const owner = (x, y) => { let best = null, d = 1e9; for (const q of roots) { const e = Math.abs(q.x - x) + Math.max(0, y - q.y) * 9; if (e < d) { d = e; best = q; } } return best; };
       for (const i of cells) { const x = i % w, y = i / w | 0; hide.push(i); blade_[i] = 1; owner(x, y).cells.push([x, y, i]); }
-      for (const b of bunches) if (b.s === s && !b.own) { const o = owner(b.x, b.lo); if (Math.abs(o.x - b.x) > (sp.shape === "pad" ? 16 : 3 + (o.y - b.y) * 0.25)) continue; b.own = true; hide.push(...b.cells); (o.flowers ||= []).push(b); }
+      for (const b of bunches) if (b.s === s && !b.own) { const o = owner(b.x, b.lo); if (Math.abs(o.x - b.x) > (sp.shape === "pad" ? 16 : sp.shape === "grass" ? 1.2 + (o.y - b.y) * 0.16 : 3 + (o.y - b.y) * 0.25)) continue; b.own = true; hide.push(...b.cells); (o.flowers ||= []).push(b); }
       for (const q of roots) if (q.cells.length > 1 || q.flowers || roots.length < 3) { shape(q, f); if (late()) yield; }
     }
     for (const b of bunches) if (!b.own) { crownFlower(b, pix, kind, bunches); if (late()) yield; }
@@ -141,10 +143,11 @@ export function makePlants() {
     for (const q of spots) {
       let best = null, d = 7, thin = false; const X = q.x | 0, Y = q.y | 0;
       for (let y = Math.max(0, Y - 6); y <= Math.min(h - 1, Y + 6); y++) for (let x = Math.max(0, X - 6); x <= Math.min(w - 1, X + 6); x++) { const j = y * w + x, k = kind(j); if (!(k === 5 && pix[j * 4 + 3] !== FLOWER) && k !== 1) continue; if (blade_[j]) { thin = true; continue; } const e = Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) + (ripe ? y > q.y : y < q.y) * 1.2 + (k === 1) * 1.5 + (k === 5 && who[j] !== b.s) * 0.8; if (e < d) { d = e; best = [x + 0.5, y + 0.5]; } }
-      if (!best && thin && !trapped) { let y = Y; while (y < h - 1 && kind(y * w + X) !== 1) y++; best = [q.x + (q.i * 0.618 % 1 - 0.5) * 2, y + 0.4]; }      // among blades: a stem of its own from the ground
-      if (!best) { let y = Y; while (y < h - 1 && ![1, 2, 6].includes(kind(y * w + X))) y++; litter.push({ x: q.x, y, c: b.c, what: ripe ? "fruit" : trapped ? "leaf" : "flower", sp, seed: q.i * 0.618 % 1 }); continue; }
+      if (!best && thin && !trapped) { let y = Y; while (y < h - 1 && kind(y * w + X) !== 1) y++; best = [q.x + (seedAt(q.i, w) - 0.5) * 2, y + 0.4]; }      // among blades: a stem of its own from the ground
+      if (!best) { let y = Y; while (y < h - 1 && ![1, 2, 6].includes(kind(y * w + X))) y++; litter.push({ x: q.x, y, c: b.c, what: ripe ? "fruit" : trapped ? "leaf" : "flower", sp, seed: seedAt(q.i, w) }); continue; }
       if (sp?.shape === "cactus") { const l = Math.hypot(q.x - best[0], q.y - best[1]) || 1; q.x = best[0] + (q.x - best[0]) / l * 0.9; q.y = best[1] + (q.y - best[1]) / l * 0.9; }      // it sits on the skin, without a stalk
-      blossoms.push({ x: q.x, y: q.y, i: q.i, c: b.c, sp, n: b.n, form: trapped ? sp.shape : ripe ? sun ? "sun" : "ripe" : "", from: best, seed: q.i * 0.618 % 1 });
+      else { const l = Math.hypot(q.x - best[0], q.y - best[1]), most = ripe ? 9 : thin && l > 3 ? 99 : wide * 0.30 + 0.45; if (l > most) { q.x = best[0] + (q.x - best[0]) / l * most; q.y = best[1] + (q.y - best[1]) / l * most; } }      // close to its leaf: the stalk is short
+      blossoms.push({ x: q.x, y: q.y, i: q.i, c: b.c, sp, n: b.n, form: trapped ? sp.shape : ripe ? sun ? "sun" : "ripe" : "", from: best, seed: seedAt(q.i, w) });
     }
     for (const i of b.cells) { let from = 0; for (const d of [1, -1, w, -w, w + 1, w - 1, -w - 1, 1 - w]) if (kind(i + d) === 5 && pix[(i + d) * 4 + 3] !== FLOWER) { from = i + d; break; } leafy.push(i, from); }
   }
@@ -155,7 +158,7 @@ export function makePlants() {
     const wetHere = r.free || [1, 2, 3, 5, 7].some(u => { const y = r.y - u; if (y < 0) return false; for (let d = 1; d < 7; d++) for (const x of [r.x - d, r.x + d]) { const k = x < 0 || x >= w ? 1 : f.pix[(y * w + x) * 4 + 3] >> 5; if (k === 2) return true; } return false; });
     const dryTop = r.sp && r.sp.shape !== "pad" && (r.sp.group !== "agua" || r.sp.shape === "stalk");      // it stands in the water and reaches out
     if (wetHere && !r.sp) { sum = [0, 0, 0]; n = r.cells.length; for (const [, , i] of r.cells) sum = sum.map((v, k) => v + c(i)[k]); bloom.length = 0; }
-    let tall = r.y - top + 1.6; const color = n ? sum.map(v => v / n) : [96, 140, 60], wet = wetHere && !dryTop, seed = r.i * 0.618 % 1;
+    let tall = r.y - top + 1.6; const color = n ? sum.map(v => v / n) : [96, 140, 60], wet = wetHere && !dryTop, seed = seedAt(r.i, w);
     // (no flower opens under water)
     // where leaves reach out from the stem
     if (tall > 7 && !wet) for (let y = r.y - 1; y > top; y -= 3) for (const side of [-1, 1]) { let far = null, d = 1.4; for (const [x, b] of r.cells) { if (b > y || b <= y - 3) continue; const e = (x - (r.x + (tip - r.x) * (r.y - b) / tall)) * side; if (e > d && Math.abs(x - r.x) < 3 + tall * 0.3) { d = e; far = [x, b]; } } if (far) leaves.push([far[0] - r.x, r.y - far[1], side]); }
@@ -188,18 +191,30 @@ export function makePlants() {
       if (!to) { let a = 0, b = 0; for (let d = 1; d < 6; d++) { if (!a && raw[i - d] >>> 29 === 1) a = raw[i - d]; if (!b && raw[i + d] >>> 29 === 1) b = raw[i + d]; } if (a && b) to = a; } all[i] = to; }      // a stem in front of a wall leaves the wall
     for (const i of dust) if (raw[i] >>> 29 === 1) all[i] = raw[i - 1] >>> 29 === 2 ? raw[i - 1] : raw[i + 1] >>> 29 === 2 ? raw[i + 1] : 0;
     for (let k = 0; k < leafy.length; k += 2) { const i = leafy[k], v = raw[leafy[k + 1]]; if (raw[i] >>> 29 === 5) all[i] = leafy[k + 1] && v >>> 29 === 5 ? v : 0; }
-    corals.strip(all, raw); firs.strip(all, raw); palms.strip(all, raw); willows.strip(all, raw); trunks.hide(all, raw); bubbles(all, raw); level(all); ambient.push(f, out, surface, drops); contacts.push(f, out, surface, ambient.landed);
+    corals.strip(all, raw); firs.strip(all, raw); palms.strip(all, raw); willows.strip(all, raw); trunks.hide(all, raw, w); bubbles(all, raw); level(all); ambient.push(f, out, surface, drops); contacts.push(f, out, surface, ambient.landed);
     return out;
   }
 
+  // The window has slid: what is known of the plants moves with it, and the search begins again for the new land.
+  function slide(dx, dy) {
+    ambient.slide(dx, dy); contacts.slide(dx, dy); if (!w || !near) return; corals.slide(dx, dy); trunks.slide(dx, dy, w, h); firs.slide(dx, dy, h); palms.slide(dx, dy, h); willows.slide(dx, dy, h);
+    if (eye) eye = [eye[0] + dx, eye[1] + dy, eye[2] + dx, eye[3] + dy]; work = apart = reading = null; readAt = count; const at = i => moved(i, w, h, dx, dy), kept = new Map();
+    for (const p of list) { p.id = at(p.id); p.x += dx; p.y += dy; for (const c of p.cells) { c[0] += dx; c[1] += dy; } for (const c of p.line || []) { c[0] += dx; c[1] += dy; } for (const q of p.flowers) { q.x += dx; q.y += dy; q.hi += dy; q.lo += dy; q.l += dx; q.r += dx; } if (p.id >= 0) kept.set(p.id, p); }
+    list = list.filter(p => p.id >= 0); old = kept; for (const b of blossoms) { b.x += dx; b.y += dy; b.i = at(b.i); b.from = [b.from[0] + dx, b.from[1] + dy]; } blossoms = blossoms.filter(b => b.i >= 0); carry(litter, dx, dy); carry(air, dx, dy);
+    hide = places(hide, w, h, dx, dy); dust = places(dust, w, h, dx, dy); turf = turf.map(([x, y, thick]) => [x + dx, y + dy, thick]).filter(q => q[0] >= 0 && q[0] < w); trace = trace.map(([x, y]) => [x + dx, y + dy]);
+    const l = []; for (let k = 0; k < leafy.length; k += 2) { const a = at(leafy[k]); if (a >= 0) l.push(a, leafy[k + 1] ? Math.max(0, at(leafy[k + 1])) : 0); } leafy = l;
+    const far = line.slice(); for (let x = 0; x < w; x++) { const v = x - dx < 0 || x - dx >= w ? -99 : far[x - dx]; line[x] = v < 0 || v + dy < 0 ? -99 : v + dy; } drops.length = 0; lastPix = null; dry = [];
+  }
+
   // Small pockets of gas inside a liquid become round bubbles for draw(); the liquid closes over their cells.
-  const drops = [];
+  const drops = []; let eye = null;      // eye: left, top, right, bottom of the view
   let air = [], trace = [], near = null, tick = 0;
   const free = (all, i) => { const k = all[i] >>> 29; return k === 0 || k === 3; };
   function bubbles(all, raw) {
-    drops.length = 0; const found = [], n = raw.length - 3 * w;
+    // Only what is in view is looked at; now and then all, to know whether it rains.
+    drops.length = 0; drops.all = !eye || count % 16 === 5; const found = [], [x0, y0, x1, y1] = drops.all ? [0, 0, w, h] : eye, l = Math.max(2, x0 - 24 | 0), r = Math.min(w - 2, x1 + 24 | 0), low = Math.min(h - 3, y1 + 24 | 0);
     // Most cells are air or earth far from any water: they cost one look. before: class of the cell to the left
-    for (let i = 3 * w, wet = -9, before = 1; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
+    for (let y = Math.max(3, y0 - 24 | 0); y < low; y++) for (let i = y * w + l, n = y * w + r, wet = -9, before = 1; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
       const v = all[i], c = v >>> 29, open = before === 0 || before === 3; before = c;
       if (c !== 2 && i - wet > 2 && (c !== 1 || !open)) continue;
       if (c === 1 && open && v >>> 25 === 16 && (v & 255) > 160 && (v >>> 16 & 255) > 160 && drops.length < 900 && free(all, i + 1) && free(all, i + w) && free(all, i - w) && free(all, i + 2 * w)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, v); all[i] = before = 0; continue; }      // a lone grain of snow in the air is a flake
@@ -284,7 +299,7 @@ export function makePlants() {
       let u = 0.10; const old = red ? blend(p.color, [92, 120, 52], 0.55) : dark(p.color, 0.25), young = red ? blend(p.color, [214, 44, 40], 0.35) : pale(p.color, 0.18);
       for (let row = 0; u < 1; row++, u += (1.35 - u * 0.75) / Math.max(p.free ? 2.4 : 6, long)) {
         const [x, y] = at(u), a = (0.62 + 0.75 * sin(Math.PI * Math.min(1, u * 0.86 + 0.1))) * (row % 2 ? 1 : 0.72);
-        for (const side of [-1, 1]) { const up = 0.10 + u * 0.75, X = x + side * a * 1.25, Y = y - a * up, c = blend(old, young, u); g.fillStyle = day(side < 0 ? c : dark(c, 0.22)); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.55, y - a * (up + 0.52), X, Y); g.quadraticCurveTo(x + side * a * 0.75, y + a * 0.22, x, y); g.fill(); if (z > 7) { g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.strokeStyle = "rgba(255,240,210,.22)"; g.lineWidth = 0.05; g.stroke(); } }
+        for (const side of [-1, 1]) { const up = 0.10 + u * 0.75, X = x + side * a * 1.25, Y = y - a * up, c = blend(old, young, u); g.fillStyle = day(side < 0 ? c : dark(c, 0.22)); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.55, y - a * (up + 0.52), X, Y); g.quadraticCurveTo(x + side * a * 0.75, y + a * 0.22, x, y); g.fill(); if (z > 6) { g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.strokeStyle = `rgba(255,240,210,${0.22 * comes(z, 6, 14)})`; g.lineWidth = 0.05; g.stroke(); } }
       }
       const [x, y] = at(1); for (const d of [-0.5, 0, 0.5]) { g.fillStyle = day(young); g.beginPath(); g.ellipse(x + d * 0.5, y - 0.35, 0.17, 0.52, d, 0, TAU); g.fill(); }
     }
@@ -297,7 +312,7 @@ export function makePlants() {
     for (let k = 0; k < n; k++) { const a = q[Math.max(0, k - 1)], b = q[Math.min(n - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = k / (n - 1), wide = 0.42 * (p.tied ? (1 - u) ** 0.6 : sin(Math.PI * Math.min(0.98, u * 0.9 + 0.06))) + 0.03, nx = (b[1] - a[1]) / l * wide, ny = -(b[0] - a[0]) / l * wide; A.push([q[k][0] + nx, q[k][1] + ny]); B.unshift([q[k][0] - nx, q[k][1] - ny]); }
     const curve = C => { for (let k = 1; k < C.length - 1; k++) g.quadraticCurveTo(C[k][0], C[k][1], (C[k][0] + C[k + 1][0]) / 2, (C[k][1] + C[k + 1][1]) / 2); g.lineTo(...C[C.length - 1]); };
     g.fillStyle = tone[1]; g.beginPath(); g.moveTo(...A[0]); curve(A); g.lineTo(...B[0]); curve(B); g.fill();
-    if (z > 6) { g.beginPath(); g.moveTo(...q[0]); curve(q); g.strokeStyle = "rgba(225,245,185,.2)"; g.lineWidth = 0.09; g.stroke(); }
+    if (z > 5) { g.beginPath(); g.moveTo(...q[0]); curve(q); g.strokeStyle = `rgba(225,245,185,${0.2 * comes(z, 5, 12)})`; g.lineWidth = 0.09; g.stroke(); }
   }
 
   // Water lilies and lotus open in the morning and close in the evening.
@@ -309,11 +324,11 @@ export function makePlants() {
     for (const [dx] of p.pads) { g.moveTo(p.x, p.y); g.bezierCurveTo(p.x + sin(t * 0.7 + p.seed * 9) * 0.5, p.y - l * 0.5, p.x + dx * 0.6, y + l * 0.4, p.x + dx, lie(p.x + dx) + bob(dx)); } g.stroke();
     for (const [k, [dx, r]] of p.pads.entries()) { const x = p.x + dx, Y = lie(x) + bob(dx), h = Math.min(0.75, 0.28 + r * 0.09), cut = k % 2 ? 0.45 : 2.5, o = p.pads[k]; let dip = 0, turn = 0;      // it sinks under a weight, more on the side where that lies
       const Q = api.press; for (let q = 0; q < Q.length; q += 4) if (Math.abs(Q[q] - x) < r + Q[q + 2] * 0.5 && Math.abs(Q[q + 1] - Y) < 4) { dip = Math.max(dip, Q[q + 3] * 1.1); turn += Math.max(-1, Math.min(1, (Q[q] - x) / r)) * Q[q + 3] * 0.34; }
-      o[2] = (o[2] || 0) + (dip - (o[2] || 0)) * 0.08; o[3] = (o[3] || 0) + (Math.max(-0.4, Math.min(0.4, turn)) - (o[3] || 0)) * 0.08; g.save(); g.translate(x, Y + o[2]); g.rotate(o[3]); g.translate(-x, -Y); g.fillStyle = tone[0]; g.beginPath(); g.ellipse(x, Y + 0.2, r, h, 0, 0, TAU); g.fill(); g.fillStyle = k % 2 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, Y); g.ellipse(x, Y, r, h, 0, cut, cut + TAU - 0.3); g.closePath(); g.fill(); if (z > 5) { g.strokeStyle = tone[2]; g.lineWidth = 0.06; g.beginPath(); for (let i = 0; i < 9; i++) { const a = cut + 0.3 + i * 0.66; g.moveTo(x, Y); g.lineTo(x + Math.cos(a) * r * 0.9, Y + sin(a) * h * 0.9); } g.stroke(); } g.restore(); }
-    if (z > 5) for (const [k, [dx, r]] of p.pads.entries()) { const v = (t * 0.22 + p.seed + k * 0.37) % 1, x = p.x + dx, Y = lie(x); g.strokeStyle = `rgba(226,248,248,${0.40 * (1 - v) * v * 4})`; g.lineWidth = 0.09; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x + s * (r + v * 2.6), Y + 0.12); g.quadraticCurveTo(x + s * (r + v * 2.6 + 0.6), Y + 0.34, x + s * (r + v * 2.6 + 1.3), Y + 0.12); g.stroke(); } }      // small rings run from the leaves
+      o[2] = (o[2] || 0) + (dip - (o[2] || 0)) * 0.08; o[3] = (o[3] || 0) + (Math.max(-0.4, Math.min(0.4, turn)) - (o[3] || 0)) * 0.08; g.save(); g.translate(x, Y + o[2]); g.rotate(o[3]); g.translate(-x, -Y); g.fillStyle = tone[0]; g.beginPath(); g.ellipse(x, Y + 0.2, r, h, 0, 0, TAU); g.fill(); g.fillStyle = k % 2 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, Y); g.ellipse(x, Y, r, h, 0, cut, cut + TAU - 0.3); g.closePath(); g.fill(); { g.save(); g.globalAlpha = comes(z, 4, 12); g.strokeStyle = tone[2]; g.lineWidth = 0.05; g.beginPath(); for (let i = 0; i < 9; i++) { const a = cut + 0.3 + i * 0.66; g.moveTo(x, Y); g.lineTo(x + Math.cos(a) * r * 0.9, Y + sin(a) * h * 0.9); } g.stroke(); g.restore(); } g.restore(); }
+    const rings = comes(z, 4, 10); if (rings > 0) for (const [k, [dx, r]] of p.pads.entries()) { const v = (t * 0.22 + p.seed + k * 0.37) % 1, x = p.x + dx, Y = lie(x); g.strokeStyle = `rgba(226,248,248,${rings * 0.40 * (1 - v) * v * 4})`; g.lineWidth = 0.09; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x + s * (r + v * 2.6), Y + 0.12); g.quadraticCurveTo(x + s * (r + v * 2.6 + 0.6), Y + 0.34, x + s * (r + v * 2.6 + 1.3), Y + 0.12); g.stroke(); } }      // small rings run from the leaves
     for (const q of p.flowers) {      // each on a short thick stalk of the nearest leaf
       let near = p.pads[0]; for (const o of p.pads) if (Math.abs(o[0] - q.dx) < Math.abs(near[0] - q.dx)) near = o;
-      const dx = near[0] + Math.max(-near[1] * 0.6, Math.min(near[1] * 0.6, q.dx - near[0])), x = p.x + dx, Y = lie(p.x + near[0]) + bob(near[0]), s = flowerWidth(p.sp) / 2, own = p.sp?.c2 && !isGreen(rgb(p.sp.c2)) ? rgb(p.sp.c2) : q.c, bud = isGreen(own), up = 0.6 + (q.x * 0.37 % 1) * 1.1, tilt = ((q.x * 0.61) % 1 - 0.5) * 0.5;
+      const dx = near[0] + Math.max(-near[1] * 0.6, Math.min(near[1] * 0.6, q.dx - near[0])), x = p.x + dx, Y = lie(p.x + near[0]) + bob(near[0]), s = flowerWidth(p.sp) / 2, own = p.sp?.c2 && !isGreen(rgb(p.sp.c2)) ? rgb(p.sp.c2) : q.c, bud = isGreen(own), up = 0.6 + (seedOn(q.x)) * 1.1, tilt = ((q.x * 0.61) % 1 - 0.5) * 0.5;
       g.strokeStyle = tone[1]; g.lineWidth = 0.42; g.beginPath(); g.moveTo(x, Y); g.quadraticCurveTo(x, Y - up * 0.6, x + tilt, Y - up - 0.2); g.stroke();
       g.save(); g.translate(x + tilt, Y - up - (bud ? 0.5 : s * 0.5)); if (bud) bloom(g, "cup", seen(blend(q.c, [236, 150, 180], 0.25)), 0.95, 0.3, tilt * 0.4); else { g.translate(0, s * 0.5); lotus(g, seen(own), Math.min(4.6, Math.max(s, near[1] * 0.95)), openAt(hour), tilt * 0.25, z); } g.restore();
     }
@@ -321,31 +336,32 @@ export function makePlants() {
 
   // The lower half in shade, the midrib with side veins, and the skin of a broad leaf that starts at x,y.
   function leafNear(g, x, y, mx, my, w, X, Y, side, z) {
+    g.save(); const all = g.globalAlpha = comes(z, 5, 14);
     const path = low => { g.beginPath(); g.moveTo(x, y); if (low) g.quadraticCurveTo(mx, my, X + side * 0.7, Y + 0.4); else g.quadraticCurveTo(mx, my - w, X + side * 0.7, Y + 0.4); g.quadraticCurveTo(mx, my + w, x, y + 0.3); }; path(true); g.fillStyle = "rgba(8,30,16,.20)"; g.fill();
-    g.strokeStyle = "rgba(228,246,190,.34)"; g.lineWidth = 0.08; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, X, Y + 0.4); g.stroke(); if (z < 11) return;
+    g.strokeStyle = "rgba(228,246,190,.34)"; g.lineWidth = 0.08; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, X, Y + 0.4); g.stroke(); g.globalAlpha = all * comes(z, 11, 26);
     g.lineWidth = 0.035; g.beginPath(); for (let k = 1; k < 9; k++) { const u = k / 9.5, a = (1 - u) ** 2, b = 2 * u * (1 - u), c = u * u, px = x * a + mx * b + X * c, py = y * a + my * b + (Y + 0.4) * c, r = w * b * 0.86, f = side * r * 0.9; g.moveTo(px, py); g.quadraticCurveTo(px + f * 0.3, py - r * 0.6, px + f, py - r); g.moveTo(px, py); g.quadraticCurveTo(px + f * 0.3, py + r * 0.6, px + f, py + r); } g.stroke();
-    if (z > 30) { path(false); g.save(); g.globalAlpha = Math.min(0.55, (z - 30) / 60); g.fillStyle = skinOf(g); g.fill(); g.restore(); }
+    if (z > 40) { path(false); g.globalAlpha = 0.5 * comes(z, 40, 110); g.fillStyle = skinOf(g); g.fill(); } g.restore();
   }
   // What a leaf or stem shows from near: fibres along it, then its skin of cells with stomata, dew at dawn.
   function near_(g, P, Q, at, half, l, z, seed) {
-    const fade = Math.min(1, (half * z - 6) / 8), rib = [-0.62, -0.3, 0, 0.3, 0.62], N = 10; g.lineWidth = half * 0.09;
-    for (const o of rib) { g.strokeStyle = o ? `rgba(20,50,14,${0.22 * fade})` : `rgba(228,246,190,${0.40 * fade})`; g.beginPath(); for (let i = 0; i <= N; i++) { const u = i / N, [X, Y] = at(u); g.lineTo(X + o * half * (1 - u) ** 0.55 * 1.15, Y); } g.stroke(); }
-    if (z > 30) { g.save(); g.globalAlpha = Math.min(0.55, (z - 30) / 60); g.fillStyle = skinOf(g); g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); for (const q of Q) g.lineTo(q[0], q[1]); g.fill(); g.restore(); }
+    const fade = comes(half * z, 5, 16), rib = [-0.62, -0.3, 0.3, 0.62], N = 10; g.lineWidth = half * 0.07;
+    for (const o of rib) { g.strokeStyle = `rgba(20,50,14,${0.20 * fade})`; g.beginPath(); for (let i = 0; i <= N; i++) { const u = i / N, [X, Y] = at(u); g.lineTo(X + o * half * (1 - u) ** 0.55 * 1.15, Y); } g.stroke(); }
+    if (z > 40) { g.save(); g.globalAlpha = 0.5 * comes(z, 40, 110); g.fillStyle = skinOf(g); g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); for (const q of Q) g.lineTo(q[0], q[1]); g.fill(); g.restore(); }
     dew(g, at, half, l, z, seed);
   }
   function dew(g, at, half, l, z, seed) {
-    const much = Math.max(0, 1 - Math.abs(hour - 0.27) / 0.07); if (much <= 0 || z < 12) return;
-    for (let k = 0; k < Math.min(9, l * 0.7); k++) { const e = Math.abs(sin(seed * 9.1 + k * 7.7) * 437.5) % 1, u = 0.25 + 0.72 * e, [x, y] = at(u), r = (0.05 + 0.10 * (e * 7 % 1)) * much, X = x + (k % 2 ? 1 : -1) * half * (1 - u) ** 0.55 * 0.5; g.fillStyle = "rgba(214,238,240,.42)"; g.beginPath(); g.ellipse(X, y, r, r * 1.15, 0, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X - r * 0.35, y - r * 0.4, r * 0.24, 0, TAU); g.fill(); g.fillStyle = "rgba(255,240,200,.5)"; g.beginPath(); g.ellipse(X + r * 0.2, y + r * 0.55, r * 0.5, r * 0.22, -0.4, 0, TAU); g.fill(); }
+    const much = Math.max(0, 1 - Math.abs(hour - 0.27) / 0.07); if (much <= 0 || z < 10) return; g.save(); g.globalAlpha = comes(z, 10, 20);
+    for (let k = 0; k < Math.min(9, l * 0.7); k++) { const e = Math.abs(sin(seed * 9.1 + k * 7.7) * 437.5) % 1, u = 0.25 + 0.72 * e, [x, y] = at(u), r = (0.05 + 0.10 * (e * 7 % 1)) * much, X = x + (k % 2 ? 1 : -1) * half * (1 - u) ** 0.55 * 0.5; g.fillStyle = "rgba(214,238,240,.42)"; g.beginPath(); g.ellipse(X, y, r, r * 1.15, 0, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X - r * 0.35, y - r * 0.4, r * 0.24, 0, TAU); g.fill(); g.fillStyle = "rgba(255,240,200,.5)"; g.beginPath(); g.ellipse(X + r * 0.2, y + r * 0.55, r * 0.5, r * 0.22, -0.4, 0, TAU); g.fill(); } g.restore();
   }
 
   // One blade: root, length, how far its tip leans, half width, colours from the root to the tip.
   function blade(g, x, y, l, lean, half, c, sway, z) {
-    const N = Math.max(4, Math.min(11, l * z / 9 | 0)), P = [], Q = [], at = t => [x + lean * t * t + sway(t), y - l * t * (1 - 0.10 * Math.abs(lean) / (l + 1) * t)];
+    const N = l < 3 ? 6 : 10, P = [], Q = [], at = t => [x + lean * t * t + sway(t), y - l * t * (1 - 0.10 * Math.abs(lean) / (l + 1) * t)];
     for (let i = 0; i <= N; i++) { const t = i / N, [a, b] = at(t), a2 = at(Math.min(1, t + 0.03))[0], w = half * (1 - t) ** 0.55 * (0.75 + 0.5 * Math.min(1, t * 4)) + 0.02; P.push(a - w, b - (a2 - a) * 0.6); Q.unshift([a + w, b + (a2 - a) * 0.6]); }
     const f = g.createLinearGradient(0, y, 0, y - l); f.addColorStop(0, c[0]); f.addColorStop(0.5, c[1]); f.addColorStop(1, c[2]); g.fillStyle = f;
     g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); for (const q of Q) g.lineTo(q[0], q[1]); g.fill();
-    if (half * z > 6) near_(g, P, Q, at, half, l, z, x);
-    else if (half * z > 2.4) { g.beginPath(); for (let i = 0; i <= N; i += 1) g.lineTo(...at(i / N)); g.strokeStyle = "rgba(225,245,185,.22)"; g.lineWidth = half * 0.22; g.stroke(); }
+    const far = comes(half * z, 1.6, 4); if (far > 0) { g.beginPath(); for (let i = 0; i <= N; i += 1) g.lineTo(...at(i / N * 0.96)); g.strokeStyle = `rgba(225,245,185,${0.24 * far})`; g.lineWidth = half * 0.20; g.stroke(); }
+    if (half * z > 5) near_(g, P, Q, at, half, l, z, x);
   }
   // A pitcher plant of the bog: trumpets of different age that rise from one root, each with a red lip and a lid.
   function trumpets(g, p, l, day, move, z) {
@@ -354,35 +370,41 @@ export function makePlants() {
       const e = Math.abs(sin((p.seed * 53 + k) * 12.99) * 43758.5) % 1, u = n > 1 ? k / (n - 1) * 2 - 1 : 0, long = l * (0.55 + 0.45 * e) * (1 - Math.abs(u) * 0.25), lean = u * long * 0.42 + move(k, 0.6)(1), R = Math.min(1.05, 0.34 + long * 0.055), x = p.x + u * 0.5, X = x + lean, Y = p.y - long, mx = x + lean * 0.25, my = p.y - long * 0.55, skin = blend([126, 164, 74], [168, 70, 58], 0.15 + e * 0.45);
       const f = g.createLinearGradient(X - R, 0, X + R, 0); f.addColorStop(0, day(dark(skin, 0.38))); f.addColorStop(0.38, day(pale(skin, 0.22))); f.addColorStop(1, day(dark(skin, 0.46))); g.fillStyle = f;
       g.beginPath(); g.moveTo(x - 0.14, p.y); g.quadraticCurveTo(mx - 0.18, my, X - R, Y); g.lineTo(X + R, Y); g.quadraticCurveTo(mx + 0.30, my, x + 0.14, p.y); g.fill();
-      if (z > 6) { g.strokeStyle = day([150, 44, 48]); g.lineWidth = 0.05; for (const o of [-0.55, -0.1, 0.4]) { g.beginPath(); g.moveTo(X + o * R, Y + 0.1); g.quadraticCurveTo(X + o * R * 0.7, Y + long * 0.16, mx + o * 0.2 + (X - mx) * 0.4, Y + long * 0.34); g.stroke(); } }
+      if (z > 5) { g.save(); g.globalAlpha = comes(z, 5, 13); g.strokeStyle = day([150, 44, 48]); g.lineWidth = 0.05; for (const o of [-0.55, -0.1, 0.4]) { g.beginPath(); g.moveTo(X + o * R, Y + 0.1); g.quadraticCurveTo(X + o * R * 0.7, Y + long * 0.16, mx + o * 0.2 + (X - mx) * 0.4, Y + long * 0.34); g.stroke(); } g.restore(); }
       g.fillStyle = day([58, 20, 26]); g.beginPath(); g.ellipse(X, Y, R, R * 0.3, 0, 0, TAU); g.fill(); g.strokeStyle = day([206, 92, 78]); g.lineWidth = 0.15; g.stroke();
       const s = u < 0 ? -1 : 1; g.fillStyle = day(blend(skin, [196, 70, 62], 0.45)); g.beginPath(); g.moveTo(X + s * R * 0.9, Y); g.bezierCurveTo(X + s * R * 1.5, Y - R * 1.7, X - s * R * 0.7, Y - R * 1.9, X - s * R * 0.75, Y - R * 0.85); g.quadraticCurveTo(X, Y - R * 0.75, X + s * R * 0.55, Y - 0.05); g.fill();
     }
   }
   // A clump of grass: many thin blades of different height that bend outwards, in three tones.
   function clump(g, p, l, tone, tone2, t, wind, z) {
-    const n = Math.min(48, 9 + p.girth * 4 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06), thin = 0.55 / z;      // as many blades from far as from near
+    const n = Math.min(60, 12 + p.girth * 5 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06);      // as many blades from far as from near, and as wide: all in cells of the world
     for (let layer = 0; layer < 3; layer++) {
-      const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone; f.addColorStop(0, c[0]); f.addColorStop(0.55, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
+      const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone, soft = Math.min(0.3, 0.55 / l); f.addColorStop(0, css(dark(p.color, 0.62), 0)); f.addColorStop(soft, c[0]); f.addColorStop(0.6, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
       for (let k = layer; k < n; k += 3) {
-        const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = Math.max(thin, (0.13 + l * 0.007) * (0.8 + d * 0.6));
-        const s = (u * 0.30 + (d - 0.5) * 0.42) * long + (sin(t * 1.3 + p.x * 0.12 + k * 0.4) * 0.05 + sin(t * 3.1 + k + p.seed * 50) * 0.012 + wind * 0.07) * long, X = x + s, Y = p.y - long * (1 - Math.abs(s) / long * 0.22), mx = x + s * 0.22, my = p.y - long * 0.58;
+        const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = (0.085 + l * 0.0055) * (0.75 + d * 0.6);
+        const s = (u * 0.30 + (d - 0.5) * 0.42) * long + (sin(t * 1.3 + (p.x + origin.x) * 0.12 + k * 0.4) * 0.05 + sin(t * 3.1 + k + p.seed * 50) * 0.012 + wind * 0.07) * long, X = x + s, Y = p.y - long * (1 - Math.abs(s) / long * 0.22), mx = x + s * 0.22, my = p.y - long * 0.58;
         g.moveTo(x - w, p.y); g.quadraticCurveTo(mx - w, my, X, Y); g.quadraticCurveTo(mx + w, my, x + w, p.y);
       }
       g.fill();
     }
   }
 
+  // The short grass at the edge of living soil: each blade starts broad and ends in a point, in three rows from dark to pale.
+  const ROWS = [["#22400f", "#365c1e", 1.5, 0], ["#35601d", "#5c8f34", 1.25, 1], ["#4b7a28", "#93bd55", 0.95, 2]];
   function lawn(g, z, left, right, t, light, breeze) {
-    const rows = [["#2c4a1c", 1.5, 0], ["#4a7a2c", 1.25, 1], ["#7aa845", 0.95, 2]];
-    for (const [c, long, row] of rows) {
-      let q = null; g.lineWidth = Math.max(0.22, 1.2 / z);
+    const veins = comes(z, 14, 34);
+    for (const [low, tip, long, row] of ROWS) {
+      let ribs = null, base = 0; const done = () => { if (ribs === null) return; g.fill(); if (veins > 0) { g.strokeStyle = `rgba(232,248,190,${0.30 * veins})`; g.lineWidth = 0.028; g.beginPath(); for (let k = 0; k < ribs.length; k += 6) { g.moveTo(ribs[k], ribs[k + 1]); g.quadraticCurveTo(ribs[k + 2], ribs[k + 3], ribs[k + 4], ribs[k + 5]); } g.stroke(); } };
       for (let k = 0; k < turf.length; k++) {
         const [x, y, thick] = turf[k]; if (x < left - 3 || x > right + 3) continue; const wind = breeze + (t ? gust(x, t, breeze) : 0);
-        if (k % 8 === 0 || !q) { if (q) g.stroke(); const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62); g.strokeStyle = g.fillStyle = css(blend([14, 34, 58], c, f)); g.beginPath(); q = true; }
-        for (let b = 0; b < 3; b++) { const r = (Math.sin((x * 3 + b) * 12.9 + row * 78.2) * 43758.5) % 1, e = Math.abs(r), a = x + (b + e) / 3, l = long * (0.45 + e * 0.9) * thick, s = (r * 0.7 + sin(t * 1.4 + x * 0.12 + b) * 0.12 + wind * 0.08) * l; g.moveTo(a, y + 0.1 + e * 0.35); g.quadraticCurveTo(a + s * 0.3, y - l * 0.5, a + s, y - l + 0.2); }
+        if (k % 8 === 0 || !ribs || Math.abs(y - base) > 0.5) { done(); base = y; const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62), c = g.createLinearGradient(0, y + 0.75, 0, y - long * 1.1), root = blend([14, 34, 58], low, f); c.addColorStop(0, css(root, 0)); c.addColorStop(0.32, css(root));      // the foot goes into the soil without an edge
+          c.addColorStop(1, css(blend([14, 34, 58], tip, f))); g.fillStyle = c; g.beginPath(); ribs = []; }
+        for (let b = 0; b < 4; b++) {
+          const r = (Math.sin(((x + origin.x) * 4 + b) * 12.9 + row * 78.2) * 43758.5) % 1, e = Math.abs(r), d = e * 7.3 % 1, a = x + (b + e) / 4, l = long * (0.40 + e * 0.95) * thick, s = ((d - 0.5) * 1.5 + sin(t * 1.4 + (x + origin.x) * 0.12 + b) * 0.12 + wind * 0.08) * l, w = 0.065 + 0.05 * d, foot = y + 0.75, X = a + s, Y = y - l * (1 - Math.abs(s) / (l + 0.5) * 0.3) + 0.2, mx = a + s * 0.25, my = y - l * 0.55;
+          g.moveTo(a - w, foot); g.quadraticCurveTo(mx - w * 1.15, my, X, Y); g.quadraticCurveTo(mx + w * 1.15, my, a + w, foot); if (veins > 0) ribs.push(a, foot, mx, my, a + s * 0.9, Y + (my - Y) * 0.16);
+        }
       }
-      if (q) g.stroke();
+      done();
     }
   }
   // Thousands of blades are dear: they have a layer of their own, painted in every second picture while the
@@ -390,7 +412,7 @@ export function makePlants() {
   const layer = document.createElement("canvas"), own = layer.getContext("2d"); let seenAt = "", turns = 0, shownLayer = null;
   function draw(g, cam, W, H, ratio, t, light, wind, still) {
     const at = [cam.x, cam.y, cam.z, g.canvas.width, g.canvas.height].join(), many = list.length + turf.length / 4 + blossoms.length / 2 + corals.size * 3 + (firs.size + palms.size + willows.size) * 4 > 60;
-    shownLayer = many ? layer : null;
+    shownLayer = many ? layer : null; eye = [cam.x - W / 2 / cam.z, cam.y - H / 2 / cam.z, cam.x + W / 2 / cam.z, cam.y + H / 2 / cam.z];
     if (!many) paintAll(g, cam, W, H, ratio, t, light, wind, still);
     else {
       if (at !== seenAt || turns++ % 2 === 0) { seenAt = at; if (layer.width !== g.canvas.width || layer.height !== g.canvas.height) { layer.width = g.canvas.width; layer.height = g.canvas.height; } else { own.setTransform(1, 0, 0, 1, 0, 0); own.clearRect(0, 0, layer.width, layer.height); } paintAll(own, cam, W, H, ratio, t, light, wind, still); }
@@ -423,7 +445,7 @@ export function makePlants() {
       if (p.x < left - p.tall - p.wide || p.x > right + p.tall + p.wide || p.y - p.tall > bottom + 2 || p.y < top - 2) continue;
       const wind = breeze + (still || p.wet ? 0 : gust(p.x, t, breeze)), shove = p.shove = (p.shove || 0) + (still ? 0 : (brushed(p) - (p.shove || 0)) * 0.09); if (!still) p.limp = (p.limp || 0) + ((p.thirst || 0) - (p.limp || 0)) * 0.02; const limp = p.limp || 0; p.now += (p.tall * (1 - 0.30 * limp) - p.now) * 0.04; const [aside, under] = weighed(p), k9 = still ? 1 : 0.16; p.aside = (p.aside || 0) + (aside - (p.aside || 0)) * k9; p.squash = (p.squash ?? 1) + (Math.min(1, under / Math.max(1, p.now)) - (p.squash ?? 1)) * k9; const l = p.now * p.squash, fold = (Math.sqrt(Math.max(0, p.now * p.now - l * l)) * 0.8 + Math.min(4, p.now * 0.35) * Math.abs(p.aside)) * Math.sign(p.aside || 1), lit = light(p.x, p.y - l * 0.6, p.wet), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), sunny = p.wet ? 0 : Math.max(0, Math.min(1, (f - 0.62) * 2.6)), warm = c => [c[0] * (1 + 0.07 * sunny), c[1] * (1 + 0.03 * sunny), c[2] * (1 - 0.20 * sunny)], day = c => css(blend([14, 34, 58], warm(blend(c, [20, 74, 84], p.wet ? 0.24 : 0)), Math.min(1, 0.45 + f * 0.62)));      // light leans to yellow, shade to blue
       const base = p.color, tone = [day(dark(base, 0.62)), day(dark(base, 0.12)), day(pale(base, 0.24))], seen = c => blend([14, 34, 58], c, Math.min(1, 0.5 + f * 0.62)), tone2 = [day(dark(base, 0.7)), day(dark(base, 0.32)), day(pale(base, 0.06))];
-      const move = (k, amp = 1) => u => { const s = u * u * l * amp; return shove * u * Math.min(l, 9) + fold * u * (0.5 + 0.5 * u) + limp * u * u * u * Math.min(l, 14) * (p.seed < 0.5 ? -0.55 : 0.55) + (p.wet ? sin(t * 0.9 + p.seed * 40 + k * 1.3 + u * 2.6) * s * 0.075 : (sin(t * 1.3 + p.x * 0.12 + k * 0.5 + u) * 0.035 + sin(t * 3.1 + p.seed * 50 + k) * 0.010 + wind * 0.06) * s); };
+      const move = (k, amp = 1) => u => { const s = u * u * l * amp; return shove * u * Math.min(l, 9) + fold * u * (0.5 + 0.5 * u) + limp * u * u * u * Math.min(l, 14) * (p.seed < 0.5 ? -0.55 : 0.55) + (p.wet ? sin(t * 0.9 + p.seed * 40 + k * 1.3 + u * 2.6) * s * 0.075 : (sin(t * 1.3 + (p.x + origin.x) * 0.12 + k * 0.5 + u) * 0.035 + sin(t * 3.1 + p.seed * 50 + k) * 0.010 + wind * 0.06) * s); };
       if (p.pads.length) lily(g, p, l, tone, tone2, t, z, seen);
       else if (p.line) ribbon(g, p, tone, t, z);
       else if (p.stem) stalk(g, p, l, tone, t, z, day);
@@ -431,28 +453,29 @@ export function makePlants() {
       else if (p.wet) { const n = l < 4 ? 2 : Math.min(6, 3 + (p.many / l | 0)); for (let k = n - 1; k >= 0; k--) { const a = (k * 3 % n + p.seed) / n, long = l * (1 - 0.16 * (k * 3 % n) * 5 / n); blade(g, p.x + (k - (n - 1) / 2) * 0.42, p.y, long, p.lean * 0.5 + (k - (n - 1) / 2) * long * 0.10 + (a - 0.5) * 0.5, Math.min(0.62, 0.20 + l * 0.022), k % 2 ? tone2 : tone, move(k), z); } }
       else if (p.sp ? p.sp.shape === "grass" : p.tall < 14 && !p.leaves.length && !p.flowers.length) {
         clump(g, p, l, tone, tone2, t, wind, z);
-        for (const q of p.flowers) { const s = move(q.x)(1) * 0.8, x = p.x + q.dx + s, y = p.y - q.up - (q.lo - q.hi + 1) / 2, high = q.lo - q.hi + 1.6; g.strokeStyle = tone[1]; g.lineWidth = 0.13; g.beginPath(); g.moveTo(p.x + q.dx * 0.3, p.y); g.quadraticCurveTo(p.x + q.dx * 0.5, p.y - l * 0.6, x, y + high * 0.8); g.stroke(); const c = seen(q.c), ear = c[0] > c[2] * 1.5 && c[0] < 190 && !isGreen(c); g.save(); g.translate(x, y); g.rotate(s * 0.08); if (high > 2.4 || ear) spike(g, c, high, 1.5, ear); else bloom(g, flowerKind(p.sp), c, flowerWidth(p.sp) / 2, q.x * 0.37 % 1); g.restore(); }
+        for (const q of p.flowers) { const s = move(q.x)(1) * 0.8, x = p.x + q.dx + s, y = p.y - q.up - (q.lo - q.hi + 1) / 2, high = q.lo - q.hi + 1.6; g.strokeStyle = tone[1]; g.lineWidth = 0.13; g.beginPath(); g.moveTo(p.x + q.dx * 0.3, p.y); g.quadraticCurveTo(p.x + q.dx * 0.5, p.y - l * 0.6, x, y + high * 0.8); g.stroke(); const c = seen(q.c), ear = c[0] > c[2] * 1.5 && c[0] < 190 && !isGreen(c); g.save(); g.translate(x, y); g.rotate(s * 0.08); if (high > 2.4 || ear) spike(g, c, high, 1.5, ear); else bloom(g, flowerKind(p.sp), c, flowerWidth(p.sp) / 2, seedOn(q.x)); g.restore(); }
       }
       else if (!p.sp && p.tall < 5) { const n = l < 3 ? 3 : 4; for (let k = 0; k < n; k++) { const q = (p.seed * (k + 3) * 7.3) % 1, long = l * (k ? 0.55 + q * 0.42 : 1.02); blade(g, p.x + (q - 0.5) * 0.9, p.y, long, (k ? (q - 0.5) * 1.5 * (0.6 + l * 0.14) : p.lean * 0.8 + (q - 0.5)), Math.min(0.30, 0.13 + l * 0.012), k % 2 ? tone2 : tone, move(k), z); } }
       else {
         const s = move(0, 0.7), at = up => { const u = Math.min(1, up / l); return [p.x + p.lean * u * u + s(u), p.y - l * u * 0.99]; };
         blade(g, p.x, p.y, l, p.lean, Math.min(0.42, 0.16 + l * 0.008), tone, s, z);
-        for (const [dx, up, side] of p.leaves) { const root = Math.max(0.5, up - 1.6 - Math.abs(dx) * 0.25), [x, y] = at(root), X = p.x + dx + s(up / l) + sin(t * 1.7 + up + p.seed * 9) * 0.12, Y = p.y - up, mx = (x + X) / 2, my = Math.min(y, Y) - Math.abs(X - x) * 0.32; const w = Math.min(0.9, 0.3 + Math.abs(dx) * 0.09); g.fillStyle = side < 0 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my - w, X + side * 0.7, Y + 0.4); g.quadraticCurveTo(mx, my + w, x, y + 0.3); g.fill(); if (z > 6) leafNear(g, x, y, mx, my, w, X, Y, side, z); }
-        if (!p.leaves.length) for (let k = 0; k < Math.min(5, l / 2.6 | 0); k++) { const up = l * (0.16 + k * 0.15), [x, y] = at(up), side = k % 2 ? 1 : -1, a = 1.1 + l * 0.06, X = x + side * a * 1.3, Y = y - a * 0.7; g.fillStyle = k % 2 ? tone[1] : tone2[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.4, y - a, X, Y); g.quadraticCurveTo(x + side * a * 0.9, y + 0.1, x, y); g.fill(); if (z > 8) leafNear(g, x, y, x + side * a * 0.65, y - a * 0.45, a * 0.5, X - side * 0.7, Y - 0.4, side, z); }
+        for (const [dx, up, side] of p.leaves) { const root = Math.max(0.5, up - 1.6 - Math.abs(dx) * 0.25), [x, y] = at(root), X = p.x + dx + s(up / l) + sin(t * 1.7 + up + p.seed * 9) * 0.12, Y = p.y - up, mx = (x + X) / 2, my = Math.min(y, Y) - Math.abs(X - x) * 0.32; const w = Math.min(0.9, 0.3 + Math.abs(dx) * 0.09); g.fillStyle = side < 0 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my - w, X + side * 0.7, Y + 0.4); g.quadraticCurveTo(mx, my + w, x, y + 0.3); g.fill(); if (z > 5) leafNear(g, x, y, mx, my, w, X, Y, side, z); }
+        if (!p.leaves.length) for (let k = 0; k < Math.min(5, l / 2.6 | 0); k++) { const up = l * (0.16 + k * 0.15), [x, y] = at(up), side = k % 2 ? 1 : -1, a = 1.1 + l * 0.06, X = x + side * a * 1.3, Y = y - a * 0.7; g.fillStyle = k % 2 ? tone[1] : tone2[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.4, y - a, X, Y); g.quadraticCurveTo(x + side * a * 0.9, y + 0.1, x, y); g.fill(); if (z > 5) leafNear(g, x, y, x + side * a * 0.65, y - a * 0.45, a * 0.5, X - side * 0.7, Y - 0.4, side, z); }
         for (const q of p.flowers) {
           const u = Math.min(1, q.up / l), [sx, sy] = at(q.up), x = p.x + q.dx + s(u), y = p.y - q.up - 0.6, high = q.lo - q.hi + 1, broad = q.r - q.l + 1;
           { g.strokeStyle = tone[1]; g.lineWidth = 0.24; g.beginPath(); g.moveTo(...at(Math.max(0, Math.min(l, q.up) - 2.2))); g.quadraticCurveTo(sx, sy, x, y); g.stroke(); }
           const c = seen(q.c); g.save(); g.translate(x, y); const lean = clampLean((q.dx + p.lean * u) * 0.12 + sin(t + p.x) * 0.04);
           if (high > broad * 1.4 && broad < 3 && q.n > 3) { g.translate(0, -high / 2); g.rotate(lean); spike(g, c, high * 1.1, broad, c[0] > c[2] * 1.6 && c[0] < 190); }
-          else { const kind = flowerKind(p.sp), s = flowerWidth(p.sp) / 2 * Math.min(1.1, 0.8 + q.n * 0.03); if (kind === "sun" && !isGreen(q.c) && q.c[1] < 150 && q.c[0] < 190) ripeSun(g, c, s, q.x * 0.37 % 1); else bloom(g, kind, c, isGreen(q.c) ? Math.max(1.5, s) : s, q.x * 0.37 % 1, lean); } g.restore();
+          else { const kind = flowerKind(p.sp), s = flowerWidth(p.sp) / 2 * Math.min(1.1, 0.8 + q.n * 0.03); if (kind === "sun" && !isGreen(q.c) && q.c[1] < 150 && q.c[0] < 190) ripeSun(g, c, s, seedOn(q.x)); else bloom(g, kind, c, isGreen(q.c) ? Math.max(1.5, s) : s, seedOn(q.x), lean); } g.restore();
         }
       }
     }
     const shade = (o, wet) => { const l = light(o.x, o.y - 1, wet); return blend([14, 34, 58], o.c, Math.min(1, 0.5 + (l[0] + l[1] + l[2]) / 3 * 0.62)); };
     for (const b of blossoms) {
       if (b.x < left - 4 || b.x > right + 4 || b.y < top - 4 || b.y > bottom + 4 || !lastPix || lastPix[b.i * 4 + 3] >> 5 !== 5 || b.sp?.shape === "conifer" && firs.size) continue;
-      const c = shade(b, false), sway = sin(t * 1.4 + b.x * 0.2) * 0.06, x = b.x + sway, [X, Y] = b.from, hang = b.form === "ripe", y = b.y - (hang ? 0.8 : 0);
-      g.strokeStyle = css(shade({ x: X, y: Y, c: [92, 122, 52] }, false)); g.lineWidth = 0.2; g.beginPath(); g.moveTo(X, Y + (hang ? 0 : 0.6)); g.quadraticCurveTo((X + x) / 2, hang ? Math.min(y, Y) - 0.3 : Y - y > 4 ? (Y + y) / 2 : Math.max(y, Y) + 0.2, x, y + 0.1); g.stroke();
+      if (b.sp?.shape === "cactus" && b.on !== trunks.mesh.version) { b.on = trunks.mesh.version; const s = trunks.skin(b.x, b.y); if (s) { [b.x, b.y] = s; b.from = s; } }
+      const c = shade(b, false), sway = b.sp?.shape === "cactus" ? 0 : sin(t * 1.4 + (b.x + origin.x) * 0.2) * 0.06, x = b.x + sway, [X, Y] = b.from, hang = b.form === "ripe", y = b.y - (hang ? 0.8 : 0);
+      g.strokeStyle = css(shade({ x: X, y: Y, c: [74, 104, 42] }, false)); g.lineWidth = 0.15; g.beginPath(); g.moveTo(X, Y + (hang ? 0 : 0.6)); g.quadraticCurveTo((X + x) / 2, hang ? Math.min(y, Y) - 0.3 : Y - y > 4 ? (Y + y) / 2 : Math.max(y, Y) + 0.2, x, y + 0.1); g.stroke();
       g.save(); g.translate(x, y); if (b.form === "sun") ripeSun(g, c, flowerWidth(b.sp) / 2, b.seed); else if (hang) harvest(g, b.sp, c, b.n, b.seed); else if (b.form) trap(g, b.form, c, b.seed); else bloom(g, flowerKind(b.sp), c, flowerWidth(b.sp) / 2, b.seed); g.restore();
     }
     for (const o of litter) {      // what was cut loose lies flat
@@ -465,5 +488,5 @@ export function makePlants() {
     }
   }
   const clampLean = v => Math.max(-0.5, Math.min(0.5, v));
-  return api = { passers: [], press: [], layer: () => shownLayer, strip, draw, corals, trunks, firs, palms, willows, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
+  return api = { passers: [], press: [], layer: () => shownLayer, strip, slide, draw, corals, trunks, firs, palms, willows, ambient, get reading() { return reading; }, get list() { return list; }, contacts, step: t => contacts.step(t, surface), get surface() { return surface; }, get size() { return list.length; } };
 }

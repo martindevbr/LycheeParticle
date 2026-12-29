@@ -1,0 +1,106 @@
+# The mode "Sobreviver" (code name wild)
+
+One person in an endless, chaotic world: mine, build, craft, fight, find hidden chests. It replaces Metamorfose
+and Safari. The other modes stay as they are. All rules live in the engine; the page draws and sends keys.
+
+## Sizes
+
+- The **window**: the simulated World, 768 x 448 cells, borders of M_PAREDE as always. It slides over the endless world.
+- **Absolute** cell = window cell + (`realm.ox`, `realm.oy`). x is endless on both sides; y goes down, the ground is
+  about y 0 (hills to -90, seas and basins to +60), sky up to -400, depth to +4000, then unbreakable rock.
+- A **region** is 64 x 64 cells, on absolute multiples of 64. The window always starts on a region border and
+  slides by whole regions, so that the person stays 200 or more cells from the left and right, 130 from top and bottom.
+- A **tile** is 4 x 4 cells, on absolute multiples of 4: the unit of mining and building. A person is 5 wide, 11 high.
+
+## Who owns what
+
+| Part | Files | Owner |
+|---|---|---|
+| sliding, storing and making regions, biomes, caves, structures, chests in the world | `src/play/realm.lych`, `realm_make.lych`, `realm_store.lych`, `src/data/biomes.lych`, light of a window deep in the earth | agent "realm" |
+| the person, items, recipes, mining, building, fixtures, foes, loot, `info.wild`, commands | `src/play/person.lych`, `craft.lych`, `foes.lych`, `loot.lych`, `wild_state.lych`, `src/data/items.lych`, `recipes.lych` | main |
+| picture of the person, foes, fixtures, drops; hud, bag, crafting, map, touch, pad, menu, sounds, saving in the browser | `web/wild.js` and other new `web/wild_*.js`, `web/wild.css`, `web/menu.js` | agent "page" |
+| one good form of plants and ground at every zoom | `web/shaders.js`, `plants.js`, `detail.js`, `crowns.js`, ... | agent "zoom" |
+
+Nobody edits the files of another; ask by a message, or put a wish at the end of this page.
+
+## In the engine (src/core/world.lych)
+
+`World.realm Realm` and `World.wild Wild`; both off in the other modes.
+
+- `realm_new(seed int) World` (realm.lych): makes the window around a good starting place on dry land and sets
+  `realm.start_x/start_y` (absolute). Under 1.5 s in wasm.
+- `realm_step(s, x float, y float)`: called at each tick with the window cell of the person. When needed it slides
+  the window by regions and then sets `realm.slid = [dx, dy]`, the cells that were added to every window coordinate.
+  A slide may cost at most ~12 ms in one tick: regions ahead are made before they are needed, a part in each tick.
+- It moves everything with coordinates (see `_things` in extend.lych) and calls `wild_moved(s, dx, dy)` (wild_move.lych, of main).
+- `realm_save(s) str` / `realm_load(text) World?`: seed, changed regions packed, fixtures. Main adds the person around it (`wild_save`).
+- `realm_biome(s, x int) str` of an absolute column, and `realm_layer(y int) int`: 0 sky, 1 surface, 2 earth, 3 rock, 4 deep, 5 fire.
+- What the makers leave in the world are **fixtures**, by `fixture_add(s, kind, x, y, items)` (below, in realm.lych).
+
+`Fixture`: kind (key of an item: `bau`, `bau_ouro`, `tocha`, `bancada`, `fornalha`, `bigorna`, `porta`, `cama`, `placa`,
+`altar`), x and y absolute cell of its lower left corner, w and h in cells, items (pairs item number, count), secret
+(true: behind a wall that looks whole), open, id. They stand still; the rules look at them, the page draws them.
+Chests of the world get `loot int`: 0 none, 1 simple, 2 good, 3 secret, 4 deep; loot.lych fills them when first opened.
+
+## Commands
+
+```
+wild new SEED                 a new world and a person
+wild stop                     the mode ends, an empty small world is left
+wild load TEXT                a saved world; wild save answers with a "save" message (as save does)
+wild keys N X Y               at each picture: 1 left 2 right 4 up 8 down 16 jump 32 use (left button) 64 other (right button); aim in window cells
+wild slot N                   what is in the hand, 0 to 9
+wild move FROM TO N           N of a stack, or all with 0. 0-39 bag (0-9 the bar), 40-42 head body legs, 43-44 charms, 100-129 the open chest
+wild sort                     the bag in order
+wild make R N                 recipe number R, N times
+wild open ID | wild open 0    a chest, or closes it
+wild drop SLOT N
+wild again                    after death, at the bed or the start
+```
+
+## info.wild (null in the other modes)
+
+```
+{ ox, oy, seed, slid: [dx, dy] since the last picture,
+  me: { x, y (middle of the feet, window cells), vx, vy, dir, ground, pose: 0 stands 1 runs 2 jumps 3 falls 4 swims 5 climbs, swing 0..1 (use of the hand),
+        hp, most, food, air (0..100), cold (-1 freezes .. 1 burns), hurt (ticks), dead, armour, wear: [item of head, body, legs or -1] },
+  hand: 0..9, bag: [[item, count, wear 0..1] or null, ... 45],
+  aim: { x, y (window cell of the tile corner), ok, does: "mine" "build" "hit" "open" "", part 0..1 } or null,
+  chest: null or { id, kind, items: [as bag, 30] },
+  can: [numbers of recipes that can be made here and now], near: [keys of the stations in reach],
+  fixtures: [[id, kind item number, x, y (window), w, h, open, light], ...] only those in the window,
+  drops: [[id, x, y, item, count], ...], foes: [[id, kind number, x, y, vx, vy, dir, hp 0..1, state], ...], shots: [[kind, x, y, angle], ...],
+  hits: [[x, y, amount, 0 on a foe 1 on me 2 healing], ...] since the last picture, sounds: [[key, x, y], ...] the same,
+  day (number), biome key, layer, depth in tiles, goal: null or { text, part 0..1 } }
+```
+
+`catalog.wild`: `items: [{ key, name, kind, tint, about, stack, power, tool, place }]`, `recipes: [{ out, n, at, needs: [[item, n]] }]`,
+`foes: [{ key, name, w, h, tint, way }]`, `biomes: [{ key, name }]`.
+kind: block wall-less stuff `block`, `tool`, `weapon`, `armour`, `food`, `fixture`, `stuff`, `charm`, `bomb`.
+
+More fields: me.buffs [[number 1-4, part left]], me.charge, me.hook null or [x, y], me.burning; aim.w and aim.h when it does "open";
+a fixture row has the text of a sign as 9th field, the row of the serpent its parts [[x, y], ...] as 10th.
+slid adds up all slides since the last picture; owners are sent again in the frame that slid. The catalog comes once, at the start.
+In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w, h, light, ...), words in `word`, and an item of kind
+`any` lists in `any` the items that count as it. A block has `mat`, the number of its material.
+
+## Rules everybody can count on
+
+- The world is alive and wild: sand falls, water and lava flow, trees fall when cut, fire burns, storms, meteors, quakes and
+  small eruptions happen, more often with each day. The physics of the engine does this; nothing is faked.
+- What a person builds stays where it is put (`held`), but burns, breaks and melts as its material does.
+- Light: natural terrain in the depth is black without light. A torch is a fixture that gives light (the rules set s.er/eg/eb).
+- Speed is 1x in this mode. Target: a tick below 4 ms and a picture below 6 ms of the main thread on this PC, 60 pictures a second.
+- Texts for players Portuguese, short; code and comments simple English, no em dashes. No marks of AI in commits.
+
+## The slide in the picture
+
+- `web/slide.js` holds `origin`, the absolute cell of the window's first one. `renderer.setOrigin(ox, oy)` sets it. Every seed and every
+  phase that comes from a place uses `seedAt(cell, w)`, `seedOn(x)` or `x + origin.x`; the shaders use `P` (`p + uFrom`). A hash, a noise or
+  a tile read by a window coordinate is a fault: it jumps when the window slides.
+- `renderer.slide` and `plants.slide` move what is kept in window cells. A module that keeps cells needs a `slide(dx, dy)` of its own.
+- `renderer.setGround(land)` gives the natural line of the ground; without it the line is guessed from the first pictures.
+- The sky (sun, moon, far land) goes with the camera, from absolute row 0 up.
+- The origin begins anew every 16384 cells, so patterns change once there.
+
+## Wishes

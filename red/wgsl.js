@@ -17,7 +17,12 @@ const short = v => { const s = String(Math.fround(v)); return /[.e]/.test(s) ? s
 
 function read(source) {
   const out = [], rule = /\s+|\/\/[^\n]*|\/\*[^]*?\*\/|#[^\n]*|(\d+\.\d*(?:e[+-]?\d+)?|\.\d+|\d+e[+-]?\d+|\d+u?)|([A-Za-z_]\w*)|(<<=|>>=|&&|\|\||<<|>>|[-+*\/%&|^=!<>]=|\+\+|--|.)/y;
-  while (rule.lastIndex < source.length) { const m = rule.exec(source); if (m[1]) out.push({ n: m[1] }); else if (m[2]) out.push({ w: m[2] }); else if (m[3]) out.push({ o: m[3] }); }
+  const names = new Map();      // #define NAME text
+  while (rule.lastIndex < source.length) {
+    const m = rule.exec(source), d = /^#define\s+(\w+)(\(?)\s*(.*)$/.exec(m[0].replace(/\s*\/\/.*$/, "")); if (d) { if (d[2]) throw Error("wgsl.js: no #define with values: " + m[0]); names.set(d[1], read(d[3])); continue; }
+    if (m[2] && names.has(m[2])) { out.push(...names.get(m[2])); continue; }
+    if (m[1]) out.push({ n: m[1] }); else if (m[2]) out.push({ w: m[2] }); else if (m[3]) out.push({ o: m[3] });
+  }
   return out;
 }
 
@@ -105,6 +110,7 @@ export function wgsl({ fragment, vertex, frame = "pos", first = "" }) {
       if (f === "atan") return E(a.length > 1 ? `atan2(${all})` : `atan(${all})`, t, calls);
       if (f === "smoothstep" && a[0].num !== undefined && a[1].num !== undefined) { const k = 1 / (a[1].num - a[0].num), T = TYPE[t], w = v => n === 1 ? short(v) : `${T}(${short(v)})`; return E(`x_sm${n}(saturate(fma(${spread(a[2], n)}, ${w(k)}, ${w(-a[0].num * k)})))`, t, calls); }
       if (f === "clamp" && a[1].num === 0 && a[2].num === 1) return E(`saturate(${a[0].s})`, a[0].t, calls);
+      if (f === "floatBitsToUint") return E(`bitcast<${TYPE[vec("uint", n)]}>(${a[0].s})`, vec("uint", n), calls);
       if (f === "mix") return E(`x_mix${n}(${all})`, t, calls);
       if (f === "smoothstep") return E(`x_ss${n}(${all})`, t, calls);
       if (f === "mod") return E(`x_mod${n}(${all})`, t, calls);

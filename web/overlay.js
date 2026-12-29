@@ -117,6 +117,7 @@ export function makeOverlay(canvas, plants, under_, low) {
     const ties = lines.filter(t => t[4] !== 1 && (seen(t[0], t[1], 20) || seen(t[2], t[3], 20)));
     const scaled = (x, y, sx, sy, turn) => place(x, y, sx * z, sy * z, turn);
     paintBodies(g, things.filter(b => seen(b[1], b[2], b[3] * 3)), ties, scaled);
+    const kit = guest && { X, Y, z, ratio, W, H, f: part, t: seconds, light, cell, seen, at: (x, y) => place(x, y, z, z) }; guest?.back(g, kit);
 
     const webs = (now.info.webs || []).filter(w => seen((w[0] + w[2]) / 2, (w[1] + w[3]) / 2, 32)), nests = (now.info.nests || []).filter(n => seen(n[0], n[1], 6)), glow = (x, y) => light(x, y, false);
     if (nests.length) { place(0, 0, z, z); const earth = n => { if (n[2] < 4) return n; let y = n[1] - 2 | 0; while (y < n[1] + 7 && !(cell(n[0], y) === 1 && cell(n[0], y + 1) === 1 && cell(n[0] - 1, y + 1) === 1 && cell(n[0] + 1, y + 1) === 1)) y++; return [n[0], y - 0.2, ...n.slice(2)]; }; drawNests(g, nests.map(earth), glow, z, calm.matches ? 0 : seconds); }
@@ -173,6 +174,7 @@ export function makeOverlay(canvas, plants, under_, low) {
       if (a.load && s.shape === "ant" && px > 8) { const c = catalog.materials[a.load]?.color; if (c) { place(x + a.size * 0.52 * a.dir, y + a.sink - a.size * 0.04, px, px); g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 0.13, 0.1, 0.4, 0, 7); g.fill(); g.fillStyle = `rgba(14,34,58,${shade})`; g.fill(); } }
     }
 
+    guest?.front(g, kit);
     turn++; busy = busy < 9 ? count : crowd(cam, W, H);
     blooms(z, X, Y, ratio); microbes(z, ms, seen, X, Y, ratio, W, H, null);
     rays(z, f, X, Y, ratio);
@@ -188,6 +190,7 @@ export function makeOverlay(canvas, plants, under_, low) {
     const W = canvas.width / ratio, H = canvas.height / ratio, z = cam.z, X = x => (x - cam.x) * z + W / 2, Y = y => (y - cam.y) * z + H / 2;
     if (tool?.lens) microbes(z, 0, () => false, X, Y, ratio, W, H, tool);
     g.setTransform(ratio, 0, 0, ratio, 0, 0); floating(time, X, Y); marks(tool, X, Y, z);
+    guest?.above(g, { X, Y, z, ratio, W, H, f: clamp((time - at) / gap, 0, 1), t: clock, light, cell, at: (x, y) => g.setTransform(ratio * z, 0, 0, ratio * z, ratio * X(x), ratio * Y(y)) });
   }
 
   // Some blades of the grass it walks through pass before its legs: the same blades that stand there, taken from the
@@ -337,7 +340,13 @@ export function makeOverlay(canvas, plants, under_, low) {
       const edge = g.createRadialGradient(x0, y0, R * 0.8, x0, y0, R); edge.addColorStop(0, "rgba(234,246,244,0)"); edge.addColorStop(1, "rgba(234,246,244,.28)"); g.fillStyle = edge; g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.fill(); g.strokeStyle = "rgba(234,246,244,.9)"; g.lineWidth = 2; g.stroke();
     }
   }
-  let glass = null;
+  let glass = null, guest = null;      // guest: what else is drawn among the animals (wild_scene.js): back, front and above
+  // The window of the endless world has slid by (dx, dy) cells: all that is kept here moves with it.
+  function slide(dx, dy) {
+    for (const a of animals.values()) { for (const k of ["x", "x0", "xs"]) if (a[k] != null) a[k] += dx; for (const k of ["y", "y0", "ys"]) if (a[k] != null) a[k] += dy; for (const l of a.links || []) { l.y += dy; l.o += dy; } if (a.seat) { a.seat.x += dx; if (a.seat.at) a.seat.at = null; } }
+    for (const l of labels) { l.x += dx; l.y += dy; } for (const b of bolts) b.line = b.line.map(([x, y]) => [x + dx, y + dy]); for (let k = 0; k < own.length; k += 4) { own[k] += dx; own[k + 1] += dy; } for (let k = 0; k < aims.length; k += 2) { aims[k] += dx; aims[k + 1] += dy; }
+    if (!now) return; const i = now.info, both = p => [p[0] + dx, p[1] + dy]; now = { ...now, info: { ...i, bodies: i.bodies?.map(b => [b[0], b[1] + dx, b[2] + dy, ...b.slice(3)]), ties: i.ties?.map(t => [t[0] + dx, t[1] + dy, t[2] + dx, t[3] + dy, ...t.slice(4)]), hook: i.hook && [...both(i.hook), ...i.hook.slice(2)] } };
+  }
   // A crowd of microbes colours its water, long before one of them can be seen: green soup, red tide, and at night
   // the blue light of noctiluca. One soft spot for each chunk of 4 x 4 cells.
   let tint = null, tintOf = null, glows = null;
@@ -406,5 +415,5 @@ export function makeOverlay(canvas, plants, under_, low) {
     if (tool.x != null) ring(X(tool.x), Y(tool.y), Math.max(4, tool.r * z), "rgba(234,246,244,.75)");
   }
 
-  return { setCatalog, push, draw, drawAbove, paintBodies, who: id => animals.get(id), get shown() { return now; }, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
+  return { setCatalog, push, draw, drawAbove, paintBodies, who: id => animals.get(id), set guest(v) { guest = v; }, slide, part: time => clamp((time - at) / gap, 0, 1), light, cell, get shown() { return now; }, get microbes() { return own; }, get flash() { return flash; }, find(x, y) { let best = null, d = 1; for (const [id, a] of animals) { const e = Math.hypot(a.x - x, a.y - y) / (a.size * 0.55 + 1); if (e < d) { d = e; best = { id, ...a }; } } return best; }, clear() { animals.clear(); labels = []; bolts = []; } };
 }

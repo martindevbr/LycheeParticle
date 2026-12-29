@@ -2,13 +2,15 @@
 // engine, walks from the foot upwards in short steps, and joins the middle of each step to a tree of lines
 // that get thinner; hide() takes the cells away; mesh() gives the strips of triangles that bark.js draws.
 // Conifers also say where their axis is, so that the shader can hang their boughs from it.
+import { moved, seedAt, origin } from "./slide.js";
 import { needles } from "./crowns.js";
 import { each, owned, ownerOf, speciesOf } from "./species.js";
 
-const WOODY = new Set(["tree", "conifer", "palm", "willow", "umbrella", "bush"]), WOOD = 32, STEP = 3;      // class 1, extra 0
+const WOODY = new Set(["tree", "conifer", "palm", "willow", "umbrella", "bush"]), BALL = /^(palma|coroa_frade)$/, WOOD = 32, STEP = 3;      // class 1, extra 0
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-// 0 deep furrows, 1 pale with dark marks, 2 rings of a palm, 3 plates of a pine, 4 smooth
-const barkOf = p => p.shape === "palm" ? 2 : p.shape === "conifer" || /araucaria/.test(plain(p.name)) ? 3 : /betula|alamo|embauba/.test(plain(p.name)) ? 1 : /faia|eucalipto|sumauma|guapuruvu|goiaba|jabutic|figueira|baoba|barriguda|mamoeiro|flamboyant|pata-de/.test(plain(p.name)) ? 4 : 0;
+const column = p => p && p.shape === "cactus" && !BALL.test(p.key);      // the columns of a cactus are tubes too, made of cells of leaf
+// 0 deep furrows, 1 pale with dark marks, 2 rings of a palm, 3 plates of a pine, 4 smooth, 5 cactus
+const barkOf = p => p.shape === "cactus" ? 5 : p.shape === "palm" ? 2 : p.shape === "conifer" || /araucaria/.test(plain(p.name)) ? 3 : /betula|alamo|embauba/.test(plain(p.name)) ? 1 : /faia|eucalipto|sumauma|guapuruvu|goiaba|jabutic|figueira|baoba|barriguda|mamoeiro|flamboyant|pata-de/.test(plain(p.name)) ? 4 : 0;
 export const FLOATS = 7;      // of a corner: x, y, across, along, radius, angle, place in the palette
 
 const lists = new Map();      // the species whose wood may have a colour, looked up once for each colour
@@ -16,16 +18,17 @@ function woods(pix, i, v) { let l = lists.get(v); if (l === undefined) { l = [];
 
 const BESIDE = [-1, 1, -2, 2, -4, 4, -7, 7];
 export function makeTrunks() {
-  let boughs = [], fill = [], cells = [], was = [], mark = 0, axes = [], front = [], rear = [], data = new Float32Array(0), used = 0, palette = [], version = 0;
+  let boughs = [], fill = [], cells = [], was = [], mark = 0, axes = [], columns = [], thorns = [], front = [], rear = [], data = new Float32Array(0), used = 0, palette = [], version = 0;
 
   // With the owners from the engine each plant is one group and nothing has to be guessed.
   function readOwned(f) {
     const { pix, w, h } = f, n = w * h, n0 = n, of = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n), pegs = []; let print = 7;
-    for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] === WOOD) { const o = ownerOf(i); if (!o || buried(pix, i, o)) continue; let g = of.get(o); if (!g) { const p = speciesOf(i); of.set(o, g = p && WOODY.has(p.shape) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p) { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
-    for (let i = 0, k = 3; i < n; i += 3, k += 12) if (pix[k] >> 5 === 5 && pix[k] !== 191) { const g = of.get(ownerOf(i)); if (g && g.p) (g.calls ||= []).push(i); }
+    for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] === WOOD) { const o = ownerOf(i); if (!o || buried(pix, i, o)) continue; let g = of.get(o); if (!g) { const p = speciesOf(i); of.set(o, g = p && (WOODY.has(p.shape) || column(p)) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p) { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
+    for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] >> 5 === 5 && pix[a] !== 191) { const o = ownerOf(i); if (!o) continue; let g = of.get(o); if (g === undefined) { const p = speciesOf(i); of.set(o, g = column(p) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p && g.p.shape === "cactus") { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
+    for (let i = ((-origin.y * w - origin.x) % 3 + 3) % 3, k = i * 4 + 3; i < n; i += 3, k += 12) if (pix[k] >> 5 === 5 && pix[k] !== 191) { const g = of.get(ownerOf(i)); if (g && g.p && g.p.shape !== "cactus") (g.calls ||= []).push(i); }
     // short brown stems of a tree that stand on the ground: the roots of a mangrove that breathe
-    for (let i = n - w - 1, a = i * 4 + 3; i > 5 * w; i--, a -= 4) if (pix[a] >> 5 === 5 && pix[a - 3] > pix[a - 2] && pix[a + 4 * w] >> 5 === 1 && ownerOf(i)) { const p = speciesOf(i); if (!p || p.shape !== "tree") continue; const o = ownerOf(i), q = [i]; while (q.length < 6 && pix[a - 4 * w * q.length] >> 5 === 5 && ownerOf(i - w * q.length) === o) q.push(i - w * q.length); if (q.length < 5) { pegs.push([q, p]); print = Math.imul(print, 31) + i | 0; } }
-    if (print === mark && w === read.w) return; mark = print; read.w = w; cells = []; was = []; axes = []; used = 0; front = []; rear = []; palette = []; version++; const drawn = new Set(), near = [1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1];
+    for (let i = n - w - 1, a = i * 4 + 3; i > 5 * w; i--, a -= 4) if (pix[a] >> 5 === 5 && pix[a - 3] > pix[a - 2] && pix[a + 4 * w] >> 5 === 1 && pix[a + 4 * w] !== WOOD && ownerOf(i)) { const p = speciesOf(i); if (!p || p.shape !== "tree") continue; const o = ownerOf(i), q = [i]; while (q.length < 6 && pix[a - 4 * w * q.length] >> 5 === 5 && ownerOf(i - w * q.length) === o) q.push(i - w * q.length); if (q.length < 5) { pegs.push([q, p]); print = Math.imul(print, 31) + i | 0; } }
+    if (print === mark && w === read.w) return; mark = print; read.w = w; cells = []; was = []; axes = []; used = 0; front = []; rear = []; thorns = []; columns = []; palette = []; version++; const drawn = new Set(), near = [1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1];
     for (const g of [...of.values()].filter(g => g.p && g.cells.length).sort((a, b) => b.low - a.low)) {
       const left = new Set(g.cells), parts = []; for (const s of g.cells) { if (!left.delete(s)) continue; const q = [s]; for (let k = 0; k < q.length; k++) for (const d of near) if (left.delete(q[k] + d)) q.push(q[k] + d); parts.push(q); }
       twigs.from = front.length;
@@ -104,13 +107,15 @@ export function makeTrunks() {
     lines.reverse();      // each trunk before its limbs, which start inside it
     for (const { line, root, trunk } of lines) {
       if (!root && !trunk && line.every(o => o.y > under)) continue;      // the rest of an arch that another plant cuts off
-      if (!root && !trunk && line.length < 6) { const a = line[0], b = line[line.length - 1]; if (Math.hypot(b.x - a.x, b.y - a.y) < 4.5 + (a.r || a.n / STEP / 2)) continue; }      // a lump on the side of a thick bough, not a branch
+      if (!root && !trunk && line.length < 6 && (p.shape !== "cactus" || line.length < 3)) { const a = line[0], b = line[line.length - 1]; if (Math.hypot(b.x - a.x, b.y - a.y) < 4.5 + (a.r || a.n / STEP / 2)) continue; }      // a lump on the side of a thick bough, not a branch
       const fork = !root && !trunk && line[0].up?.r ? line[0] : null; if (fork) line.unshift({ x: fork.up.x, y: fork.up.y, n: Math.min(fork.n, line[1].n), r: fork.r });      // a limb leaves along the trunk and bends out of it
       let r = line.map(o => Math.max(0.42, o.n / STEP / 2)); r = r.map((v, k) => [r[Math.max(0, k - 1)], v, r[Math.min(r.length - 1, k + 1)]].sort((a, b) => a - b)[1]);
       if (!root) r[0] = Math.min(line[0].r || 9, r[1] * 1.15); if (fork) { const own = Math.max(0.42, line[2].n / STEP / 2); r[1] = Math.min(fork.r, own * 1.12); r[0] = r[1] * 0.8; } if (root && r.length > 3) r[0] = Math.max(r[1], Math.min(r[0], r[1] * 1.3));
       for (let k = fork ? 2 : 1; k < r.length; k++) r[k] = Math.min(r[k], r[k - 1]); for (let t = 0; t < 3; t++) r = r.map((v, k) => k && k < r.length - 1 ? (r[k - 1] + 2 * v + r[k + 1]) / 4 : v);
       let P = line.map(o => [o.x, o.y]); for (let t = 0; t < 4; t++) P = P.map((q, k) => k && k < P.length - 1 ? [(P[k - 1][0] + 2 * q[0] + P[k + 1][0]) / 4, (P[k - 1][1] + 2 * q[1] + P[k + 1][1]) / 4] : q);
-      line.forEach((o, k) => { if (!o.r) { o.r = r[k]; o.x = P[k][0]; o.y = P[k][1]; } }); const ends = !root || line.length > 2; if (ends) r[r.length - 1] *= 0.55;
+      if (p.shape === "cactus") { const all = line.slice(from_(line)).map(o => o.n / STEP / 2).sort((a, b) => a - b), R = Math.max(0.9, all[all.length * 0.3 | 0] || 1); r = r.map((v, k) => R * (1 - 0.10 * (k / r.length) ** 3)); if (fork) r[0] = Math.min(fork.r, R) * 0.8; }      // one thickness from end to end; rows where an arm leaves are wider and do not count
+      if (p.shape !== "cactus" && p.shape !== "palm" && (!root && !trunk || group.length < 90 && !stands(P[0], r[0], pix, w, h))) r = r.map((v, k) => v * (1 - 0.72 * (k / (r.length - 1)) ** 1.6));      // a limb runs out to a twig, it is not a peg
+      line.forEach((o, k) => { if (!o.r) { o.r = r[k]; o.x = P[k][0]; o.y = P[k][1]; } }); const ends = !root || line.length > 2; if (ends && p.shape !== "cactus") r[r.length - 1] *= 0.55;
       // The foot ends on the ground at its left and at its right separately, as a slope wants it.
       let feet = null, land = null; if (root) {
         const R = r[0] + 0.2, start = P[0][1]; land = x => { x = Math.max(0, Math.min(w - 1, x | 0)); for (let y = Math.max(0, start - 9 | 0); y < Math.min(h, start + 14); y++) { const a = pix[(y * w + x) * 4 + 3]; if (a >> 5 === 1 && a !== WOOD) return y + 0.7; } return low + 1.4; };
@@ -119,7 +124,7 @@ export function makeTrunks() {
         while (P.length > 2 && P[1][1] > top) { P.splice(1, 1); r.splice(1, 1); } if (P[1][1] > top) P[1][1] = top - 0.4;
       }
       if (root || trunk) { if (p.shape === "conifer") axes.push({ p, owner: owned() ? ownerOf(group[0]) : 0, x: P.map(q => q[0]), y: P.map(q => q[1]), top: P[P.length - 1][1], foot: P[0][1] }); }
-      const stout = root && r[0] > 2.3 && P.length > 2 && p.shape !== "palm"; if (root && !stout && r[0] > 0.8 && stands(P[0], r[0], pix, w, h)) {
+      const stout = root && r[0] > 2.3 && P.length > 2 && p.shape !== "palm" && p.shape !== "cactus"; if (root && !stout && p.shape !== "cactus" && r[0] > 0.8 && stands(P[0], r[0], pix, w, h)) {
         const under = x => { x |= 0; for (let y = P[0][1] - 5 | 0; y < P[0][1] + 8; y++) { if (x < 0 || x >= w || y < 0 || y >= h) return null; const a = pix[(y * w + x) * 4 + 3]; if (a >> 5 === 1 && a !== WOOD) return y; } return null; }, R = Math.min(r[0], 2.6);
         for (const side of [-1, 1]) for (const o of [0.55, 1]) {      // roots run out from the foot, each down to the ground on its side
           const y = feet[side < 0 ? 0 : 1] - 1.8, x = P[0][0] + side * (r[0] - R), X = x + side * R * (1.3 + o * 1.3), to = under(X), end = to === null ? y + 0.9 : to + 0.6, drop = end - y - 0.9; strip([[x + side * R * 0.35 * o, y - R * 2.1 * o], [x + side * R * 0.9 * o, y - R * 0.7 * o + drop * 0.25], [x + side * R * (1.0 + o * 0.6), y + 0.1 + drop * 0.65], [X, end]], [0.14, R * 0.36, R * 0.28, 0.12], slot, 0);
@@ -127,8 +132,8 @@ export function makeTrunks() {
       }
       const n = P.length - 1, R = r[n]; if (ends && R > 0.7 && n > 0) { const l = Math.hypot(P[n][0] - P[n - 1][0], P[n][1] - P[n - 1][1]) || 1, u = (P[n][0] - P[n - 1][0]) / l, v = (P[n][1] - P[n - 1][1]) / l; for (const [far, wide] of [[0.5, 0.85], [0.85, 0.55], [1, 0.15]]) { P.push([P[n][0] + u * R * far, P[n][1] + v * R * far]); r.push(R * wide); } }      // a thick end is round
       const inner = fork ? fork.r > r[1] * 1.15 : trunk && line[0].deep >= r[0]; if (!root && !inner) { P.unshift([P[0][0] * 1.2 - P[1][0] * 0.2, P[0][1] * 1.2 - P[1][1] * 0.2]); r.unshift(r[0] * 0.3); }      // no thicker wood covers this end: it is round
-      (inner ? behind : strip)(P, r, slot, root ? 0.28 * Math.min(1, 2.2 / r[0]) : 0, feet);
-      if (stout && stands([P[0][0], (feet[0] + feet[1]) / 2 - 1.1], r[0], pix, w, h)) buttress(P[0][0], r[0], land, slot, group[0]);
+      (inner ? behind : strip)(P, r, slot, root && p.shape !== "cactus" ? 0.28 * Math.min(1, 2.2 / r[0]) : 0, feet); if (p.shape === "cactus") { thorns.push([P, r, slot, 0, feet, true]); columns.push([P, r]); }      // its spines, behind all bodies
+      if (stout && stands([P[0][0], (feet[0] + feet[1]) / 2 - 1.1], r[0], pix, w, h)) buttress(P[0][0], r[0], land, slot, 1 + seedAt(group[0], w) * 977);
     }
   }
 
@@ -158,21 +163,22 @@ export function makeTrunks() {
     }
     const done = new Set(); for (let k = nodes.length - 1; k >= old; k--) { let o = nodes[k]; if (done.has(o)) continue; const line = [], r = []; while (o) { line.unshift([o.x, o.y]); r.unshift(o.r); if (done.has(o) || !o.up) break; done.add(o); o = o.up; } if (line.length > 2) { r[r.length - 1] = 0.09; front.unshift([line, r, slot, 0]); } }
   }
-  const strip = (...line) => front.push(line), behind = (...line) => rear.unshift(line), weave = () => { for (const l of rear) ribbon(...l); for (const l of front) ribbon(...l); front = []; rear = []; };
-  function ribbon(P, r, slot, flare, feet) {
+  const from_ = line => Math.min(2, line.length - 1);
+  const strip = (...line) => front.push(line), behind = (...line) => rear.unshift(line), weave = () => { for (const l of thorns) ribbon(...l); thorns = []; for (const l of rear) ribbon(...l); for (const l of front) ribbon(...l); front = []; rear = []; };
+  function ribbon(P, r, slot, flare, feet, spines) {
     const pts = []; let along = 0;
     for (let k = 0; k < P.length - 1; k++) { const a = P[Math.max(0, k - 1)], b = P[k], c = P[k + 1], d = P[Math.min(P.length - 1, k + 2)]; for (let q = 0; q < 3 || k === P.length - 2 && q === 3; q++) { const t = q / 3, m = i => 0.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t * t * t), o = [m(0), m(1), r[k] + (r[k + 1] - r[k]) * t], l = pts[pts.length - 1]; if (l) along += Math.hypot(o[0] - l[0], o[1] - l[1]); o[2] *= 1 + flare * Math.exp(-along / (r[0] * 1.2)); o.push(along); pts.push(o); } }
     const need = (used + pts.length * 6) * FLOATS; if (data.length < need) { const more = new Float32Array(need * 2); more.set(data); data = more; }
     let old = null; pts.forEach((q, k) => {
-      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, R = q[2], wide = R + 0.2, u = wide / R, angle = Math.atan2(ny, nx);
-      const L = [q[0] - nx * wide, q[1] - ny * wide, -u, q[3], R, angle, slot], Q = [q[0] + nx * wide, q[1] + ny * wide, u, q[3], R, angle, slot];
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, R = q[2], wide = R + (spines ? 0.55 : 0.2), u = wide / R, tag = slot + (spines ? 0.5 : 0), angle = Math.atan2(ny, nx);
+      const L = [q[0] - nx * wide, q[1] - ny * wide, -u, q[3], R, angle, tag], Q = [q[0] + nx * wide, q[1] + ny * wide, u, q[3], R, angle, tag];
       if (feet && !k) { L[1] = feet[0]; Q[1] = feet[1]; }
       if (old) for (const c of [old[0], old[1], L, old[1], Q, L]) { data.set(c, used * FLOATS); used++; } old = [L, Q];
     });
   }
 
   // Fresh wood is looked for now and then, and at once when many of its cells have moved (a tree that falls).
-  function step(f, due) { let lost = 0; if (!due && cells.length) { const raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4); for (let k = 0; k < cells.length; k += 5) if (raw[cells[k]] !== was[k]) lost += 5; due = lost > cells.length * 0.02 + 6; } if (due) { read(f); weave(); if (owned()) { boughs = []; fill = []; } else hang(f); } return due; }
+  function step(f, due) { let lost = 0; if (!due && cells.length) { const raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4); for (let k = 0; k < cells.length; k += 5) if (was[k] >>> 29 === 5 ? raw[cells[k]] >>> 29 !== 5 : raw[cells[k]] !== was[k]) lost += 5; due = lost > cells.length * 0.02 + 6; } if (due) { read(f); weave(); if (owned()) { boughs = []; fill = []; } else hang(f); } return due; }
   // The boughs of conifers, row by row: how far they reach from the trunk, and the gaps in them to be closed.
   function hang(f) {
     const { pix, w, h } = f, raw = new Uint32Array(pix.buffer, pix.byteOffset, w * h), leaf = i => raw[i] >>> 29 === 5 && raw[i] >>> 24 !== 191 && needles(pix, i, raw[i]); boughs = []; fill = [];
@@ -186,8 +192,19 @@ export function makeTrunks() {
   }
   // Wood with soil on two of its sides leaves soil behind, never the water or the air beyond it.
   function earth(raw, i) { let n = 0, to = 0; for (const d of [-1, 1, read.w]) for (let k = 1; k < 5; k++) { const v = raw[i + d * k] >>> 24; if (v === WOOD) continue; if (v >> 5 === 1) { n++; to = raw[i + d * k]; } break; } return n > 1 ? to : 0; }
-  function hide(all, raw) { for (let k = 0; k < cells.length; k++) { const i = cells[k]; if (raw[i] !== was[k]) continue; let to = earth(raw, i); if (to) { all[i] = to; continue; } for (let q = 0; q < 8; q++) if (raw[i + BESIDE[q]] >>> 29 === 2) { to = raw[i + BESIDE[q]]; break; }
-    if (!to) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && i * 0.618 % 1 < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
+  function hide(all, raw, w) { for (let k = 0; k < cells.length; k++) { const i = cells[k], soft = was[k] >>> 29 === 5; if (soft ? raw[i] >>> 29 !== 5 : raw[i] !== was[k]) continue; let to = earth(raw, i); if (to) { all[i] = to; continue; } for (let q = 0; q < 8; q++) if (raw[i + BESIDE[q]] >>> 29 === 2) { to = raw[i + BESIDE[q]]; break; }
+    if (!to && !soft) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && seedAt(i, w) < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
     for (let k = 0; k < fill.length; k += 2) { const c = raw[fill[k]] >>> 29; if ((c === 0 || c === 1 && all[fill[k]] === 0) && raw[fill[k + 1]] >>> 29 === 5) all[fill[k]] = raw[fill[k + 1]]; } }
-  return { step, hide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get axes() { return axes; }, get mesh() { return { data, used, palette, version }; } };
+  function slide(dx, dy, w, h) {
+    const c = [], v = []; cells.forEach((i, k) => { const j = moved(i, w, h, dx, dy); if (j >= 0) { c.push(j); v.push(was[k]); } }); cells = c; was = v; mark = 0;
+    const f = []; for (let k = 0; k < fill.length; k += 2) { const a = moved(fill[k], w, h, dx, dy), b = moved(fill[k + 1], w, h, dx, dy); if (a >= 0 && b >= 0) f.push(a, b); } fill = f;
+    boughs = boughs.map(o => [o[0] + dy, o[1] + dx, o[2] + dx, o[3] + dx]).filter(o => o[0] >= 0 && o[0] < h && o[2] >= 0 && o[3] < w); for (const a of axes) { a.x = a.x.map(q => q + dx); a.y = a.y.map(q => q + dy); a.top += dy; a.foot += dy; }
+    for (let k = 0; k < used * FLOATS; k += FLOATS) { data[k] += dx; data[k + 1] += dy; } for (const [P] of columns) for (const p of P) { p[0] += dx; p[1] += dy; } version++;
+  }
+  // The place on the skin of the nearest column of a cactus, for its flowers: they sit at the tip or on a rib.
+  function skin(x, y) {
+    let best = null, d = 49; for (const [P, r] of columns) for (let k = 0; k < P.length; k++) { const [a, b] = P[k], e = (a - x) ** 2 + (b - y) ** 2 - (k === P.length - 1 ? 9 : 0); if (e < d) { d = e; best = [a, b, r[k], k === P.length - 1]; } }
+    if (!best) return null; const [a, b, r, tip] = best, l = Math.hypot(x - a, y - b) || 1; return tip ? [a, b + 0.1] : [a + (x - a) / l * r * 0.95, b + (y - b) / l * r * 0.95];
+  }
+  return { step, hide, skin, slide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; columns = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get axes() { return axes; }, get mesh() { return { data, used, palette, version }; } };
 }

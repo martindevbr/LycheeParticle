@@ -1,0 +1,9 @@
+// What chests hold: sort of chest | how many different things | key:most:weight of each.
+// 1 simple, 2 good, 3 secret, 4 deep. The first of the secret ones is always one of the rare things.
+fn data_loot() str {
+	return "1|5|madeira:20:9 tocha:12:9 flecha:30:6 fruta:5:6 pao:3:4 corda:16:6 Cu:8:6 Sn:5:3 carvao:12:6 bomba:4:4 pocao_vida:2:4 gel:10:4 machado_cobre:1:1 espada_cobre:1:1 S:6:3 salitre:8:3
+2|6|Fe:14:8 Ag:8:5 bomba:8:6 dinamite:3:3 pocao_vida:4:6 pocao_luz:2:4 pocao_pele:2:4 pocao_vento:2:4 espada_ferro:1:2 picareta_ferro:1:2 gancho:1:2 arco:1:2 flecha_fogo:30:4 torta:2:3 lampiao:4:4 rubi:3:2 nuvem:1:1 botas:1:1 pena_leve:1:1
+3|7|Au:16:7 diamante:3:3 pocao_vida:6:6 dinamite:6:5 aco:14:6 essencia:6:4 flecha_bomba:20:5 rubi:6:4 safira:6:4 esmeralda:6:3 cajado_caos:1:2 cama:1:1 olho_vidro:3:2
+4|7|Ti:12:6 diamante:6:4 aco:20:6 pocao_vida:8:6 pocao_fogo:4:6 dinamite:9:5 nucleo:2:3 essencia:9:4 espada_aco:1:2 picareta_aco:1:2 coracao:1:2 besta:1:2 cajado_fogo:1:2 cajado_gelo:1:2
+rare|1|nuvem:1:4 botas:1:4 coracao:1:6 pena_leve:1:3 ima_bolso:1:4 bussola:1:3 cajado_caos:1:3 lanterna:1:3 respirador:1:2"
+}

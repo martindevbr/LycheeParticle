@@ -34,7 +34,7 @@ fn animals_step(s World) {
 			if age01(s, a) < 0.9 && a.e > 0.05 && f.size > 3.0 { dread_at(s, a.x, a.y, 0.3) }
 			carcass(s, a, f, 1.0)
 		}
-		if a.hp > 0.0 && a.id != s.hero.form {      // the hero moves the one it is in
+		if a.hp > 0.0 {
 			a.think -= 1
 			if a.think <= 0 { think(s, a, f) }
 			move_animal(s, a, f)
@@ -55,7 +55,7 @@ fn animals_step(s World) {
 	dread_step(s)
 	mend_halls(s)
 	if len(s.webs) > 0 { webs_step(s) }
-	if s.tick == 1 { first_nests(s)
+	if s.tick == 1 && !s.realm.on { first_nests(s)
 		first_tribes(s) }
 	if len(s.nests) > 0 { tribes_step(s)
 		nests_step(s) }

@@ -9,6 +9,7 @@ import "mats.lych"
 import "ids.lych"
 import "../life/flora.lych"
 import "contact.lych"
+import "../play/realm_desk.lych"
 import "../life/species.lych"
 
 const DAY_TICKS = 7200.0       // two minutes at normal speed
@@ -437,51 +438,8 @@ struct Bait {
 	left int
 }
 
-// A hook on a line, held by a person.
-// The spirit of light of the mode "Metamorfose" (play/hero.lych).
-struct Hero {
-	on bool
-	x float
-	y float
-	vx float
-	vy float
-	keys int         // held down: 1 left, 2 right, 4 up, 8 down, 16 jump, 32 change
-	was int          // the same in the last tick
-	light float      // its life, 0 to 100
-	form int         // id of the animal it is in, 0 for none
-	left int         // ticks until it must leave it
-	dir int
-	ground bool
-	late int         // ticks since it stood: a jump still counts just after an edge
-	near int         // id of the animal it could enter
-	hurt int         // ticks it cannot be hurt again
-	state int        // 0 plays, 1 won, 2 lost
-	got int
-	falls int
-	ticks int
-	home_x float
-	home_y float
-	safe_x float     // where it comes back
-	safe_y float
-	worn []int       // species it has been
-	seeds []Seed
-	shades []Shade
-}
 
-struct Seed {
-	x float
-	y float
-	kind int         // 0 on the ground, 1 in the sky, 2 in the water, 3 in the earth
-	got bool
-}
 
-struct Shade {
-	x float
-	y float
-	vx float
-	vy float
-	sees bool
-}
 
 struct Hook {
 	on bool
@@ -517,6 +475,175 @@ struct Cloud {
 
 fn cloud_new(x float, y float, wide float, water float, seed float) Cloud {
 	return Cloud{x: x, y: y, wide: wide, water: water, rains: false, seed: seed, grey: 0.0, soot: 0.0, sour: 0.0, hot: 0.0, fumes: 0.0, base: 0.0, salt: 0.0, fuel: 0.0, ozone: 0.0, brown: 0.0, stir: 0.0, seeded: 0}
+}
+
+// Where the window lies in the endless world, and what stands there (src/play/realm.lych).
+struct Realm {
+	on bool
+	seed int
+	ox int           // absolute cell = window cell + ox, oy
+	oy int
+	start_x int      // absolute, dry land
+	start_y int
+	slid []int       // cells added to every window coordinate since the last picture
+	fixtures []Fixture
+	next_id int
+	far map[str]str  // regions that are not in the window, packed, by "rx,ry"
+	made map[str]int // regions that were ever made
+	names []str      // item keys of this world's texts: packed chests hold places in this list, whatever the table says today
+	code []int       // item number of today -> place in names; empty while both are the same
+	item []int       // the way back
+	desk Desk        // the workshop (play/realm_desk.lych)
+}
+
+// A thing a person can carry (data/items.lych, then a block of each solid material).
+struct Item {
+	key str
+	name str
+	kind str         // tool weapon armour food fixture stuff charm bomb any block
+	tint int
+	about str
+	opt map[str]float
+	word map[str]str // options that are words: staff, pour
+	mat int          // material of a block, 0 for others
+	stack int
+}
+
+struct Recipe {
+	out int
+	n int
+	at str           // key of the station, "" by hand
+	needs [][]int    // item, count
+}
+
+struct FoeKind {
+	key str
+	name str
+	way str
+	w float
+	h float
+	life float
+	hit float
+	speed float
+	tint int
+	places []str
+	from int         // first day
+	leaves [][]float // item, chance, most
+}
+
+// The tables of the mode, read once.
+struct Craft {
+	items []Item
+	by_key map[str]int
+	block_of []int   // material: number of its block, -1 for none
+	recipes []Recipe
+	foes []FoeKind
+	loot map[str]str
+	rocks []int      // items that count as stone
+}
+
+struct Slot {
+	item int         // -1 for an empty place
+	n int
+	wear float       // 0 new, 1 broken
+}
+
+struct Monster {
+	id int
+	kind int
+	x float          // middle of the feet, window cells
+	y float
+	vx float
+	vy float
+	dir int
+	hp float
+	state int        // 0 wanders, 1 hunts, 2 strikes, 3 is thrown back
+	cool int
+	ground bool
+	t int            // ticks it lives
+	parts []float    // of the serpent: x, y of each
+}
+
+struct Shot {
+	kind int         // 0 arrow 1 fire 2 bomb arrow 3 bomb 4 dynamite 5 flame 6 ice 7 chaos 8 hook 9 web 10 bone 11 magma
+	x float
+	y float
+	vx float
+	vy float
+	dmg float
+	mine bool        // thrown by the person
+	t int
+}
+
+struct Drop {
+	id int
+	item int
+	n int
+	wear float
+	x float
+	y float
+	vx float
+	vy float
+	t int
+}
+
+// The person of the mode "Sobreviver" and all that has to do with it.
+struct Wild {
+	on bool
+	x float          // middle of the feet, window cells
+	y float
+	vx float
+	vy float
+	keys int
+	was int
+	ax float         // aim, window cells
+	ay float
+	dir int
+	ground bool
+	late int
+	air_jumps int
+	pose int
+	swing float      // 1 at the start of a stroke, down to 0
+	cool int
+	hp float
+	most float
+	food float
+	air float
+	cold float
+	fire int         // ticks it still burns
+	hurt int
+	dead int         // ticks since death, 0 alive
+	from float       // speed of the fall
+	hand int
+	bag []Slot       // 0-39 bag, 40-42 armour, 43-44 charms
+	buff []int       // ticks left of each potion, by number
+	charge float
+	hook []float     // where the rope holds, empty for none
+	part float       // of the tile that is being mined
+	tile []int       // absolute corner of that tile
+	crumbs map[int]int      // item: cells mined that do not make a block yet
+	chest int        // id of the open one
+	home_x int       // absolute
+	home_y int
+	day int
+	ticks int
+	step float
+	next int         // ids of foes and drops
+	foes []Monster
+	shots []Shot
+	drops []Drop
+	hits []float     // x, y, amount, sort: since the last picture
+	sounds []str
+	goal int
+	did map[str]int  // what was done, for the goals
+	event int        // tick of the next wild thing
+	red bool         // a night with many foes
+	seen_booms int
+	rnd int          // dice of its own
+	boss int         // id of the boss that lives
+	craft Craft
+	veil []float     // of shine(), kept to save work
+	slid []int       // cells the window slid since the last picture
 }
 
 struct World {
@@ -672,7 +799,8 @@ struct World {
 	rifts []Rift     // open cracks (phys/volcano.lych)
 	baits []Bait     // food that was given (life/bait.lych)
 	hook Hook
-	hero Hero
+	realm Realm      // the endless world of the mode "Sobreviver" (docs/WILD.md)
+	wild Wild        // and the person in it
 	// colour of the water (chem/stain.lych), all of chunks
 	stain []float    // how strong, 0 to 1, and which
 	stain_c []int

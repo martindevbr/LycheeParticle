@@ -8,6 +8,7 @@ import { SEED, CASCADE, GATHER, TRAIL, CASCADES, grading } from "./glow.js";
 import { TUBES } from "./bark.js";
 import { FLOATS } from "./trunks.js";
 import { SIDE } from "./distance.js";
+import { setOrigin } from "./slide.js";
 import { orderLand } from "./studio.js";
 
 export async function makeRenderer(canvas) {
@@ -58,11 +59,11 @@ export async function makeRenderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, tex[name]); gl.generateMipmap(gl.TEXTURE_2D); gl.deleteFramebuffer(to);
   }
   tex.uLand = texture(L, M); repeats(false);
-  const lay = makeLay(), shows = new Float32Array(3);      // how far each plane of the land has come up out of the haze
-  function setLand(key) {
-    if (!lay.setLand(key)) return;
+  const lay = makeLay(), shows = lay.shows;
+  function setLand(key, soft) {
+    if (!lay.setLand(key, soft)) return;
     const use = () => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.uLand); };
-    use(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SIDE.w, SIDE.h * SIDE.planes, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.generateMipmap(gl.TEXTURE_2D); shows.fill(0);
+    use(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SIDE.w, SIDE.h * SIDE.planes, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.generateMipmap(gl.TEXTURE_2D);
     orderLand(key, SIDE.planes, (n, c) => { use(); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, n * SIDE.h, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); shows[n] = 0.01; c.close?.(); });
   }
   // the strips of the trunks and the picture they are drawn into
@@ -141,7 +142,8 @@ export async function makeRenderer(canvas) {
   }
   const picture = (W, H) => gl.texImage2D(gl.TEXTURE_2D, 0, deep16 ? gl.RGBA16F : gl.RGBA8, W, H, 0, gl.RGBA, deep16 ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
   const feed = (q, list) => list.forEach(([name, t], k) => { if (!q.at[name]) return; gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(q.at[name], k); });
-  function about(q, cam, zoom, W, H, time) { gl.uniform2f(q.at.uView, W, H); gl.uniform2f(q.at.uCam, cam.x, cam.y); gl.uniform2f(q.at.uSize, w, h); gl.uniform1f(q.at.uZoom, zoom); gl.uniform1f(q.at.uTime, time % 3600); gl.uniform1f(q.at.uHour, info.time); gl.uniform1f(q.at.uDay, info.day); gl.uniform1f(q.at.uHorizon, lay.horizon); }
+  function about(q, cam, zoom, W, H, time) { gl.uniform2f(q.at.uView, W, H); gl.uniform2f(q.at.uCam, cam.x, cam.y); gl.uniform2f(q.at.uSize, w, h); gl.uniform1f(q.at.uZoom, zoom); gl.uniform1f(q.at.uTime, time % 3600); gl.uniform1f(q.at.uHour, info.time); gl.uniform1f(q.at.uDay, info.day); sky(q, cam); }
+  function sky(q, cam) { const s = lay.sky(cam); gl.uniform3fv(q.at.uSky, s.uSky); gl.uniform1f(q.at.uHorizon, s.uHorizon); gl.uniform2fv(q.at.uFrom, s.uFrom); }
   function finish(from, view, time, indoor) {
     const { W, H, zoom, dot, art } = view, cam = view;
     const fx = !raw && grade < 3, levels = grade < 2 ? steps.length : 4; gl.disable(gl.SCISSOR_TEST); gl.bindVertexArray(blank);
@@ -158,6 +160,7 @@ export async function makeRenderer(canvas) {
       gl.useProgram(up.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let k = levels - 1; k > 0; k--) { const a = steps[k], b = steps[k - 1]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); feed(up, [["uFrom", a.t]]); gl.uniform2f(up.at.uStep, 1 / a.w, 1 / a.h); gl.uniform1f(up.at.uGain, 0.85); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.disable(gl.BLEND);
     }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, arts); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    const near = zoom * 0.24 > 4; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, near ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST); if (near) gl.generateMipmap(gl.TEXTURE_2D);      // softened pictures for the wide shades of near things
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(final.p); feed(final, [["uArt", arts], ["uSheet", from.t], ["uAir", fog.t], ["uBloom", steps[0].t], ["uMask", tex.uMask], ["uLines", tex.uLines], ["uNoise", tex.uNoise], ["uGlowing", glowing.t], ["uTrail", trails[0].t]]); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_3D, grades[lay.reef]); gl.uniform1i(final.at.uGrade, 12); gl.uniform2f(final.at.uAirSize, fog.w, fog.h); gl.uniform4fv(final.at["uBoom[0]"], lay.rings(time)); about(final, cam, zoom, W, H, time);
     gl.uniform2f(final.at.uFull, W * dot, H * dot); gl.uniform1f(final.at.uDot, dot); gl.uniform1f(final.at.uIndoor, indoor ? 1 : 0); gl.uniform1f(final.at.uSea, lay.reef); gl.uniform1f(final.at.uRaw, raw ? 1 : 0); gl.uniform1f(final.at.uFx, fx ? 1 : 0); gl.uniform1f(final.at.uWind, lay.wind); gl.uniform1f(final.at.uSpan, SPAN); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -174,7 +177,7 @@ export async function makeRenderer(canvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, W, H); gl.useProgram(scene.p);
     for (let k = 0; k < names.length; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[names[k]]); gl.uniform1i(scene.at[names[k]], k); }
     const puffs = lay.glide(); gl.uniform4fv(scene.at["uCloud[0]"], puffs.far); gl.uniform4fv(scene.at["uCloud2[0]"], puffs.more); gl.uniform1i(scene.at.uClouds, puffs.n); one("uMoon", info.moon ?? 0.5);
-    one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", lay.wind); one("uHorizon", lay.horizon); one("uLevel", lay.level);
+    one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", lay.wind); sky(scene, cam); one("uLevel", lay.level);
     const weights = lay.press(cam); gl.uniform4fv(scene.at["uPush[0]"], weights.list); gl.uniform1i(scene.at.uPushes, weights.n);
     gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", lay.reef); one("uDark", lay.place === "abismo" ? 1 : 0); one("uMoss", lay.moss); one("uWet", lay.wetness); one("uHeat", lay.heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
@@ -185,7 +188,7 @@ export async function makeRenderer(canvas) {
   // view: x, y the cell in the middle, zoom dots for a cell, W and H the picture in dots, dot pixels of the canvas for
   // one of them, art the canvas with animals and things in the same dots.
   function draw(view, time, flash, indoor) {
-    if (!info) return; if (finished()) { done = 0; size = 0; } for (let n = 0; n < 3; n++) if (shows[n] > 0) shows[n] = Math.min(1, shows[n] + 0.03); const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
+    if (!info) return; lay.look(view); if (finished()) { done = 0; size = 0; } const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
     if (o.W !== W || o.H !== H) { room(W, H); done = 0; size = 0; } const cut = o.place !== lay.place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== view.x || o.y !== view.y || o.z !== z;
     o.x = view.x; o.y = view.y; o.z = z; o.W = W; o.H = H; o.place = lay.place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
     if (moves && !cut && move < 1) { done = 0; size = move; world(rough, view, zoom * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }
@@ -197,5 +200,8 @@ export async function makeRenderer(canvas) {
     finish(whole, view, time, indoor);
   }
 
-  return { boom: lay.boom, get booms() { return lay.booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand, upload, ripple, draw, hollow: lay.hollow, bedAt: lay.bedAt, get raw() { return raw; }, get horizon() { return lay.horizon; }, get peak() { return lay.peak; } };
+  // The window of the endless world has slid: what is kept in its cells moves along.
+  function slide(dx, dy) { lay.slide(dx, dy); last.x += dx; last.y += dy; if (trailAt) { trailAt.x += dx; trailAt.y += dy; } }
+
+  return { boom: lay.boom, get booms() { return lay.booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand, upload, ripple, draw, slide, setOrigin, setGround: lay.setGround, hollow: lay.hollow, bedAt: lay.bedAt, get raw() { return raw; }, get horizon() { return lay.horizon; }, get peak() { return lay.peak; } };
 }

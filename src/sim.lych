@@ -13,7 +13,7 @@ import "phys/electric.lych"
 import "phys/nuclear.lych"
 import "phys/bodies.lych"
 import "chem/react.lych"
-import "play/hero.lych"
+import "play/person.lych"
 import "life/plants.lych"
 import "life/hold.lych"
 import "life/organs.lych"
@@ -61,7 +61,7 @@ fn sim_step(s World) {
 		animals_step(s)
 		visit_step(s)
 	}
-	hero_step(s)
+	if s.realm.on { wild_step(s) }
 	count_step(s)
 	if s.run_time && s.tick % int(DAY_TICKS * YEAR_DAYS / 4) == 0 { next_season(s) }
 }
