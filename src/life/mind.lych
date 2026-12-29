@@ -890,7 +890,8 @@ fn _open_place(s World, a Animal, f Fauna, mode int) {
 		if x < 10.0 || x > float(s.w) - 10.0 || y < 4.0 || y > float(s.h) - 5.0 { continue }
 		if mode == BURROW {
 			i := cell_at(s, x, y)
-			if !is_soil(s, i) || !is_solid(s, i - (2 + int(f.size * 0.4)) * s.w) { continue }
+			up := i - (2 + int(f.size * 0.4)) * s.w
+			if up < 0 || !is_soil(s, i) || !is_solid(s, up) { continue }      // a window deep in the earth has soil up to its top row
 		}
 		else if !wet_cell(s, cell_at(s, x, y - 3.0)) || !clear_way(s, a.x, a.y, x, y, true) { continue }
 		a.tx = x
