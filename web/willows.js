@@ -6,7 +6,7 @@ import { places } from "./slide.js";
 import { ownerOf, speciesOf, owned } from "./species.js";
 import { mk, css, chance } from "./paint.js";
 const { abs, min, max, round, sin } = Math, clamp = (v, a, b) => max(a, min(b, v)), mix = (a, b, f) => a + (b - a) * f;
-const SCALES = [5, 9, 16, 26], ROOM = 30e6, NIGHT = [14, 34, 58], STRIPS = 14;
+const SCALES = [5, 9, 16, 26, 38], ROOM = 30e6, NIGHT = [14, 34, 58], STRIPS = 14;
 
 export function makeWillows() {
   let trees = new Map(), hide = [], far = 0, w = 0, tick = 0, room = 0, turn = 0;
@@ -34,7 +34,7 @@ export function makeWillows() {
   }
 
   function paint(t, S, sun) {
-    const o = t.want, M = 4, sky = min(...o.T), W = o.n + M * 2, H = max(...o.B) - sky + M * 2 + 3, x0 = o.l - M, y0 = sky - M; S = min(S, Math.sqrt(3e6 / (W * H)));
+    const o = t.want, M = 4, sky = min(...o.T), W = o.n + M * 2, H = max(...o.B) - sky + M * 2 + 3, x0 = o.l - M, y0 = sky - M; S = min(S, Math.sqrt(5e6 / (W * H)));
     const c = mk(Math.ceil(W * S), Math.ceil(H * S)), g = c.getContext("2d"), rnd = chance(t.id * 11 + 7), at = (v, x) => { const k = clamp(x - o.l - 0.5, 0, o.n - 1), a = k | 0; return mix(v[a], v[min(o.n - 1, a + 1)], k - a); }, fine = S > 7;
     g.setTransform(S, 0, 0, S, -x0 * S, -y0 * S); g.lineCap = "round"; g.lineJoin = "round";
     const tone = (light, warm = 0) => css(o.color.map((v, q) => clamp(v * light + [26, 20, -8][q] * warm, 0, 255)));
@@ -44,8 +44,12 @@ export function makeWillows() {
     const bunch = (all, light, warm, wide) => {
       g.strokeStyle = tone(light * 0.62); g.lineWidth = wide; g.beginPath(); all.forEach(line); g.stroke();
       const leaves = []; for (const l of all) { let side = 1; for (let k = 1; k < l.length; k++) { const [a, b] = l[k - 1], [p, q] = l[k], long = Math.hypot(p - a, q - b), step = fine ? 0.42 : 0.9; for (let s = 0; s < long; s += step) { const e = s / long, end = k / l.length, L = (0.95 + rnd() * 0.6) * (1.15 - end * 0.4); side = -side; const x = mix(a, p, e), y = mix(b, q, e); leaves.push([x, y, x + side * L * (0.34 + rnd() * 0.22), y + L * 0.95]); } } }
-      for (const [k, thin, part] of [[0.86, 0.30, 0], [1.18, 0.17, 1]]) { g.strokeStyle = tone(light * k, warm * (part ? 1 : 0.4)); g.lineWidth = thin; g.beginPath(); leaves.forEach(([a, b, p, q], j) => { if (part && j % 3 === 0) return; g.moveTo(a, b); g.quadraticCurveTo(mix(a, p, 0.8), mix(b, q, 0.35), p, q); }); g.stroke(); }
-      g.strokeStyle = tone(light * 1.3, warm); g.lineWidth = 0.10; g.beginPath(); all.forEach(line); g.stroke();
+// Each leaf is a slender blade, broad in its middle: a soft shade below it, one of three tones, a pale rib.
+      const blade = ([a, b, p, q], w, dx, dy) => { const l = Math.hypot(p - a, q - b) || 1, u = -(q - b) / l * w, v = (p - a) / l * w, m = mix(a, p, 0.62) + dx, n = mix(b, q, 0.40) + dy; g.moveTo(a + dx, b + dy); g.quadraticCurveTo(m + u, n + v, p + dx, q + dy); g.quadraticCurveTo(m - u, n - v, a + dx, b + dy); };
+      if (fine) { g.fillStyle = tone(light * 0.50); g.beginPath(); for (const o of leaves) blade(o, 0.30, 0.07, 0.10); g.fill(); }
+      for (const [k, part] of [[0.80, 0], [1.0, 1], [1.24, 2]]) { g.fillStyle = tone(light * k, warm * (0.3 + part * 0.35)); g.beginPath(); leaves.forEach((o, j) => { if ((j * 7 + (j >> 2)) % 3 === part) blade(o, 0.27, 0, 0); }); g.fill(); }
+      if (S > 12) { g.strokeStyle = tone(light * 1.42, warm); g.lineWidth = 0.035; g.beginPath(); for (const [a, b, p, q] of leaves) { g.moveTo(a, b); g.quadraticCurveTo(mix(a, p, 0.62), mix(b, q, 0.40), mix(a, p, 0.9), mix(b, q, 0.88)); } g.stroke(); }
+      g.strokeStyle = tone(light * 1.3, warm); g.lineWidth = 0.09; g.beginPath(); all.forEach(line); g.stroke();
     };
     // Layers from the back to the front; in each the twigs hang in locks, and every lock has its own light and length.
     for (const [layer, light, apart, deep, wide] of [[0, 0.46, 1.9, 0.10, 0.62], [1, 0.70, 2.5, 0.45, 0.40], [2, 0.92, 3.0, 0.60, 0.28], [3, 1.12, 3.8, 0.34, 0.22]]) {
@@ -63,7 +67,7 @@ export function makeWillows() {
   }
 
   function draw(g, box, z, ratio, t, light, wind, hour) {
-    turn++; const S = SCALES.find(s => s >= z * ratio * 0.8) || 26, sun = round(clamp((0.5 - hour) * 5, -1, 1)), from = performance.now(); let painted = 0;
+    turn++; const S = SCALES.find(s => s >= z * ratio * 0.8) || 38, sun = round(clamp((0.5 - hour) * 5, -1, 1)), from = performance.now(); let painted = 0;
     for (const o of trees.values()) {
       const q = o.want, high = min(...q.T); o.seen = q.l + q.n > box.left - 5 && q.l < box.right + 5 && high < box.bottom + 4 && q.foot > box.top - 4; if (!o.seen) continue;
       const stale = o.print !== q.print && turn - o.at > 240 || o.sun !== sun && turn - o.at > 60; if (!o.pic ? performance.now() - from < 12 || !painted : !painted && (o.level !== S || stale)) { paint(o, S, sun); o.level = S; painted++; }
