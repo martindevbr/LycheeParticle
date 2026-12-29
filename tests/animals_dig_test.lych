@@ -19,3 +19,15 @@ test "the turf is not hollow" {
 		assert (s.dug - dug) * 50 <= soil
 	}
 }
+
+// So it is in the endless world when the window lies deep in the earth: there was a place read above row 0.
+test "what digs may live right under the top row of a world of earth" {
+	s := world_new(256, 128, 7)
+	for y in 1..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["terra"], 15.0) } }
+	for i, f in s.fauna { if contains(["toupeira", "tuco_tuco", "rato_toupeira", "minhoca"], f.key) { for k in 0..6 { animal_add(s, i, 20.0 + float(k) * 36.0, 8.0) } } }
+	for t in 0..2400 {
+		for a in s.animals { if a.y > 24.0 { a.y = 8.0 } }      // they stay near the top
+		sim_step(s)
+	}
+	assert len(s.animals) > 0
+}
