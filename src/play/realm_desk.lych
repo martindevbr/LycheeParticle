@@ -131,5 +131,6 @@ struct Desk {
 	lava []int                // blocks: 1 where molten rock lies at home
 	low int                   // rows of the window over this one have the weather of the open land
 	fold int                  // turn of the slow looks
+	buzz int                  // last tick with a current somewhere
 	slides int
 }

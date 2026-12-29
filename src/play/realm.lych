@@ -223,10 +223,25 @@ fn _places(s World, d Desk, x0 int, y0 int, x1 int, y1 int) {
 		for by in y0..y1 {
 			b := by * s.bw + bx
 			d.air[b] = air_of(d, s.realm.ox + bx * 16 + 8, s.realm.oy + by * 16 + 8, heat)
-			d.lava[b] = 0
-			for q in 0..64 { if d.base[(by * 16 + q / 8 * 2) * s.w + bx * 16 + q % 8 * 2] == M_BASALTO * 4 + LIQUID { d.lava[b] = 1 } }
 		}
 	}
+	for by in max(0, y0 - 1)..min(s.bh, y1 + 1) { for bx in max(0, x0 - 1)..min(s.bw, x1 + 1) { d.lava[by * s.bw + bx] = _molten(s, d, bx * 16, by * 16) } }
+}
+
+// 1 when home lava lies in the block or touches it.
+fn _molten(s World, d Desk, x0 int, y0 int) int {
+	if y0 + s.realm.oy < 300 { return 0 }
+	for y in max(0, y0 - 1)..min(s.h, y0 + 17) {
+		step := 3
+		if y < y0 || y == y0 || y >= y0 + 15 { step = 1 }
+		x := max(0, x0 - 1)
+		while x < min(s.w, x0 + 17) {
+			if d.base[y * s.w + x] == M_BASALTO * 4 + LIQUID { return 1 }
+			x += step
+		}
+		if d.base[y * s.w + min(s.w - 1, x0 + 16)] == M_BASALTO * 4 + LIQUID { return 1 }
+	}
+	return 0
 }
 
 // Sky or rock over the window.
@@ -310,7 +325,13 @@ const KEPT = -12345.0
 fn _rolli(a []int, w int, h int, dx int, dy int, new int) {
 	if len(a) != w * h { return }
 	_roll(a, w, h, dx, dy)
-	for y in 0..h { for x in 0..w { if x < dx || y < dy || x >= w + dx || y >= h + dy { a[y * w + x] = new } } }
+	for y in 0..h {
+		o := y * w
+		if y < dy || y >= h + dy { for i in o..o + w { a[i] = new }
+			continue }
+		for i in o..o + max(0, dx) { a[i] = new }
+		for i in o + min(w, w + dx)..o + w { a[i] = new }
+	}
 }
 
 // mx, my: how many regions the window goes to the right and down.
@@ -355,7 +376,9 @@ fn _slide(s World, mx int, my int) {
 	// What stays moves.
 	w := s.w
 	h := s.h
-	for a in [s.m, s.ph, s.ax, s.v, s.mv, s.held, s.vel, s.veh, s.el, d.base] { _roll(a, w, h, dx, dy) }
+	flying := _flying(s, dx, dy)
+	for a in [s.m, s.ph, s.ax, s.v, s.held, d.base] { _roll(a, w, h, dx, dy) }
+	if s.tick - d.buzz < 100 { _roll(s.el, w, h, dx, dy) }
 	_rollf(s.t, w, h, dx, dy, KEPT)
 	_rolli(s.awake, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rolli(s.warm, s.bw, s.bh, dx / 16, dy / 16, 0)
@@ -364,6 +387,12 @@ fn _slide(s World, mx int, my int) {
 	_rolli(s.calm, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rolli(s.breeze, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rolli(s.quiet, s.bw, s.ch, dx / 16, dy / 4, 0)
+	for k in 0..len(flying) / 4 {
+		i := flying[k * 4]
+		s.mv[i] = flying[k * 4 + 1]
+		s.vel[i] = flying[k * 4 + 2]
+		s.veh[i] = flying[k * 4 + 3]
+	}
 	s.realm.ox -= dx
 	s.realm.oy -= dy
 	_chunks(s, dx / 4, dy / 4)
@@ -401,10 +430,27 @@ fn _slide(s World, mx int, my int) {
 	wild_moved(s, dx, dy)
 }
 
+// What is on its way: place after the slide, tick, speeds. Only these few are moved, the rest of the old numbers
+// says nothing (they count for one tick); what stands at their old place is stilled.
+fn _flying(s World, dx int, dy int) []int {
+	out := make([]int, 0)
+	for b in 0..s.bn {
+		if s.awake[b] == 0 { continue }
+		for y in b / s.bw * 16..b / s.bw * 16 + 16 { for x in b % s.bw * 16..b % s.bw * 16 + 16 {
+			i := y * s.w + x
+			if s.mv[i] < s.tick - 1 { continue }
+			if inside(s, x + dx, y + dy) { append(out, [i + dy * s.w + dx, s.mv[i], s.vel[i], s.veh[i]]...) }
+			s.mv[i] = -1
+		} }
+	}
+	return out
+}
+
 fn _chunks(s World, dx int, dy int) {
 	w := s.cw
 	h := s.ch
-	for a in [s.p, s.vx, s.vy, s.nut, s.org, s.abx, s.tox, s.rad, s.fallout, s.lr, s.lg, s.lb, s.er, s.eg, s.eb, s.wave, s.wave_v, s.foam, s.stain, s.stain_seen, s.silt, s.brine, s.dread, s.sour, s.foul] { _rollf(a, w, h, dx, dy, 0.0) }
+	for a in [s.p, s.vx, s.vy, s.nut, s.org, s.abx, s.tox, s.rad, s.fallout, s.lr, s.lg, s.lb, s.er, s.eg, s.eb, s.stain, s.stain_seen, s.silt, s.brine, s.dread, s.sour, s.foul] { _rollf(a, w, h, dx, dy, 0.0) }
+	if s.waving > 0 { for a in [s.wave, s.wave_v, s.foam] { _rollf(a, w, h, dx, dy, 0.0) } }
 	for a in [s.o2, s.co2, s.sun, s.open_r, s.open_d, s.trans] { _rollf(a, w, h, dx, dy, 1.0) }
 	_rollf(s.hum, w, h, dx, dy, 0.2)
 	_rollf(s.ph_c, w, h, dx, dy, 7.0)
@@ -553,6 +599,7 @@ fn _still_rim(s World) {
 fn realm_step(s World, x float, y float) {
 	if !s.realm.on { return }
 	d := s.realm.desk
+	if len(s.pulses) > 0 { d.buzz = s.tick }
 	mx := 0
 	my := 0
 	if x > float(s.w / 2 + SIDE) { mx = 1 } else if x < float(s.w / 2 - SIDE) { mx = -1 }
