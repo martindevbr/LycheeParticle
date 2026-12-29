@@ -2,6 +2,7 @@
 // per cell of a crown. 0 oval, 1 needles, 2 narrow, 3 lobed, 4 feathers of small leaflets, 5 round, 6 strips,
 // 7 none: the ribbed green body of a cactus, 8 small bell flowers: a crown in blossom, 9 the flat smooth joints of a prickly pear.
 import { each, owned, speciesOf } from "./species.js";
+import { shift } from "./slide.js";
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const FORMS = [[/palma-forrageira/, 9], [/pinheiro|abeto|sequoia|araucaria|alecrim|urze|cipreste|larico/, 1], [/salgueiro|eucalipto|mangueira|oliveira|pessegueiro|bambu|lavanda|soja|cha$|jasmim/, 2], [/carvalho|bordo|videira|figueira$|algodo|mandioca|abobora|melancia|hibisco|mamoeiro|maracuja|tomateiro|manjerona/, 3], [/jacaranda|pau-brasil|flamboyant|acacia|jatoba|barbatimao|juca|cedro-rosa|aroeira|samambaia|alfafa|grao-de-bico|lentilha|amendoim|creosoto/, 4], [/ginkgo|alamo|betula|pata-de|ipe|juazeiro|hortensia|petunia|begonia|couve|alface|espinafre|mangue/, 5]];
 const BLOSSOM = /^(jacaranda|ipe|flamboyant)/;
@@ -21,6 +22,8 @@ export function needles(pix, i, v) { const s = speciesOf(i); if (s) return formO
 // It is done in slices, one with each frame; returns true when a round is complete.
 const SLICES = 12, ROUND = 30, OPENS = 32;      // a new leaf opens in some eight rounds
 let open = new Uint8Array(0);
+// The window has slid: a leaf stays as open as it was.
+export function slideLeaves(w, h, dx, dy) { if (open.length === w * h) shift(open, w, h, dx, dy, 255); }
 export function leafForms(pix, out, w, rows, count) {
   const at = count % ROUND; if (count && at >= SLICES) return false;
   const B = 16, sure = owned(), h = out.length / 4 / w, raw = new Uint32Array(pix.buffer, pix.byteOffset, w * h), leaf = i => raw[i] >>> 29 === 5 && raw[i] >>> 24 !== 191, bands = Math.ceil(h / B), part = count ? Math.ceil(bands / SLICES) : bands, y0 = at * part * B, yEnd = Math.min(h, y0 + part * B); if (y0 < h) out.fill(0, y0 * w * 4, yEnd * w * 4);

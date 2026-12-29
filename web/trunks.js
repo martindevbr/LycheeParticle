@@ -2,7 +2,7 @@
 // engine, walks from the foot upwards in short steps, and joins the middle of each step to a tree of lines
 // that get thinner; hide() takes the cells away; mesh() gives the strips of triangles that bark.js draws.
 // Conifers also say where their axis is, so that the shader can hang their boughs from it.
-import { moved } from "./slide.js";
+import { moved, seedAt, origin } from "./slide.js";
 import { needles } from "./crowns.js";
 import { each, owned, ownerOf, speciesOf } from "./species.js";
 
@@ -25,7 +25,7 @@ export function makeTrunks() {
     const { pix, w, h } = f, n = w * h, n0 = n, of = new Map(), raw = new Uint32Array(pix.buffer, pix.byteOffset, n), pegs = []; let print = 7;
     for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] === WOOD) { const o = ownerOf(i); if (!o || buried(pix, i, o)) continue; let g = of.get(o); if (!g) { const p = speciesOf(i); of.set(o, g = p && (WOODY.has(p.shape) || column(p)) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p) { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
     for (let i = 0, a = 3; i < n; i++, a += 4) if (pix[a] >> 5 === 5 && pix[a] !== 191) { const o = ownerOf(i); if (!o) continue; let g = of.get(o); if (g === undefined) { const p = speciesOf(i); of.set(o, g = column(p) ? { p, cells: [], low: 0 } : { p: null }); } if (g.p && g.p.shape === "cactus") { g.cells.push(i); g.low = i / w | 0; print = Math.imul(print, 31) + i | 0; } }
-    for (let i = 0, k = 3; i < n; i += 3, k += 12) if (pix[k] >> 5 === 5 && pix[k] !== 191) { const g = of.get(ownerOf(i)); if (g && g.p && g.p.shape !== "cactus") (g.calls ||= []).push(i); }
+    for (let i = ((-origin.y * w - origin.x) % 3 + 3) % 3, k = i * 4 + 3; i < n; i += 3, k += 12) if (pix[k] >> 5 === 5 && pix[k] !== 191) { const g = of.get(ownerOf(i)); if (g && g.p && g.p.shape !== "cactus") (g.calls ||= []).push(i); }
     // short brown stems of a tree that stand on the ground: the roots of a mangrove that breathe
     for (let i = n - w - 1, a = i * 4 + 3; i > 5 * w; i--, a -= 4) if (pix[a] >> 5 === 5 && pix[a - 3] > pix[a - 2] && pix[a + 4 * w] >> 5 === 1 && pix[a + 4 * w] !== WOOD && ownerOf(i)) { const p = speciesOf(i); if (!p || p.shape !== "tree") continue; const o = ownerOf(i), q = [i]; while (q.length < 6 && pix[a - 4 * w * q.length] >> 5 === 5 && ownerOf(i - w * q.length) === o) q.push(i - w * q.length); if (q.length < 5) { pegs.push([q, p]); print = Math.imul(print, 31) + i | 0; } }
     if (print === mark && w === read.w) return; mark = print; read.w = w; cells = []; was = []; axes = []; used = 0; front = []; rear = []; thorns = []; columns = []; palette = []; version++; const drawn = new Set(), near = [1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1];
@@ -133,7 +133,7 @@ export function makeTrunks() {
       const n = P.length - 1, R = r[n]; if (ends && R > 0.7 && n > 0) { const l = Math.hypot(P[n][0] - P[n - 1][0], P[n][1] - P[n - 1][1]) || 1, u = (P[n][0] - P[n - 1][0]) / l, v = (P[n][1] - P[n - 1][1]) / l; for (const [far, wide] of [[0.5, 0.85], [0.85, 0.55], [1, 0.15]]) { P.push([P[n][0] + u * R * far, P[n][1] + v * R * far]); r.push(R * wide); } }      // a thick end is round
       const inner = fork ? fork.r > r[1] * 1.15 : trunk && line[0].deep >= r[0]; if (!root && !inner) { P.unshift([P[0][0] * 1.2 - P[1][0] * 0.2, P[0][1] * 1.2 - P[1][1] * 0.2]); r.unshift(r[0] * 0.3); }      // no thicker wood covers this end: it is round
       (inner ? behind : strip)(P, r, slot, root && p.shape !== "cactus" ? 0.28 * Math.min(1, 2.2 / r[0]) : 0, feet); if (p.shape === "cactus") { thorns.push([P, r, slot, 0, feet, true]); columns.push([P, r]); }      // its spines, behind all bodies
-      if (stout && stands([P[0][0], (feet[0] + feet[1]) / 2 - 1.1], r[0], pix, w, h)) buttress(P[0][0], r[0], land, slot, group[0]);
+      if (stout && stands([P[0][0], (feet[0] + feet[1]) / 2 - 1.1], r[0], pix, w, h)) buttress(P[0][0], r[0], land, slot, 1 + seedAt(group[0], w) * 977);
     }
   }
 
@@ -192,8 +192,8 @@ export function makeTrunks() {
   }
   // Wood with soil on two of its sides leaves soil behind, never the water or the air beyond it.
   function earth(raw, i) { let n = 0, to = 0; for (const d of [-1, 1, read.w]) for (let k = 1; k < 5; k++) { const v = raw[i + d * k] >>> 24; if (v === WOOD) continue; if (v >> 5 === 1) { n++; to = raw[i + d * k]; } break; } return n > 1 ? to : 0; }
-  function hide(all, raw) { for (let k = 0; k < cells.length; k++) { const i = cells[k], soft = was[k] >>> 29 === 5; if (soft ? raw[i] >>> 29 !== 5 : raw[i] !== was[k]) continue; let to = earth(raw, i); if (to) { all[i] = to; continue; } for (let q = 0; q < 8; q++) if (raw[i + BESIDE[q]] >>> 29 === 2) { to = raw[i + BESIDE[q]]; break; }
-    if (!to && !soft) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && i * 0.618 % 1 < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
+  function hide(all, raw, w) { for (let k = 0; k < cells.length; k++) { const i = cells[k], soft = was[k] >>> 29 === 5; if (soft ? raw[i] >>> 29 !== 5 : raw[i] !== was[k]) continue; let to = earth(raw, i); if (to) { all[i] = to; continue; } for (let q = 0; q < 8; q++) if (raw[i + BESIDE[q]] >>> 29 === 2) { to = raw[i + BESIDE[q]]; break; }
+    if (!to && !soft) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && seedAt(i, w) < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
     for (let k = 0; k < fill.length; k += 2) { const c = raw[fill[k]] >>> 29; if ((c === 0 || c === 1 && all[fill[k]] === 0) && raw[fill[k + 1]] >>> 29 === 5) all[fill[k]] = raw[fill[k + 1]]; } }
   function slide(dx, dy, w, h) {
     const c = [], v = []; cells.forEach((i, k) => { const j = moved(i, w, h, dx, dy); if (j >= 0) { c.push(j); v.push(was[k]); } }); cells = c; was = v; mark = 0;
