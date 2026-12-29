@@ -134,6 +134,14 @@ fn _border(d Desk, k int) int { return k * ZONE + int((roll(k, 1, d.seed) - 0.5)
 
 // The biome of zone k. The start lies in a friendly one; of each seven zones one is a sea and one is wild.
 fn zone_kind(d Desk, k int) int {
+	a := _kind(d, k, 0)
+	if k & 1 == 0 || k == 1 || k == -1 { return a }
+	// No land goes on in the next zone: the odd ones give way.
+	for turn in 1..4 { if a == _kind(d, k - 1, 0) || a == _kind(d, k + 1, 0) { a = _kind(d, k, turn) } }
+	return a
+}
+
+fn _kind(d Desk, k int, turn int) int {
 	if k == 0 { return d.bio_of["campo"] }
 	seven := fdiv(k + 3, 7)
 	at := fmod(k + 3, 7)
@@ -144,7 +152,7 @@ fn zone_kind(d Desk, k int) int {
 	if roll(seven, 3, d.seed) > 0.5 && seven != 0 { odd = 3 }
 	if at == sea { return d.bio_of["mar"] }
 	r := roll(k, 4, d.seed)
-	if at == odd { return _among(d, "wild", r, k) }
+	if at == odd { return _among(d, "wild", roll(k, 4 + turn * 40, d.seed), k) }
 	// Warm and cold lands lie far apart, damp and dry ones less so.
 	heat := wave1(float(k) * 0.31 + 0.5, d.seed + 5) + (roll(k, 6, d.seed) - 0.5) * 0.16
 	if k == 1 || k == -1 { heat = 0.5 }
@@ -154,7 +162,9 @@ fn zone_kind(d Desk, k int) int {
 		if wave1(float(k) * 0.6, d.seed + 8) > 0.45 { want = "hot dry" }
 		if r > 0.7 { want = "hot" } }
 	else if r > 0.6 { want = "damp" }
-	return _among(d, want, roll(k, 9, d.seed), k)
+	r = roll(k, 9 + turn * 40, d.seed)
+	if turn == 3 { want = "mild" }
+	return _among(d, want, r, k)
 }
 
 fn _among(d Desk, want str, r float, k int) int {
@@ -209,7 +219,8 @@ fn raw_row(d Desk, x int, p Spot) float {
 	u := float(x)
 	n := d.seed + 20
 	v := wave1(u / 210.0, n) * 0.56 + wave1(u / 77.0, n + 1) * 0.27 + (wave1(u / 29.0, n + 2) * 0.12 + wave1(u / 11.0, n + 3) * 0.05) * rough
-	y := base + (v - 0.5) * 2.6 * amp
+	y := base + (v - 0.5) * 3.3 * amp
+	if a.base < 20 && b.base < 20 { y -= (wave1(u / 700.0, n + 5) - 0.4) * 34.0 }      // uplands and lowlands
 	if contains(a.flags, "cliffs") {
 		// Steps with steep faces, some of them only.
 		step := 26.0
@@ -220,7 +231,7 @@ fn raw_row(d Desk, x int, p Spot) float {
 		much := clampf((wave1(u / 140.0, n + 4) - 0.35) * 4.0, 0.0, 1.0) * (1.0 - k * 2.0)
 		y = y * (1.0 - much) + (low + ease(t)) * step * much
 	}
-	if !is_sea(d, p) { y = min(y, -4.0) }
+	if !is_sea(d, p) && y > -14.0 { y = -4.0 - 100.0 / (y + 24.0) }      // valleys end softly over the level of the sea
 	return clampf(y, -92.0, 62.0)
 }
 
@@ -365,6 +376,13 @@ fn strip_of(d Desk, rx int) Strip {
 fn ground_at(d Desk, x int) int {
 	rx := fdiv(x, SIDE)
 	return strip_of(d, rx).g[x - rx * SIDE + RIM]
+}
+
+// The same without the clumps in which two lands mix on the grass.
+fn deep_land(d Desk, x int) int {
+	p := spot_at(d, x)
+	if is_sea(d, p) && ground_at(d, x) > -7 { return d.bio_of["mar"] }
+	return p.bio
 }
 
 fn biome_at(d Desk, x int) int {
