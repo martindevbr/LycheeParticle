@@ -109,16 +109,29 @@ export function drawShot(g, kind, x, y, angle, t, at) {
 
 const splits = [0, 1, 2, 3].map(n => { const r = chance("crack" + n), out = []; for (let k = 0; k < 6; k++) { let a = k / 6 * TAU + r() * 0.8, x = 2 + r() * 0.4 - 0.2, y = 2 + r() * 0.4 - 0.2; const d = [x, y]; for (let q = 0; q < 4; q++) { a += (r() - 0.5) * 1.3; x += Math.cos(a) * 0.62; y += Math.sin(a) * 0.62; d.push(x, y); } out.push(d); } return out; });
 export function drawAim(g, aim, item, t, z, { at, touch }) {
-  if (!aim) return; const build = aim.does === "build", w = build && item?.opt?.w || SIZES[item?.key]?.[0] || 4, h = build && (item?.opt?.h || SIZES[item?.key]?.[1]) || 4;
+  if (!aim) return; if (aim.does === "take") { at(aim.x, aim.y); g.strokeStyle = "rgba(255,176,140,.95)"; g.lineWidth = 1.6 / z; g.beginPath(); g.roundRect(0, 0, aim.w, aim.h, 0.6); g.stroke(); return; } const build = aim.does === "build", w = build && item?.opt?.w || SIZES[item?.key]?.[0] || 4, h = build && (item?.opt?.h || SIZES[item?.key]?.[1]) || 4;
   const set = build && aim.at; if (set) at(aim.at[0], aim.at[1] + 1); else at(aim.x, aim.y);
   if (build && item) {
     const y = SIZES[item.key] && !set ? 4 : 0; g.globalAlpha = aim.ok ? 0.62 + 0.12 * Math.sin(t * 5) : 0.3; if (item.kind === "fixture") { g.save(); g.translate(0, y); paintFixture(g, item.key, w, h, { icon: true, t }); g.restore(); } else g.drawImage(tileOf(item), 0, 0, 4, 4); g.globalAlpha = 1;
-    g.strokeStyle = aim.ok ? "rgba(234,246,244,.75)" : "rgba(255,110,84,.9)"; g.lineWidth = 1.4 / z; g.beginPath(); g.roundRect(0, y - (SIZES[item.key] ? h : 0), SIZES[item.key] ? w : 4, SIZES[item.key] ? h : 4, 0.5); g.stroke(); return;
+    g.strokeStyle = aim.ok ? "rgba(234,246,244,.75)" : "rgba(255,110,84,.9)"; g.lineWidth = 1.4 / z; g.beginPath(); g.roundRect(0, y - (SIZES[item.key] ? h : 0), SIZES[item.key] ? w : 4, SIZES[item.key] ? h : 4, 0.5); g.stroke(); if (aim.kg) weigh(g, aim, z); return;
   }
   if (aim.does !== "mine" && aim.does !== "hit" || !aim.ok && !touch && aim.need == null) return;
   g.strokeStyle = aim.ok ? "rgba(234,246,244,.55)" : "rgba(255,110,84,.7)"; g.lineWidth = 1.4 / z; g.beginPath(); g.roundRect(0, 0, 4, 4, 0.5); g.stroke();
   if (aim.need != null) { const g2 = pickFor(aim.need); if (g2) { g.save(); g.translate(2, -1.6); g.scale(1 / z, 1 / z); g.font = "600 12px system-ui, sans-serif"; g.textAlign = "center"; g.lineWidth = 3.5; g.lineJoin = "round"; g.strokeStyle = "rgba(10,14,16,.8)"; g.strokeText(g2, 0, 0); g.fillStyle = "#ffb09a"; g.fillText(g2, 0, 0); g.restore(); } }
   if (aim.part > 0.01) { const all = splits[Math.abs((aim.x >> 2) * 3 + (aim.y >> 2)) % 4]; g.lineCap = "round"; g.lineJoin = "round"; g.save(); g.beginPath(); g.rect(0, 0, 4, 4); g.clip(); for (const [w, c, o] of [[0.34, "rgba(8,6,6,.75)", 0], [0.1, "rgba(255,250,236,.4)", 0.13]]) { g.strokeStyle = c; g.lineWidth = w; for (const d of all) { const n = Math.max(2, Math.ceil(d.length / 2 * Math.min(1, aim.part * 1.15))); g.beginPath(); for (let k = 0; k < n && k * 2 < d.length; k++) g.lineTo(d[k * 2] + o, d[k * 2 + 1] + o); g.stroke(); } } g.restore(); }
+}
+// What the block in the hand weighs, and whether the joints would bear it there.
+function weigh(g, aim, z) {
+  const text = aim.kg >= 1000 ? `${(aim.kg / 1000).toFixed(1).replace(".", ",")} t` : `${aim.kg} kg`, over = aim.ok && aim.strain >= 1, near = aim.ok && aim.strain > 0.72, note = over ? "vai ceder" : near ? "no limite" : "", c = over ? "#ff8a70" : near ? "#ffd27a" : "#f2f6f4";
+  g.save(); g.translate(2, -1.4); g.scale(1 / z, 1 / z); g.textAlign = "center"; g.lineJoin = "round"; g.lineWidth = 3.5; g.strokeStyle = "rgba(10,14,16,.8)"; g.fillStyle = c; g.font = "600 13px system-ui, sans-serif"; g.strokeText(text, 0, note ? -15 : 0); g.fillText(text, 0, note ? -15 : 0); if (note) { g.font = "600 12px system-ui, sans-serif"; g.strokeText(note, 0, 0); g.fillText(note, 0, 0); } g.restore();
+}
+// Joints that suffer: the wood splits along its fibre there, more and more.
+export function drawStrains(g, list, z, at) {
+  for (const [x, y, side, , d] of list || []) {
+    const r = chance(`${x >> 2}`), n = 2 + Math.round(d * 7); at(x, y); g.lineCap = "round";
+    for (let k = 0; k < n; k++) { const sx = side ? (r() - 0.5) * 1.6 - side * 0.3 : r() * 4, sy = side ? r() * 4 * (0.25 + 0.75 * d) : (r() - 0.5) * 1.4, long = (0.8 + r() * 2.6) * (0.35 + d), a = side ? (r() - 0.5) * 0.5 : Math.PI / 2 + (r() - 0.5) * 0.5; for (const [w, c, o] of [[0.12 + d * 0.3, "rgba(14,8,4,.8)", 0], [0.07, "rgba(240,205,150,.55)", 0.14]]) { g.strokeStyle = c; g.lineWidth = Math.max(w, 0.8 / z); g.beginPath(); g.moveTo(sx - Math.cos(a) * long / 2, sy + o - Math.sin(a) * long / 2); g.lineTo(sx + (r() - 0.5) * 0.2, sy + o + (r() - 0.5) * 0.3); g.lineTo(sx + Math.cos(a) * long / 2, sy + o + Math.sin(a) * long / 2); g.stroke(); } }
+    if (d > 0.35) for (let k = 0; k < 5 * d; k++) { const sx = side ? (r() - 0.5) * 1.4 : r() * 4, up = r() < 0.5 ? 0 : 4; g.strokeStyle = "#c99a62"; g.lineWidth = 0.22; g.beginPath(); g.moveTo(sx, up); g.lineTo(sx + (r() - 0.5) * 1.6, up + (up ? 1 : -1) * (0.5 + r() * 1.1 * d)); g.stroke(); }
+  }
 }
 // The first pick that breaks this rock.
 const pickFor = need => S.catalog?.wild?.items.filter(i => i.kind === "tool" && (i.word || []).includes("pick") && i.opt?.pow >= need).sort((a, b) => a.opt.pow - b.opt.pow)[0]?.name;

@@ -9,19 +9,32 @@ const eye = (g, x, y, r, iris, look = 0, slit) => { oval(g, x, y, r, r); g.fillS
 const line = (g, d, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.beginPath(); for (let k = 0; k < d.length; k += 2) g.lineTo(d[k], d[k + 1]); g.stroke(); };
 const lit = (g, y0, y1, c, a = 0.3, b = 0.5) => { const l = g.createLinearGradient(0.6, y0, -0.6, y1); l.addColorStop(0, css(pale(c, a))); l.addColorStop(0.42, css(c)); l.addColorStop(1, css(dark(c, b))); return l; };
 
-function slime(g, w, h, c, q) {
-  const sq = q.air ? clamp(-q.vy * 0.25, -0.22, 0.3) : -q.land * 0.34 + sin(q.t * 3.2) * 0.045, H = h * (1 + sq) * 0.98, W = w * (1 - sq * 0.75) / 2, hot = c[0] > 200 && c[2] < 90, wob = sin(q.t * 6) * 0.12 * (q.land + 0.2); g.save(); if (hot) halo(g, 0, -H / 2, w * 0.95, c, 0.45);
-  const path = () => { g.beginPath(); g.moveTo(-W * 0.9, 0); g.bezierCurveTo(-W * 1.22, -H * 0.55, -W * 0.62 + wob, -H * 1.02, wob, -H); g.bezierCurveTo(W * 0.62 + wob, -H * 1.02, W * 1.22, -H * 0.55, W * 0.9, 0); g.quadraticCurveTo(0, H * 0.09, -W * 0.9, 0); g.closePath(); }; path(); g.globalAlpha = hot ? 1 : 0.84; const l = g.createLinearGradient(0, -H, 0, 0); l.addColorStop(0, css(pale(c, 0.35))); l.addColorStop(0.5, css(c)); l.addColorStop(1, css(dark(c, hot ? 0.62 : 0.42))); g.fillStyle = l; g.fill(); g.globalAlpha = 1; g.save(); path(); g.clip();
-  g.fillStyle = css(pale(c, 0.5), 0.35); oval(g, 0, -0.1, W * 0.85, H * 0.2); g.fill(); const r = chance(q.seed + 1); for (let k = 0; k < 6; k++) { const x = (r() - 0.5) * W * 1.3, v = (r() + q.t * 0.06) % 1; g.fillStyle = hot ? `rgba(255,236,150,${0.7 - v * 0.5})` : "rgba(255,255,255,.32)"; oval(g, x, -v * H, 0.12 + r() * 0.2, 0.12 + r() * 0.2); g.fill(); } if (hot) for (let k = 0; k < 5; k++) line(g, [-W + k * W * 0.45, -H * r(), -W * 0.6 + k * W * 0.45, -H * r(), -W * 0.3 + k * W * 0.45, -H * r()], 0.3, "rgba(56,22,18,.75)"); g.restore();
-  // a dark core with veins floats inside, and two wet eyes that catch the light
-  g.strokeStyle = css(pale(c, 0.45), 0.4); g.lineWidth = 0.13; path(); g.stroke(); const x0 = wob * 0.6 + W * 0.08, y0 = -H * 0.44, core = dark(c, hot ? 0.75 : 0.66); g.globalAlpha = 0.5; for (let k = 0; k < 5; k++) { const a = k * 1.26 + 0.4 + sin(q.t + k) * 0.2; line(g, [x0, y0, x0 + cos(a) * W * 0.32, y0 + sin(a) * H * 0.2, x0 + cos(a + 0.35) * W * 0.6, y0 + sin(a + 0.35) * H * 0.34], 0.17, css(core)); } g.globalAlpha = 0.62; ball(g, x0, y0, W * 0.3, H * 0.24, core, 0.2, 0.05); g.globalAlpha = 1;
-  g.fillStyle = "rgba(255,255,255,.62)"; oval(g, -W * 0.42 + wob, -H * 0.78, W * 0.2, H * 0.055, -0.42); g.fill(); g.fillStyle = "rgba(255,255,255,.35)"; oval(g, -W * 0.7 + wob, -H * 0.55, W * 0.05, H * 0.1, 0.35); g.fill();
-  for (const [x, r] of [[0.34, 0.44], [0.72, 0.34]]) { const X = W * x + wob, Y = -H * 0.56; ball(g, X, Y, r, r * 1.15, hot ? [255, 226, 120] : [18, 26, 24], 0, 0.15); if (hot) { g.fillStyle = "#2a100a"; oval(g, X + 0.08, Y, 0.09, r * 0.85); g.fill(); } g.fillStyle = "rgba(255,255,255,.9)"; oval(g, X + r * 0.25, Y - r * 0.45, r * 0.24, r * 0.2); g.fill(); } g.restore();
-}
-const DEAD = { skin: "#7f9a66", hair: "#2c2a24", cut: 1, clothes: ["#5a5548", "#3e4148", "#6d3a34"] };
+// The dead that walk: one figure, six fates. ribs: how open the chest is.
+const DEAD = {
+  zumbi: { clothes: ["#5a5548", "#3e4148", "#6d3a34"], cut: 1, lean: 0.13, ribs: 1 },
+  zumbi_corredor: { clothes: ["#7a3a34", "#33383f", "#4a2a28"], cut: 0, lean: 0.36, ribs: 0.7 },
+  zumbi_inchado: { clothes: ["#6c6a4c", "#4a4438", "#5a4a30"], cut: 5, lean: 0.02, ribs: 0 },
+  zumbi_minerador: { clothes: ["#56606a", "#3b4250", "#a06a2c"], cut: 5, lean: 0.12, ribs: 0.8 },
+  zumbi_brasa: { clothes: ["#2c2220", "#231c1c", "#4a2418"], cut: 5, lean: 0.14, ribs: 0 },
+  zumbi_gelado: { clothes: ["#5a7c92", "#44586c", "#86a8ba"], cut: 1, lean: 0.06, ribs: 0.5 },
+};
 function zombie(g, w, h, c, q) {
-  const p = q.d; p.hand = [2.75, 0.15 + sin(q.t * 2.1) * 0.28]; p.off = [2.45, -0.15 + sin(q.t * 1.7 + 1) * 0.3]; p.lean = 0.13 + sin(q.t * 1.3) * 0.05; p.blinkAt = p.t + 5; g.save(); g.scale(h / 11.2, h / 11.2); figure(g, p, { ...DEAD, skin: blend(c, [150, 176, 120], 0.6) }); g.restore();
-  g.save(); g.translate(p.lean * 5 + 0.5, -10.35); g.fillStyle = "#ffe9a0"; oval(g, 0.55, 0, 0.14, 0.14); g.fill(); g.restore();
+  const p = q.d, k = q.key, o = DEAD[k] || DEAD.zumbi, wave = sin(q.t * 2.1), fast = k === "zumbi_corredor", run = fast ? q.go : 0, ember = k === "zumbi_brasa", frost = k === "zumbi_gelado", s = h / 11.2, glow = 0.6 + 0.4 * sin(q.t * 5 + q.seed), r = chance(q.seed + 3);
+  p.hand = [2.75 - run * 1.2 + q.strike * 0.4, 0.15 + wave * 0.28 + run * sin(p.ph * TAU) * 1.2 - q.strike * 0.7]; p.off = [2.45 - run * 1.4, -0.15 + sin(q.t * 1.7 + 1) * 0.3 - run * sin(p.ph * TAU) * 1.2 - q.strike * 0.5]; p.lean = o.lean + sin(q.t * 1.3) * 0.05; p.blinkAt = p.t + 5; p.scarf = []; if (!fast) p.run = Math.min(p.run, 0.55);
+  g.save(); if (ember) halo(g, 0, -h * 0.5, h * 0.62, [255, 110, 40], 0.35 * glow + 0.15); g.scale(s, s); const skin = blend(c, frost ? [186, 220, 236] : ember ? [96, 92, 92] : [150, 176, 120], ember ? 0.85 : 0.5); figure(g, p, { hair: ember ? "#1a1414" : "#2c2a24", cut: o.cut, clothes: o.clothes, skin });
+  // on the chest: torn cloth, dark flesh and what lies under it
+  g.save(); g.translate(-p.lean * 0.6, -5.5); g.rotate(p.lean);
+  if (o.ribs) { g.fillStyle = frost ? "#33495c" : "#421a1a"; g.beginPath(); g.moveTo(0.05, -2.75); g.lineTo(0.72, -2.95); g.lineTo(1.02, -2.2); g.lineTo(0.8, -1.35); g.lineTo(0.42, -1.05); g.lineTo(0.28, -1.6); g.lineTo(-0.12, -1.9); g.closePath(); g.fill(); for (let n = 0; n < 3; n++) line(g, [0.12, -2.45 + n * 0.42, 0.55, -2.55 + n * 0.42, 0.92, -2.38 + n * 0.42], 0.15, frost ? "#cfe4ee" : "#d6cbaa"); }
+  if (k === "zumbi_inchado") { const B = 2.05 + wave * 0.06 + q.land * 0.2; ball(g, 0.55, -1.0, B, B * 0.98, blend(skin, [150, 170, 70], 0.45), 0, 0.22); for (let n = 0; n < 5; n++) { const a = r() * 5, d = B * (0.25 + r() * 0.55); ball(g, 0.55 + cos(a) * d, -1 + sin(a) * d, 0.2 + r() * 0.16, 0.2 + r() * 0.14, [186, 176, 92], 0, 0.3); } line(g, [1.0, -2.5, 1.4, -1.6, 1.2, -0.7], 0.09, "rgba(90,40,90,.55)"); line(g, [1.4, -1.6, 1.95, -1.3], 0.07, "rgba(90,40,90,.55)"); }
+  if (ember) for (const d of [[-0.5, -3, 0.1, -2.4, -0.1, -1.7, 0.6, -1.2], [0.7, -2.9, 0.35, -2.2, 0.8, -1.8], [-0.8, -1.7, -0.3, -1.1, -0.5, -0.5]]) { line(g, d, 0.26, css([255, 96, 24], 0.35 + glow * 0.3)); line(g, d, 0.12, css([255, 214, 120], 0.6 + glow * 0.4)); }
+  if (frost) { for (const [x, y, a, b] of [[-0.75, -3.15, 0.75, 0.55], [0.35, -3.25, 0.5, 0.34], [-0.9, -0.2, 0.45, 0.5]]) { g.globalAlpha = 0.85; ball(g, x, y, a, b, [206, 234, 246], 0.3, 0.5); g.globalAlpha = 1; } }
+  g.restore();
+  // the arms drop icicles or sparks; the sleeve hangs in rags
+  const hx = p.lean * 5 + p.hand[0], hy = -8.5 + p.hand[1]; if (frost) for (const [x, l] of [[0.2, 0.9], [0.8, 0.6], [1.35, 0.75]]) { g.fillStyle = "rgba(214,238,248,.85)"; g.beginPath(); g.moveTo(hx - x - 0.14, hy + 0.2); g.lineTo(hx - x + 0.14, hy + 0.2); g.lineTo(hx - x, hy + 0.3 + l); g.fill(); } else if (!ember) line(g, [hx - 1.5, hy + 0.15, hx - 1.62, hy + 0.85 + wave * 0.1, hx - 1.35, hy + 0.6], 0.2, o.clothes[0]);
+  const bob = p.run * (Math.abs(cos(p.ph * TAU + 0.5)) * 0.4 - 0.05), X = sin(p.lean) * 3.95 - p.lean * 0.6 + 0.12, Y = -10.1 + bob;
+  if (k === "zumbi_minerador") { g.save(); g.translate(X, Y - 0.62); g.rotate(p.lean * 0.5); const l = g.createLinearGradient(0.8, -1.1, -0.9, 0.2); l.addColorStop(0, "#f0c85a"); l.addColorStop(1, "#7a5418"); g.fillStyle = l; g.beginPath(); g.moveTo(-1.12, 0.05); g.bezierCurveTo(-1.1, -1.3, 0.95, -1.35, 1.05, 0.02); g.lineTo(1.5, 0.16); g.lineTo(1.05, 0.28); g.lineTo(-1.15, 0.2); g.fill(); line(g, [-0.1, -1.0, 0.05, 0.05], 0.12, "rgba(90,58,14,.6)"); halo(g, 0.98, -0.42, 2.6, [255, 232, 160], 0.55); ball(g, 0.94, -0.42, 0.28, 0.3, [255, 240, 190], 0, 0.1); g.restore(); }
+  if (ember) for (let n = 0; n < 3; n++) flame(g, X - 0.6 + n * 0.5, Y - 0.45, 0.42, 1.2 + 0.5 * r(), q.t + n);
+  const look = ember ? "#ffd060" : frost ? "#d8f6ff" : "#ffe9a0"; g.fillStyle = look; oval(g, X + 0.52, Y, 0.17, 0.15); g.fill(); g.restore();
 }
 function skeleton(g, w, h, c, q) {
   const p = q.d, back = dark(c, 0.36), hipY = -5 + Math.abs(cos(p.ph * TAU)) * 0.2 * p.run, lean = 0.08 + p.lean, sx = sin(lean) * 3.3, sy = hipY - cos(lean) * 3.3; g.save(); g.scale(h / 11.2, h / 11.2); if (p.dead) g.rotate(-1.5 * p.dead);
@@ -84,16 +97,19 @@ function serpent(g, w, h, c, q) {      // parts: the chain of the body in cells 
   halo(g, w * 0.05, 0, w * 0.3, hot, 0.9); for (const [x, y] of [[-0.22, -0.42], [-0.05, -0.46], [0.12, -0.42]]) { g.fillStyle = "#281210"; g.beginPath(); g.moveTo(w * x, h * (y + 0.08)); g.lineTo(w * (x - 0.16), h * (y - 0.2)); g.lineTo(w * (x + 0.12), h * (y + 0.1)); g.fill(); } halo(g, w * 0.2, -h * 0.28, w * 0.14, hot, 1); oval(g, w * 0.2, -h * 0.28, w * 0.055, h * 0.035, 0.4); g.fillStyle = "#fffbe0"; g.fill(); g.restore();
 }
 function anyone(g, w, h, c, q) { const y = sin(q.t * 3) * 0.1, a = q.ph * TAU; for (const [x, u, k] of [[w * 0.2, a + PI, 0.4], [-w * 0.2, a, 0.1]]) bone(g, x * 0.8, -h * 0.35, x + cos(u) * w * 0.12 * q.go, -Math.max(0, sin(u)) * 0.8 * q.go - 0.2, w * 0.17, w * 0.13, dark(c, k)); ball(g, 0, -h * 0.55 + y, w * 0.46, h * 0.42, c, 0, 0.3); eye(g, w * 0.14, -h * 0.66 + y, h * 0.1, "#d9603a"); eye(g, w * 0.34, -h * 0.65 + y, h * 0.08, "#d9603a"); line(g, [w * 0.12, -h * 0.42 + y, w * 0.26, -h * 0.38 + y, w * 0.38, -h * 0.43 + y], 0.2, css(dark(c, 0.7))); }
-const PAINT = { gosma: slime, slime, gosma_lava: slime, zumbi: zombie, esqueleto: skeleton, morcego: bat, olho: eyeball, larva: grub, aranha: spider, espectro: wraith, golem, lobo_gelo: wolf, rainha: queen, serpente: serpent };
-const GLOWS = { gosma_lava: 0.75, espectro: 0.7, serpente: 0.9, golem: 0.35 };      // how much of the night their own light takes away
+const PAINT = { ...Object.fromEntries(Object.keys(DEAD).map(k => [k, zombie])), esqueleto: skeleton, morcego: bat, olho: eyeball, larva: grub, aranha: spider, espectro: wraith, golem, lobo_gelo: wolf, rainha: queen, serpente: serpent };
+const GLOWS = { zumbi_brasa: 0.7, zumbi_minerador: 0.4, espectro: 0.7, serpente: 0.9, golem: 0.35 };      // how much of the night their own light takes away
 
 const kept = new Map();
 // One foe between two pictures of the engine. way: cells made since the last picture.
 export function stepFoe(id, kind, way, dy, ms, foe) {
-  const s = ms / 1000; let q = kept.get(id); if (!q) kept.set(id, q = { seed: id % 97, ph: id * 0.37 % 1, go: 0, land: 0, strike: 0, t: id * 1.3 % 9, vx: 0, vy: 0, hit: 0, hp: 1 }); q.t += s; const [, , , , vx, vy, dir, hp, told] = foe, state = told % 10, still = 1 - Math.exp(-ms / 90), v = Math.abs(way) / Math.max(0.001, s);
+  const s = ms / 1000; let q = kept.get(id); if (!q) kept.set(id, q = { seed: id % 97, ph: id * 0.37 % 1, go: 0, land: 0, strike: 0, t: id * 1.3 % 9, vx: 0, vy: 0, hit: 0, hp: 1, key: kind.key, rise: foe[8] === 3 && /^zumbi/.test(kind.key) ? 1 : 0 }); q.t += s; q.rise = Math.max(0, q.rise - s / 1.15); const [, , , , vx, vy, dir, hp, told] = foe, state = told % 10, still = 1 - Math.exp(-ms / 90), v = Math.abs(way) / Math.max(0.001, s);
   q.vx = mix(q.vx, vx, still); q.vy = mix(q.vy, vy, still); q.go = mix(q.go, clamp(v / 9, 0, 1), still); q.ph = (q.ph + way * (dir < 0 ? -1 : 1) / (kind.key === "golem" ? 9 : kind.w * 0.85 + 2) + 10) % 1; const air = Math.abs(vy) > 0.12; if (q.air && !air) q.land = 1; q.air = air; q.land *= Math.exp(-ms / 170); if (hp < q.hp - 0.001) q.hit = 1; q.hp = hp; q.hit *= Math.exp(-ms / 110); q.strike = mix(q.strike, state === 2 ? 1 : 0, 1 - Math.exp(-ms / 70)); q.state = state; q.gone = told > 9 ? Math.min(1, (q.gone || 0) + s / 1.4) : 0; q.seen = 60; q.face = dir < 0 ? -1 : 1;
   if (/zumbi|esqueleto/.test(kind.key)) { q.d ||= makePerson(); q.d.step({ dir, ground: !air, pose: air ? (vy < 0 ? 2 : 3) : v > 1 ? 1 : 0, vx, vy, hurt: 0 }, way, dy, ms, 0, null, () => 0); } return q;
 }
-export const paintFoe = (g, kind, q) => { if (q.gone) g.globalAlpha *= 1 - q.gone; (PAINT[kind.key] || anyone)(g, kind.w, kind.h, rgb(kind.tint), q); };      // the day takes it
+export const paintFoe = (g, kind, q) => {
+  if (q.gone) g.globalAlpha *= 1 - q.gone;
+  if (q.rise > 0) { const r = chance(q.seed), W = kind.w; for (let k = 0; k < 9; k++) { const u = (q.t * 1.7 + r()) % 1, x = (r() - 0.5) * W * 1.7; g.fillStyle = k % 2 ? "#4a3222" : "#6a4a30"; oval(g, x * (0.6 + u), -sin(u * PI) * (1 + r() * 2.4), 0.2 + r() * 0.3, 0.18 + r() * 0.24); g.fill(); } g.beginPath(); g.rect(-W * 2, -kind.h * 2, W * 4, kind.h * 2 + 0.2); g.clip(); g.translate(sin(q.t * 9) * 0.12, kind.h * q.rise ** 1.4); }
+  (PAINT[kind.key] || anyone)(g, kind.w, kind.h, rgb(kind.tint), q); };      // the day takes it
 export const ownLight = kind => GLOWS[kind.key] || 0;
 export function forgetFoes() { for (const [id, q] of kept) if (--q.seen < 0) kept.delete(id); }

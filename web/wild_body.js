@@ -222,7 +222,7 @@ function body(p, look, gear) {
 // ---- painting ----
 
 const METAL = item => { const f = item.key.split("_")[0], g = item.mat != null ? item.key : ""; if (/madeira|pedra|osso/.test(item.key) && !/^besta/.test(f)) return -9; return { espada: -0.10, picareta: -0.64, machado: -0.55, lanca: -0.88, balde: 9, coroa: 9, gancho: 9, besta: -9, bussola: 9 }[f] ?? (/^(Au|Ag|Cu|Fe|Ti|Al|Ni|Sn|Zn|Pb|aco|bronze|latao)$/.test(g || item.key) ? 9 : -9); };
-const GLOW = item => /^(tocha|lampiao|cajado|balde_lava)|magma|^(essencia|nucleo|coracao|gel|lanterna)/.test(item.key) ? 1 : 0, KIND = item => /^espada/.test(item.key) ? 1 : item.key === "tocha" ? 7 : 0;
+const GLOW = item => /^(tocha|lampiao|cajado|balde_lava)|magma|^(essencia|nucleo|coracao|lanterna)/.test(item.key) ? 1 : 0, KIND = item => /^espada/.test(item.key) ? 1 : item.key === "tocha" ? 7 : 0;
 function picture(item, S, pull) {
   const key = item.key + S + (/^(arco|besta)/.test(item.key) ? Math.round(pull * 14) : ""); if (key === heldKey) return; heldKey = key; const w = Math.round(S * 1.2), h = Math.round(S * 2.15); if (!held?.pad) held = { pad: mk(w, h), t: gl.createTexture() }; const pad = held.pad; pad.width = w; pad.height = h; const q = pad.getContext("2d"); q.setTransform(S, 0, 0, S, S * 0.6, S * 1.45);
   const kept = glows.list; glows.list = []; delit.on = true; paintHeld(q, item, pull); delit.on = false; glows.list = kept; heldS = S;

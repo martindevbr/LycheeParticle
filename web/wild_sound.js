@@ -43,6 +43,8 @@ export function play(key, { pan = 0, far = 0, matter = "stone" } = {}) {
     case "dig": m(t, vary(0.75, 0.2), pan, far); break;
     case "break": m(t, 1, pan, far); m(t + 0.05, 0.6, pan, far); hiss(t, 0.2, 900, 260, 0.35, { ...o, type: "lowpass" }); break;
     case "fell": hiss(t, 0.5, 260, 60, 0.9, { ...o, type: "lowpass" }); for (let k = 0; k < 5; k++) MATTER.wood(t + k * 0.06, 1 - k * 0.15, pan, far); hiss(t + 0.05, 0.9, 3200, 1400, 0.22, { ...o, soft: 0.1 }); break;
+    case "creak": for (let k = 0, d = 0; k < 5; k++) { d += 0.05 + Math.random() * 0.07; tone(t + d, 0.09, vary(190, 0.25), 120 + Math.random() * 60, 0.13, { ...o, type: "sawtooth", soft: 0.02 }); } hiss(t, 0.35, 700, 480, 0.1, { ...o, q: 6, soft: 0.08 }); break;
+    case "snap": hiss(t, 0.07, 3000, 900, 0.8, o); for (let k = 0; k < 4; k++) MATTER.wood(t + k * 0.045, 1 - k * 0.18, pan, far); hiss(t + 0.05, 0.5, 1800, 500, 0.24, { ...o, soft: 0.04 }); break;
     case "place": m(t, 0.8, pan, far); tone(t, 0.07, 150, 90, 0.35, o); break;
     case "hit": hiss(t, 0.09, 900, 220, 0.6, { ...o, type: "lowpass" }); tone(t, 0.1, vary(150), 60, 0.5, o); break;
     case "swing": hiss(t, 0.17, 700, 2200, 0.16, { ...o, q: 1.1, soft: 0.06 }); break;
