@@ -1,6 +1,6 @@
 # LycheeParticle on the engine RedLychee
 
-State of stage 4 (engine 0.2.0). The engine draws the whole page through WebGPU where the
+State of stage 5 (engine 0.2.0). The engine draws the whole page through WebGPU where the
 browser has it. `?gl` in the address keeps to WebGL2 (`web/gl.js`), which shows the same and is what a browser without
 WebGPU gets. When WebGPU stops while the world runs, WebGL2 takes over and the world goes on.
 
@@ -44,6 +44,10 @@ lychee run tools/same.lych 400    a number for each world: equal before and afte
 - When the device is lost, a call to WebGPU is wrong or `stage.js` fails, `gpuFailed` in `app.js` puts a new canvas in
   place and WebGL2 draws the last state of the world. The worker never notices. It needs the time of a first visit of WebGL2
   to have its full picture, with the simple one until then.
+- WebGL2 also draws from the start when there is no adapter or only one that the processor plays, when it does not answer within 5 s,
+  when the device is refused, a file of `red/` is missing or the engine has not begun after 10 s. It takes over later when a shader or a
+  texture is refused, when nothing can be shown after 8 s in view, and when the canvas stays one single colour: `check` in
+  `stage.js` looks at the first simple and at the first full pictures.
 - A new pass or uniform goes into `gl.js`, and into `red.lych` (pass) and `stage.js` (number). A number that is missing
   is an error with its name in the console, and WebGL2 draws.
 
@@ -54,8 +58,8 @@ a colour (0 to 255) between the two canvases, and points that differ by more tha
 
 | | mean | points |
 |---|---|---|
-| `floresta`, `recife`, `vulcao`, `savana` | 0.11, 0.19, 0.05, 0.04 | 0.05 % at most |
-| the same from near (zoom 22) | 0.05 at most | 0.00 % |
+| `floresta`, `recife`, `vulcao`, `savana`, `taiga`, `deserto`, `caatinga`, `pantano` at zoom 7, 16, 34 and 62, at 1366 x 768 and 1920 x 1080 | 0.42 at most | 0.01 % at most |
+| rain, snow, fire, an explosion, the same zooms and sizes | 0.22 at most | 0.03 % at most |
 | Sobreviver, seed 77: day, night, torches, the first picture after a slide, under the earth | 0.01 at most | 0.00 % |
 
 The device lost while a person walks in Sobreviver: WebGL2 goes on with the same person, bag and world, slides go on too.
