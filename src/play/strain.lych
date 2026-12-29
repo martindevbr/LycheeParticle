@@ -330,6 +330,7 @@ fn strain_step(s World) {
 		}
 		for k in gone { delete(w.built, k) }
 	}
+	_thuds(s)
 	n := 0
 	while n < len(w.strains) { if _suffer(s, w.strains[n]) { n += 1 } else { remove(w.strains, n) } }
 }
@@ -411,7 +412,10 @@ fn _splinter(s World, q Strain) {
 fn _suffer(s World, q Strain) bool {
 	q.t += 1
 	if q.side == 9 {
-		if q.t < LOOSE_AFTER { return true }
+		if q.t < LOOSE_AFTER {
+			if q.part && q.t > LOOSE_AFTER - 24 && q.t % 4 == 2 { _give_way(s, q) }
+			return true
+		}
 		_let_fall(s, q, _still_there(s, q), 0.0)
 		return false
 	}
@@ -448,17 +452,88 @@ fn _let_fall(s World, q Strain, cells []int, spin float) {
 	for i in cells { delete(s.wild.built, tile_key(tile_of(i % s.w + s.realm.ox) / TILE, tile_of(i / s.w + s.realm.oy) / TILE)) }
 	if len(cells) == 0 { return }
 	_bare(s, cells)
-	parts := _crumble(s, cells)
-	for n, part in parts { if slab_start(s, part, 0.0) {
+	parts := [cells]
+	if !q.part { parts = _crumble(s, cells) }
+	if len(parts) > 2 {
+		_in_turn(s, q, parts)
+		return
+	}
+	for part in parts { _drop_part(s, part, spin, len(parts) > 1 || q.part) }
+	append(s.wild.touched, tile_key(tile_of(q.x - 1) / TILE, tile_of(q.y) / TILE))
+}
+
+fn _drop_part(s World, part []int, spin float, one_of bool) {
+	if slab_start(s, part, 0.0) {
 		b := s.slabs[len(s.slabs) - 1]
 		b.w = spin
-		if len(parts) > 1 { b.w += between(s, -0.012, 0.012)
+		if one_of { b.w += between(s, -0.012, 0.012)
 			b.vx = between(s, -0.10, 0.10) }
 	} else { for i in part {
 		if len(s.held) == s.n { s.held[i] = 0 }
 		wake(s, i)
-	} } }
-	append(s.wild.touched, tile_key(tile_of(q.x - 1) / TILE, tile_of(q.y) / TILE))
+	} }
+}
+
+// A building does not drop at once: what is next to the break goes first, then what lay on it, each part in its turn,
+// slowly at first and then faster and faster.
+fn _in_turn(s World, q Strain, parts [][]int) {
+	x := float(q.x - s.realm.ox)
+	y := float(q.y - s.realm.oy)
+	far := make([]float, 0)
+	for part in parts {
+		d := 1.0e9
+		for i in part { d = min(d, abs(float(i % s.w) - x) + 0.8 * max(0.0, y - float(i / s.w))) }
+		append(far, d)
+	}
+	wait := 0.0
+	for n in 0..len(parts) {
+		best := -1
+		for k, d in far { if d >= 0.0 && (best < 0 || d < far[best]) { best = k } }
+		far[best] = -1.0
+		one := parts[best]
+		append(s.wild.strains, Strain{x: q.x, y: q.y, side: 9, over: 9.0, part: true, t: 0 - int(wait), cells: _absolute(s, one)})
+		wait += max(15.0, 52.0 - 5.0 * float(n)) * between(s, 0.75, 1.25)
+	}
+}
+
+// Shortly before a part comes off, it cracks: dust and splinters run out of it.
+fn _give_way(s World, q Strain) {
+	w := s.wild
+	n := len(q.cells) / 2
+	if n == 0 { return }
+	for k in 0..3 {
+		at := int(rnd(s) % n)
+		x := q.cells[at * 2] - s.realm.ox
+		y := q.cells[at * 2 + 1] - s.realm.oy
+		if len(w.chips) < 150 && inside(s, x, y) { append(w.chips, [float(x), float(y), float(s.m[y * s.w + x])]...) }
+	}
+	if q.t == LOOSE_AFTER - 22 { _heard(s, "creak", q.cells[0] - s.realm.ox, q.cells[1] - s.realm.oy) }
+}
+
+fn _heard(s World, key str, x int, y int) { sound(s, "${key}@${x},${y}") }
+
+// What came down heavily is heard where it struck.
+fn _thuds(s World) {
+	w := s.wild
+	n := len(s.blows) / 5
+	if n < w.thuds { w.thuds = 0 }
+	for k in w.thuds..n {
+		if s.blows[k * 5 + 3] < 24.0 || s.blows[k * 5 + 2] < 0.45 { continue }
+		x := int(s.blows[k * 5])
+		y := int(s.blows[k * 5 + 1])
+		of := "stone"
+		if s.blows[k * 5 + 3] < 75.0 { of = "wood" }
+		for d in [0, -1, 1, -2] { if inside(s, x, y + d) {
+			i := (y + d) * s.w + x
+			if in_slab(s, i) {
+				of = "stone"
+				if voice_of(s, s.m[i]) == "wood" { of = "wood" }
+				break
+			}
+		} }
+		_heard(s, "crash:${of}", x, y)
+	}
+	w.thuds = n
 }
 
 // The beam bends: its columns sink cell by cell, the end most. Where something lies under it, it finds rest.
@@ -511,8 +586,15 @@ fn _crumble(s World, cells []int) [][]int {
 	out := make([][]int, 0)
 	hard := 0
 	for i in cells { if laid_of(s, i) > BOARDS_ || s.mats.brit[s.m[i]] { hard += 1 } }
-	many := min(12, min(len(cells) / CHUNK, MOST_SLABS - 4 - len(s.slabs)))
-	if many < 2 || hard * 3 < len(cells) { return [cells] }
+	size := CHUNK
+	if hard * 3 < len(cells) {
+		size = 110      // boards hang together, and what grew is one piece
+		grown := 0
+		for i in cells { if s.m[i] == M_TRONCO || laid_of(s, i) == 0 { grown += 1 } }
+		if grown * 2 > len(cells) { return [cells] }
+	}
+	many := min(16, min(len(cells) / size, MOST_SLABS - 4 - len(s.slabs)))
+	if many < 2 { return [cells] }
 	at := make([]int, 0)
 	for k in 0..many { append(at, cells[(k * len(cells) + int(rnd(s) % CHUNK)) / many % len(cells)]) }
 	owner := make(map[int]int)

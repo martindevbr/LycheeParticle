@@ -611,6 +611,7 @@ struct Strain {
 	far int
 	cells []int      // x, y of all that it carries
 	sunk []int       // cells each column has sagged
+	part bool        // a part of something that comes down: it waits for its turn, t below 0
 }
 
 struct Wild {
@@ -666,6 +667,7 @@ struct Wild {
 	built map[int]int       // tiles a person put, by their key (play/strain.lych)
 	touched []int           // those to look at again
 	strains []Strain
+	thuds int        // blows of this picture already heard
 	tried int               // tile, tick and strain of the last look ahead
 	tried_at int
 	tried_over float

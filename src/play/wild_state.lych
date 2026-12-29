@@ -81,7 +81,10 @@ fn wild_line(s World) str {
 	hits := make([]str, 0)
 	for k in 0..len(w.hits) / 4 { append(hits, "[${_r(w.hits[k * 4])},${_r(w.hits[k * 4 + 1])},${_r(w.hits[k * 4 + 2])},${int(w.hits[k * 4 + 3])}]") }
 	sounds := make([]str, 0)
-	for q in w.sounds { append(sounds, "[${json_encode(q)},${_r(w.x)},${_r(w.y)}]") }
+	for q in w.sounds {
+		p := split(q, "@")      // "crash:wood@120,80" is heard there, the others where the person is
+		if len(p) == 2 { append(sounds, "[${json_encode(p[0])},${p[1]}]") } else { append(sounds, "[${json_encode(q)},${_r(w.x)},${_r(w.y)}]") }
+	}
 	land := "null"
 	if s.realm.on && (len(w.slid) != 2 || w.slid[0] != 0 || w.slid[1] != 0) {      // the first picture, or a slide
 		at := make([]str, 0)

@@ -289,9 +289,20 @@ test "a house of the land stands until its wall is cut, then it comes down in pi
 	for y in 60..64 { for x in 80..84 { clear(s, y * s.w + x) } }
 	touch_built(s, 81, 61, false)
 	parts := 0
-	for k in 0..700 { _run(s, 1)
+	begun := 0
+	ended := 0
+	heard := 0
+	for k in 0..900 { _run(s, 1)
+		for q in s.wild.sounds { if contains(q, "crash") { heard += 1 } }
+		s.wild.sounds = make([]str, 0)
+		if len(s.slabs) > 0 {
+			ended = k
+			if begun == 0 { begun = k } }
 		parts = max(parts, len(s.slabs)) }
-	assert parts > 1
+	println("comes down from ${begun} to ${ended}, ${parts} parts at once, ${heard} crashes")
+	assert parts > 1 && parts < 9
+	assert ended - begun > 150      // slowly, one after another
+	assert heard > 2
 	assert s.ph[45 * s.w + 70] == GAS
 	left := 0
 	for y in 70..80 { for x in 30..100 { if laid_of(s, y * s.w + x) == 2 { left += 1 } } }
