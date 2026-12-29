@@ -1,5 +1,5 @@
 // Written by `lychee add` and `lychee get`: the exact commit and the SHA-256 of every package, and what it can do.
-github.com/martindevbr/redlychee v0.2 d3b81fd54f50b3f7eebc3c99a28e43cc1b76523f sha256-e2ff1a78af58fb3df9e8a62751b72abf16d2bd769d3e91a6cb39ccd5354fbb98
+github.com/martindevbr/redlychee v0.2 72e303304a56e56ceed28f99bd522131d33eb789 sha256-2a1906a7871554ad937f3936f9e252f939069470a60d514ebd4f30493bc46473
 can github.com/martindevbr/redlychee read *
 can github.com/martindevbr/redlychee write *
 can github.com/martindevbr/redlychee net *

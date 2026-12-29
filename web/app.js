@@ -16,7 +16,8 @@ import { buildMenu, openMenu, enter, menuPad, quietView, settings } from "./menu
 import { playFrame, playLines, playView, playDraw, playPad, useAnimals } from "./play.js";
 import { safariFrame, useCamera } from "./safari.js";
 
-const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
+let cells = $("#cells");
+const query = new URLSearchParams(location.search), over = $("#over"), map = $("#map canvas");
 let renderer, overlay, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false;
 
 function fail(title, text) {
@@ -26,11 +27,25 @@ function fail(title, text) {
   $("button", box).onclick = () => location.reload();
 }
 
-try { if (query.has("gpu")) renderer = await import("./stage.js").then(m => m.makeStage(cells)); renderer ||= await makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
-if (!renderer && !failed) fail("Este navegador não tem WebGL2", "Atualize o navegador ou ligue a aceleração gráfica nas configurações.");
+// A canvas keeps the kind of its first context, so another way to draw needs a new one in its place.
+async function plainRenderer() {
+  const c = cells.cloneNode(); cells.replaceWith(c); cells = c;
+  c.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("A placa de vídeo reiniciou", "O contexto gráfico foi perdido."); });
+  try { const r = await makeRenderer(c); if (r) return r; fail("Este navegador não tem WebGL2", "Atualize o navegador ou ligue a aceleração gráfica nas configurações."); }
+  catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
+  return null;
+}
+const wet = c => renderer.setWater(c.materials.find(m => m.key === "agua").color);
+// WebGPU stopped while the world runs: the world goes on in its worker, and WebGL2 draws it from here on.
+async function gpuFailed(text) {
+  console.warn("WebGL2 draws from now on. " + text); const r = await plainRenderer(); if (!r) return;
+  r.grade = renderer.grade; renderer = r; if (window.lychee) window.lychee.renderer = r;
+  if (S.catalog) wet(S.catalog); if (S.frame) renderer.upload(dress(S.frame));
+}
+if (query.has("gpu")) try { renderer = await import("./stage.js").then(m => m.makeStage(cells, gpuFailed)); } catch (e) { console.warn("WebGPU did not begin:", e); }
+renderer ||= await plainRenderer();
 const plants = makePlants(); let heavy = 0, light_ = 0, tries = 8, mean = 16.7, risen = false;
-const low = document.createElement("canvas"); overlay = makeOverlay(over, plants, cells, low); S.paintBodies = overlay.paintBodies;
-cells.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("A placa de vídeo reiniciou", "O contexto gráfico foi perdido."); });
+const low = document.createElement("canvas"); overlay = makeOverlay(over, plants, () => cells, low); S.paintBodies = overlay.paintBodies;
 
 const dress = f => { setOwners(f.owners, f.w, f.h); plants.ambient.indoor = indoors(); const pix = plants.strip(f, S.view === "normal"); return { ...f, pix, surface: plants.surface, trunks: plants.trunks, ambient: plants.ambient }; };
 const ratio = () => Math.min(2, devicePixelRatio || 1);
@@ -46,7 +61,7 @@ new ResizeObserver(resize).observe($("#world"));
 // ---- from the engine ----
 
 link.oncatalog = c => {
-  S.catalog = c; learn(c); overlay.setCatalog(c); plants.ambient.learn(c); renderer.setWater(c.materials.find(m => m.key === "agua").color);
+  S.catalog = c; learn(c); overlay.setCatalog(c); plants.ambient.learn(c); wet(c);
   buildPalette(c); buildPanels(); buildInput(); buildMenu();
   hold(find("matter", "agua") || find("matter", c.materials[0]?.key));
   const wanted = query.get("scene"), scene = c.scenes.find(s => s.key === wanted) || c.scenes.find(s => s.key === "paredao") || c.scenes[0];

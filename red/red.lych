@@ -13,7 +13,6 @@ extern "stage" "shader" fn stage_shader(name ptr, len int, to ptr) int
 extern "stage" "numbers" fn stage_numbers(to ptr, n int)
 extern "stage" "corners" fn stage_corners(to ptr, n int)
 extern "stage" "full" fn stage_full()
-extern "stage" "lost" fn stage_lost()
 
 const SHADERS = ["bake", "prep", "tubes", "plain", "scene", "grow", "air", "down", "up", "trail", "seed", "cascade", "gather", "final"]
 
@@ -65,7 +64,6 @@ fn _frame(s Stage, news []str) ! {
 			"corners" { _corners(r, parse_int(w[1])?) }
 			"ask" { graph_ask(r, w[1]) }
 			"shader" { page_say(gpu_error(r.g, l)) }
-			"lost" { stage_lost() }
 			"read" { _times(r, l) }
 			else { }
 		}

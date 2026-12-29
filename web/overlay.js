@@ -331,7 +331,7 @@ export function makeOverlay(canvas, plants, under_, low) {
       const big = slide ? clamp(z * 2.4, 34, 160) : clamp(z * 4, 48, 1040), m = big / z, side = R * 2 / m, [cx, cy] = lens;
       g.setTransform(ratio, 0, 0, ratio, 0, 0); g.save(); g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.clip();
       if (!glass) glass = document.createElement("canvas"); const e = glass.width = glass.height = Math.ceil(R * 2 * ratio), q = glass.getContext("2d");
-      const k = under_.width / W; q.imageSmoothingEnabled = false; q.drawImage(under_, (x0 - R / m) * k, (y0 - R / m) * k, side * k, side * k, 0, 0, e, e);
+      const under = under_(), k = under.width / W; q.imageSmoothingEnabled = false; q.drawImage(under, (x0 - R / m) * k, (y0 - R / m) * k, side * k, side * k, 0, 0, e, e);
       g.drawImage(glass, x0 - R, y0 - R, R * 2, R * 2);
       paint(big, x => x0 + (x - cx) * big, y => y0 + (y - cy) * big, (x, y) => Math.hypot(x - cx, y - cy) * big < R + 40, 1, slide); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.restore();
       const edge = g.createRadialGradient(x0, y0, R * 0.8, x0, y0, R); edge.addColorStop(0, "rgba(234,246,244,0)"); edge.addColorStop(1, "rgba(234,246,244,.28)"); g.fillStyle = edge; g.beginPath(); g.arc(x0, y0, R, 0, TAU); g.fill(); g.strokeStyle = "rgba(234,246,244,.9)"; g.lineWidth = 2; g.stroke();

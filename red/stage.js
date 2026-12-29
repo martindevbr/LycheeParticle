@@ -1,6 +1,7 @@
 // The renderer of gl.js on the engine RedLychee: the same calls, the same shaders (translated by wgsl.js), the same
 // order of passes. It decides what is painted in each picture and fills in the numbers; red.lych holds the textures and
-// passes. Returns null where the browser has no WebGPU, and app.js takes gl.js.
+// passes. Returns null where the browser has no WebGPU, and app.js takes gl.js; so it does when WebGPU stops later: `broken` is
+// called once, and the calls here do nothing any more.
 import { PREP, SCENE, PLAIN } from "./shaders.js";
 import { makeLay } from "./lay.js";
 import { BAKE } from "./bakes.js";
@@ -29,12 +30,12 @@ export const sources = () => ({
 const wide = new Float32Array(1), bits = new Uint32Array(wide.buffer);
 const half = v => { wide[0] = v; const b = bits[0], e = (b >> 23 & 255) - 112, s = b >> 16 & 0x8000; return e <= 0 ? s : e > 30 ? s | 0x7bff : s | e << 10 | b >> 13 & 1023; };
 
-export async function makeStage(canvas) {
+export async function makeStage(canvas, broken = () => { }) {
   if (!navigator.gpu) return null;
   const code = {}, blocks = new Map(); let total = 0;
   for (const [n, s] of Object.entries(sources())) code[n] = wgsl(s);
   const utf8 = new TextEncoder(), read8 = new TextDecoder(), lay = makeLay(), pictures = {}, closing = [];
-  let making = true, engine = null, numbers = null, mesh = null;
+  let making = true, dead = false, begun = false, engine = null, numbers = null, mesh = null;
   const block = (name, shader = name) => { const { at, bytes } = code[shader]; blocks.set(name, { at, from: total, bytes }); total += Math.ceil(bytes / 256) * 256; };
   for (const n of ["tubes", "plain", "scene", "grow", "trail", "seed", "gather"]) block(n); block("rough", "scene"); block("fog", "air");
   for (const k of [0, 1]) { block("bake" + k, "bake"); block("prep" + k, "prep"); block("final" + k, "final"); }
@@ -45,20 +46,21 @@ export async function makeStage(canvas) {
     for (const n in b.at) { const u = b.at[n], v = values[n], at = (b.from + u.at) >> 2, to = u.type === "int" ? I : F; if (v === undefined) throw Error(`stage.js: ${name} needs ${n}`); if (typeof v === "number") to[at] = v; else to.set(v, at); }
   }
 
+  const stop = text => { if (dead) return; dead = true; making = false; engine?.stop(); if (begun) broken(text); };
   const began = await new Promise(done => {
+    setTimeout(() => done(false), 15000);
     self.redlychee = {
-      canvas, folder: "red/", input: false, loop: false, pictures, started: () => done(true), missing: () => done(false), failed: text => { console.error(text); canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })); done(false); },
+      canvas, folder: "red/", input: false, loop: false, strict: true, pictures, started: () => done(true), missing: () => done(false), failed: text => { if (!begun) console.warn("WebGPU: " + text); stop(text); done(false); },
       imports: { stage: {
         shader(n, len, to) { const t = utf8.encode(code[read8.decode(self.redlychee.bytes(n, len).slice())].code); self.redlychee.bytes(to, t.length).set(t); return BigInt(t.length); },
         numbers(to, n) { self.redlychee.bytes(to, n).set(new Uint8Array(numbers, 0, Number(n))); },
         corners(to, n) { if (n) self.redlychee.bytes(to, n).set(new Uint8Array(mesh.data.buffer, mesh.data.byteOffset, Number(n))); },
         full() { making = false; done_ = 0; size = 0; },
-        lost() { canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })); },
       } },
     };
     document.body.append(Object.assign(document.createElement("script"), { src: "red/redlychee.js", onerror: () => done(false) }));
   });
-  if (!began) return null;
+  if (!began || dead) { dead = true; return null; }
   engine = self.redlychee; const ask = (...lists) => lists.forEach(l => engine.send("ask " + l)), pic = (texture, data, width, height, y = 0, name = texture) => { pictures[name] = data.getContext || width === undefined ? data : { data, width, height }; engine.send(`pic ${texture} ${name} 0 ${y}`); };
   engine.send(`land ${SIDE.w} ${SIDE.h * SIDE.planes}`); for (const [n, b] of blocks) engine.send(`block ${n} ${b.from} ${b.bytes}`);
   let w = 0, h = 0, cw = 0, ch = 0, water = [0.2, 0.5, 0.7], trunks = null, woodSeen = -1, grade = 1, done_ = 0, turn = 0, size = 0, trailAt = null; const shows = new Float32Array(3), bark = new Float32Array(128), last = {}, wood = {}, o = {}, halves = { a: null };
@@ -128,5 +130,8 @@ export async function makeStage(canvas) {
   // A first plan with any size: the card begins with the shaders now, and not when the world is there.
   engine.send("cells 8 8 4 4"); room(Math.max(64, canvas.width), Math.max(64, canvas.height)); engine.frame(performance.now());
 
-  return { boom: lay.boom, get booms() { return lay.booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done_ = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand, upload, ripple, draw, hollow: lay.hollow, bedAt: lay.bedAt, get raw() { return lay.raw; }, get horizon() { return lay.horizon; }, get peak() { return lay.peak; } };
+  // What goes wrong here (a uniform of a new shader that is not filled in above) also ends in WebGL2.
+  const safe = f => (...a) => { if (!dead) try { f(...a); } catch (e) { stop(String(e.message || e)); } };
+  if (dead) return null; begun = true;
+  return { boom: lay.boom, get booms() { return lay.booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done_ = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand: safe(setLand), upload: safe(upload), ripple: safe(ripple), draw: safe(draw), hollow: lay.hollow, bedAt: lay.bedAt, get raw() { return lay.raw; }, get horizon() { return lay.horizon; }, get peak() { return lay.peak; } };
 }
