@@ -9,10 +9,12 @@ export const itemOf = n => S.catalog?.wild?.items[n];
 export const numberOf = key => { const w = S.catalog.wild; w.of ||= new Map(w.items.map((i, n) => [i.key, n])); return w.of.get(key) ?? -1; };
 const poly = (g, d, fill) => { g.beginPath(); for (let k = 0; k < d.length; k += 2) g.lineTo(d[k], d[k + 1]); g.closePath(); g.fillStyle = fill; g.fill(); };
 const blob = (g, f, fill) => { g.beginPath(); f(g); g.closePath(); g.fillStyle = fill; g.fill(); };
-const steel = (g, x0, y0, x1, y1, c) => { const l = g.createLinearGradient(x0, y0, x1, y1); l.addColorStop(0, css(pale(c, 0.62))); l.addColorStop(0.3, css(c)); l.addColorStop(0.55, css(pale(c, 0.28))); l.addColorStop(1, css(dark(c, 0.5))); return l; };
+// While `delit.on` is set, things are painted in their plain colour, without light or shade: wild_body.js lights them.
+export const delit = { on: false };
+const steel = (g, x0, y0, x1, y1, c) => { if (delit.on) return css(c); const l = g.createLinearGradient(x0, y0, x1, y1); l.addColorStop(0, css(pale(c, 0.62))); l.addColorStop(0.3, css(c)); l.addColorStop(0.55, css(pale(c, 0.28))); l.addColorStop(1, css(dark(c, 0.5))); return l; };
 
 function handle(g, y0, y1, w = 7, c = WOOD) {
-  const l = g.createLinearGradient(-w / 2, 0, w / 2, 0); l.addColorStop(0, css(pale(c, 0.3))); l.addColorStop(0.4, css(c)); l.addColorStop(1, css(dark(c, 0.55))); g.fillStyle = l; g.beginPath(); g.moveTo(-w * 0.42, y1); g.lineTo(w * 0.42, y1); g.quadraticCurveTo(w * 0.36, (y0 + y1) / 2, w * 0.56, y0 - 3); g.quadraticCurveTo(0, y0 + 4, -w * 0.56, y0 - 3); g.quadraticCurveTo(-w * 0.36, (y0 + y1) / 2, -w * 0.42, y1); g.fill();
+  const l = g.createLinearGradient(-w / 2, 0, w / 2, 0); l.addColorStop(0, css(pale(c, 0.3))); l.addColorStop(0.4, css(c)); l.addColorStop(1, css(dark(c, 0.55))); g.fillStyle = delit.on ? css(c) : l; g.beginPath(); g.moveTo(-w * 0.42, y1); g.lineTo(w * 0.42, y1); g.quadraticCurveTo(w * 0.36, (y0 + y1) / 2, w * 0.56, y0 - 3); g.quadraticCurveTo(0, y0 + 4, -w * 0.56, y0 - 3); g.quadraticCurveTo(-w * 0.36, (y0 + y1) / 2, -w * 0.42, y1); g.fill();
   g.strokeStyle = css(dark(c, 0.4), 0.5); g.lineWidth = 0.8; for (const x of [-0.14, 0.12]) { g.beginPath(); g.moveTo(w * x, y0 - 6); g.quadraticCurveTo(w * (x + 0.1), (y0 + y1) / 2, w * x, y1 + 4); g.stroke(); }
 }
 const wrap = (g, y0, y1, c = [74, 50, 36]) => { g.strokeStyle = css(c); g.lineWidth = 3; g.lineCap = "round"; for (let y = y0; y > y1; y -= 4) { g.beginPath(); g.moveTo(-4.4, y); g.lineTo(4.4, y - 2.4); g.stroke(); } };
@@ -29,7 +31,7 @@ const LONG = {
   },
   espada(g, c, rough, key) {
     const hot = /magma/.test(key), tip = -118; handle(g, 10, -12, 6, [84, 58, 42]); wrap(g, 7, -10); ball(g, 0, 13, 5, 5, dark(c, 0.15));
-    g.fillStyle = css(dark(c, 0.55)); g.beginPath(); g.moveTo(-7.5, -16); g.lineTo(-6.4, tip + 17); g.lineTo(0, tip); g.lineTo(0, -16); g.fill(); g.fillStyle = steel(g, 0, -20, 9, tip, c); g.beginPath(); g.moveTo(0, -16); g.lineTo(0, tip); g.lineTo(6.4, tip + 17); g.lineTo(7.5, -16); g.fill();
+    g.fillStyle = css(dark(c, delit.on ? 0 : 0.55)); g.beginPath(); g.moveTo(-7.5, -16); g.lineTo(-6.4, tip + 17); g.lineTo(0, tip); g.lineTo(0, -16); g.fill(); g.fillStyle = steel(g, 0, -20, 9, tip, c); g.beginPath(); g.moveTo(0, -16); g.lineTo(0, tip); g.lineTo(6.4, tip + 17); g.lineTo(7.5, -16); g.fill();
     g.strokeStyle = css(pale(c, 0.85), rough ? 0.25 : 0.95); g.lineWidth = 1.3; g.beginPath(); g.moveTo(6.6, -20); g.lineTo(5.6, tip + 18); g.lineTo(0, tip + 1); g.stroke();
     if (hot) { g.fillStyle = "#2a1712"; g.beginPath(); g.moveTo(-7.5, -16); for (let k = 0; k < 9; k++) g.lineTo(k % 2 ? 2.5 : -1.5, -18 - k * 11); g.lineTo(-6, tip + 17); g.fill(); g.strokeStyle = "#ffe08a"; g.lineWidth = 1.5; g.beginPath(); for (let k = 0; k < 9; k++) g.lineTo(k % 2 ? 2.5 : -1.5, -18 - k * 11); g.stroke(); }
     g.fillStyle = steel(g, 0, -20, 0, -11, blend(c, [190, 150, 80], 0.55)); g.beginPath(); g.moveTo(-20, -19); g.quadraticCurveTo(0, -12, 20, -19); g.quadraticCurveTo(21, -13, 17, -12); g.quadraticCurveTo(0, -7, -17, -12); g.quadraticCurveTo(-21, -13, -20, -19); g.fill();
@@ -62,6 +64,13 @@ function bow(g, c, pull = 0) {      // held in the middle, the string at the lef
   const b = 10 - pull * 9, e = 58 - pull * 7; g.lineCap = "round"; for (const [w, k] of [[7.5, 0.5], [5, 0], [1.6, -0.5]]) { g.strokeStyle = css(k > 0 ? dark(c, k) : pale(c, -k)); g.lineWidth = w; g.beginPath(); g.moveTo(-b, -e); g.quadraticCurveTo(12, -34, 5, 0); g.quadraticCurveTo(12, 34, -b, e); g.stroke(); }
   g.strokeStyle = "rgba(246,242,228,.95)"; g.lineWidth = 1.3; g.beginPath(); g.moveTo(-b, -e); g.lineTo(-b - pull * 34, 0); g.lineTo(-b, e); g.stroke(); g.save(); g.translate(6, 0); wrap(g, 9, -9); g.restore();
 }
+// From the side: the stock lies along the aim, the grip at 0,0; the bow across it is seen nearly end on.
+function crossbow(g, c, pull = 0) {
+  const w = [112, 78, 50]; blob(g, () => { g.moveTo(-44, -7); g.lineTo(40, -8); g.lineTo(40, -1); g.lineTo(10, 1); g.lineTo(5, 14); g.quadraticCurveTo(0, 17, -5, 14); g.lineTo(-3, 2); g.lineTo(-22, 4); g.lineTo(-44, 14); g.quadraticCurveTo(-49, 3, -44, -7); }, css(w)); g.strokeStyle = css(dark(w, 0.45), 0.8); g.lineWidth = 1.4; g.beginPath(); g.moveTo(-40, -2); g.lineTo(36, -4); g.stroke();
+  g.strokeStyle = "#a9b2ba"; g.lineWidth = 2.2; g.beginPath(); g.moveTo(8, 2); g.quadraticCurveTo(12, 9, 18, 2); g.stroke(); const back = 30 - pull * 26; g.strokeStyle = "rgba(246,242,228,.95)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(30, -24); g.lineTo(back, -8); g.lineTo(31, 9); g.stroke();
+  if (pull > 0.04) { g.strokeStyle = "#c8a46c"; g.lineWidth = 2.8; g.beginPath(); g.moveTo(back, -10); g.lineTo(46, -10); g.stroke(); poly(g, [55, -10, 44, -14, 44, -6], "#c4ccd4"); }
+  g.lineCap = "round"; for (const [q, k] of [[8, dark(c, 0.4)], [5, c], [1.6, pale(c, 0.6)]]) { g.strokeStyle = css(k); g.lineWidth = q; g.beginPath(); g.moveTo(30, -25); g.quadraticCurveTo(46, -16, 42, -6); g.quadraticCurveTo(44, 4, 31, 10); g.stroke(); } g.fillStyle = css(dark(c, 0.3)); g.beginPath(); g.roundRect(36, -11, 11, 13, 3); g.fill();
+}
 export { bow as paintBow };
 
 const family = key => key.split("_")[0], ROUGH = /madeira|pedra|osso/;
@@ -69,7 +78,8 @@ export const isLong = item => !!LONG[family(item.key)];
 // As it lies in the hand: the grip at 0,0, up is the head; the length is about 1.
 export function paintHeld(g, item, pull = 0) {
   const f = family(item.key), c = rgb(item.tint || "#999999"); g.save();
-  if (f === "arco" || f === "besta") { g.scale(0.011, 0.011); bow(g, c, pull); if (f === "besta") { g.rotate(Math.PI / 2); handle(g, 30, -34, 9, [96, 70, 48]); } }
+  if (f === "besta") { g.scale(0.011, 0.011); crossbow(g, c, pull); }
+  else if (f === "arco") { g.scale(0.011, 0.011); bow(g, c, pull); if (pull > 0.04) { g.strokeStyle = "#c8a46c"; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-10 - pull * 25, 0); g.lineTo(42 - pull * 20, 0); g.stroke(); g.fillStyle = "#c4ccd4"; g.beginPath(); g.moveTo(52 - pull * 20, 0); g.lineTo(40 - pull * 20, -5); g.lineTo(40 - pull * 20, 5); g.fill(); } }
   else if (LONG[f]) { g.scale(0.0102, 0.0102); LONG[f](g, c, ROUGH.test(item.key), item.key); }
   else if (item.key === "gancho") { g.scale(0.006, 0.006); one(g, item); }
   else { const k = item.kind === "fixture" ? 0.0062 : 0.0046; g.translate(0.02, -0.14); g.scale(k, k); one(g, item); }

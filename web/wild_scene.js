@@ -2,7 +2,8 @@
 // foes, the person and shots; above the finished picture the marks of the hand, numbers and bars.
 import { S, clamp } from "./state.js";
 import { mk, css, pale, rgb } from "./paint.js";
-import { makePerson, figure, heldSprite } from "./wild_person.js";
+import { makePerson, figure, heldSprite, footAt } from "./wild_person.js";
+import { paintBody, DAYLIGHT } from "./wild_body.js";
 import { stepFoe, paintFoe, ownLight, forgetFoes } from "./wild_foes.js";
 import { drawFixtures, drawDrop, drawShot, drawAim } from "./wild_things.js";
 import { itemOf, halo, glows } from "./wild_items.js";
@@ -28,14 +29,30 @@ let look_ = null; const soft = (x, y, wet) => { const u = x / 4 - 0.5, v = y / 4
 // In the open, the blue of the sky reaches into every shadow by day.
 const sky = () => 0.07 + ((now?.layer ?? 1) < 2 ? 0.42 * (S.info?.day || 0) : 0);
 
+// The light on the person, as wild_body.js wants it: what comes from each side, and from where the strongest falls.
+// It knows places only, never the zoom. In the dark a floor remains, so that one always sees oneself.
+let lit = null;
+function lightOn(x, y, wet, ms, lamp) {
+  const least = 0.56, own = lamp ? 0.4 : 0, open = (now?.layer ?? 1) < 2 && !wet, day = S.info?.day || 0, cloudy = (S.info?.weather || 0) >= 2 ? 0.55 : 1, seen = (dx, dy, f = 1) => soft(x + dx, y + dy, wet).map((v, n) => clamp(v * f + own + sky() * [0.06, 0.08, 0.14][n], least * [0.90, 0.97, 1.10][n], 0.98));
+  const l = seen(-5, -6), r = seen(5, -6), u = seen(0, -14), d = seen(0, -2, 0.72).map(v => v * 0.86), sum = c => c[0] + c[1] + c[2], a = ((S.info?.time ?? 0.5) - 0.25) * 2 * Math.PI, up = Math.sin(a), s = up > 0 ? 1 : -1, sun = open ? Math.min(1, Math.abs(up) * 4) * cloudy : 0;
+  const best = [l, r, u].reduce((p, c) => sum(c) > sum(p) ? c : p), gx = sum(r) - sum(l), gy = sum(d) - sum(u), n = Math.hypot(gx, gy, 0.35), here = [gx / n * 0.85, Math.min(0.3, gy / n * 0.8 - 0.22), 0.62], sky_ = [-Math.cos(a) * s * 0.8, -Math.max(0.35, Math.abs(up)) * 0.9, 0.6], key = up > 0 ? [1.06, mix(0.74, 0.99, Math.min(1, up * 2)), mix(0.47, 0.88, Math.min(1, up * 2))].map(v => v * (0.55 + 0.45 * day)) : [0.56, 0.66, 0.84];
+  const want = { l, r, u, d, key: best.map((v, n) => mix(v, Math.max(key[n], v * 0.8), sun)), to: here.map((v, n) => mix(v, sky_[n], sun)) }; if (!lit || ms <= 0) lit = want; else { const f = 1 - Math.exp(-ms / 130); for (const n in want) lit[n] = lit[n].map((v, q) => mix(v, want[n][q], f)); } return lit;
+}
+// What the day does to skin and clothes. It lives in the picture only: water washes, air dries, digging soils.
+function weather(p, me, k, at, ms) {
+  const s = ms / 1000, to = (n, v, pace) => { p[n] += clamp(v - p[n], -s / pace, s / pace); }, rain = (S.info?.weather === 2 || S.info?.weather === 4) && (now.layer ?? 1) < 2, deep = k.cell(at.x, at.y - 3) === 2, hot = me.cold > 0.4 || me.burning;
+  if (deep) to("wet", 1, 0.5); else if (rain) to("wet", 0.75, 9); else to("wet", 0, hot ? 7 : 22); const work = (p.run > 0.7 ? 0.7 : 0) + (me.swing > 0 ? 0.6 : 0) + (hot ? 1 : 0); to("sweat", Math.min(1, work), work ? 25 : 14);
+  if (deep) { to("dirt", 0, 5); to("blood", 0, 6); } else { if (rain) to("dirt", 0.1, 30); else if (me.swing > 0 && now.aim?.does === "mine") to("dirt", 0.75, 60); else if (p.run > 0.6) to("dirt", 0.35, 400); const left = me.hp / (me.most || 100); to("blood", clamp((0.55 - left) * 1.7, 0, 0.8), left < 0.55 ? 1.5 : 12); }
+}
+
 // Who moves is painted on a small canvas of its own, darkened there by the light of its place, then laid into the picture.
 const pad = mk(8, 8), ink = pad.getContext("2d");
-function stage(g, k, x, y, w, h, below, paint, { flip = 1, glow = 0, wet = false, wash = null, turn = 0, least = 0 } = {}) {
+function stage(g, k, x, y, w, h, below, paint, { flip = 1, glow = 0, wet = false, wash = null, turn = 0, least = 0, bare = false } = {}) {
   const s = k.z * k.ratio, big = Math.min(1, 900 / (Math.max(w, h) * s)), q = s * big, W = Math.ceil(w * q), H = Math.ceil(h * q); if (W < 2 || H < 2) return;
   if (pad.width < W || pad.height < H) { pad.width = Math.max(pad.width, W); pad.height = Math.max(pad.height, H); } ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalCompositeOperation = "source-over"; ink.globalAlpha = 1; ink.clearRect(0, 0, W + 1, H + 1);
   ink.setTransform(q * flip, 0, 0, q, W / 2, H - below * q); if (turn) ink.rotate(turn); const from = glows.list?.length || 0; paint(ink); ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalAlpha = 1; ink.globalCompositeOperation = "source-atop";
-  const l = soft(x - 3, y - h * 0.35, wet), r = soft(x + 3, y - h * 0.35, wet), dim = c => clamp(1 - (c[0] + c[1] + c[2]) / 3 * 1.04, 0, 1 - Math.max(least, sky())) * (1 - glow), a = dim(l), b = dim(r); if (a > 0.03 || b > 0.03) { const n = ink.createLinearGradient(W * 0.3, 0, W * 0.7, 0); n.addColorStop(0, `rgba(9,20,38,${a})`); n.addColorStop(1, `rgba(9,20,38,${b})`); ink.fillStyle = n; ink.fillRect(0, 0, W, H); }
-  const warm = c => Math.max(0, c[0] - (c[1] + c[2]) / 2); if (warm(l) + warm(r) > 0.08) { ink.fillStyle = `rgba(255,140,50,${Math.min(0.2, (warm(l) + warm(r)) * 0.22)})`; ink.fillRect(0, 0, W, H); }
+  if (bare) bare = paint.lit; const l = soft(x - 3, y - h * 0.35, wet), r = soft(x + 3, y - h * 0.35, wet), dim = c => bare ? 0 : clamp(1 - (c[0] + c[1] + c[2]) / 3 * 1.04, 0, 1 - Math.max(least, sky())) * (1 - glow), a = dim(l), b = dim(r); if (a > 0.03 || b > 0.03) { const n = ink.createLinearGradient(W * 0.3, 0, W * 0.7, 0); n.addColorStop(0, `rgba(9,20,38,${a})`); n.addColorStop(1, `rgba(9,20,38,${b})`); ink.fillStyle = n; ink.fillRect(0, 0, W, H); }
+  const warm = c => Math.max(0, c[0] - (c[1] + c[2]) / 2); if (!bare && warm(l) + warm(r) > 0.08) { ink.fillStyle = `rgba(255,140,50,${Math.min(0.2, (warm(l) + warm(r)) * 0.22)})`; ink.fillRect(0, 0, W, H); }
   if (wash) { ink.fillStyle = wash; ink.fillRect(0, 0, W, H); } ink.globalCompositeOperation = "source-over";
   const left = Math.round(k.X(x) * k.ratio - W / 2 / big), top = Math.round(k.Y(y) * k.ratio - (H - below * q) / big); g.setTransform(1, 0, 0, 1, 0, 0); const rim = least > 0.2 ? Math.max(a, b) - 0.12 : 0; if (rim > 0) { g.shadowColor = `rgba(188,216,236,${Math.min(0.85, rim * 2.2)})`; g.shadowBlur = Math.max(1.5, s * 0.34); }
   g.drawImage(pad, 0, 0, W, H, left, top, W / big, H / big); if (rim > 0) { g.shadowColor = "transparent"; g.shadowBlur = 0; }
@@ -59,12 +76,13 @@ export const guest = {
     if (foeAt.size > 60) for (const [id, b] of foeAt) if (b.t !== t) foeAt.delete(id); forgetFoes();
     // the rope of the hook, then the person
     const me = now.me, at = whereNow(f); if (at && me) {
-      const dx = shown ? at.x - shown.x : 0, dy = shown ? at.y - shown.y : 0, jump = Math.hypot(dx, dy) > 24, item = itemOf(now.bag?.[now.hand]?.[0]), floor = d => { for (let e = -2; e <= 2; e++) if (firm(k.cell(at.x + d, at.y + e + 0.5))) return e; return 1.6; }; if (ms > 0) person.step(me, jump ? 0 : dx, jump ? 0 : dy, ms, scene.aim, item, floor); shown = { ...at };
+      const dx = shown ? at.x - shown.x : 0, dy = shown ? at.y - shown.y : 0, jump = Math.hypot(dx, dy) > 24, item = itemOf(now.bag?.[now.hand]?.[0]), floor = d => { if (firm(k.cell(at.x + d, at.y - 2.5))) return 0; for (let e = -2; e <= 2; e++) if (firm(k.cell(at.x + d, at.y + e + 0.5))) return e; return 1.6; }; if (ms > 0) person.step(me, jump ? 0 : dx, jump ? 0 : dy, ms, scene.aim, item, floor); shown = { ...at }; weather(person, me, k, at, ms);
       if (me.hook) { const h = me.hook, x0 = k.X(at.x), y0 = k.Y(at.y - 7.5), x1 = k.X(h[0]), y1 = k.Y(h[1]); g.setTransform(k.ratio, 0, 0, k.ratio, 0, 0); for (const [w, c] of [[0.5, "#4a3826"], [0.26, "#c8a878"]]) { g.strokeStyle = c; g.lineWidth = Math.max(1, w * k.z); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } drawShot(g, 8, h[0], h[1], Math.atan2(y1 - y0, x1 - x0), t, k.at); }
-      let d = 0; while (d < 14 && !firm(k.cell(at.x, at.y + d))) d++; if (d < 14 && me.pose !== 4) shadow(g, k, at.x, at.y + d + 0.15, 7.2 + d * 0.3, 0.55 * (1 - d / 14)); const buffs = me.buffs || [], lamp = buffs.some(b => b[0] === 3); if (lamp) { k.at(at.x, at.y - 6); halo(g, 0, 0, 17, [255, 232, 138], 0.34); }
-      const gear = { item, wear: (me.wear || []).map(n => n >= 0 ? itemOf(n) : null), sprite: heldSprite(6 * k.z * k.ratio) }, wash = me.burning ? `rgba(255,110,30,${0.25 + 0.12 * Math.sin(t * 21)})` : person.hurt > 0.08 ? `rgba(220,30,30,${person.hurt * 0.38})` : buffs.some(b => b[0] === 1) ? "rgba(150,150,146,.32)" : me.cold < -0.4 ? `rgba(130,190,240,${(-me.cold - 0.4) * 0.45})` : null;
-      stage(g, k, at.x, at.y, 30, 27, 7, i => figure(i, person, scene.look, gear), { flip: person.face, least: 0.68, wash, glow: (lamp ? 0.7 : 0) + (item && /tocha|lampiao/.test(item.key) ? 0.25 : 0), wet: k.cell(at.x, at.y - 8) === 2 });
-      if (item && /^(tocha|lampiao)$/.test(item.key) && !me.dead) { const h = 1.9 + 3.9 * 0.2; k.at(at.x + person.face * h, at.y - 8.6); halo(g, 0, -3, 9, [255, 160, 70], 0.42); }
+      let d = 0; while (d < 14 && !firm(k.cell(at.x, at.y + d))) d++; if (d < 14 && me.pose !== 4) shadow(g, k, at.x, at.y + d + 0.15, 7.2 + d * 0.3, 0.55 * (1 - d / 14)); if (d < 2 && me.pose !== 4 && !me.dead) for (const n of [0, 1]) if (person.feet[n] > -0.5) shadow(g, k, at.x + person.face * (footAt(person, n)[0] + 0.3), at.y + d + 0.1, 3.0, 0.7); const buffs = me.buffs || [], lamp = buffs.some(b => b[0] === 3); if (lamp) { k.at(at.x, at.y - 6); halo(g, 0, 0, 17, [255, 232, 138], 0.34); }
+      const gear = { item, wear: (me.wear || []).map(n => n >= 0 ? itemOf(n) : null), sprite: heldSprite(6 * k.z * k.ratio) }, wash = me.burning ? `rgba(255,110,30,${0.25 + 0.12 * Math.sin(t * 21)})` : person.hurt > 0.08 ? `rgba(220,30,30,${person.hurt * 0.16})` : buffs.some(b => b[0] === 1) ? "rgba(150,150,146,.32)" : me.cold < -0.4 ? `rgba(130,190,240,${(-me.cold - 0.4) * 0.45})` : null;
+      const wet = k.cell(at.x, at.y - 8) === 2, bright = item && /^(tocha|lampiao|cajado|balde_lava)/.test(item.key), self = i => { self.lit = paintBody(i, person, scene.look, gear); if (!self.lit) figure(i, person, scene.look, gear); }; gear.light = lightOn(at.x, at.y, wet, ms, lamp);
+      stage(g, k, at.x, at.y, 34, 34, 9, self, { flip: person.face, least: 0.68, bare: true, wash, glow: (lamp ? 0.7 : 0) + (item && /tocha|lampiao/.test(item.key) ? 0.25 : 0), wet });
+      if (bright && person.tip && !me.dead) { const fire = !/^cajado/.test(item.key); k.at(at.x + person.face * person.tip[0], at.y + person.tip[1]); halo(g, 0, 0, fire ? 9 : 4, fire ? [255, 160, 70] : rgb(item.tint), 0.42); }
       if (me.burning) for (let n = 0; n < 2; n++) bit(at.x + (Math.random() - 0.5) * 4, at.y - Math.random() * 9, Math.random() < 0.5 ? "#ffb040" : "#ff6a20", 9, 0.5, 0.5, 2.4); scene.person = person; scene.at = at;
     }
     for (const o of now.shots || []) if (k.seen(o[1], o[2], 8)) drawShot(g, o[0], o[1] - (old?.shots?.length === now.shots.length ? (o[1] - near(old.shots, o)[1]) * (1 - f) : 0), o[2] - (old?.shots?.length === now.shots.length ? (o[2] - near(old.shots, o)[2]) * (1 - f) : 0), o[3], t, k.at);
@@ -89,5 +107,5 @@ const near = (list, o) => { let best = o, d = 14; for (const p of list) if (p[0]
 // The person alone, large, for the choice of a look.
 const model = makePerson(); model.t = 1;
 export function portrait(canvas, look, ms = 16, gear = {}) {
-  const g = canvas.getContext("2d"), s = canvas.height / 12.6; model.step({ dir: 1, ground: true, pose: 0, vx: 0, vy: 0, hurt: 0 }, 0, 0, ms, 0, gear.item, () => 0); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(s, 0, 0, s, canvas.width / 2, canvas.height - s * 0.75); g.fillStyle = "rgba(2,14,18,.45)"; g.beginPath(); g.ellipse(0, 0.35, 2.6, 0.34, 0, 0, 7); g.fill(); figure(g, model, look, { ...gear, sprite: heldSprite(6 * s) });
+  const g = canvas.getContext("2d"), s = canvas.height / 12.6; model.step({ dir: 1, ground: true, pose: 0, vx: 0, vy: 0, hurt: 0 }, 0, 0, ms, 0, gear.item, () => 0); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(s, 0, 0, s, canvas.width / 2, canvas.height - s * 0.75); g.fillStyle = "rgba(2,14,18,.45)"; g.beginPath(); g.ellipse(0, 0.35, 2.6, 0.34, 0, 0, 7); g.fill(); if (!paintBody(g, model, look, { ...gear, light: DAYLIGHT })) figure(g, model, look, { ...gear, sprite: heldSprite(6 * s) });
 }
