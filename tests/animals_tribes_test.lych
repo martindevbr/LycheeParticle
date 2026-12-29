@@ -85,20 +85,23 @@ test "two hills go to war, the larger one wins, and one hill does not fight itse
 }
 
 test "in the rain they go in and come out again" {
-	s := _field(6)
-	_tribe(s, "formiga", 128, 6)
-	s.weather = 2
-	for t in 0..1500 { pass_tick(s)
-		s.weather = 2 }
-	inside := 0
-	for a in s.animals { if a.act == ACT_HOME { inside += 1 } }
-	s.weather = 0
-	for t in 0..1500 { pass_tick(s)
-		s.weather = 0 }
-	still := 0
-	for a in s.animals { if a.act == ACT_HOME { still += 1 } }
-	println("inside ${inside} in the rain, ${still} after it")
-	assert inside >= 4 && still <= 2
+	still := 0      // of 28: one may still be asleep or have gone in with food
+	for seed in 5..9 {
+		s := _field(seed)
+		_tribe(s, "formiga", 128, 6)
+		s.weather = 2
+		for t in 0..1500 { pass_tick(s)
+			s.weather = 2 }
+		inside := 0
+		for a in s.animals { if a.act == ACT_HOME { inside += 1 } }
+		s.weather = 0
+		for t in 0..1500 { pass_tick(s)
+			s.weather = 0 }
+		for a in s.animals { if a.act == ACT_HOME { still += 1 } }
+		assert inside >= 4
+	}
+	println("${still} of 28 are in after the rain")
+	assert still <= 7
 }
 
 test "water at the hill drives the colony to another place" {

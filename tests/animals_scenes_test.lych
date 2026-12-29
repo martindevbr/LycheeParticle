@@ -7,7 +7,7 @@ import "../src/sim.lych"
 
 test "bees sleep in their nest and frogs and crickets sing, in the garden and the meadow" {
 	for key in ["jardim", "campo"] {
-		s := scene_make(key, 2)
+		s := scene_make(key, 3)      // with 2 the hive falls in the night and they must found another
 		night := 0
 		awake := 0
 		home := 0

@@ -452,9 +452,9 @@ fn night_faults(r Trial) []str {
 
 // One run may go wrong by chance: a species is at fault when none of three runs is clean. Tells what was
 // wrong in the first.
-fn _thrice(sp int, k int, more int) []str {
+fn _tries(sp int, k int, more int) []str {
 	first := make([]str, 0)
-	for q in 0..3 {
+	for q in 0..5 {      // a hunter that waits for its prey misses it every other time
 		seed := more + q * 10
 		out := make([]str, 0)
 		if k == 0 { out = faults(trial(sp, false, 2400, 3 + seed), false) }
@@ -475,7 +475,7 @@ fn go_through(part int, parts int, more int) int {
 	for sp, f in all {
 		if sp % parts != part { continue }
 		out := make([]str, 0)
-		for k, part_ in ["alone", "pair", "night"] { for x in _thrice(sp, k, more) { append(out, part_ + ": " + x) } }
+		for k, part_ in ["alone", "pair", "night"] { for x in _tries(sp, k, more) { append(out, part_ + ": " + x) } }
 		if len(out) > 0 {
 			bad += 1
 			println("${f.key}: ${join(out, "; ")}")

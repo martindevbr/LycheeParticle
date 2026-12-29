@@ -168,6 +168,9 @@ fn _egg(s World, a Animal, f Fauna) {
 	if f.house > 0 && f.mode == FLY && len(s.nests) > 0 {}      // in the cells of the nest
 	else if s.ph[i + s.w] == GAS || (s.ph[i + s.w] == LIQUID && s.ph[i] == LIQUID) { a.y += 0.5 }
 	if age01(s, a) > EGG {
+		// Who comes out of its cell at night would find no way: bees hatch in the morning.
+		if f.house > 0 && f.mode == FLY && (s.time > 0.75 || s.time < 0.25) { a.age -= 1
+			return }
 		a.state = 0
 		a.e = 0.55
 		s.births += 1
