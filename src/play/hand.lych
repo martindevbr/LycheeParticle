@@ -406,7 +406,7 @@ fn _strike(s World, i Item) {
 		k := w.craft.foes[f.kind]
 		dx := f.x - w.x
 		if dx * float(w.dir) < -4.0 || abs(dx) > reach + k.w * 0.5 || f.y < w.y - 20.0 - reach * 0.3 || f.y - k.h > w.y + 6.0 { continue }
-		hurt_foe(s, f, dmg * (0.85 + part(s) * 0.3), push)
+		hurt_foe(s, f, dmg * (0.85 + luck(s) * 0.3), push)
 		if is_a(i, "fire") { _spark(s, f.x, f.y - k.h * 0.5) }
 		hit = true
 	}
@@ -646,7 +646,7 @@ fn _fly(s World, q Shot) bool {
 			for f in w.foes {
 				o := w.craft.foes[f.kind]
 				if abs(f.x - q.x) < o.w * 0.5 + 0.8 && q.y < f.y + 0.5 && q.y > f.y - o.h - 0.8 {
-					hurt_foe(s, f, q.dmg * (0.85 + part(s) * 0.3), clampf(q.vx * 0.3, -1.2, 1.2))
+					hurt_foe(s, f, q.dmg * (0.85 + luck(s) * 0.3), clampf(q.vx * 0.3, -1.2, 1.2))
 					_land(s, q)
 					return false
 				}
@@ -671,7 +671,7 @@ fn _land(s World, q Shot) bool {
 	x := int(q.x)
 	y := int(q.y)
 	if q.kind == 0 && q.mine { if dice(s, 10) < 6 { drop_new(s, item_no(s, "flecha"), 1, 0.0, q.x, q.y) } }
-	else if q.kind == 1 || q.kind == 5 { for d in 0..5 { _spark(s, q.x + part(s) * 5.0 - 2.5, q.y + part(s) * 4.0 - 2.0) } }
+	else if q.kind == 1 || q.kind == 5 { for d in 0..5 { _spark(s, q.x + luck(s) * 5.0 - 2.5, q.y + luck(s) * 4.0 - 2.0) } }
 	else if q.kind == 2 { _boom(s, q, 9.0) }
 	else if q.kind == 6 { for yy in y - 4..y + 5 { for xx in x - 4..x + 5 { if inside(s, xx, yy) {
 		i := yy * s.w + xx
@@ -706,7 +706,7 @@ fn _blow_hole(s World, x int, y int, r int, pow int) {
 		plant_hit(s, i)
 		clear(s, i)
 	} }
-	for k, n in got { if n >= CELLS { drop_new(s, k, n / CELLS, 0.0, float(x) + part(s) * 6.0 - 3.0, float(y)) } }
+	for k, n in got { if n >= CELLS { drop_new(s, k, n / CELLS, 0.0, float(x) + luck(s) * 6.0 - 3.0, float(y)) } }
 	for xx in max(1, x - r)..min(s.w - 1, x + r + 1) { wake_xy(s, xx, max(1, y - r - 1)) }
 }
 

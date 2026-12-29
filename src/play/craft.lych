@@ -97,7 +97,7 @@ fn dice(s World, n int) int {
 	return (w.rnd >> 8) % max(1, n)
 }
 
-fn part(s World) float { return float(dice(s, 10000)) / 10000.0 }
+fn luck(s World) float { return float(dice(s, 10000)) / 10000.0 }
 
 // ---- the bag ----
 
@@ -196,7 +196,7 @@ fn drop_new(s World, item int, n int, wear float, x float, y float) {
 	if item < 0 || n < 1 { return }
 	if len(w.drops) > 160 { remove(w.drops, 0) }
 	w.next += 1
-	append(w.drops, Drop{id: w.next, item: item, n: n, wear: wear, x: x, y: y, vx: part(s) * 0.8 - 0.4, vy: -0.6 - part(s) * 0.4})
+	append(w.drops, Drop{id: w.next, item: item, n: n, wear: wear, x: x, y: y, vx: luck(s) * 0.8 - 0.4, vy: -0.6 - luck(s) * 0.4})
 }
 
 // What a chest of the world holds, when it is opened for the first time.
