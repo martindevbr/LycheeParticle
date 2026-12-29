@@ -205,6 +205,7 @@ export function buildInput() {
 
   addEventListener("keydown", e => {
     if ($("#sheet").open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (S.mode !== "create") { if (S.mode === "safari" && e.key.startsWith("Arrow")) { pressed.add(e.key.toLowerCase()); e.preventDefault(); } return; }
     const typing = e.target.matches?.("input:not([type=range]):not([type=checkbox]):not([type=radio]), select"), k = e.key.toLowerCase();
     if (e.key === "Escape") { if (!$("#kit").hidden) { showKit(false); return; } if (S.pin) { S.pin = null; $("#card").hidden = true; } else if (panelOpen()) openPanel(panelOpen()); else setTool("brush"); return; }
     if (typing) return;

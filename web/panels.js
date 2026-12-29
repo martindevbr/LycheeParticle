@@ -171,7 +171,7 @@ export function openScene(key) {
   tell("scene");
 }
 // scenes.jpg has a picture of each scene, 5 in a row, in the order of scenes.js; others show the last visit.
-const sceneStyle = (key, pics) => { const n = SCENES.indexOf(key), rows = Math.ceil(SCENES.length / 5); return n >= 0 ? `background:url(scenes.jpg) ${n % 5 * 25}% ${(n / 5 | 0) / Math.max(1, rows - 1) * 100}% / 500% ${rows * 100}%` : pics[key] ? `background-image:url(${pics[key]})` : ""; };
+export const sceneStyle = (key, pics) => { const n = SCENES.indexOf(key), rows = Math.ceil(SCENES.length / 5); return n >= 0 ? `background:url(scenes.jpg) ${n % 5 * 25}% ${(n / 5 | 0) / Math.max(1, rows - 1) * 100}% / 500% ${rows * 100}%` : pics[key] ? `background-image:url(${pics[key]})` : ""; };
 export function openScenes() {
   const sheet = $("#sheet"), pics = store.get("pics", {}); sheet.className = "scenes"; sheet.setAttribute("aria-label", "Cenas");
   sheet.innerHTML = `<header><h2>Cenas</h2><button class="close" aria-label="Fechar">${icon("close")}</button></header><div class="scroll"><div class="cards">${S.catalog.scenes.map(s => `<button data-scene="${esc(s.key)}" ${s.key === S.scene ? 'aria-current="true"' : ""}><i style="${sceneStyle(s.key, pics)}"></i><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></button>`).join("")}</div>

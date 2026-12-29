@@ -11,6 +11,9 @@ import { buildPalette, hold, find, paints } from "./palette.js";
 import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from "./panels.js";
 import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges, showsGhost } from "./input.js";
 import { heard } from "./ghost.js";
+import { buildMenu, openMenu, enter, menuPad, quietView, settings } from "./menu.js";
+import { playFrame, playLines, playView, playDraw, playPad, useAnimals } from "./play.js";
+import { safariFrame, useCamera } from "./safari.js";
 
 const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
 let renderer, overlay, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false;
@@ -43,10 +46,11 @@ new ResizeObserver(resize).observe($("#world"));
 
 link.oncatalog = c => {
   S.catalog = c; learn(c); overlay.setCatalog(c); plants.ambient.learn(c); renderer.setWater(c.materials.find(m => m.key === "agua").color);
-  buildPalette(c); buildPanels(); buildInput();
+  buildPalette(c); buildPanels(); buildInput(); buildMenu();
   hold(find("matter", "agua") || find("matter", c.materials[0]?.key));
   const wanted = query.get("scene"), scene = c.scenes.find(s => s.key === wanted) || c.scenes.find(s => s.key === "paredao") || c.scenes[0];
-  openScene(scene ? scene.key : "paredao");
+  openScene(wanted ? scene.key : "floresta");
+  if (wanted) enter("create"); else openMenu();
 };
 let worn = [];
 link.onframe = (f, now) => {
@@ -62,12 +66,15 @@ link.onframe = (f, now) => {
   newFrame(f.info); for (let k = 0; k < (f.info.booms?.length || 0); k += 3) renderer.boom(f.info.booms[k], f.info.booms[k + 1], f.info.booms[k + 2], clock / 1000);
   if (f.info.probe) { card(f.info.probe); } S.memory = f.info.probe?.marks && (S.tool === "lens" || S.pin) ? f.info.probe : null;
   probed(f.info.probe); heard(f.info, overlay.paintBodies);
+  playFrame(f.info, now); safariFrame();
   if (frames++ % 20 === 0) drawMap();
   // Buffers that nobody looks at any more go back to the engine, which fills them again: no garbage.
   worn = worn.filter(o => { if (o === overlay.shown || o === plants.reading) return true; link.back(o); return false; });
 };
 link.onsave = saved;
-link.collect = collect;
+link.collect = () => [...collect(), ...playLines()];
+useAnimals(id => { const a = overlay.who(id); return a && { x: a.xs ?? a.x, y: a.ys ?? a.y, size: a.size }; });
+useCamera((x, y, side, size) => { paint(performance.now()); const c = document.createElement("canvas"), r = over.width / S.box.w; c.width = c.height = size; const g = c.getContext("2d"); for (const from of [cells, over]) g.drawImage(from, x * r, y * r, side * r, side * r, 0, 0, size, size); return c.toDataURL("image/jpeg", 0.82); });
 link.onerror = text => { console.error(text); pause(true); fail("O motor parou", text); };
 on("scene", () => { fresh = true; setOwners(null, 0, 0); overlay.clear(); $("#card").hidden = true; });
 on("follow", key => { const k = S.catalog.animals.findIndex(a => a.key === key), list = S.info.animals.filter(a => a[1] === k); if (list.length) { follow = list[Math.random() * list.length | 0][0]; S.cam.z = Math.max(S.cam.z, 7); } });
@@ -139,12 +146,13 @@ function inDots() {
   if (low.width !== W || low.height !== H) { low.width = W; low.height = H; }
   // near an explosion the picture shakes, by whole points and not for long
   let sx = 0, sy = 0; if (!still_.matches) for (const b of plants.contacts.thuds) { const age = clock / 1000 - b.t; if (age < 0 || age > 1.5) continue; sy += b.power * Math.exp(-age * 7) * Math.cos(age * 62) / (1 + Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w * 2); }
-  if (!still_.matches) for (const b of renderer.booms) { const age = clock / 1000 - b.t, far = Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w, a = Math.min(5, Math.sqrt(b.power) * 0.45) * Math.exp(-age * 5.5) / (1 + far * 2); sx += a * Math.sin(age * 71 + b.x); sy += a * Math.sin(age * 59 + b.y); }
+  if (!still_.matches && settings.shake) for (const b of renderer.booms) { const age = clock / 1000 - b.t, far = Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w, a = Math.min(5, Math.sqrt(b.power) * 0.45) * Math.exp(-age * 5.5) / (1 + far * 2); sx += a * Math.sin(age * 71 + b.x); sy += a * Math.sin(age * 59 + b.y); }
   return { x: Math.round(sx) / zoom + Math.round((S.cam.x + (W * dot - cells.width) / 2 / (z * r)) * zoom) / zoom, y: Math.round(sy) / zoom + Math.round((S.cam.y - (H * dot - cells.height) / 2 / (z * r)) * zoom) / zoom, z, zoom, W, H, dot, ratio: r / dot, art: low };
 }
 // The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again
 // after some calm; when that fails it waits twice as long before the next try.
 function pace(ms) {
+  if (settings.graphics !== "auto") { renderer.grade = settings.graphics === "high" ? 0 : renderer.grades - 2; return; }
   if (document.hidden || ms >= 100) return; mean += (ms - mean) * 0.04; if (mean > 18) { heavy += ms; light_ = 0; } else { heavy = 0; if (mean < 11 || mean > 16.3 && mean < 17.2) light_ += ms; }      // well below, or held at 60 by the screen
   if (heavy > 2000 && renderer.grade < renderer.grades - 1) { if (light_ === 0 && risen) { tries = Math.min(240, tries * 2); risen = false; } renderer.grade++; heavy = 0; mean = 16.7; }
   if (light_ > tries * 1000 && renderer.grade > 0) { renderer.grade--; light_ = 0; risen = true; }
@@ -156,9 +164,11 @@ function loop(now) {
   clock += ms * (link.paused ? 1 : Math.min(1, link.speed));
   tick(now);
   if (!S.frame) return;
-  moveView(ms); placeEdges();
+  const gamepad = navigator.getGamepads?.().find(p => p?.connected); menuPad(gamepad, now); playPad(gamepad);
+  if (S.mode === "menu") quietView(clock / 1000);
+  moveView(ms); placeEdges(); playView(now, ms);
   if (follow != null) { const a = S.info.animals.find(a => a[0] === follow); if (a) { S.cam.x += (a[2] - S.cam.x) * 0.08; S.cam.y += (a[3] - S.cam.y) * 0.08; keepInside(); } else follow = null; }
-  paint(now); placeCard();
+  paint(now); placeCard(); playDraw(now, ms);
   pictures++; pace(ms);
   if (now - counted > 700) {
     fps = pictures / (now - counted) * 1000; pictures = 0; counted = now;
