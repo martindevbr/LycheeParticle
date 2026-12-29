@@ -7,7 +7,7 @@
 //   eat food, heal, size WxH cells of a fixture, light, stack.
 fn data_items() str {
 	return "pedra|Pedra|any|8a8780||Qualquer rocha serve.
-picareta_madeira|Picareta de madeira|tool|a97b4a|pick pow=1 spd=1 dmg=4 wear=160|Quebra terra e pedra comum.
+picareta_madeira|Picareta de madeira|tool|a97b4a|pick pow=1 spd=1 dmg=4 wear=240|Quebra terra e pedra comum.
 picareta_pedra|Picareta de pedra|tool|8a8780|pick pow=2 spd=1.35 dmg=5 wear=260|Já alcança o ferro.
 picareta_cobre|Picareta de cobre|tool|c9733f|pick pow=2 spd=1.7 dmg=6 wear=420|Leve e rápida.
 picareta_bronze|Picareta de bronze|tool|b98a45|pick pow=3 spd=1.9 dmg=7 wear=640|Quebra prata e ouro.
@@ -15,7 +15,7 @@ picareta_ferro|Picareta de ferro|tool|b9bcc2|pick pow=3 spd=2.2 dmg=8 wear=900|A
 picareta_aco|Picareta de aço|tool|8fa2b4|pick pow=4 spd=2.8 dmg=11 wear=1800|Abre rocha funda e titânio.
 picareta_titanio|Picareta de titânio|tool|d3dbe4|pick pow=5 spd=3.6 dmg=14 wear=4200|Quase nada resiste a ela.
 picareta_diamante|Picareta de diamante|tool|9fe6f2|pick pow=6 spd=5 dmg=18 wear=9000|Atravessa qualquer coisa deste mundo.
-machado_madeira|Machado de madeira|tool|a97b4a|axe pow=1 spd=1 dmg=6 wear=160|Derruba árvores finas.
+machado_madeira|Machado de madeira|tool|a97b4a|axe pow=1 spd=1 dmg=6 wear=240|Derruba árvores finas.
 machado_pedra|Machado de pedra|tool|8a8780|axe pow=1 spd=1.5 dmg=8 wear=260|A árvore cai para o lado do corte.
 machado_cobre|Machado de cobre|tool|c9733f|axe pow=2 spd=2 dmg=10 wear=420|Corte limpo.
 machado_ferro|Machado de ferro|tool|b9bcc2|axe pow=3 spd=2.8 dmg=14 wear=900|Um tronco grosso em segundos.

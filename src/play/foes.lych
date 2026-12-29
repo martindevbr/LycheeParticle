@@ -42,7 +42,7 @@ fn _is_in(xs []str, x str) bool {
 }
 
 fn _die(s World, f Monster, o FoeKind) {
-	for q in o.leaves { if part(s) < q[1] { drop_new(s, int(q[0]), 1 + dice(s, int(q[2])), 0.0, f.x, f.y - 4.0) } }
+	for q in o.leaves { if luck(s) < q[1] { drop_new(s, int(q[0]), 1 + dice(s, int(q[2])), 0.0, f.x, f.y - 4.0) } }
 	s.wild.did[o.key] = (s.wild.did[o.key] or 0) + 1
 	sound(s, "foe_die")
 }
@@ -170,7 +170,7 @@ fn _one(s World, f Monster, o FoeKind) {
 			if b.ground {
 				b.vx *= 0.7
 				if f.state != 3 && f.t % (46 + f.id % 30) == 0 {
-					b.vy = -1.5 - part(s) * 0.7
+					b.vy = -1.5 - luck(s) * 0.7
 					b.vx = face * o.speed * 1.2
 					b.ground = false
 				}
