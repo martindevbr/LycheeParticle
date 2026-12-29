@@ -14,6 +14,7 @@ import { makeWillows } from "./willows.js";
 import { makeContacts } from "./contact.js";
 
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const comes = (z, a, b) => { const v = Math.max(0, Math.min(1, (z - a) / (b - a))); return v * v * (3 - 2 * v); };      // finer detail comes up softly between two nearnesses
 const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.createPattern(leafSkin(), "repeat"); p.setTransform(new DOMMatrix().scale(1 / 240)); skins.set(g, p); } return skins.get(g); };
 export function makePlants() {
   let api = null;
@@ -125,7 +126,7 @@ export function makePlants() {
       for (const q of roots) { q.x = q.x0 + q.x1 >> 1; q.girth = q.x1 - q.x0 + 1; }
       const owner = (x, y) => { let best = null, d = 1e9; for (const q of roots) { const e = Math.abs(q.x - x) + Math.max(0, y - q.y) * 9; if (e < d) { d = e; best = q; } } return best; };
       for (const i of cells) { const x = i % w, y = i / w | 0; hide.push(i); blade_[i] = 1; owner(x, y).cells.push([x, y, i]); }
-      for (const b of bunches) if (b.s === s && !b.own) { const o = owner(b.x, b.lo); if (Math.abs(o.x - b.x) > (sp.shape === "pad" ? 16 : 3 + (o.y - b.y) * 0.25)) continue; b.own = true; hide.push(...b.cells); (o.flowers ||= []).push(b); }
+      for (const b of bunches) if (b.s === s && !b.own) { const o = owner(b.x, b.lo); if (Math.abs(o.x - b.x) > (sp.shape === "pad" ? 16 : sp.shape === "grass" ? 1.2 + (o.y - b.y) * 0.16 : 3 + (o.y - b.y) * 0.25)) continue; b.own = true; hide.push(...b.cells); (o.flowers ||= []).push(b); }
       for (const q of roots) if (q.cells.length > 1 || q.flowers || roots.length < 3) { shape(q, f); if (late()) yield; }
     }
     for (const b of bunches) if (!b.own) { crownFlower(b, pix, kind, bunches); if (late()) yield; }
@@ -144,6 +145,7 @@ export function makePlants() {
       if (!best && thin && !trapped) { let y = Y; while (y < h - 1 && kind(y * w + X) !== 1) y++; best = [q.x + (q.i * 0.618 % 1 - 0.5) * 2, y + 0.4]; }      // among blades: a stem of its own from the ground
       if (!best) { let y = Y; while (y < h - 1 && ![1, 2, 6].includes(kind(y * w + X))) y++; litter.push({ x: q.x, y, c: b.c, what: ripe ? "fruit" : trapped ? "leaf" : "flower", sp, seed: q.i * 0.618 % 1 }); continue; }
       if (sp?.shape === "cactus") { const l = Math.hypot(q.x - best[0], q.y - best[1]) || 1; q.x = best[0] + (q.x - best[0]) / l * 0.9; q.y = best[1] + (q.y - best[1]) / l * 0.9; }      // it sits on the skin, without a stalk
+      else { const l = Math.hypot(q.x - best[0], q.y - best[1]), most = ripe ? 9 : thin && l > 3 ? 99 : wide * 0.30 + 0.45; if (l > most) { q.x = best[0] + (q.x - best[0]) / l * most; q.y = best[1] + (q.y - best[1]) / l * most; } }      // close to its leaf: the stalk is short
       blossoms.push({ x: q.x, y: q.y, i: q.i, c: b.c, sp, n: b.n, form: trapped ? sp.shape : ripe ? sun ? "sun" : "ripe" : "", from: best, seed: q.i * 0.618 % 1 });
     }
     for (const i of b.cells) { let from = 0; for (const d of [1, -1, w, -w, w + 1, w - 1, -w - 1, 1 - w]) if (kind(i + d) === 5 && pix[(i + d) * 4 + 3] !== FLOWER) { from = i + d; break; } leafy.push(i, from); }
@@ -284,7 +286,7 @@ export function makePlants() {
       let u = 0.10; const old = red ? blend(p.color, [92, 120, 52], 0.55) : dark(p.color, 0.25), young = red ? blend(p.color, [214, 44, 40], 0.35) : pale(p.color, 0.18);
       for (let row = 0; u < 1; row++, u += (1.35 - u * 0.75) / Math.max(p.free ? 2.4 : 6, long)) {
         const [x, y] = at(u), a = (0.62 + 0.75 * sin(Math.PI * Math.min(1, u * 0.86 + 0.1))) * (row % 2 ? 1 : 0.72);
-        for (const side of [-1, 1]) { const up = 0.10 + u * 0.75, X = x + side * a * 1.25, Y = y - a * up, c = blend(old, young, u); g.fillStyle = day(side < 0 ? c : dark(c, 0.22)); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.55, y - a * (up + 0.52), X, Y); g.quadraticCurveTo(x + side * a * 0.75, y + a * 0.22, x, y); g.fill(); if (z > 7) { g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.strokeStyle = "rgba(255,240,210,.22)"; g.lineWidth = 0.05; g.stroke(); } }
+        for (const side of [-1, 1]) { const up = 0.10 + u * 0.75, X = x + side * a * 1.25, Y = y - a * up, c = blend(old, young, u); g.fillStyle = day(side < 0 ? c : dark(c, 0.22)); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.55, y - a * (up + 0.52), X, Y); g.quadraticCurveTo(x + side * a * 0.75, y + a * 0.22, x, y); g.fill(); if (z > 6) { g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.strokeStyle = `rgba(255,240,210,${0.22 * comes(z, 6, 14)})`; g.lineWidth = 0.05; g.stroke(); } }
       }
       const [x, y] = at(1); for (const d of [-0.5, 0, 0.5]) { g.fillStyle = day(young); g.beginPath(); g.ellipse(x + d * 0.5, y - 0.35, 0.17, 0.52, d, 0, TAU); g.fill(); }
     }
@@ -297,7 +299,7 @@ export function makePlants() {
     for (let k = 0; k < n; k++) { const a = q[Math.max(0, k - 1)], b = q[Math.min(n - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = k / (n - 1), wide = 0.42 * (p.tied ? (1 - u) ** 0.6 : sin(Math.PI * Math.min(0.98, u * 0.9 + 0.06))) + 0.03, nx = (b[1] - a[1]) / l * wide, ny = -(b[0] - a[0]) / l * wide; A.push([q[k][0] + nx, q[k][1] + ny]); B.unshift([q[k][0] - nx, q[k][1] - ny]); }
     const curve = C => { for (let k = 1; k < C.length - 1; k++) g.quadraticCurveTo(C[k][0], C[k][1], (C[k][0] + C[k + 1][0]) / 2, (C[k][1] + C[k + 1][1]) / 2); g.lineTo(...C[C.length - 1]); };
     g.fillStyle = tone[1]; g.beginPath(); g.moveTo(...A[0]); curve(A); g.lineTo(...B[0]); curve(B); g.fill();
-    if (z > 6) { g.beginPath(); g.moveTo(...q[0]); curve(q); g.strokeStyle = "rgba(225,245,185,.2)"; g.lineWidth = 0.09; g.stroke(); }
+    if (z > 5) { g.beginPath(); g.moveTo(...q[0]); curve(q); g.strokeStyle = `rgba(225,245,185,${0.2 * comes(z, 5, 12)})`; g.lineWidth = 0.09; g.stroke(); }
   }
 
   // Water lilies and lotus open in the morning and close in the evening.
@@ -309,8 +311,8 @@ export function makePlants() {
     for (const [dx] of p.pads) { g.moveTo(p.x, p.y); g.bezierCurveTo(p.x + sin(t * 0.7 + p.seed * 9) * 0.5, p.y - l * 0.5, p.x + dx * 0.6, y + l * 0.4, p.x + dx, lie(p.x + dx) + bob(dx)); } g.stroke();
     for (const [k, [dx, r]] of p.pads.entries()) { const x = p.x + dx, Y = lie(x) + bob(dx), h = Math.min(0.75, 0.28 + r * 0.09), cut = k % 2 ? 0.45 : 2.5, o = p.pads[k]; let dip = 0, turn = 0;      // it sinks under a weight, more on the side where that lies
       const Q = api.press; for (let q = 0; q < Q.length; q += 4) if (Math.abs(Q[q] - x) < r + Q[q + 2] * 0.5 && Math.abs(Q[q + 1] - Y) < 4) { dip = Math.max(dip, Q[q + 3] * 1.1); turn += Math.max(-1, Math.min(1, (Q[q] - x) / r)) * Q[q + 3] * 0.34; }
-      o[2] = (o[2] || 0) + (dip - (o[2] || 0)) * 0.08; o[3] = (o[3] || 0) + (Math.max(-0.4, Math.min(0.4, turn)) - (o[3] || 0)) * 0.08; g.save(); g.translate(x, Y + o[2]); g.rotate(o[3]); g.translate(-x, -Y); g.fillStyle = tone[0]; g.beginPath(); g.ellipse(x, Y + 0.2, r, h, 0, 0, TAU); g.fill(); g.fillStyle = k % 2 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, Y); g.ellipse(x, Y, r, h, 0, cut, cut + TAU - 0.3); g.closePath(); g.fill(); if (z > 5) { g.strokeStyle = tone[2]; g.lineWidth = 0.06; g.beginPath(); for (let i = 0; i < 9; i++) { const a = cut + 0.3 + i * 0.66; g.moveTo(x, Y); g.lineTo(x + Math.cos(a) * r * 0.9, Y + sin(a) * h * 0.9); } g.stroke(); } g.restore(); }
-    if (z > 5) for (const [k, [dx, r]] of p.pads.entries()) { const v = (t * 0.22 + p.seed + k * 0.37) % 1, x = p.x + dx, Y = lie(x); g.strokeStyle = `rgba(226,248,248,${0.40 * (1 - v) * v * 4})`; g.lineWidth = 0.09; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x + s * (r + v * 2.6), Y + 0.12); g.quadraticCurveTo(x + s * (r + v * 2.6 + 0.6), Y + 0.34, x + s * (r + v * 2.6 + 1.3), Y + 0.12); g.stroke(); } }      // small rings run from the leaves
+      o[2] = (o[2] || 0) + (dip - (o[2] || 0)) * 0.08; o[3] = (o[3] || 0) + (Math.max(-0.4, Math.min(0.4, turn)) - (o[3] || 0)) * 0.08; g.save(); g.translate(x, Y + o[2]); g.rotate(o[3]); g.translate(-x, -Y); g.fillStyle = tone[0]; g.beginPath(); g.ellipse(x, Y + 0.2, r, h, 0, 0, TAU); g.fill(); g.fillStyle = k % 2 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, Y); g.ellipse(x, Y, r, h, 0, cut, cut + TAU - 0.3); g.closePath(); g.fill(); { g.save(); g.globalAlpha = comes(z, 4, 12); g.strokeStyle = tone[2]; g.lineWidth = 0.05; g.beginPath(); for (let i = 0; i < 9; i++) { const a = cut + 0.3 + i * 0.66; g.moveTo(x, Y); g.lineTo(x + Math.cos(a) * r * 0.9, Y + sin(a) * h * 0.9); } g.stroke(); g.restore(); } g.restore(); }
+    const rings = comes(z, 4, 10); if (rings > 0) for (const [k, [dx, r]] of p.pads.entries()) { const v = (t * 0.22 + p.seed + k * 0.37) % 1, x = p.x + dx, Y = lie(x); g.strokeStyle = `rgba(226,248,248,${rings * 0.40 * (1 - v) * v * 4})`; g.lineWidth = 0.09; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x + s * (r + v * 2.6), Y + 0.12); g.quadraticCurveTo(x + s * (r + v * 2.6 + 0.6), Y + 0.34, x + s * (r + v * 2.6 + 1.3), Y + 0.12); g.stroke(); } }      // small rings run from the leaves
     for (const q of p.flowers) {      // each on a short thick stalk of the nearest leaf
       let near = p.pads[0]; for (const o of p.pads) if (Math.abs(o[0] - q.dx) < Math.abs(near[0] - q.dx)) near = o;
       const dx = near[0] + Math.max(-near[1] * 0.6, Math.min(near[1] * 0.6, q.dx - near[0])), x = p.x + dx, Y = lie(p.x + near[0]) + bob(near[0]), s = flowerWidth(p.sp) / 2, own = p.sp?.c2 && !isGreen(rgb(p.sp.c2)) ? rgb(p.sp.c2) : q.c, bud = isGreen(own), up = 0.6 + (q.x * 0.37 % 1) * 1.1, tilt = ((q.x * 0.61) % 1 - 0.5) * 0.5;
@@ -321,31 +323,32 @@ export function makePlants() {
 
   // The lower half in shade, the midrib with side veins, and the skin of a broad leaf that starts at x,y.
   function leafNear(g, x, y, mx, my, w, X, Y, side, z) {
+    g.save(); const all = g.globalAlpha = comes(z, 5, 14);
     const path = low => { g.beginPath(); g.moveTo(x, y); if (low) g.quadraticCurveTo(mx, my, X + side * 0.7, Y + 0.4); else g.quadraticCurveTo(mx, my - w, X + side * 0.7, Y + 0.4); g.quadraticCurveTo(mx, my + w, x, y + 0.3); }; path(true); g.fillStyle = "rgba(8,30,16,.20)"; g.fill();
-    g.strokeStyle = "rgba(228,246,190,.34)"; g.lineWidth = 0.08; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, X, Y + 0.4); g.stroke(); if (z < 11) return;
+    g.strokeStyle = "rgba(228,246,190,.34)"; g.lineWidth = 0.08; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, X, Y + 0.4); g.stroke(); g.globalAlpha = all * comes(z, 11, 26);
     g.lineWidth = 0.035; g.beginPath(); for (let k = 1; k < 9; k++) { const u = k / 9.5, a = (1 - u) ** 2, b = 2 * u * (1 - u), c = u * u, px = x * a + mx * b + X * c, py = y * a + my * b + (Y + 0.4) * c, r = w * b * 0.86, f = side * r * 0.9; g.moveTo(px, py); g.quadraticCurveTo(px + f * 0.3, py - r * 0.6, px + f, py - r); g.moveTo(px, py); g.quadraticCurveTo(px + f * 0.3, py + r * 0.6, px + f, py + r); } g.stroke();
-    if (z > 30) { path(false); g.save(); g.globalAlpha = Math.min(0.55, (z - 30) / 60); g.fillStyle = skinOf(g); g.fill(); g.restore(); }
+    if (z > 40) { path(false); g.globalAlpha = 0.5 * comes(z, 40, 110); g.fillStyle = skinOf(g); g.fill(); } g.restore();
   }
   // What a leaf or stem shows from near: fibres along it, then its skin of cells with stomata, dew at dawn.
   function near_(g, P, Q, at, half, l, z, seed) {
-    const fade = Math.min(1, (half * z - 6) / 8), rib = [-0.62, -0.3, 0, 0.3, 0.62], N = 10; g.lineWidth = half * 0.09;
-    for (const o of rib) { g.strokeStyle = o ? `rgba(20,50,14,${0.22 * fade})` : `rgba(228,246,190,${0.40 * fade})`; g.beginPath(); for (let i = 0; i <= N; i++) { const u = i / N, [X, Y] = at(u); g.lineTo(X + o * half * (1 - u) ** 0.55 * 1.15, Y); } g.stroke(); }
-    if (z > 30) { g.save(); g.globalAlpha = Math.min(0.55, (z - 30) / 60); g.fillStyle = skinOf(g); g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); for (const q of Q) g.lineTo(q[0], q[1]); g.fill(); g.restore(); }
+    const fade = comes(half * z, 5, 16), rib = [-0.62, -0.3, 0.3, 0.62], N = 10; g.lineWidth = half * 0.07;
+    for (const o of rib) { g.strokeStyle = `rgba(20,50,14,${0.20 * fade})`; g.beginPath(); for (let i = 0; i <= N; i++) { const u = i / N, [X, Y] = at(u); g.lineTo(X + o * half * (1 - u) ** 0.55 * 1.15, Y); } g.stroke(); }
+    if (z > 40) { g.save(); g.globalAlpha = 0.5 * comes(z, 40, 110); g.fillStyle = skinOf(g); g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); for (const q of Q) g.lineTo(q[0], q[1]); g.fill(); g.restore(); }
     dew(g, at, half, l, z, seed);
   }
   function dew(g, at, half, l, z, seed) {
-    const much = Math.max(0, 1 - Math.abs(hour - 0.27) / 0.07); if (much <= 0 || z < 12) return;
-    for (let k = 0; k < Math.min(9, l * 0.7); k++) { const e = Math.abs(sin(seed * 9.1 + k * 7.7) * 437.5) % 1, u = 0.25 + 0.72 * e, [x, y] = at(u), r = (0.05 + 0.10 * (e * 7 % 1)) * much, X = x + (k % 2 ? 1 : -1) * half * (1 - u) ** 0.55 * 0.5; g.fillStyle = "rgba(214,238,240,.42)"; g.beginPath(); g.ellipse(X, y, r, r * 1.15, 0, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X - r * 0.35, y - r * 0.4, r * 0.24, 0, TAU); g.fill(); g.fillStyle = "rgba(255,240,200,.5)"; g.beginPath(); g.ellipse(X + r * 0.2, y + r * 0.55, r * 0.5, r * 0.22, -0.4, 0, TAU); g.fill(); }
+    const much = Math.max(0, 1 - Math.abs(hour - 0.27) / 0.07); if (much <= 0 || z < 10) return; g.save(); g.globalAlpha = comes(z, 10, 20);
+    for (let k = 0; k < Math.min(9, l * 0.7); k++) { const e = Math.abs(sin(seed * 9.1 + k * 7.7) * 437.5) % 1, u = 0.25 + 0.72 * e, [x, y] = at(u), r = (0.05 + 0.10 * (e * 7 % 1)) * much, X = x + (k % 2 ? 1 : -1) * half * (1 - u) ** 0.55 * 0.5; g.fillStyle = "rgba(214,238,240,.42)"; g.beginPath(); g.ellipse(X, y, r, r * 1.15, 0, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X - r * 0.35, y - r * 0.4, r * 0.24, 0, TAU); g.fill(); g.fillStyle = "rgba(255,240,200,.5)"; g.beginPath(); g.ellipse(X + r * 0.2, y + r * 0.55, r * 0.5, r * 0.22, -0.4, 0, TAU); g.fill(); } g.restore();
   }
 
   // One blade: root, length, how far its tip leans, half width, colours from the root to the tip.
   function blade(g, x, y, l, lean, half, c, sway, z) {
-    const N = Math.max(4, Math.min(11, l * z / 9 | 0)), P = [], Q = [], at = t => [x + lean * t * t + sway(t), y - l * t * (1 - 0.10 * Math.abs(lean) / (l + 1) * t)];
+    const N = l < 3 ? 6 : 10, P = [], Q = [], at = t => [x + lean * t * t + sway(t), y - l * t * (1 - 0.10 * Math.abs(lean) / (l + 1) * t)];
     for (let i = 0; i <= N; i++) { const t = i / N, [a, b] = at(t), a2 = at(Math.min(1, t + 0.03))[0], w = half * (1 - t) ** 0.55 * (0.75 + 0.5 * Math.min(1, t * 4)) + 0.02; P.push(a - w, b - (a2 - a) * 0.6); Q.unshift([a + w, b + (a2 - a) * 0.6]); }
     const f = g.createLinearGradient(0, y, 0, y - l); f.addColorStop(0, c[0]); f.addColorStop(0.5, c[1]); f.addColorStop(1, c[2]); g.fillStyle = f;
     g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); for (const q of Q) g.lineTo(q[0], q[1]); g.fill();
-    if (half * z > 6) near_(g, P, Q, at, half, l, z, x);
-    else if (half * z > 2.4) { g.beginPath(); for (let i = 0; i <= N; i += 1) g.lineTo(...at(i / N)); g.strokeStyle = "rgba(225,245,185,.22)"; g.lineWidth = half * 0.22; g.stroke(); }
+    const far = comes(half * z, 1.6, 4); if (far > 0) { g.beginPath(); for (let i = 0; i <= N; i += 1) g.lineTo(...at(i / N * 0.96)); g.strokeStyle = `rgba(225,245,185,${0.24 * far})`; g.lineWidth = half * 0.20; g.stroke(); }
+    if (half * z > 5) near_(g, P, Q, at, half, l, z, x);
   }
   // A pitcher plant of the bog: trumpets of different age that rise from one root, each with a red lip and a lid.
   function trumpets(g, p, l, day, move, z) {
@@ -354,18 +357,18 @@ export function makePlants() {
       const e = Math.abs(sin((p.seed * 53 + k) * 12.99) * 43758.5) % 1, u = n > 1 ? k / (n - 1) * 2 - 1 : 0, long = l * (0.55 + 0.45 * e) * (1 - Math.abs(u) * 0.25), lean = u * long * 0.42 + move(k, 0.6)(1), R = Math.min(1.05, 0.34 + long * 0.055), x = p.x + u * 0.5, X = x + lean, Y = p.y - long, mx = x + lean * 0.25, my = p.y - long * 0.55, skin = blend([126, 164, 74], [168, 70, 58], 0.15 + e * 0.45);
       const f = g.createLinearGradient(X - R, 0, X + R, 0); f.addColorStop(0, day(dark(skin, 0.38))); f.addColorStop(0.38, day(pale(skin, 0.22))); f.addColorStop(1, day(dark(skin, 0.46))); g.fillStyle = f;
       g.beginPath(); g.moveTo(x - 0.14, p.y); g.quadraticCurveTo(mx - 0.18, my, X - R, Y); g.lineTo(X + R, Y); g.quadraticCurveTo(mx + 0.30, my, x + 0.14, p.y); g.fill();
-      if (z > 6) { g.strokeStyle = day([150, 44, 48]); g.lineWidth = 0.05; for (const o of [-0.55, -0.1, 0.4]) { g.beginPath(); g.moveTo(X + o * R, Y + 0.1); g.quadraticCurveTo(X + o * R * 0.7, Y + long * 0.16, mx + o * 0.2 + (X - mx) * 0.4, Y + long * 0.34); g.stroke(); } }
+      if (z > 5) { g.save(); g.globalAlpha = comes(z, 5, 13); g.strokeStyle = day([150, 44, 48]); g.lineWidth = 0.05; for (const o of [-0.55, -0.1, 0.4]) { g.beginPath(); g.moveTo(X + o * R, Y + 0.1); g.quadraticCurveTo(X + o * R * 0.7, Y + long * 0.16, mx + o * 0.2 + (X - mx) * 0.4, Y + long * 0.34); g.stroke(); } g.restore(); }
       g.fillStyle = day([58, 20, 26]); g.beginPath(); g.ellipse(X, Y, R, R * 0.3, 0, 0, TAU); g.fill(); g.strokeStyle = day([206, 92, 78]); g.lineWidth = 0.15; g.stroke();
       const s = u < 0 ? -1 : 1; g.fillStyle = day(blend(skin, [196, 70, 62], 0.45)); g.beginPath(); g.moveTo(X + s * R * 0.9, Y); g.bezierCurveTo(X + s * R * 1.5, Y - R * 1.7, X - s * R * 0.7, Y - R * 1.9, X - s * R * 0.75, Y - R * 0.85); g.quadraticCurveTo(X, Y - R * 0.75, X + s * R * 0.55, Y - 0.05); g.fill();
     }
   }
   // A clump of grass: many thin blades of different height that bend outwards, in three tones.
   function clump(g, p, l, tone, tone2, t, wind, z) {
-    const n = Math.min(48, 9 + p.girth * 4 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06), thin = 0.55 / z;      // as many blades from far as from near
+    const n = Math.min(60, 12 + p.girth * 5 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06);      // as many blades from far as from near, and as wide: all in cells of the world
     for (let layer = 0; layer < 3; layer++) {
-      const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone; f.addColorStop(0, c[0]); f.addColorStop(0.55, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
+      const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone, soft = Math.min(0.3, 0.55 / l); f.addColorStop(0, css(dark(p.color, 0.62), 0)); f.addColorStop(soft, c[0]); f.addColorStop(0.6, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
       for (let k = layer; k < n; k += 3) {
-        const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = Math.max(thin, (0.13 + l * 0.007) * (0.8 + d * 0.6));
+        const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = (0.085 + l * 0.0055) * (0.75 + d * 0.6);
         const s = (u * 0.30 + (d - 0.5) * 0.42) * long + (sin(t * 1.3 + p.x * 0.12 + k * 0.4) * 0.05 + sin(t * 3.1 + k + p.seed * 50) * 0.012 + wind * 0.07) * long, X = x + s, Y = p.y - long * (1 - Math.abs(s) / long * 0.22), mx = x + s * 0.22, my = p.y - long * 0.58;
         g.moveTo(x - w, p.y); g.quadraticCurveTo(mx - w, my, X, Y); g.quadraticCurveTo(mx + w, my, x + w, p.y);
       }
@@ -373,16 +376,22 @@ export function makePlants() {
     }
   }
 
+  // The short grass at the edge of living soil: each blade starts broad and ends in a point, in three rows from dark to pale.
+  const ROWS = [["#22400f", "#365c1e", 1.5, 0], ["#35601d", "#5c8f34", 1.25, 1], ["#4b7a28", "#93bd55", 0.95, 2]];
   function lawn(g, z, left, right, t, light, breeze) {
-    const rows = [["#2c4a1c", 1.5, 0], ["#4a7a2c", 1.25, 1], ["#7aa845", 0.95, 2]];
-    for (const [c, long, row] of rows) {
-      let q = null; g.lineWidth = Math.max(0.22, 1.2 / z);
+    const veins = comes(z, 14, 34);
+    for (const [low, tip, long, row] of ROWS) {
+      let ribs = null, base = 0; const done = () => { if (ribs === null) return; g.fill(); if (veins > 0) { g.strokeStyle = `rgba(232,248,190,${0.30 * veins})`; g.lineWidth = 0.028; g.beginPath(); for (let k = 0; k < ribs.length; k += 6) { g.moveTo(ribs[k], ribs[k + 1]); g.quadraticCurveTo(ribs[k + 2], ribs[k + 3], ribs[k + 4], ribs[k + 5]); } g.stroke(); } };
       for (let k = 0; k < turf.length; k++) {
         const [x, y, thick] = turf[k]; if (x < left - 3 || x > right + 3) continue; const wind = breeze + (t ? gust(x, t, breeze) : 0);
-        if (k % 8 === 0 || !q) { if (q) g.stroke(); const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62); g.strokeStyle = g.fillStyle = css(blend([14, 34, 58], c, f)); g.beginPath(); q = true; }
-        for (let b = 0; b < 3; b++) { const r = (Math.sin((x * 3 + b) * 12.9 + row * 78.2) * 43758.5) % 1, e = Math.abs(r), a = x + (b + e) / 3, l = long * (0.45 + e * 0.9) * thick, s = (r * 0.7 + sin(t * 1.4 + x * 0.12 + b) * 0.12 + wind * 0.08) * l; g.moveTo(a, y + 0.1 + e * 0.35); g.quadraticCurveTo(a + s * 0.3, y - l * 0.5, a + s, y - l + 0.2); }
+        if (k % 8 === 0 || !ribs || Math.abs(y - base) > 0.5) { done(); base = y; const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62), c = g.createLinearGradient(0, y + 0.75, 0, y - long * 1.1), root = blend([14, 34, 58], low, f); c.addColorStop(0, css(root, 0)); c.addColorStop(0.32, css(root));      // the foot goes into the soil without an edge
+          c.addColorStop(1, css(blend([14, 34, 58], tip, f))); g.fillStyle = c; g.beginPath(); ribs = []; }
+        for (let b = 0; b < 4; b++) {
+          const r = (Math.sin((x * 4 + b) * 12.9 + row * 78.2) * 43758.5) % 1, e = Math.abs(r), d = e * 7.3 % 1, a = x + (b + e) / 4, l = long * (0.40 + e * 0.95) * thick, s = ((d - 0.5) * 1.5 + sin(t * 1.4 + x * 0.12 + b) * 0.12 + wind * 0.08) * l, w = 0.065 + 0.05 * d, foot = y + 0.75, X = a + s, Y = y - l * (1 - Math.abs(s) / (l + 0.5) * 0.3) + 0.2, mx = a + s * 0.25, my = y - l * 0.55;
+          g.moveTo(a - w, foot); g.quadraticCurveTo(mx - w * 1.15, my, X, Y); g.quadraticCurveTo(mx + w * 1.15, my, a + w, foot); if (veins > 0) ribs.push(a, foot, mx, my, a + s * 0.9, Y + (my - Y) * 0.16);
+        }
       }
-      if (q) g.stroke();
+      done();
     }
   }
   // Thousands of blades are dear: they have a layer of their own, painted in every second picture while the
@@ -437,8 +446,8 @@ export function makePlants() {
       else {
         const s = move(0, 0.7), at = up => { const u = Math.min(1, up / l); return [p.x + p.lean * u * u + s(u), p.y - l * u * 0.99]; };
         blade(g, p.x, p.y, l, p.lean, Math.min(0.42, 0.16 + l * 0.008), tone, s, z);
-        for (const [dx, up, side] of p.leaves) { const root = Math.max(0.5, up - 1.6 - Math.abs(dx) * 0.25), [x, y] = at(root), X = p.x + dx + s(up / l) + sin(t * 1.7 + up + p.seed * 9) * 0.12, Y = p.y - up, mx = (x + X) / 2, my = Math.min(y, Y) - Math.abs(X - x) * 0.32; const w = Math.min(0.9, 0.3 + Math.abs(dx) * 0.09); g.fillStyle = side < 0 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my - w, X + side * 0.7, Y + 0.4); g.quadraticCurveTo(mx, my + w, x, y + 0.3); g.fill(); if (z > 6) leafNear(g, x, y, mx, my, w, X, Y, side, z); }
-        if (!p.leaves.length) for (let k = 0; k < Math.min(5, l / 2.6 | 0); k++) { const up = l * (0.16 + k * 0.15), [x, y] = at(up), side = k % 2 ? 1 : -1, a = 1.1 + l * 0.06, X = x + side * a * 1.3, Y = y - a * 0.7; g.fillStyle = k % 2 ? tone[1] : tone2[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.4, y - a, X, Y); g.quadraticCurveTo(x + side * a * 0.9, y + 0.1, x, y); g.fill(); if (z > 8) leafNear(g, x, y, x + side * a * 0.65, y - a * 0.45, a * 0.5, X - side * 0.7, Y - 0.4, side, z); }
+        for (const [dx, up, side] of p.leaves) { const root = Math.max(0.5, up - 1.6 - Math.abs(dx) * 0.25), [x, y] = at(root), X = p.x + dx + s(up / l) + sin(t * 1.7 + up + p.seed * 9) * 0.12, Y = p.y - up, mx = (x + X) / 2, my = Math.min(y, Y) - Math.abs(X - x) * 0.32; const w = Math.min(0.9, 0.3 + Math.abs(dx) * 0.09); g.fillStyle = side < 0 ? tone2[1] : tone[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my - w, X + side * 0.7, Y + 0.4); g.quadraticCurveTo(mx, my + w, x, y + 0.3); g.fill(); if (z > 5) leafNear(g, x, y, mx, my, w, X, Y, side, z); }
+        if (!p.leaves.length) for (let k = 0; k < Math.min(5, l / 2.6 | 0); k++) { const up = l * (0.16 + k * 0.15), [x, y] = at(up), side = k % 2 ? 1 : -1, a = 1.1 + l * 0.06, X = x + side * a * 1.3, Y = y - a * 0.7; g.fillStyle = k % 2 ? tone[1] : tone2[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * a * 0.4, y - a, X, Y); g.quadraticCurveTo(x + side * a * 0.9, y + 0.1, x, y); g.fill(); if (z > 5) leafNear(g, x, y, x + side * a * 0.65, y - a * 0.45, a * 0.5, X - side * 0.7, Y - 0.4, side, z); }
         for (const q of p.flowers) {
           const u = Math.min(1, q.up / l), [sx, sy] = at(q.up), x = p.x + q.dx + s(u), y = p.y - q.up - 0.6, high = q.lo - q.hi + 1, broad = q.r - q.l + 1;
           { g.strokeStyle = tone[1]; g.lineWidth = 0.24; g.beginPath(); g.moveTo(...at(Math.max(0, Math.min(l, q.up) - 2.2))); g.quadraticCurveTo(sx, sy, x, y); g.stroke(); }
@@ -451,8 +460,9 @@ export function makePlants() {
     const shade = (o, wet) => { const l = light(o.x, o.y - 1, wet); return blend([14, 34, 58], o.c, Math.min(1, 0.5 + (l[0] + l[1] + l[2]) / 3 * 0.62)); };
     for (const b of blossoms) {
       if (b.x < left - 4 || b.x > right + 4 || b.y < top - 4 || b.y > bottom + 4 || !lastPix || lastPix[b.i * 4 + 3] >> 5 !== 5 || b.sp?.shape === "conifer" && firs.size) continue;
-      const c = shade(b, false), sway = sin(t * 1.4 + b.x * 0.2) * 0.06, x = b.x + sway, [X, Y] = b.from, hang = b.form === "ripe", y = b.y - (hang ? 0.8 : 0);
-      g.strokeStyle = css(shade({ x: X, y: Y, c: [92, 122, 52] }, false)); g.lineWidth = 0.2; g.beginPath(); g.moveTo(X, Y + (hang ? 0 : 0.6)); g.quadraticCurveTo((X + x) / 2, hang ? Math.min(y, Y) - 0.3 : Y - y > 4 ? (Y + y) / 2 : Math.max(y, Y) + 0.2, x, y + 0.1); g.stroke();
+      if (b.sp?.shape === "cactus" && b.on !== trunks.mesh.version) { b.on = trunks.mesh.version; const s = trunks.skin(b.x, b.y); if (s) { [b.x, b.y] = s; b.from = s; } }
+      const c = shade(b, false), sway = b.sp?.shape === "cactus" ? 0 : sin(t * 1.4 + b.x * 0.2) * 0.06, x = b.x + sway, [X, Y] = b.from, hang = b.form === "ripe", y = b.y - (hang ? 0.8 : 0);
+      g.strokeStyle = css(shade({ x: X, y: Y, c: [74, 104, 42] }, false)); g.lineWidth = 0.15; g.beginPath(); g.moveTo(X, Y + (hang ? 0 : 0.6)); g.quadraticCurveTo((X + x) / 2, hang ? Math.min(y, Y) - 0.3 : Y - y > 4 ? (Y + y) / 2 : Math.max(y, Y) + 0.2, x, y + 0.1); g.stroke();
       g.save(); g.translate(x, y); if (b.form === "sun") ripeSun(g, c, flowerWidth(b.sp) / 2, b.seed); else if (hang) harvest(g, b.sp, c, b.n, b.seed); else if (b.form) trap(g, b.form, c, b.seed); else bloom(g, flowerKind(b.sp), c, flowerWidth(b.sp) / 2, b.seed); g.restore();
     }
     for (const o of litter) {      // what was cut loose lies flat
