@@ -40,7 +40,7 @@ fn depth_heat(y int) float {
 fn air_of(d Desk, x int, y int, surface float) float {
 	if y >= FIELD_TOP {
 		h := heart_at(d, fdiv(x, FIELD), fdiv(y - FIELD_TOP, FIELD))
-		if h.kind == ICE && far_of(h, x, y) < 2.2 { return -9.0 }
+		if h.kind == IN_ICE && far_of(h, x, y) < 2.2 { return -9.0 }
 	}
 	if y > 90 && lining(d, x, y) == LINE_ICE { return -8.0 }
 	if y < 24 { return surface - max(0.0, float(-y)) * 0.02 }
@@ -338,7 +338,7 @@ fn _spikes(s World, d Desk, q Sheet, t Strip) {
 		lean := (roll(j, 4, n) - 0.5) * 0.7
 		if contains(b.flags, "burnt") {
 			// A black trunk, some with a bough.
-			for k in -5..high + 14 { box(s, q, x + int(float(k) * lean * 0.3) - 1 - max(0, 4 - k) / 3, g - k, x + int(float(k) * lean * 0.3) + 1, g - k, M_CARVAO) }
+			for k in -5..high + 14 { fill_box(s, q, x + int(float(k) * lean * 0.3) - 1 - max(0, 4 - k) / 3, g - k, x + int(float(k) * lean * 0.3) + 1, g - k, M_CARVAO) }
 			for k in 0..high / 3 { dot(s, q, x + 2 + k + int(float(high) * lean * 0.2), g - high * 2 / 3 - k / 2, M_CARVAO)
 				dot(s, q, x + 2 + k + int(float(high) * lean * 0.2), g - high * 2 / 3 - k / 2 - 1, M_CARVAO) }
 			continue
@@ -755,13 +755,13 @@ fn _stock(s World, d Desk, q Sheet, p Patch) {
 
 fn _guests(s World, p Patch, x int, y int, kind int, seed int) {
 	list := ""
-	if kind == HALL { list = ["morcego morcego aranha", "lacraia grilo", "morcego barata barata", "piolho_cobra aranha"][seed % 4] }
-	if kind == POOL { list = ["axolote lagostim", "salamandra planaria", "bagre_vidro bagre_vidro", "sapo mosquito"][seed % 4] }
-	if kind == FUNGUS { list = ["vagalume vagalume caracol lesma", "besouro colembolo vagalume"][seed % 2] }
-	if kind == ANTS { list = ["formiga formiga formiga formiga formiga formiga", "cupim cupim cupim cupim cupim cupim"][seed % 2] }
-	if kind == MINE { list = ["morcego rato", "rato rato barata", "aranha morcego"][seed % 3] }
-	if kind == TOMB { list = ["viuva_negra", "barata barata", "escorpiao"][seed % 3] }
-	if kind == TEMPLE { list = ["escorpiao_imperador", "caranguejeira", "morcego morcego"][seed % 3] }
+	if kind == IN_HALL { list = ["morcego morcego aranha", "lacraia grilo", "morcego barata barata", "piolho_cobra aranha"][seed % 4] }
+	if kind == IN_POOL { list = ["axolote lagostim", "salamandra planaria", "bagre_vidro bagre_vidro", "sapo mosquito"][seed % 4] }
+	if kind == IN_FUNGUS { list = ["vagalume vagalume caracol lesma", "besouro colembolo vagalume"][seed % 2] }
+	if kind == IN_ANTS { list = ["formiga formiga formiga formiga formiga formiga", "cupim cupim cupim cupim cupim cupim"][seed % 2] }
+	if kind == IN_MINE { list = ["morcego rato", "rato rato barata", "aranha morcego"][seed % 3] }
+	if kind == IN_TOMB { list = ["viuva_negra", "barata barata", "escorpiao"][seed % 3] }
+	if kind == IN_TEMPLE { list = ["escorpiao_imperador", "caranguejeira", "morcego morcego"][seed % 3] }
 	if kind == -ON_HUT || kind == -ON_TOWER { list = ["rato", "aranha", "barata", ""][seed % 4] }
 	if list == "" { return }
 	for k, key in split(list, " ") {
