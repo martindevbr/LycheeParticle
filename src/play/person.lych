@@ -267,8 +267,8 @@ fn use_fixture(s World, f Fixture) {
 		}
 	} else if f.kind == "altar" && w.boss == 0 {
 		q := held_item(s) or return
-		if q.key == "ovo_real" { w.boss = foe_add(s, "rainha", w.x + 90.0 * float(w.dir), w.y - 60.0).id }
-		else if q.key == "isca_magma" { w.boss = foe_add(s, "serpente", w.x, min(float(s.h - 20), w.y + 120.0)).id }
+		if q.key == "ovo_real" { w.boss = foe_add(s, "rainha", clampf(w.x + 130.0 * float(w.dir), 20.0, float(s.w - 20)), w.y - 60.0).id }
+		else if q.key == "isca_magma" { w.boss = foe_add(s, "serpente", clampf(w.x + 110.0 * float(w.dir), 20.0, float(s.w - 20)), min(float(s.h - 20), w.y + 140.0)).id }
 		else { return }
 		take_hand(s)
 		sound(s, "thunder")

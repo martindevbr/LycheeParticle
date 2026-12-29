@@ -62,7 +62,7 @@ fn foe_add(s World, key str, x float, y float) Monster {
 // ---- where they come from ----
 
 // The first nights hit softer: there is no armour yet.
-fn _fierce(day int) float { return min(0.65 + 0.12 * float(day), 1.0 + 0.04 * float(min(day - 3, 25))) }
+fn _fierce(day int) float { return min(0.8 + 0.07 * float(day), 1.0 + 0.04 * float(min(day - 3, 25))) }
 
 fn _come(s World) {
 	w := s.wild
@@ -211,13 +211,19 @@ fn _throws(s World, f Monster, o FoeKind, d float) {
 	if o.key == "gosma_lava" && f.t % 200 == 0 { shoot(s, 11, f.x, y, w.x, w.y - 12.0, 1.7, o.hit * 0.7, false) }
 }
 
+const GRACE = 150      // ticks before a boss that has just come can hurt
+
 fn _touch(s World, f Monster, o FoeKind) {
 	w := s.wild
 	if w.dead > 0 || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - MY_HIGH || f.y - o.h > w.y { return }
+	boss := o.way == "boss"
+	if boss && f.t < GRACE { return }
 	push := 1.5
 	if w.x < f.x { push = -1.5 }
 	if w.hurt == 0 {
-		hurt_me(s, o.hit * _fierce(w.day), push)
+		if boss { hurt_me(s, o.hit, push)
+			w.hurt = 90 }      // time to get away
+		else { hurt_me(s, o.hit * _fierce(w.day), push) }
 		if o.key == "gosma_lava" { w.fire = max(w.fire, 90) }
 	}
 }
@@ -306,7 +312,8 @@ fn _serpent(s World, f Monster, o FoeKind, dx float, dy float, d float) {
 		}
 		px = f.parts[k * 2]
 		py = f.parts[k * 2 + 1]
-		if w.hurt == 0 && abs(px - w.x) < 7.0 && abs(py - w.y + 5.0) < 9.0 { hurt_me(s, o.hit * 0.6, clampf(w.x - px, -1.2, 1.2)) }
+		if w.hurt == 0 && f.t >= GRACE && abs(px - w.x) < 7.0 && abs(py - w.y + 5.0) < 9.0 { hurt_me(s, o.hit * 0.6, clampf(w.x - px, -1.2, 1.2))
+			w.hurt = 90 }
 	}
 	_touch(s, f, o)
 }

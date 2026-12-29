@@ -564,6 +564,6 @@ export const PLAIN = SCENE.slice(0, SCENE.indexOf("float hash(vec2 p)")) + `void
   vec3 lit = mix(vec3(0.27, 0.34, 0.52), vec3(1.0), uDay) * (0.45 + 0.55 * sqrt(l.r)) + min(l.gba, vec3(1.2));
   vec3 far = mix(vec3(0.16, 0.36, 0.62), vec3(0.56, 0.72, 0.80), clamp(p.y / max(uHorizon, 1.0), 0.0, 1.0)) * mix(0.12, 1.0, uDay);
   if (uRaw < 0.5 && texelFetch(uTubes, ivec2(gl_FragCoord.xy), 0).w != 0u) { color = vec4(vec3(0.36, 0.26, 0.18) * lit / uSpan, 0.0); return; }      // trunks
-  if (int(o.a * 255.0 + 0.5) >> 5 == 0 && uRaw < 0.5) { color = vec4(far / uSpan, 0.0); return; }
+  if (int(o.a * 255.0 + 0.5) >> 5 == 0 && uRaw < 0.5) { color = vec4(mix(vec3(0.02, 0.022, 0.03) + min(l.gba, vec3(1.0)) * 0.12, far, smoothstep(0.03, 0.45, l.r)) / uSpan, 0.0); return; }      // no sky in caves
   color = vec4(o.rgb * (uRaw > 0.5 ? vec3(1.0) : lit) / uSpan, 0.0);
 }`;
