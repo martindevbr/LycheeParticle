@@ -63,6 +63,7 @@ fn _break(s World, k int, p Plant, u float, force float) {
 	most := 2.5
 	wood := f.shape == SH_TREE || f.shape == SH_CONIFER || f.shape == SH_UMBRELLA || f.shape == SH_WILLOW || f.shape == SH_PALM || f.shape == SH_CACTUS
 	if wood { most = 3.0 + float(f.thick) }
+	if wood && s.realm.on { most += 1.6 }      // there a forest must last for many nights
 	if force < most || rndf(s) > (force - most) * 0.4 { return }
 	y := p.y - 1 - int(p.size * between(s, 0.05, 0.35))
 	n := 0

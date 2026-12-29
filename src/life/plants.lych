@@ -128,9 +128,13 @@ fn _live(s World, k int, p Plant, day float) {
 			say(s, "fungo_rad", "Fungos com melanina aproveitam a radiação como energia, como os achados dentro do reator de Chernobyl.") }
 	}
 	if f.shape == SH_CORAL { gain = light * 0.03 }     // fed by the algae inside
-	p.e = min(1.0, p.e + gain - 0.0013 - stress)
+	burns := 0.0013
+	if s.realm.on && light < 0.2 { burns = 0.0013 / LONG_NIGHT }
+	p.e = min(1.0, p.e + gain - burns - stress)
+	// A rooted tree that nothing harms sleeps through the dark and lives on what its wood keeps.
+	if s.realm.on && stress < 0.01 && len(p.roots) > 0 && is_wood(f) { p.e = max(p.e, 0.15) }
 	if s.season == 3 && f.cold < -5.0 && stress < 0.01 { p.e = max(p.e, 0.12) }     // winter sleep
-	if p.e <= 0.0 || float(p.age) > f.life * DAY_TICKS || !_stands(s, k, p) {
+	if p.e <= 0.0 || float(p.age) > f.life * DAY_TICKS * age_scale(s) || !_stands(s, k, p) {
 		plant_die(s, k)
 		return
 	}
@@ -155,6 +159,14 @@ fn _live(s World, k int, p Plant, day float) {
 		if rnd(s) % rare == 0 { _bear(s, k, p) }
 	}
 	if p.done && len(p.leaves) == 0 && p.e > 0.3 && rnd(s) % 20 == 0 { _resprout(s, k, p, f) }
+}
+
+// A day of the endless world lasts so many usual ones (play/person.lych); lives and nights are as much longer.
+const LONG_NIGHT = 6.0
+
+fn age_scale(s World) float {
+	if s.realm.on { return LONG_NIGHT }
+	return 1.0
 }
 
 // How far it is to its full size, 0..1; a half when that cannot be told.

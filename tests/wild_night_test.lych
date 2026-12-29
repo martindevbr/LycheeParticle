@@ -1,0 +1,27 @@
+// The mode "Sobreviver": a night there is six times as long, and the forest must be there in the morning.
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/person.lych"
+
+fn _trees(s World) int {
+	n := 0
+	for p in s.plants { if p.alive && len(p.cells) > 60 {
+		q := s.flora[p.sp].shape
+		if q == SH_TREE || q == SH_CONIFER || q == SH_UMBRELLA || q == SH_WILLOW || q == SH_PALM { n += 1 }
+	} }
+	return n
+}
+
+test "a forest lives through the long night" {
+	s := wild_new(5)
+	s.time = 0.8
+	was := _trees(s)
+	assert was >= 4
+	for k in 0..15000 {
+		sim_step(s)
+		s.wild.hp = 100.0
+		s.wild.event = 1000000000      // no meteor, no storm
+	}
+	println("trees ${was} -> ${_trees(s)}")
+	assert _trees(s) >= was - 1
+}
