@@ -5,6 +5,7 @@ import { ownerOf } from "./species.js";
 import { leafForms, slideLeaves } from "./crowns.js";
 import { shift, origin } from "./slide.js";
 import { land } from "./distance.js";
+import { S } from "./state.js";
 
 export function makeLay() {
   let w = 0, h = 0, info = null, trunks = null, raw = false, news = true, fresh = false, wetness = 0, heat = 0, swings = false, rippled = false, horizon = 100, level = 100, place = null, tint = [0.3, 0.4, 0.4], reef = 0, moss = 0;
@@ -212,10 +213,16 @@ export function makeLay() {
   let booms = [];
   function boom(x, y, power, t) { booms.push({ x, y, power, t }); if (booms.length > 8) booms.shift(); }
   // The last four explosions, as the shader wants them: place, age, power.
+  // The four fires nearest to the middle of the view: x, y of the flame, half its width, how high the air trembles over it.
+  const FIRES = { fogueira: [5, 3, 17], fornalha: [3.4, 11, 9], tocha: [1.2, 5, 8], caldeirao: [3, 8, 9] };
+  function hot() {
+    const w = S.frame?.info?.wild, all = []; for (const o of w?.fixtures || []) { const f = FIRES[S.catalog?.wild?.items[o[1]]?.key]; if (f) all.push([o[2] + o[4] / 2, o[3] - f[1], f[0], f[2], Math.hypot(o[2] - S.cam.x, o[3] - S.cam.y)]); }
+    all.sort((a, b) => a[4] - b[4]); return [0, 1, 2, 3].flatMap(k => all[k]?.slice(0, 4) || [0, 0, 0, 0]);
+  }
   function rings(time) { booms = booms.filter(b => time - b.t < 2.6 && time >= b.t); return [0, 1, 2, 3].flatMap(k => { const b = booms[booms.length - 1 - k]; return b ? [b.x, b.y, time - b.t, b.power] : [0, 0, 0, 0]; }); }
 
   return {
-    get torch() { return torch; }, puffs, shows, read, ripple, setLand, setGround(land) { natural = land; landed = true; }, slide, look, sky, glide, press, mist, boom, rings,
+    get torch() { return torch; }, puffs, shows, read, ripple, setLand, setGround(land) { natural = land; landed = true; }, slide, look, sky, glide, press, mist, boom, rings, hot,
     // true once for each change: the picture of depths, the picture of leaf forms
     get news() { const v = news; news = false; return v; }, get fresh() { const v = fresh; fresh = false; return v; },
     get w() { return w; }, get h() { return h; }, get info() { return info; }, get trunks() { return trunks; }, get raw() { return raw; }, get bytes() { return bytes; }, get forms() { return forms; }, get lines() { return lines; }, get booms() { return booms; },

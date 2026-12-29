@@ -74,7 +74,7 @@ void main() { vec2 at = gl_FragCoord.xy * 0.5 * uStep, s = uStep; vec3 c = textu
 // Puts the picture together: the world (uSheet), animals and things (uArt), air, bloom and the light around. far is the
 // step in points at which it looks for shades and edges, so they keep their size on the things when the view comes near.
 export const FINAL = HEAD + PLACE.replace(/vec2 place.*\n/, "") + `
-uniform sampler2D uSheet, uAir, uBloom, uArt, uGlowing, uTrail; uniform mediump sampler3D uGrade; uniform vec2 uAirSize; uniform vec4 uBoom[4]; uniform vec2 uFull; uniform float uRaw, uFx, uWind, uSpan, uDot, uIndoor, uSea;
+uniform sampler2D uSheet, uAir, uBloom, uArt, uGlowing, uTrail; uniform mediump sampler3D uGrade; uniform vec2 uAirSize; uniform vec4 uBoom[4], uHot[4]; uniform vec2 uFull; uniform float uRaw, uFx, uWind, uSpan, uDot, uIndoor, uSea;
 // The curve of film (ACES, fitted by K. Narkowicz), on real light; the exposure keeps the middle tones where they were.
 vec3 film(vec3 c) { vec3 x = pow(max(c, 0.0), vec3(2.2)) * 0.74; x = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14) * 1.17; return pow(clamp(x, 0.0, 1.0), vec3(1.0 / 2.2)); }
 // Lights are added as real light, not as numbers of the screen: a faint one beside a strong one hardly counts.
@@ -94,6 +94,9 @@ void main() {
     for (int j = 0; j < 4; j++) { vec4 b = uBoom[j]; if (b.w <= 0.0) continue; vec2 mid = (b.xy - uCam) * uZoom + uView * 0.5; mid.y = uView.y - mid.y; vec2 d = vec2(k) - mid; float l = length(d) + 0.01, big = sqrt(b.w), ring = (4.0 + b.z * 150.0) * uZoom, wide = (5.0 + big) * uZoom * 0.6, on = exp(-pow((l - ring) / wide, 2.0)) * exp(-b.z * 4.5);
       k -= ivec2(round(d / l * on * min(7.0, 1.5 + big * 0.7))); struck += vec3(1.0, 0.80, 0.52) * exp(-l * l / pow((8.0 + big * 5.0) * uZoom, 2.0)) * exp(-b.z * 16.0) * min(0.85, 0.20 + big * 0.08) + vec3(0.5, 0.6, 0.7) * on * 0.10;
       eye *= 1.0 - 0.26 * min(1.0, big / 6.0) * smoothstep(0.04, 0.11, b.z) * (1.0 - smoothstep(0.12, 0.42, b.z)) * (1.0 - smoothstep(0.5, 1.1, length(mid - uView * 0.5) / uView.x)); }      // the eye shuts a little after the flash and opens again
+    // Over a fire the air trembles.
+    for (int j = 0; j < 4; j++) { vec4 b = uHot[j]; if (b.w <= 0.0) continue; vec2 q = uCam + (vec2(float(k.x), uView.y - float(k.y)) - uView * 0.5) / uZoom - b.xy; float up = -q.y / b.w; if (up < 0.0 || up > 1.0 || abs(q.x) > b.z * 1.6) continue;
+      float on = smoothstep(0.0, 0.25, up) * smoothstep(1.0, 0.45, up) * smoothstep(b.z * 1.6, b.z * 0.4, abs(q.x)); k.x += int(round(((noise(vec2(q.x * 0.7 + b.x, q.y * 0.9 + uTime * 5.0)) - 0.5) * 0.62 + (noise(vec2(q.x * 1.9, q.y * 2.3 + uTime * 8.0)) - 0.5) * 0.28) * on * uZoom)); }
     // Moving water bends the light: what is seen through it sways by a dot or two.
     if (uIndoor < 0.5 && wetAt(k) > 0.6) { vec2 w5 = uFrom + uCam + (vec2(k) - uView * 0.5) / uZoom * vec2(1.0, -1.0); float py = -w5.y, sway = sin(py * 0.75 + uTime * 1.3 + noise(vec2(w5.x * 0.12, py * 0.2)) * 5.0) * 0.9 + (noise(vec2(w5.x * 0.3, py * 0.6 - uTime * 0.7)) - 0.5) * 1.4; ivec2 o = k + ivec2(int(round(sway * min(far, 5.0 + (far - 5.0) * 0.35))), 0); if (wetAt(o) > 0.6) k = o; }
   }

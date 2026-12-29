@@ -72,11 +72,20 @@ function stage(g, k, x, y, w, h, below, paint, { flip = 1, glow = 0, wet = false
   const warm = c => Math.max(0, c[0] - (c[1] + c[2]) / 2); if (!bare && warm(l) + warm(r) > 0.08) { ink.fillStyle = `rgba(255,140,50,${Math.min(0.2, (warm(l) + warm(r)) * 0.22)})`; ink.fillRect(0, 0, W, H); }
   if (wash) { ink.fillStyle = wash; ink.fillRect(0, 0, W, H); } ink.globalCompositeOperation = "source-over";
   const left = Math.round(k.X(x) * k.ratio - W / 2 / big), top = Math.round(k.Y(y) * k.ratio - (H - below * q) / big); g.setTransform(1, 0, 0, 1, 0, 0); const rim = least > 0.2 ? Math.max(a, b) - 0.12 : 0; if (rim > 0) { g.shadowColor = `rgba(188,216,236,${Math.min(0.85, rim * 2.2)})`; g.shadowBlur = Math.max(1.5, s * 0.34); }
+  const fall = k.cast(x, y - h * 0.3); if (fall?.[2] > 0.05) { g.save(); g.shadowColor = `rgba(3,6,14,${fall[2]})`; g.shadowOffsetX = fall[0] * s; g.shadowOffsetY = fall[1] * s; g.shadowBlur = s * 0.8; g.drawImage(pad, 0, 0, W, H, left, top, W / big, H / big); g.restore(); }
   g.drawImage(pad, 0, 0, W, H, left, top, W / big, H / big); if (rim > 0) { g.shadowColor = "transparent"; g.shadowBlur = 0; }
   if (glows.list) for (let n = from; n < glows.list.length; n++) glows.list[n][0] = new DOMMatrix([1 / big, 0, 0, 1 / big, left, top]).multiply(glows.list[n][0]);
 }
 let lights = []; const spots = new Map(), glowOf = c => { const k = rgb(c).map(v => v >> 3).join(); let p = spots.get(k); if (!p) { if (spots.size > 60) spots.clear(); p = mk(96, 96); halo(p.getContext("2d"), 48, 48, 48, c, 1); spots.set(k, p); } return p; };
 let blot = null; function shadow(g, k, x, y, wide, a) { if (!blot) { blot = mk(128, 32); const q = blot.getContext("2d"); q.scale(1, 0.25); const r = q.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, "rgba(4,10,14,.8)"); r.addColorStop(0.5, "rgba(4,10,14,.38)"); r.addColorStop(1, "rgba(4,10,14,0)"); q.fillStyle = r; q.fillRect(0, 0, 128, 128); } k.at(x, y); g.globalAlpha = a; g.drawImage(blot, -wide / 2, -wide * 0.07, wide, wide * 0.16); g.globalAlpha = 1; }
+// Dust hangs in the air and is seen only where light falls into the dark. Each speck has its place in the world.
+function motes(g, k, t) {
+  if (k.z < 3.5 || (now.layer ?? 1) < 2) return; const { cam, box } = S, a = box.w / 2 / k.z, b = box.h / 2 / k.z, D = 9; g.fillStyle = "#ffe2b0";
+  for (let j = Math.floor((cam.y - b + now.oy) / D); j <= (cam.y + b + now.oy) / D; j++) for (let i = Math.floor((cam.x - a + now.ox) / D); i <= (cam.x + a + now.ox) / D; i++) {
+    const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453, r = h - Math.floor(h), x = (i + r) * D - now.ox + Math.sin(t * 0.23 + r * 40) * 2.4, y = (j + (r * 7.3) % 1) * D - now.oy + Math.sin(t * 0.17 + r * 70) * 2; if (k.cell(x, y) !== 0) continue; const l = k.lamp(x, y), v = l[0] - 0.22; if (v <= 0) continue;
+    g.globalAlpha = Math.min(0.55, v) * (0.55 + 0.45 * Math.sin(t * (0.6 + r) + r * 50)); k.at(x, y); const s = 0.10 + r * 0.10; g.beginPath(); g.arc(0, 0, s, 0, 7); g.fill();
+  } g.globalAlpha = 1;
+}
 const firm = c => c === 1 || c === 6;
 // The flame of a torch in the hand: it trails behind who runs.
 function burn(g, at, t, pace) { gale.v = clamp(-pace * 9, -0.8, 0.8) + shove(at.x, t); flame(g, 0, 0.35, 1.7, 3.6, t); sparks(g, 0, -0.6, 1.1, 6, 4, t); gale.v = 0; }
@@ -88,7 +97,7 @@ function under(i, k, at, p) {
 }
 
 export const guest = {
-  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; glows.list = []; drawFixtures(g, now.fixtures || [], { ...k, ms, sky: (now.layer ?? 1) > 1 ? 0 : sky() }); },
+  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; glows.list = []; drawFixtures(g, now.fixtures || [], { ...k, ms, ground: (x, y, w) => shadow(g, k, x, y, w, 0.85) }); },
   front(g, k) {
     if (!now) return; look_ = k.light; const { f } = k, ms = this.ms || 16, s = ms / 1000, t = k.t;
     const was = (list, id) => (old?.[list] || []).find(o => o[0] === id), glide = (o, n, a) => o && Math.hypot(o[a] - n[a], o[a + 1] - n[a + 1]) < 30 ? [mix(o[a], n[a], f), mix(o[a + 1], n[a + 1], f)] : [n[a], n[a + 1]];
@@ -111,7 +120,7 @@ export const guest = {
       if (person.lit && person.sideTip && !me.dead) { k.at(at.x + person.face * person.sideTip[0], at.y + person.sideTip[1]); halo(g, 0, 0, 9, [255, 160, 70], 0.42); if (person.lit.key === "tocha") burn(g, at, t + 3, dx / Math.max(1, ms)); }
       if (me.burning) for (let n = 0; n < 2; n++) bit(at.x + (Math.random() - 0.5) * 4, at.y - Math.random() * 9, Math.random() < 0.5 ? "#ffb040" : "#ff6a20", 9, 0.5, 0.5, 2.4); scene.person = person; scene.at = at;
     }
-    drawStrains(g, now.strains, k.z, k.at);
+    motes(g, k, t); drawStrains(g, now.strains, k.z, k.at);
     for (const o of now.shots || []) if (k.seen(o[1], o[2], 8)) drawShot(g, o[0], o[1] - (old?.shots?.length === now.shots.length ? (o[1] - near(old.shots, o)[1]) * (1 - f) : 0), o[2] - (old?.shots?.length === now.shots.length ? (o[2] - near(old.shots, o)[2]) * (1 - f) : 0), o[3], t, k.at);
     bits = bits.filter(b => (b.t += s) < b.life); for (const b of bits) { b.vy += 62 * s; const nx = b.x + b.vx * s, ny = b.y + b.vy * s; if (firm(k.cell(nx, ny))) { b.vx *= 0.4; b.vy *= -0.25; } else { b.x = nx; b.y = ny; } k.at(b.x, b.y); const l = k.light(b.x, b.y), v = Math.min(1, (l[0] + l[1] + l[2]) / 3 + 0.1); g.globalAlpha = Math.min(1, (1 - b.t / b.life) * 2) * v; g.fillStyle = b.color; g.fillRect(-b.size / 2, -b.size / 2, b.size, b.size); } g.globalAlpha = 1; lights = glows.list; glows.list = null;
   },

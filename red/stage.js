@@ -131,7 +131,7 @@ export async function makeStage(canvas, broken = () => { }) {
       }
     }
     pic("uArt", view.art); if (zoom * 0.24 > 4) ask("near");
-    fill("final" + sea, { ...all, uFull: [W * view.dot, H * view.dot], uAirSize: [o.aw, o.ah], uBoom: lay.rings(time), uDot: view.dot, uIndoor: indoor ? 1 : 0, uSea: sea, uRaw: raw ? 1 : 0, uFx: fx ? 1 : 0, uWind: lay.wind }); ask("final" + sea);
+    fill("final" + sea, { ...all, uFull: [W * view.dot, H * view.dot], uAirSize: [o.aw, o.ah], uBoom: lay.rings(time), uHot: lay.hot(), uDot: view.dot, uIndoor: indoor ? 1 : 0, uSea: sea, uRaw: raw ? 1 : 0, uFx: fx ? 1 : 0, uWind: lay.wind }); ask("final" + sea);
     engine.frame(performance.now()); for (const c of closing.splice(0)) c.close?.(); if (!raw) check();
   }
 

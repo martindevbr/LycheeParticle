@@ -111,12 +111,25 @@ function body(key, w, h, open, s) {
   if (BODY[key]) paintFixture(g, key, w, h, { open }); else generic(g, w, h, OAK); const d = mk(c.width, c.height), k = d.getContext("2d"); k.drawImage(c, 0, 0); k.globalCompositeOperation = "source-in"; k.fillStyle = "rgb(3,6,14)"; k.fillRect(0, 0, d.width, d.height); p = { c, d, s, m, h }; kept.set(id, p); return p;
 }
 const lids = new Map();      // chests and doors move a little before they stand open
-// `at(x, y)` sets the canvas in cells there; light(x, y) is that of the place.
-export function drawFixtures(g, list, { at, light, z, ratio, t, ms, seen, sky = 0.1 }) {
+// `at(x, y)` sets the canvas in cells there; lamp(x, y) is the light of the place, cast(x, y) the shadow on a wall behind.
+// A thing is painted once and lit here: the light that falls on its left and right, on its head and foot, is laid over it.
+const SOOT = { fogueira: [5.5, 12], tocha: [2.2, 9.5], fornalha: [4, 15], caldeirao: [4, 13] }, FLAT = /^(tapete|porta|escada|corda|tocha|luminaria|prateleira)$/, desk = mk(8, 8), ink = desk.getContext("2d", { willReadFrequently: false });
+const tone = c => `rgb(${c.map(v => Math.round(Math.min(1, v) * 255)).join()})`, most = c => Math.max(c[0], c[1], c[2], 0.02);
+function lit(p, x, y, w, h, lamp, own) {
+  const W = p.c.width, H = p.c.height; if (desk.width < W || desk.height < H) { desk.width = Math.max(W, desk.width); desk.height = Math.max(H, desk.height); } ink.globalCompositeOperation = "copy"; ink.drawImage(p.c, 0, 0); ink.globalCompositeOperation = "multiply";
+  const near = (a, b) => lamp(a, b).map((v, k) => Math.max(v, own * [1, 0.8, 0.55][k])), L = near(x - 1, y - h * 0.5), M = near(x + w / 2, y - h * 0.5), R = near(x + w + 1, y - h * 0.5), a = p.m * p.s / W, side = ink.createLinearGradient(0, 0, W, 0); side.addColorStop(a, tone(L)); side.addColorStop(0.5, tone(M)); side.addColorStop(1 - a, tone(R)); ink.fillStyle = side; ink.fillRect(0, 0, W, H);
+  const U = most(near(x + w / 2, y - h - 1)), D = most(near(x + w / 2, y - 1)), n = most(M), up = Math.min(1, U / n), down = Math.min(1, D / n); if (up < 0.97 || down < 0.97) { const g = ink.createLinearGradient(0, 0, 0, H); g.addColorStop(0, tone([up, up, up])); g.addColorStop(0.5, "#fff"); g.addColorStop(1, tone([down, down, down])); ink.fillStyle = g; ink.fillRect(0, 0, W, H); }
+  ink.globalCompositeOperation = "destination-in"; ink.drawImage(p.c, 0, 0); return desk;
+}
+export function drawFixtures(g, list, { at, lamp, cast, ground, z, ratio, t, ms, seen }) {
   const S = [4, 8, 12, 18, 26, 40].find(s => s >= z * ratio * 0.9) || 40;
   for (const [id, kind, x, y, w, h, open] of list) {
     if (!seen(x + w / 2, y - h / 2, Math.max(w, h))) continue; const key = itemOf(kind)?.key || ""; let lid = lids.get(id) ?? (open ? 1 : 0); lid += Math.sign((open ? 1 : 0) - lid) * Math.min(Math.abs((open ? 1 : 0) - lid), ms / 220); lids.set(id, lid);
-    const p = body(key, w, h, key === "porta" ? +(lid > 0.5) : /^bau/.test(key) ? Math.round(lid * 6) / 6 : 0, S), lit = Math.max(...[[w / 2, h / 2], [w / 2, h + 2], [-2, h / 2], [w + 2, h / 2]].map(([a, b]) => light(x + a, y - b)).map(l => (l[0] + l[1] + l[2]) / 3)); at(x, y); g.drawImage(p.c, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); const shade = Math.max(0, Math.min(0.99 - sky * 1.4, 1 - Math.max(0, lit - 0.18) * 1.5)); if (shade > 0.03) { g.globalAlpha = shade; g.drawImage(p.d, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); g.globalAlpha = 1; }
+    const p = body(key, w, h, key === "porta" ? +(lid > 0.5) : /^bau/.test(key) ? Math.round(lid * 6) / 6 : 0, S), wide = p.c.width / S, high = p.c.height / S, fall = cast(x + w / 2, y - h / 2);
+    if (fall?.[2] > 0.04 && !/^tapete$/.test(key)) { at(x + fall[0], y + fall[1]); g.globalAlpha = fall[2] * (LIVE[key] ? 0.5 : 1); if (z > 3) g.filter = `blur(${Math.min(9, z * ratio * 0.26).toFixed(1)}px)`; g.drawImage(p.d, -p.m, -p.h - p.m - 1, wide, high); g.filter = "none"; g.globalAlpha = 1; }
+    if (fall && SOOT[key]) { const [r, up] = SOOT[key]; at(x + w / 2, y - up); g.scale(1, 1.7); const s = g.createRadialGradient(0, 0, 0, 0, 0, r); s.addColorStop(0, "rgba(8,6,5,.62)"); s.addColorStop(0.5, "rgba(8,6,5,.32)"); s.addColorStop(1, "rgba(8,6,5,0)"); g.fillStyle = s; g.fillRect(-r, -r, r * 2, r * 2); }      // years of smoke on the wall
+    if (!FLAT.test(key)) ground(x + w / 2, y + 0.15, w * 1.25);
+    lit(p, x, y, w, h, lamp, LIVE[key] ? 0.62 : 0); at(x, y + (FLAT.test(key) ? 0 : 0.14)); g.drawImage(desk, 0, 0, p.c.width, p.c.height, -p.m, -p.h - p.m - 1, wide, high);
     gale.v = shove(x + w / 2, t); LIVE[key]?.(g, w, h, t + id * 1.7, z); gale.v = 0;
   }
   if (lids.size > 400) lids.clear();

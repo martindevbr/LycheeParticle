@@ -81,6 +81,14 @@ export function makeOverlay(canvas, plants, under_, low) {
   // How far below its middle an animal of the land finds the ground, or null in the air.
   function ground(x, y, size) { const end = size * 0.6 + 3; for (let d = 0; d < end; d++) { const c = cell(x, y + d); if (c === 1 || c === 6) return d; } return null; }
 
+  // The light that things of hands are seen in: what light() tells, with all of its darkness; never quite black, a deep blue is left.
+  const DEEP = [0.045, 0.06, 0.10];
+  function lamp(x, y) { const l = light(x, y, false); return [0, 1, 2].map(k => clamp((l[k] - 0.05) * 1.22 * l[3], DEEP[k], 1)); }
+  // Is there a wall of hands behind? Shadows fall on it, away from the strongest light: [dx, dy, how dark], in cells.
+  function cast(x, y) {
+    if (!now.aux || !now.aux[(clamp(y >> 2, 0, now.ch - 1) * now.cw + clamp(x >> 2, 0, now.cw - 1)) * 4 + 3]) return null;
+    const v = (a, b) => { const l = lamp(x + a, y + b); return l[0] + l[1] + l[2]; }, gx = v(-7, 0) - v(7, 0), gy = v(0, -7) - v(0, 7), n = Math.hypot(gx, gy, 0.25), here = v(0, 0); return [gx / n * 1.7, Math.max(-0.5, gy / n * 1.2 + 0.35), clamp(here * 0.42, 0, 0.6)];
+  }
   // Red, green, blue, and how much of any light gets there at all: 0 deep in a cave, 1 under the sky, by night too.
   function light(x, y, water) {
     const o = (clamp(y >> 2, 0, now.ch - 1) * now.cw + clamp(x >> 2, 0, now.cw - 1)) * 4, l = now.light, r = Math.sqrt(l[o] / 255);
@@ -122,7 +130,7 @@ export function makeOverlay(canvas, plants, under_, low) {
     const scaled = (x, y, sx, sy, turn) => place(x, y, sx * z, sy * z, turn);
     paintBodies(g, things.filter(b => seen(b[1], b[2], b[3] * 3)), ties, scaled);
     if (now.info.falls?.length || felt) { felt = now.info.falls?.length; drawTimber(g, now.info.falls || [], catalog.plants, clamp(time - painted, 0, 60), light, (x, y, a) => place(x, y, z, z, a)); }
-    const kit = guest && { X, Y, z, ratio, W, H, f: part, t: seconds, light, cell, seen, at: (x, y) => place(x, y, z, z) }; guest?.back(g, kit);
+    const kit = guest && { X, Y, z, ratio, W, H, f: part, t: seconds, light, lamp, cast, cell, seen, at: (x, y) => place(x, y, z, z) }; guest?.back(g, kit);
 
     const webs = (now.info.webs || []).filter(w => seen((w[0] + w[2]) / 2, (w[1] + w[3]) / 2, 32)), nests = (now.info.nests || []).filter(n => seen(n[0], n[1], 6)), glow = (x, y) => light(x, y, false);
     if (nests.length) { place(0, 0, z, z); const earth = n => { if (n[2] < 4) return n; let y = n[1] - 2 | 0; while (y < n[1] + 7 && !(cell(n[0], y) === 1 && cell(n[0], y + 1) === 1 && cell(n[0] - 1, y + 1) === 1 && cell(n[0] + 1, y + 1) === 1)) y++; return [n[0], y - 0.2, ...n.slice(2)]; }; drawNests(g, nests.map(earth), glow, z, calm.matches ? 0 : seconds); }
@@ -173,7 +181,7 @@ export function makeOverlay(canvas, plants, under_, low) {
       const cast = a.pic?.dark || a.desk?.dark; if (cast && px > 4 && !buried) { const off = air || leap ? 0.16 * a.size + 0.8 : swims ? 0.10 * a.size + 0.3 : 0.05 * a.size + 0.16; g.globalCompositeOperation = "source-atop"; g.globalAlpha = (air ? 0.26 : 0.46) * clamp((px - 4) / 8, 0, 1) * clamp((lit[0] + lit[1] + lit[2]) / 2.4, 0.35, 1); place(spot[0] + Math.cos(((now.info.time ?? 0.5) - 0.25) * TAU) * off, spot[1] + off * 0.85, ...spot.slice(2)); lay(cast); g.globalCompositeOperation = "source-over"; g.globalAlpha = near; }
       place(...spot);
       if (leap) drops(g, t); if (a.dug && a.go > 0.15 && px > 26 && !calm.matches) crumbs(g, t, Math.min(1, a.go * 1.5));
-      const shade = buried || a.dug ? clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0.45, 0.8) : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0, 0.62 - 0.22 * (now.info.day || 0)), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.25, old: a.age > 0.72, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.burnt > 0.3 ? 9 : a.mud > 0.4 ? 8 : a.coat ? 4 + a.coat : a.own[0] * 5 | 0, px };
+      const shade = buried || a.dug ? clamp(1 - (lit[0] + lit[1] + lit[2]) / 3, 0.45, 0.8) : clamp(1 - (lit[0] + lit[1] + lit[2]) / 3 * lit[3], 0, lit[3] < 1 ? 0.93 - 0.31 * lit[3] : 0.62 - 0.22 * (now.info.day || 0)), pose = { ph: a.ph, go: a.go, state: a.state, t, shape, young: a.age < 0.25, old: a.age > 0.72, fly: a.wing, air: a.lift, wet: a.water && !swims, hang: a.hang, fear: a.fear, glide: rests, bend: a.curve, kin: a.burnt > 0.3 ? 9 : a.mud > 0.4 ? 8 : a.coat ? 4 + a.coat : a.own[0] * 5 | 0, px };
       if (px > 40 && paws && a.foot != null && !a.seat?.at) { pose.ground = footing(a, x, y, ms); pose.tail = a.links?.map(l => clamp((l.y - y - a.sink) / a.size * 256, -26, 26)); }
       if (px > 110 || px > 40 && busy < 9) { count++; live(a, s, pose, px * ratio, shade); } else { small(a, s, pose, a.go, px * ratio, shade); }
       if (a.soak > 0.05 && !a.water && !swims) { const d = a.pic?.dark || a.desk?.dark; if (d) { g.globalAlpha = 0.30 * a.soak; lay(d); g.globalAlpha = 1; } if (a.soak > 0.45 && px > 16) drops(g, t); }
