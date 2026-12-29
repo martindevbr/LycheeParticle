@@ -343,7 +343,7 @@ void main() {
     else if (sort == 7) { tone9 = vec3(0.60, 0.48, 0.31); size9 = vec2(5.4, 2.7); }
     else if (sort == 11) { tone9 = vec3(0.36, 0.38, 0.38); size9 = vec2(5.2, 3.2); }
     else if (sort == 12) { tone9 = vec3(0.17, 0.17, 0.20); }
-    float pane9 = 0.0; if (sort == 14 && tucked) sort = 13;
+    float seam9 = 0.0, pane9 = 0.0; if (sort == 14 && tucked) sort = 13;
     vec3 face9; float grain9 = fbm(P * 1.3) - 0.5;
     if (sort == 8) { float a = fbm(P * 0.16), b = fbm(P * 0.16 + vec2(0.10, 0.14)), chip = fbm(P * 0.55 + a * 3.0); face9 = vec3(0.42, 0.33, 0.24) * (0.80 + (a - b) * 3.2 + (chip - 0.5) * 0.7 + grain9 * 0.3); face9 *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, abs(fbm(P * 0.11 + 9.0) - 0.5))); }
     else if (sort == 9) { float r = noise(vec2(P.x * 1.6 + fbm(P * 0.2) * 3.0, P.y * 0.16)); face9 = vec3(0.34, 0.24, 0.16) * (0.65 + 0.7 * r + grain9 * 0.3); }
@@ -361,7 +361,7 @@ void main() {
       if (sort == 2 || sort == 11 || sort == 12) f += (vec2(noise(P * 0.9), noise(P * 0.9 + 40.0)) - 0.5) * 0.5;
       float in8 = min(min(f.x, size9.x - f.x), min(f.y, size9.y - f.y)), body9 = smoothstep(joint * 0.5, joint * 0.5 + 0.12 + aa, in8), up9 = smoothstep(0.45, 0.0, f.y - joint) - smoothstep(0.55, 0.0, size9.y - f.y - joint);
       float cut9 = sort == 1 ? noise(vec2(P.x * 0.35, P.y * 4.0 + own * 9.0)) - 0.5 : grain9;
-      face9 = tone9 * (1.0 + (own - 0.5) * vary * 2.0 + cut9 * rough * 2.0 + up9 * 0.22); face9 = mix(tone9 * 0.34, face9, body9);
+      face9 = tone9 * (1.0 + (own - 0.5) * vary * 2.0 + cut9 * rough * 2.0 + up9 * 0.22); face9 = mix(tone9 * 0.34, face9, body9); seam9 = (1.0 - body9) * 0.16 + up9 * 0.05;
       if (sort == 4) { face9 = mix(face9, vec3(0.36, 0.25, 0.17), 0.42 * smoothstep(0.62, 0.80, noise(vec2(P.x * 0.55, P.y * 0.05))) * smoothstep(0.2, 0.7, fract(P.y / 16.0))); face9 *= 1.0 - 0.5 * (1.0 - smoothstep(0.10, 0.10 + aa, abs(length(mod(P, 8.0) - 4.0) - 0.35))) * step(length(mod(P, 8.0) - 4.0), 0.6); }
       if (sort == 5) { vec2 r = abs(f - size9 * 0.5) - size9 * 0.5 + 0.6; float d = length(r); face9 = mix(face9, tone9 * (1.5 - d * 1.6), 1.0 - smoothstep(0.22, 0.22 + aa, d)); face9 = mix(face9, vec3(0.40, 0.23, 0.13), 0.6 * smoothstep(0.56, 0.74, fbm(P * 0.35 + 70.0))); }
       if (sort == 6) face9 *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.035, abs(fbm(P * 0.22 + own * 20.0) - 0.5)));
@@ -376,8 +376,9 @@ void main() {
     }
     if (extra > 0.5 && extra < 1.5) { float v = abs(in9.y - 1.1) - 0.55, v2 = abs(in9.y - 2.7) - 0.32; vec3 pipe = vec3(0.42, 0.44, 0.42); float s = max(1.0 - smoothstep(0.0, aa + 0.03, v), 0.0); face9 = mix(face9 * (1.0 - 0.4 * smoothstep(0.5, 0.0, v)), pipe * (1.25 - 1.5 * abs((in9.y - 0.95) / 0.75)), s); face9 = mix(face9, vec3(0.45, 0.20, 0.12) * (1.25 - 2.0 * abs((in9.y - 2.6) / 0.5)), 1.0 - smoothstep(0.0, aa + 0.03, v2)); face9 = mix(face9, pipe * 0.62, (1.0 - smoothstep(0.3, 0.3 + aa, abs(mod(P.x, 16.0) - 8.0))) * step(in9.y, 3.2)); }
     if (extra > 1.5 && extra < 2.5) { float s = smoothstep(0.0, 0.12, abs(fract((P.x + P.y) / 5.0) - 0.5) - 0.25); face9 = mix(face9, mix(vec3(0.10, 0.10, 0.10), vec3(0.72, 0.55, 0.10), s) * (0.9 + grain9 * 0.5), 0.80 * smoothstep(0.30, 0.46, fbm(P * 0.6 + 4.0))); }
-    float moss9 = clamp(damp * 1.1, 0.0, 1.0), patch9 = smoothstep(0.0, 0.16, moss9 * 0.62 - 1.0 + fbm(P * 0.30 + 20.0) * 1.35);
-    face9 = mix(face9, mix(vec3(0.13, 0.22, 0.08), vec3(0.30, 0.42, 0.14), noise(P * 2.3)) * (0.75 + 0.5 * noise(P * 5.0)), patch9 * 0.92);
+    float moss9 = clamp(damp * 1.1, 0.0, 1.0), clump9 = fbm(P * 0.21 + 20.0) * 0.74 + noise(P * 1.3 + 4.0) * 0.15 + noise(P * 4.7) * 0.11 + seam9 - mix(1.05, 0.58, moss9), patch9 = smoothstep(0.0, 0.035 + aa * 0.1, clump9), film9 = smoothstep(-0.09, 0.03, clump9);      // it starts in the joints, grows in clumps and ends in single tufts
+    face9 = mix(face9, face9 * vec3(0.74, 0.86, 0.56), film9 * 0.8); face9 *= 1.0 - 0.34 * smoothstep(-0.05, 0.0, clump9) * (1.0 - patch9);
+    face9 = mix(face9, mix(vec3(0.13, 0.22, 0.08), vec3(0.30, 0.42, 0.14), noise(P * 2.3)) * (0.62 + 0.5 * noise(P * 5.0) + 0.45 * smoothstep(0.0, 0.16, clump9) + 0.25 * (noise(P * 13.0) - 0.5)), patch9 * 0.92);
     float near9 = soft(uMask, uv, 2.6).r, over9 = textureLod(uMask, uv - vec2(1.0, 3.0) / uSize, 2.0).r;
     face9 *= 0.66 * (1.0 - 0.42 * smoothstep(0.10, 0.75, near9)) * (1.0 - 0.30 * smoothstep(0.2, 0.9, over9));
     c = mix(c, face9 * (max(light, sky * 0.7) * 0.9 + lamp * 0.9), wall9 * (1.0 - 0.74 * pane9)); wall9 *= 1.0 - pane9;
@@ -452,12 +453,13 @@ void main() {
   // solids
   vec4 close = soft(uMask, uv, 1.5); float near = close.r + close.g;
   if (near > 0.004) {
-    vec4 own = cubic(uSolid, p), wide = soft(uSolid, uv, 2.6), round_ = soft(uMask, uv, 2.6); float body_ = solid, gap = open;
+    vec4 own = cubic(uSolid, p), wide = soft(uSolid, uv, 2.6), round_ = soft(uMask, uv, 2.6); float body_ = solid, gap = open; int made7 = uZoom > 1.2 ? laid7(p) : 0;
     // stone and earth are read a little beside the place, by a rough field: edges are chipped, and where two
     // materials meet they bite into each other in place of running together
     float raw_ = solid > 0.02 ? own.a / solid : wide.a / max(0.02, round_.r), rough = smoothstep(0.05, 0.22, raw_) * smoothstep(1.6, 4.0, uZoom);
     vec4 grain = vec4(0.5, 0.0, 0.0, 0.5); float grainy = smoothstep(0.35, 0.70, raw_) * smoothstep(5.0, 12.0, uZoom); vec2 bent = p + (vec2(noise(P * 1.9), noise(P * 1.9 + 9.0)) - 0.5) * 0.5; if (uZoom > 5.0 && raw_ > 0.2) grain = crumb((bent + uFrom) * 3.1);
     if (rough > 0.01) { vec2 q = p - grain.yz / 3.1 * grainy * 0.85 + rough * ((vec2(noise(P * 0.85), noise(P * 0.85 + 9.0)) - 0.5) * 1.5 + (vec2(noise(P * 2.7 + 3.0), noise(P * 2.7 + 13.0)) - 0.5) * 0.45);      /* a loose crumb is whole: all of it has the matter of its middle */ vec4 m = cubic(uMask, q); own = cubic(uSolid, q); body_ = m.r + m.g; gap = max(0.0, 1.0 - body_ - m.b - m.a - hot.a) + max(0.0, m.a - what.a); }
+    if (made7 > 0) { vec2 q = p + (made7 == 1 ? vec2((noise(vec2(P.x * 0.2, P.y * 5.0)) - 0.5) * 0.75, 0.0) : vec2(noise(P * 1.6) - 0.5, noise(P * 1.6 + 9.0) - 0.5) * 0.34); vec4 m = textureLod(uMask, q / uSize, 0.0); body_ = mix(body_, smoothstep(0.30, 0.62, m.r + m.g), 0.8); gap = max(0.0, 1.0 - body_ - m.b - m.a - hot.a) + max(0.0, m.a - what.a); }      // corners stay corners, a sawn end is splintered
     vec3 far = wide.rgb / max(0.02, round_.r + round_.g), near2 = body_ > 0.02 ? own.rgb / body_ : far, base = mix(near2, far, 0.5 * (1.0 - smoothstep(0.05, 0.22, length(near2 - far)) * 0.85));
     float cover = smoothstep(0.36 - aa, 0.36 + aa, body_ / (body_ + gap + what.a + hot.a + 1e-4) + rough * (1.0 - smoothstep(0.3, 0.9, raw_)) * ((noise(P * 4.3) - 0.5) * 0.11 + (noise(P * 15.0) - 0.5) * 0.05 * smoothstep(12.0, 30.0, uZoom))), glass = what.g / max(solid, 0.01), loose = clamp((raw_ - 0.3) / 0.7, 0.0, 1.0);
     vec2 e = vec2(1.2, 0.0) / uSize, u = vec2(0.0, 1.2) / uSize;
@@ -465,7 +467,7 @@ void main() {
     float inside = soft(uMask, uv, 3.4).r, over_ = deep_.r * 255.0, deep = smoothstep(0.0, 80.0, p.y - ground), seen5 = mix(mix(smoothstep(0.0, 0.95, deep_.a), 1.0, 0.22 + 0.20 * uDay), 1.0, uIndoor);      // sky light that gets so far into the earth
     // How far up is the open air? Near it the ground takes the shadows of what stands over it, and corners lie in shade.
     vec2 face_ = p; float up_ = 0.0; for (int k = 0; k < 6; k++) { if (textureLod(uMask, face_ / uSize, 0.0).r < 0.5) break; face_.y -= 1.4; up_ += 1.4; }
-    int made7 = uZoom > 1.2 ? laid7(p) : 0; float bare = (1.0 - smoothstep(3.0, 8.0, up_)) * (1.0 - glass) * (made7 > 0 ? 0.0 : 1.0), cast_ = bare > 0.01 && direct > 0.01 ? mix(1.0, shadow(face_ - vec2(0.0, 0.5), sunAt), bare * direct) : 1.0;
+    float bare = (1.0 - smoothstep(3.0, 8.0, up_)) * (1.0 - glass) * (made7 > 0 ? 0.0 : 1.0), cast_ = bare > 0.01 && direct > 0.01 ? mix(1.0, shadow(face_ - vec2(0.0, 0.5), sunAt), bare * direct) : 1.0;
     float corner = max(smoothstep(0.58, 0.92, textureLod(uMask, (face_ - vec2(0.0, 1.5)) / uSize, 2.6).r), smoothstep(0.55, 0.90, textureLod(uMask, (face_ - vec2(0.0, 3.0)) / uSize, 3.8).r)), shut = 1.0 - 0.42 * corner * bare;
     vec3 tone = (sky * (0.66 + 0.34 * sun) * mix(vec3(0.54, 0.60, 0.72), vec3(1.05, 1.03, 0.99), cast_) * seen5 + (vec3(0.085, 0.11, 0.19) * seen5 + (vec3(0.33, 0.42, 0.62) + vec3(0.28, 0.10, 0.07) * dusk) * exp(-up_ * 0.10 - max(0.0, p.y - ground) * 0.030) * sun * mix(0.6, 1.0, cast_)) * (1.0 - uDay) + lamp) * shut * mix(vec3(1.0), vec3(0.80, 0.90, 0.92), smoothstep(0.0, 40.0, over_) * (0.8 - 0.55 * loose));
     vec3 body = mix(base, vec3(dot(base, vec3(0.3, 0.55, 0.15))), 0.06) * 1.20 * (1.0 + lit * 0.42) * (1.0 - 0.38 * deep) * (0.97 + 0.06 * noise(P * 0.9));
@@ -492,17 +494,22 @@ void main() {
     float rock = (1.0 - loose) * (1.0 - glass) * (1.0 - brown) * smoothstep(1.6, 4.0, uZoom) * mix(smoothstep(0.42, 0.68, inside), 0.35 + 0.65 * smoothstep(0.08, 0.35, inside), rough) * (1.0 - smoothstep(0.70, 0.82, dot(base, vec3(0.35, 0.5, 0.15)))); if (made7 > 0) rock = 0.0; vec4 here = texelFetch(uPix, clamp(ivec2(p), ivec2(0), ivec2(uSize) - 1), 0); if ((int(here.a * 255.0 + 0.5) & 31) == 2) rock = 0.0;
     if (rock > 0.01) {
       vec3 own_ = near2, crisp = mix(own_, far, 0.12) * (1.0 + lit * 0.62) * (1.0 - 0.38 * deep); crisp += vec3(0.085, 0.075, 0.072) * (1.0 - smoothstep(0.16, 0.42, dot(crisp, vec3(0.35, 0.5, 0.15))));
-      body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 1.5 + chips), rock);
+      body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 1.0 + chips * 0.8 + (fbm(P * 0.085) - 0.5) * 1.1), rock);
     }
     if (made7 > 0) {      // what hands have laid: its joints, and moss where its colour has gone green
-      float moss7 = smoothstep(0.015, 0.09, near2.g - near2.r), grown = moss7 * smoothstep(0.30, 0.62, 0.30 * moss7 + noise(P * 1.1) * 0.5 + noise(P * 3.7) * 0.3); vec3 face7 = wrought(made7, p, mix(near2, vec3(dot(near2, vec3(0.34))), moss7 * 0.7), aa);
-      body = mix(face7, mix(vec3(0.13, 0.20, 0.07), vec3(0.32, 0.43, 0.15), noise(P * 2.3)) * (0.7 + 0.6 * noise(P * 6.0)), grown) * (1.0 + lit * 0.5) * (1.0 - 0.38 * deep); earth = 0.0;
+      float moss7 = smoothstep(0.015, 0.09, near2.g - near2.r), grown = moss7 * smoothstep(0.30, 0.62, 0.30 * moss7 + noise(P * 0.9) * 0.42 + noise(P * 2.9) * 0.24 + noise(P * 8.0) * 0.14); grown = smoothstep(0.35, 0.65, grown); vec3 face7 = wrought(made7, p, mix(near2, vec3(dot(near2, vec3(0.34))), moss7 * 0.7), aa);
+      body = mix(face7, mix(vec3(0.13, 0.20, 0.07), vec3(0.32, 0.43, 0.15), noise(P * 2.3)) * (0.7 + 0.6 * noise(P * 6.0)), grown);
+      if (made7 == 1 && uZoom > 3.0) {      // the end of a board: pale fresh wood with its rings, dark cracks that run in
+        float l = textureLod(uMask, (p - vec2(1.0, 0.0)) / uSize, 0.0).r, r = textureLod(uMask, (p + vec2(1.0, 0.0)) / uSize, 0.0).r, end = 1.0 - smoothstep(0.25, 0.9, min(l, r)), teeth = noise(vec2(P.x * 0.8, P.y * 6.5 + 3.0));
+        body = mix(body, mix(near2 * 1.55, near2 * 0.45, smoothstep(0.55, 0.66, teeth)), end * 0.85 * (1.0 - grown));
+      }
+      body *= (1.0 + lit * 0.5) * (1.0 - 0.38 * deep); earth = 0.0;
     }
     // Normal and roughness of the place: the relief of its material on the slope of its edge.
     vec2 slope_ = vec2(textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r, textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r), bump = vec2(0.0); float metal = (1.0 - smoothstep(0.02, 0.06, raw_)) * (1.0 - glass) * (1.0 - brown), pit = 0.0;
     if (near_ > 0.01 && (rock > 0.01 || earth > 0.01)) { float lod_ = max(0.0, log2(16.0 / uZoom)); vec2 a4 = textureLod(uTile, (P + vec2(0.30, 0.0)) / 128.0, lod_).ra, b4 = textureLod(uTile, (P + vec2(0.0, 0.30)) / 128.0, lod_).ra, low4 = textureLod(uTile, P / 128.0, lod_ + 3.6).ra, w4 = vec2(earth * 1.5, rock * 2.4);
       bump = vec2(dot(a4 - tile.ra, w4), dot(b4 - tile.ra, w4)) * near_ + chipped * rock * 1.1; pit = clamp(dot(low4 - tile.ra, w4), 0.0, 1.0); }
-    vec3 nrm = normalize(vec3(slope_ * -0.9 - bump * 1.9, 1.0)), flatN = normalize(vec3(-bump * 1.9, 1.0)), sunL = normalize(vec3(sunAt, 0.80));
+    vec2 mound = rock > 0.01 ? (vec2(noise(P * 0.13 + vec2(0.09, 0.0)), noise(P * 0.13 + vec2(0.0, 0.09))) - noise(P * 0.13)) * 7.0 * rock : vec2(0.0); bump = bump * mix(1.9, 1.15, rock) + mound; vec3 nrm = normalize(vec3(slope_ * -0.9 - bump, 1.0)), flatN = normalize(vec3(-bump, 1.0)), sunL = normalize(vec3(sunAt, 0.80));
     float raspy = clamp(mix(mix(0.62, 0.92, max(earth, loose)), 0.30, metal) + (noise(P * 2.3) - 0.5) * 0.24 + (0.5 - tile.a) * 0.30 * rock, 0.16, 1.0); raspy = mix(raspy, raspy * 0.42, uWet * (1.0 - smoothstep(0.5, 4.0, under)) * step(uIndoor, 0.5));
     body *= mix(1.0, clamp(dot(flatN, sunL) / sunL.z, 0.35, 1.75), 0.75 * (0.35 + 0.65 * uDay)) * (1.0 - 0.55 * pit);
     // crumbs of soil and grains of sand, in four sizes: each comes up when it is some points wide, over the larger ones
