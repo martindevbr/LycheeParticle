@@ -5,7 +5,7 @@ import "genes.lych"
 import "memory.lych"
 
 // The land carries many ants and few elephants.
-fn most_of(s World, f Fauna) int { return clampi(int(300.0 / f.size * float(s.w) / 1000.0), 3, 24) }
+fn most_of(s World, f Fauna) int { return clampi(int(300.0 / cells_of(f.cm) * float(s.w) / 1000.0), 3, 24) }
 
 // A world has room for so many: a small tank for some twenty.
 fn full(s World) bool {

@@ -147,6 +147,18 @@ fn food_bit(k str) int {
 // together by one rule for all: the order of the kinds is the real one, and ten times longer is 5 times here.
 fn cells_of(cm float) float { return min(17.0, max(0.9, 0.95 * pow(max(0.01, cm), 0.70))) }
 
+// In "Sobreviver" a person of 170 cm stands beside them, `high` cells tall: a large fish must reach to the knee, not over the head.
+// The small ones stay a little larger than true, or nobody would see them. Asked twice, it changes nothing more.
+fn beside_person(fauna []Fauna, high float) {
+	for f in fauna {
+		now := max(0.7, high * pow(max(0.01, _side_length(f.shape, f.cm)) / 170.0, 0.72))
+		k := now / f.size
+		f.size = now
+		f.jump *= k
+		f.speed *= pow(k, 0.4)      // short legs, short ways
+	}
+}
+
 // Of butterflies the books give the span of the open wings; from the side they are half as long.
 fn _side_length(shape str, cm float) float {
 	if shape == "butterfly" { return cm * 0.5 }
