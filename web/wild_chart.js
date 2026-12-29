@@ -42,12 +42,20 @@ void main() {
 
 let gl = null, dead = false, split, picture, atlas, masks, colors, into, size = [0, 0]; const sheet = mk(8, 8), pen = sheet.getContext("2d", { willReadFrequently: true });
 let has = null;      // the part of the world that lies in the textures
-function program(v, f, names) { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(k); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "map shader"); p.at = Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)])); return p; }
+// The driver builds a program beside the page as long as nobody asks for its state: `order` starts it, `program` waits.
+function order(v, f) { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(k); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); } gl.linkProgram(p); return p; }
+function program(p, names) { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "map shader"); p.at = Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)])); return p; }
 const texture = far => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, far ? gl.LINEAR : gl.NEAREST], [gl.TEXTURE_MIN_FILTER, far ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+let ordered = null;
+// Called some time before the map is opened, so that it opens at once.
+export function readyChart() {
+  if (gl || dead) return; const c = mk(8, 8); gl = c.getContext("webgl2", { alpha: false, antialias: false, depth: false }); if (!gl) { dead = true; return; } c.addEventListener("webglcontextlost", e => { e.preventDefault(); gl = null; has = null; ordered = null; });
+  gl.getExtension("KHR_parallel_shader_compile"); ordered = [order(FULL, SPLIT), order(FULL, PICTURE)]; gl.flush();
+}
 function begin() {
-  const c = mk(8, 8); gl = c.getContext("webgl2", { alpha: false, antialias: false, depth: false }); if (!gl) { dead = true; return; } c.addEventListener("webglcontextlost", e => { e.preventDefault(); gl = null; has = null; });
-  try { split = program(FULL, SPLIT, ["uAtlas"]); picture = program(FULL, PICTURE, ["uMask", "uColor", "uSize", "uFrom", "uWorld", "uPer", "uHigh", "uGrid"]); } catch (e) { console.error(e); dead = true; return; }
-  atlas = texture(false); masks = texture(true); colors = texture(true); into = gl.createFramebuffer(); size = [0, 0]; has = null;
+  readyChart(); if (dead || !gl) return;
+  try { split = program(ordered[0], ["uAtlas"]); picture = program(ordered[1], ["uMask", "uColor", "uSize", "uFrom", "uWorld", "uPer", "uHigh", "uGrid"]); } catch (e) { console.error(e); dead = true; return; }
+  atlas = texture(false); masks = texture(true); colors = texture(true); into = gl.createFramebuffer(); size = [0, 0]; has = null; ordered = null;
 }
 // Lays the sheets that the view needs beside each other, with some room for moving about.
 function lay(sheets, SIDE, x0, y0, x1, y1, stamp) {
@@ -59,6 +67,6 @@ function lay(sheets, SIDE, x0, y0, x1, y1, stamp) {
 }
 // Paints W x H dots of the map into g; x, y: the point in their middle, per: points for each dot. False: it cannot.
 export function chart(g, W, H, { x, y, per, grid }, sheets, SIDE, stamp) {
-  if (dead) return false; if (!gl) begin(); if (dead || !gl) return false; const x0 = x - W * per / 2, y0 = y - H * per / 2, c = gl.canvas; lay(sheets, SIDE, x0, y0, x0 + W * per, y0 + H * per, stamp); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  if (dead) return false; if (!gl || ordered) begin(); if (dead || !gl) return false; const x0 = x - W * per / 2, y0 = y - H * per / 2, c = gl.canvas; lay(sheets, SIDE, x0, y0, x0 + W * per, y0 + H * per, stamp); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   gl.viewport(0, 0, W, H); gl.useProgram(picture); const u = picture.at; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, colors); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, masks); gl.uniform1i(u.uMask, 0); gl.uniform1i(u.uColor, 1); gl.uniform2f(u.uSize, has.w, has.h); gl.uniform2f(u.uFrom, x0 - has.x, y0 - has.y); gl.uniform2f(u.uWorld, x0, y0); gl.uniform1f(u.uPer, per); gl.uniform1f(u.uHigh, H); gl.uniform1f(u.uGrid, grid ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3); g.drawImage(c, 0, 0); return true;
 }

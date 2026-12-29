@@ -6,12 +6,23 @@ import { mk } from "./paint.js";
 import { chart, SOLID, SKY, CAVE, WATER, PLANT } from "./wild_chart.js";
 
 const SIDE = 512, CELL = 2, SPAN = SIDE * CELL; let sheets = new Map(), touched = false, stamp = 0, view = { x: 0, y: 0, z: 5 }, row = 0;
-const sheet = (i, j, make) => { const k = i + "," + j; let s = sheets.get(k); if (!s && make) { const c = mk(SIDE, SIDE), g = c.getContext("2d", { willReadFrequently: true }); s = { i, j, c, g }; sheets.set(k, s); } return s; };
-export const clearMap = () => { sheets = new Map(); touched = false; stamp++; };
-export async function mapBlob() { if (!touched) return null; touched = false; const out = []; for (const s of sheets.values()) out.push({ i: s.i, j: s.j, png: await new Promise(ok => s.c.toBlob(ok, "image/png")) }); return out; }
-export async function readMap(list) {
-  clearMap(); for (const { i, j, png } of list || []) { try { const p = await createImageBitmap(png), g = sheet(i, j, true).g; g.imageSmoothingEnabled = false; g.drawImage(p, 0, 0, SIDE, SIDE); if (p.width < SIDE) sorted(g); } catch { /* a broken sheet is explored again */ } }
+// A sheet with nobody near is only its small picture `png`; it is laid out again when a person or the open map comes to
+// it. So the memory, and the work of a save, do not grow with the world: only what has changed is packed again.
+const REST = 20000, blank = s => { s.c = mk(SIDE, SIDE); s.g = s.c.getContext("2d", { willReadFrequently: true }); s.g.imageSmoothingEnabled = false; };
+const sheet = (i, j) => { const k = i + "," + j; let s = sheets.get(k); if (!s) { s = { i, j, png: null, dirty: false }; blank(s); sheets.set(k, s); } s.used = performance.now(); if (!s.c) wake(s); return s; };
+function wake(s) {
+  if (s.waking) return; s.waking = true;
+  createImageBitmap(s.png).then(p => { blank(s); s.g.drawImage(p, 0, 0, SIDE, SIDE); if (p.width < SIDE) sorted(s.g); p.close(); }).catch(() => blank(s))      // a broken sheet is explored again
+    .then(() => { s.waking = false; stamp++; if (canvas?.clientWidth) drawMap(); });
 }
+export const clearMap = () => { sheets = new Map(); touched = false; stamp++; };
+export async function mapBlob() {
+  if (!touched) return null; touched = false; const all = [...sheets.values()];
+  for (const s of all) if (s.dirty && s.c) { s.dirty = false; s.png = await new Promise(ok => s.c.toBlob(ok, "image/png")) || s.png; }
+  const now = performance.now(); for (const s of all) if (s.c && s.png && !s.dirty && now - s.used > REST) { s.c.width = 0; s.c = s.g = null; }
+  return all.filter(s => s.png).map(({ i, j, png }) => ({ i, j, png }));
+}
+export async function readMap(list) { clearMap(); for (const { i, j, png } of list || []) if (png) sheets.set(i + "," + j, { i, j, png, c: null, dirty: false, used: 0 }); }
 // Sheets of older worlds had no sorts: the sky and the caves are known by their colours.
 function sorted(g) { const im = g.getImageData(0, 0, SIDE, SIDE), d = im.data; for (let o = 0; o < d.length; o += 4) { if (d[o + 3] < 9) continue; const r = d[o], v = d[o + 1], b = d[o + 2]; if (r === 40 && v === 33 && b === 34) d[o + 3] = CAVE; else if (r >= 87 && r <= 149 && Math.abs(v - 150 - (r - 88) / 2) < 2 && Math.abs(b - 190 - (r - 88) / 6) < 2) d[o + 3] = SKY; } g.putImageData(im, 0, 0); }
 
@@ -21,7 +32,7 @@ export function explore(f, wild, hollow) {
   if (row < y0 || row >= y1) row = y0; const ax = ox >> 1, ay = oy >> 1, most = o => Math.max(f.light[o], f.light[o + 1], f.light[o + 2], f.light[o + 3]);
   for (let q = 0; q < 14 && row < y1; q++, row++) {
     const Y = row + ay, j = Math.floor(Y / SIDE), v = Y - j * SIDE; let from = x0; while (from < x1) {
-      const X = from + ax, i = Math.floor(X / SIDE), u = X - i * SIDE, n = Math.min(x1 - from, SIDE - u), s = sheet(i, j, true), im = s.g.getImageData(u, v, n, 1), d = im.data;
+      const X = from + ax, i = Math.floor(X / SIDE), u = X - i * SIDE, n = Math.min(x1 - from, SIDE - u), s = sheet(i, j); if (!s.c) { from += n; continue; } s.dirty = true; const im = s.g.getImageData(u, v, n, 1), d = im.data;
       for (let k = 0; k < n; k++) {
         const cx = from + k, l = ((row >> 1) * f.cw + (cx >> 1)) * 4, up = Math.max(0, l - f.cw * 24), side = Math.max(0, l - f.cw * 12 + (cx & 2 ? 12 : -12)); if (Math.max(most(l), most(up), most(side)) < 14 && Math.hypot(cx * 2 - wild.me.x, row * 2 - wild.me.y + 6) >= 22) continue;
         let r = 0, g = 0, b = 0, firm = 0, wet = 0, leaf = 0; for (let e = 0; e < 4; e++) { const o = ((row * 2 + (e >> 1)) * f.w + cx * 2 + (e & 1)) * 4, c = f.pix[o + 3] >> 5; if (!c || c === 3) continue; r += f.pix[o]; g += f.pix[o + 1]; b += f.pix[o + 2]; if (c === 2) wet++; else if (c === 5) leaf++; else firm++; }
@@ -101,7 +112,8 @@ export function drawMap() { if (fresh && performance.now() - drawnAt > 1500) { s
 export const miniMap = (c, x, y) => { if (fresh) { stamp++; fresh = false; } paintMap(c, { x: x / 4, y: y / 4, z: 4 }, false); };
 function paintMap(canvas, view, open) {
   const r = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, W = Math.round(w * r), H = Math.round(h * r), g = canvas.getContext("2d"), { x, y, z } = view; if (!W || !H) return; if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } g.setTransform(1, 0, 0, 1, 0, 0);
-  if (!chart(g, W, H, { x: x * 2, y: y * 2, per: 2 / z / r, grid: open && shown.grid }, sheets.values(), SIDE, stamp)) { g.fillStyle = "#0b0d0f"; g.fillRect(0, 0, W, H); g.setTransform(r, 0, 0, r, 0, 0); for (const s of sheets.values()) { const a = (s.i * SPAN / 4 - x) * z + w / 2, b = (s.j * SPAN / 4 - y) * z + h / 2, d = SIDE * z / 2; if (a < w && b < h && a + d > 0 && b + d > 0) g.drawImage(s.c, a, b, d, d); } }
+  const near = []; for (const s of [...sheets.values()]) { const a = (s.i * SPAN / 4 - x) * z + w / 2, b = (s.j * SPAN / 4 - y) * z + h / 2, d = SPAN / 4 * z; if (a < w + 60 && b < h + 60 && a + d > -60 && b + d > -60 && sheet(s.i, s.j).c) near.push(s); }
+  if (!chart(g, W, H, { x: x * 2, y: y * 2, per: 2 / z / r, grid: open && shown.grid }, near, SIDE, stamp)) { g.fillStyle = "#0b0d0f"; g.fillRect(0, 0, W, H); g.setTransform(r, 0, 0, r, 0, 0); for (const s of near) { const a = (s.i * SPAN / 4 - x) * z + w / 2, b = (s.j * SPAN / 4 - y) * z + h / 2, d = SIDE * z / 2; if (a < w && b < h && a + d > 0 && b + d > 0) g.drawImage(s.c, a, b, d, d); } }
   g.setTransform(r, 0, 0, r, 0, 0); const all = act.marks().filter(visible); if (open) { g.font = '600 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'; g.textAlign = "center"; g.lineJoin = "round"; }
   for (const m of all) { const a = (m.x / 4 - x) * z + w / 2, b = (m.y / 4 - y) * z + h / 2; if (a < -20 || b < -20 || a > w + 20 || b > h + 20) continue; const lit = open && chosen && chosen.x === m.x && chosen.y === m.y && chosen.kind === m.kind; mark(g, m.kind, a, b, open ? 1.15 : 1, lit); if (open && (m.name || lit)) { g.strokeStyle = "rgba(12,9,6,.85)"; g.lineWidth = 4; g.strokeText(nameOf(m), a, b + 27); g.fillStyle = "#fbf3e2"; g.fillText(nameOf(m), a, b + 27); } }
 }

@@ -172,9 +172,9 @@ function one(g, item) {      // in the box
 const kept = new Map();
 export function iconOf(n, size = 96) {
   const id = n + " " + size, old = kept.get(id); if (old) return old; const item = typeof n === "number" ? itemOf(n) : n; if (!item) return null;
-  const c = mk(size, size), g = c.getContext("2d"); g.translate(size / 2, size / 2); g.scale(size / 104, size / 104); g.save(); one(g, item); g.restore();
+  const c = mk(size, size), g = c.getContext("2d", { willReadFrequently: true }); g.translate(size / 2, size / 2); g.scale(size / 104, size / 104); g.save(); one(g, item); g.restore();
   // one soft shade under all of them, so that they lie on the same table
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "destination-over"; g.filter = `blur(${size / 40}px)`; g.globalAlpha = 0.42; g.drawImage(blackOf(c), 0, size / 36); kept.set(id, c); return c;
 }
-function blackOf(c) { const b = mk(c.width, c.height), g = b.getContext("2d"); g.drawImage(c, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = "#04100f"; g.fillRect(0, 0, b.width, b.height); return b; }
+function blackOf(c) { const b = mk(c.width, c.height), g = b.getContext("2d", { willReadFrequently: true }); g.drawImage(c, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = "#04100f"; g.fillRect(0, 0, b.width, b.height); return b; }
 export const forgetIcons = () => kept.clear();
