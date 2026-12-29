@@ -1,24 +1,24 @@
-// Mushrooms, painted whole in the form of their kind: cap, gills or pores, ring, skirt, brackets. read() finds
+// Mushrooms, and the cactus that is a globe, painted whole in the form of their kind. read() finds
 // the cells of each one by its owner; draw() fits the form to their height and width. All sizes are in cells.
 import { blend, css, dark, pale, rgb, chance, sin, cos, TAU } from "./paint.js";
 import { origin, places, seedAt } from "./slide.js";
 import { ownerOf, owned, speciesOf } from "./species.js";
 
-const FORMS = { porcino: "bolete", satanas: "bolete", cantarelo: "funnel", lactario_indigo: "funnel", morel: "comb", gyromitra: "comb", trufa: "ball", puffball: "ball", orelha_pau: "shelf", reishi: "shelf", juba_leao: "beard", coprinus: "bell", veu_noiva: "veil", shimeji: "bunch", mel_armilaria: "bunch", micena: "bell", psilocybe: "bell" };
+const FORMS = { coroa_frade: "globe", porcino: "bolete", satanas: "bolete", cantarelo: "funnel", lactario_indigo: "funnel", morel: "comb", gyromitra: "comb", trufa: "ball", puffball: "ball", orelha_pau: "shelf", reishi: "shelf", juba_leao: "beard", coprinus: "bell", veu_noiva: "veil", shimeji: "bunch", mel_armilaria: "bunch", micena: "bell", psilocybe: "bell" };
 const SPOTS = { cogumelo_v: "#fff6e6", parasol: "#6e4c32" }, RING = new Set(["cogumelo_v", "cicuta_verde", "anjo_destruidor", "parasol", "cogumelo_b"]);
 const comes = (z, a, b) => { const v = Math.max(0, Math.min(1, (z - a) / (b - a))); return v * v * (3 - 2 * v); };
-export const isFungus = p => p?.shape === "mushroom";
+export const isFungus = p => p?.shape === "mushroom" || p?.key === "coroa_frade";
 
 export function makeFungi() {
   let list = [], hide = [], old = new Map(), w = 0, h = 0;
   function read(f) {
     w = f.w; h = f.h; list = []; hide = []; if (!owned()) return; const of = new Map(), { pix } = f;
-    for (let i = 0, a = 3; i < w * h; i++, a += 4) if (pix[a] >> 5 === 5) { const o = ownerOf(i); if (!o) continue; let c = of.get(o); if (c === undefined) { const sp = speciesOf(i); of.set(o, c = isFungus(sp) ? { sp, cells: [] } : null); } if (c) { c.cells.push(i); hide.push(i); } }
+    for (let i = 0, a = 3; i < w * h; i++, a += 4) if (pix[a] >> 5 === 5) { const o = ownerOf(i); if (!o) continue; let c = of.get(o); if (c === undefined) { const sp = speciesOf(i); of.set(o, c = isFungus(sp) ? { sp, cells: [], bloom: 0 } : null); } if (c) { hide.push(i); if (pix[a] === 191) c.bloom++; else c.cells.push(i); } }
     const next = new Map();
-    for (const [o, c] of of) if (c) {
+    for (const [o, c] of of) if (c?.cells.length) {
       const rows = new Map(); let top = h, low = 0; for (const i of c.cells) { const y = i / w | 0, x = i % w, r = rows.get(y); top = Math.min(top, y); low = Math.max(low, y); if (r) { r[0] = Math.min(r[0], x); r[1] = Math.max(r[1], x); } else rows.set(y, [x, x]); }
       let wide = [0, 0]; for (const r of rows.values()) if (r[1] - r[0] >= wide[1] - wide[0]) wide = r; const foot = rows.get(low), x = low - top < 2 ? (wide[0] + wide[1] + 1) / 2 : (foot[0] + foot[1] + 1) / 2, was = old.get(o), tall = low - top + 1.2, half = (wide[1] - wide[0] + 1) / 2;
-      const m = { sp: c.sp, x, y: low + 1.15, tall, half, lean: (wide[0] + wide[1] + 1) / 2 - x, seed: was ? was.seed : seedAt(low * w + foot[0], w), now: was ? was.now : [tall, half], wet: false }; next.set(o, m); list.push(m);
+      const m = { sp: c.sp, x, y: low + 1.15, tall, half, lean: (wide[0] + wide[1] + 1) / 2 - x, seed: was ? was.seed : seedAt(low * w + foot[0], w), now: was ? was.now : [tall, half], bloom: c.bloom }; next.set(o, m); list.push(m);
     }
     old = next;
   }
@@ -57,6 +57,14 @@ function cap(g, m, z, day, c, under, R, H, pores, r) {
 function paint(g, m, z, day, sway) {
   const [T, R0] = m.now, s = m.sp, c = rgb(s.c1), c2 = rgb(s.c3 || s.c1), flesh = rgb(s.stem || "#efe6d2"), form = FORMS[s.key] || "cap", r = chance(m.seed * 1e6 | 0), young = R0 < 1.6 && T > 2.2, R = young ? Math.max(R0, 0.9) : Math.max(R0, 1.0), top = [m.lean + sway * T, -T], girth = Math.min(R * 0.42, 0.24 + T * 0.035), near = comes(z, 8, 26);
   const at = (x, y, f) => { g.save(); g.translate(x, y); f(); g.restore(); };
+  if (form === "globe") {      // ribs like the lines of a map, tufts of spines on them, a red woolly cap where it flowers
+    const H = Math.max(1.6, Math.min(T, R * 2)), a = Math.max(1.2, R), Y = -H * 0.47, h = H * 0.53, n = 9; g.fillStyle = round(g, day, c, 0, Y, Math.max(a, h)); g.beginPath(); g.ellipse(0, Y, a, h, 0, 0, TAU); g.fill();
+    const rib = (u, v) => [a * sin(u * 1.45) * cos(v), Y - h * sin(v)]; for (let k = 0; k <= n; k++) { const u = k / n * 2 - 1; g.strokeStyle = day(dark(c, 0.55), 0.75); g.lineWidth = a * 0.07; g.beginPath(); for (let q = 0; q <= 12; q++) g.lineTo(...rib(u, -1.2 + q / 12 * 2.5)); g.stroke(); if (k === n) break; const m2 = u + 1 / n; g.strokeStyle = day(pale(c, 0.30), 0.55 * (1 - 0.5 * Math.max(0, m2))); g.lineWidth = a * 0.05; g.beginPath(); for (let q = 0; q <= 12; q++) g.lineTo(...rib(m2, -1.2 + q / 12 * 2.4)); g.stroke();
+      for (let q = 0; q < 5; q++) { const [x, y] = rib(m2, -0.9 + q * 0.42); g.strokeStyle = day("#e8dcc0"); g.lineWidth = 0.03; g.beginPath(); for (let e = 0; e < 7; e++) { const b = e / 7 * TAU + m.seed * 6 + q, l = 0.26 + 0.12 * r(); g.moveTo(x, y); g.quadraticCurveTo(x + cos(b) * l * 0.6, y + sin(b) * l * 0.5, x + cos(b) * l, y + sin(b) * l + 0.05); } g.stroke(); g.fillStyle = day("#cbb893"); g.beginPath(); g.arc(x, y, 0.06, 0, TAU); g.fill(); } }
+    const w = a * 0.40, y = Y - h * 0.93, up = h * 0.42; g.fillStyle = round(g, day, [176, 84, 74], 0, y - up * 0.4, w); g.beginPath(); g.moveTo(-w, y + 0.12); g.bezierCurveTo(-w, y - up * 1.1, w, y - up * 1.1, w, y + 0.12); g.quadraticCurveTo(0, y + 0.3, -w, y + 0.12); g.fill(); g.strokeStyle = day([238, 206, 190], 0.6); g.lineWidth = 0.03; g.beginPath(); for (let k = 0; k < 46; k++) { const x = (r() * 2 - 1) * w * 0.95, v = y + 0.1 - r() * up * 0.8 * Math.sqrt(Math.max(0, 1 - (x / w) ** 2)); g.moveTo(x, v); g.lineTo(x * 1.12, v - 0.14); } g.stroke();
+    for (let k = 0; k < Math.min(4, m.bloom); k++) { const x = (k - 1.5) * w * 0.45, v = y - up * 0.72; g.fillStyle = day(rgb(s.c2)); for (let e = 0; e < 6; e++) { const b = e / 6 * TAU; g.beginPath(); g.ellipse(x + cos(b) * 0.13, v + sin(b) * 0.10, 0.12, 0.06, b, 0, TAU); g.fill(); } g.fillStyle = day("#ffe08a"); g.beginPath(); g.arc(x, v, 0.05, 0, TAU); g.fill(); }
+    return;
+  }
   if (form === "ball" || form === "beard") {
     const H = Math.max(1, Math.min(T, R * 1.7)); g.fillStyle = round(g, day, c, 0, -H * 0.5, Math.max(R, H * 0.6)); g.beginPath(); g.moveTo(-R * 0.55, 0.1); g.bezierCurveTo(-R * 1.35, -H * 0.35, -R * 0.85, -H, 0, -H); g.bezierCurveTo(R * 0.85, -H, R * 1.35, -H * 0.35, R * 0.55, 0.1); g.closePath(); g.fill();
     if (form === "beard") for (let row = 0; row < 5; row++) for (let k = 0; k < 11; k++) { const u = (k + r()) / 11 * 2 - 1, y = -H * (0.86 - row * 0.17), wide = R * Math.sqrt(Math.max(0, 1 - (1 - row * 0.24) ** 2 * 0.8)), x = u * wide, l = H * (0.24 + 0.14 * r()), q = 0.10; g.fillStyle = day(dark(blend(c, c2, r()), 0.05 + 0.22 * Math.max(0, u) + 0.12 * r())); g.beginPath(); g.moveTo(x - q, y); g.quadraticCurveTo(x - q * 0.6, y + l * 0.7, x, y + l); g.quadraticCurveTo(x + q * 0.6, y + l * 0.7, x + q, y); g.fill(); }

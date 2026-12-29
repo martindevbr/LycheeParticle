@@ -1,6 +1,6 @@
 // Flowers and fruit. bloom(g, ...) paints one at 0,0 in the form of its species: sunflower, daisy, tulip,
 // lily, poppy, pompom or a plain corolla, always in the colour of the cells; green ones are buds.
-import { css, dark, pale, blend, chance, texture, oval, hairline, ball, TAU, sin, cos } from "./paint.js";
+import { css, dark, pale, blend, chance, vivid, texture, oval, hairline, ball, TAU, sin, cos } from "./paint.js";
 
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const NAMES = [[/girassol/, "sun"], [/margarida|camomila|aster|calendula|zinia|cosmos|gerbera/, "daisy"], [/tulipa|lotus|nenufar|vitoria/, "cup"], [/lirio|iris|narciso|orquidea|amarilis/, "lily"], [/papoula|hibisco|rosa mosqueta|petunia|linho/, "poppy"], [/dente-de|trevo|cebol|hortensia|mimosa|dormideira|acacia/, "pompom"], [/rosa|roseira|peonia|camelia|gardenia|azaleia/, "rose"]];
@@ -50,7 +50,10 @@ export function bloom(g, kind, c, size, seed, lean = 0) {
 export function spike(g, c, high, broad, ear) {
   const n = Math.max(5, high * (ear ? 3.2 : 2.4) | 0); g.lineCap = "round";
   if (ear) { for (let k = 0; k < n; k++) { const v = k / n, s = k % 2 ? 1 : -1, y = high * v, l = broad * (0.35 + 0.5 * sin(Math.PI * Math.min(1, v * 0.9 + 0.12))); g.strokeStyle = css(k % 3 ? c : pale(c, 0.28)); g.lineWidth = 0.17; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(s * l * 0.4, y - 0.25, s * l * 0.75, y - 0.75); g.stroke(); } return; }
-  for (let k = n - 1; k >= 0; k--) { const v = k / n, w = Math.min(0.36, broad * 0.2) * (0.45 + v * 0.75), a = k * 2.4; ball(g, cos(a) * w * 1.2, high * v, w + 0.08, w * 0.85 + 0.08, sin(a) > 0 ? c : dark(c, 0.2), 0, 0.3); }
+  if (vivid(c) < 60 || c[1] > c[2] * 1.1 && c[0] > c[2] * 1.1) {      // the plume of a grass: soft hairs that all point up and out
+    const m = Math.min(90, high * 11 | 0), wide = Math.min(0.55, broad * 0.3); for (const [f, thin, part] of [[dark(c, 0.30), 0.075, 0], [c, 0.055, 1], [pale(c, 0.42), 0.035, 2]]) { g.strokeStyle = css(f); g.lineWidth = thin; g.beginPath(); for (let k = part; k < m; k += 3) { const v = k / m, s = k % 2 ? 1 : -1, l = wide * (0.35 + 0.8 * sin(Math.PI * Math.min(1, 0.18 + v * 0.8))) * (0.7 + 0.3 * sin(k * 7.1)), y = high * v; g.moveTo(0, y + 0.25); g.quadraticCurveTo(s * l * 0.55, y, s * l, y - 0.42 - 0.2 * (1 - v)); } g.stroke(); } return;
+  }
+  const m = Math.max(9, high * 5.5 | 0); for (let k = m - 1; k >= 0; k--) { const v = k / m, w = Math.min(0.36, broad * 0.2) * (0.45 + v * 0.75), a = k * 2.4, r = w * 0.52 + 0.05; ball(g, cos(a) * w * 1.15, high * v, r, r * 1.15, sin(a) > 0 ? c : dark(c, 0.28), cos(a) * 0.5, 0.3); }
 }
 // A ripe sunflower: one heavy brown disc that hangs its head, with a few dry petals.
 export function ripeSun(g, c, size, seed) {

@@ -380,15 +380,17 @@ export function makePlants() {
   // A clump of grass: many thin blades of different height that bend outwards, in three tones.
   function clump(g, p, l, tone, tone2, t, wind, z) {
     const n = Math.min(60, 12 + p.girth * 5 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06);      // as many blades from far as from near, and as wide: all in cells of the world
+    const veins = comes(z, 24, 80), ribs = [];
     for (let layer = 0; layer < 3; layer++) {
       const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone, soft = Math.min(0.3, 0.55 / l); f.addColorStop(0, css(dark(p.color, 0.62), 0)); f.addColorStop(soft, c[0]); f.addColorStop(0.6, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
       for (let k = layer; k < n; k += 3) {
         const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = (0.085 + l * 0.0055) * (0.75 + d * 0.6);
         const s = (u * 0.30 + (d - 0.5) * 0.42) * long + (sin(t * 1.3 + (p.x + origin.x) * 0.12 + k * 0.4) * 0.05 + sin(t * 3.1 + k + p.seed * 50) * 0.012 + wind * 0.07) * long, X = x + s, Y = p.y - long * (1 - Math.abs(s) / long * 0.22), mx = x + s * 0.22, my = p.y - long * 0.58;
-        g.moveTo(x - w, p.y); g.quadraticCurveTo(mx - w, my, X, Y); g.quadraticCurveTo(mx + w, my, x + w, p.y);
+        g.moveTo(x - w, p.y); g.quadraticCurveTo(mx - w, my, X, Y); g.quadraticCurveTo(mx + w, my, x + w, p.y); if (veins > 0 && layer) ribs.push(x, 0, mx, my, X, Y, w);
       }
       g.fill();
     }
+    if (veins > 0) for (const [o, ink, much] of [[0, "20,40,10", 0.34], [0.42, "240,250,200", 0.20], [-0.42, "20,40,10", 0.16], [-0.68, "240,250,200", 0.14]]) { g.strokeStyle = `rgba(${ink},${much * veins})`; g.lineWidth = 0.014; g.beginPath(); for (let k = 0; k < ribs.length; k += 7) { const w = ribs[k + 6] * o; g.moveTo(ribs[k] + w, p.y - 0.4); g.quadraticCurveTo(ribs[k + 2] + w, ribs[k + 3], ribs[k + 4], ribs[k + 5]); } g.stroke(); }
   }
 
   // The short grass at the edge of living soil: each blade starts broad and ends in a point, in three rows from dark to pale.
