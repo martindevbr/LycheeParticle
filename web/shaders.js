@@ -208,6 +208,26 @@ vec3 backdrop(vec2 p, vec2 px) {
   return c;
 }
 
+// Moss and lichen are crusts on what they hold to: moss a cushion of tiny pointed leaves, lichen plates with a
+// pale curled rim and small cups. The outline is the soft field of their cells, broken by single leaves.
+vec4 crust_(vec2 p, int kind, vec2 sunAt, vec3 light, float aa) {
+  ivec2 last = ivec2(uSize) - 1; vec2 k0 = floor(p), slope6 = vec2(0.0), pull6 = vec2(0.0); float mine = 0.0, sum = 0.0, all = 0.0; vec3 own6 = vec3(0.0);
+  for (int j = -2; j < uGo * 3; j++) for (int i = -2; i < uGo * 3; i++) {
+    vec2 k = k0 + vec2(i, j), d = p - k - 0.5; ivec2 at = clamp(ivec2(k), ivec2(0), last); float w = exp(-dot(d, d) * 0.8); vec4 t = texelFetch(uPix, at, 0); int c = int(t.a * 255.0 + 0.5) >> 5; bool is = c == 5 && int(texelFetch(uForm, at, 0).r * 255.0 + 0.5) == kind;
+    all += w; pull6 -= 1.6 * d * w; if (is) { mine += w; own6 += t.rgb * w; } if (is || c == 1) { sum += w; slope6 -= 1.6 * d * w; }
+  }
+  if (mine < 0.05) return vec4(0.0); own6 /= mine; float f = sum / all; vec2 grad = (slope6 - f * pull6) / all;
+  float size = kind == 10 ? 3.7 : 1.15, near = smoothstep(4.0, 15.0, uZoom), best = -9.0, a = 0.0; vec3 seen = own6; vec2 q0 = P * size, b0 = floor(q0);
+  for (int j = -1; j < uGo * 2; j++) for (int i = -1; i < uGo * 2; i++) {
+    vec2 k = b0 + vec2(i, j), h = hash2(k + 11.0), seat = k + 0.2 + 0.6 * h; float order = hash(k + 4.0); vec2 v = q0 - seat, out6 = seat / size - P;
+    float there = f + dot(grad, clamp(out6, -0.6, 0.6)); if (there < (kind == 10 ? 0.40 + 0.16 * h.x : 0.34 + 0.12 * h.x) || mine / max(sum, 0.01) < 0.10 + 0.25 * h.y) continue;
+    float d, tone; if (kind == 10) { float turn = (h.x - 0.5) * 3.6 + (noise(P * 0.9) - 0.5) * 2.4; v = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * v * (0.80 + 0.55 * order); v.y += 0.15; float u = clamp((0.75 - v.y) / 1.7, 0.0, 1.0); d = abs(v.x) - 0.30 * (1.0 - u) * sqrt(max(u, 0.0)) * 1.9 * (1.0 - smoothstep(0.95, 1.0, u)); d = max(d, abs(v.y + 0.1) - 0.85); tone = 0.62 + 0.62 * u + (v.x < 0.0 ? 0.10 : -0.08) - 0.22 * (1.0 - smoothstep(0.0, 0.07, abs(v.x))) * near + 0.40 * (h.y - 0.5) + 0.34 * (order - 0.6) + (noise(P * 0.8 + 3.0) - 0.5) * 0.4; }
+    else { float turn = atan(v.y, v.x), edge = 0.74 + 0.10 * sin(turn * 3.0 + h.x * 6.0) + 0.07 * sin(turn * 7.0 + h.y * 6.0), l = length(v); d = l - edge; float cup = length(v - (h - 0.5) * 0.35) - 0.13 - 0.05 * h.y; tone = 0.72 + 0.34 * smoothstep(-0.34, -0.03, d) + 0.30 * dot(v, sunAt) + 0.16 * (h.y - 0.5); if (h.x > 0.45) tone += (0.22 * (1.0 - smoothstep(0.0, 0.05, abs(cup))) - 0.30 * smoothstep(0.02, -0.05, cup)) * near; tone += (noise(P * 9.0) - 0.5) * 0.20 * near; }
+    float on = 1.0 - smoothstep(-aa * size * 0.8, aa * size * 0.4, d); if (on > 0.0 && order > best) { seen = mix(seen, own6 * tone, on); best = on > 0.5 ? order : best; a = max(a, on); } else if (d < 0.16 && best < order) seen *= 0.86;
+  }
+  float body = smoothstep(0.46 - aa * 0.4, 0.52 + aa * 0.4, f) * smoothstep(0.10, 0.30, mine / max(sum, 0.01)); a = max(a, body); if (a < 0.01) return vec4(0.0); vec3 mean6 = own6 * 0.84; seen = mix(mean6, best > -8.0 ? seen : own6 * 0.56, near);
+  return vec4(seen * light * (0.86 + 0.34 * clamp(-dot(normalize(grad + 1e-4), sunAt) * min(1.0, length(grad) * 3.0), -0.6, 1.0)), a);
+}
 // The body of a cactus from the distance to its edge: round at tips and elbows, ribs that run along it and
 // close at the top, tufts of spines on their crests, and spines that stand out from its outline.
 vec4 cactus_(vec2 p, vec3 own, vec2 sunAt, vec3 light, float aa) {
@@ -455,7 +475,7 @@ void main() {
     lit = lit * 0.75 + bulk * 0.6; float edge = 1.0 - smoothstep(0.45, 0.92, inside), veins = smoothstep(7.0, 18.0, uZoom);
 vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec3 v = texelFetch(uForm, clamp(ivec2(floor(at4)) + o, ivec2(0), ivec2(uSize) - 1), 0).gba; if (v.y > 0.0) hang += vec3(v.xy, 1.0) * (o.x == 1 ? fr.x : 1.0 - fr.x) * (o.y == 1 ? fr.y : 1.0 - fr.y); } bool fir = hang.z > 0.01; if (fir) hang /= hang.z; float layer = 1.0, cut = 0.0, way = (hang.x * 255.0 - 128.0) / 80.0;      // boughs of a conifer: they hang outwards in layers
     if (fir) { float dx = way * hang.y * 255.0, row = (P.y - abs(dx) * 0.52 + dx * dx * 0.006) / 4.8 + (dx > 0.0 ? 0.45 : 0.0) + (noise(P * vec2(0.25, 0.12)) - 0.5) * 0.9, f = fract(row); layer = mix(1.45, 0.42, smoothstep(0.0, 1.0, f)) * (0.86 + 0.28 * hash(vec2(floor(row), sign(dx)))); cut = smoothstep(0.0, 0.10, abs(way) - (1.02 - 0.34 * f)); }
-    float best = -9.0, cover = 0.0, bells = 0.0, fans = 0.0, stout = 0.0, n = 0.0, over5 = -9.0, dim5 = 0.0, second = -9.0, whole5 = 1.0; vec2 seat5 = P; vec3 under5 = vec3(0.0), leaf = vec3(0.0), sum = vec3(0.0); vec4 top5 = vec4(0.0); vec3 own5_ = vec3(0.0);      // top5: place on the leaf that is seen, half its width there, its form
+    float best = -9.0, cover = 0.0, bells = 0.0, fans = 0.0, stout = 0.0, crusts = 0.0, crust10 = 0.0, n = 0.0, over5 = -9.0, dim5 = 0.0, second = -9.0, whole5 = 1.0; vec2 seat5 = P; vec3 under5 = vec3(0.0), leaf = vec3(0.0), sum = vec3(0.0); vec4 top5 = vec4(0.0); vec3 own5_ = vec3(0.0);      // top5: place on the leaf that is seen, half its width there, its form
     vec3 wet = mix(vec3(1.0), vec3(0.55, 0.85, 0.92), smoothstep(0.0, 30.0, cubic(uDepth, p).r * 255.0) * 0.7);
     ivec2 last = ivec2(uSize) - 1; vec2 first = floor(p - 0.5) - 1.0;      // 4 x 4 cells are all that can reach this point
     for (int j = 0; j < uGo * 4; j++) for (int i = 0; i < uGo * 4; i++) {
@@ -463,6 +483,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
       int v = int(t.a * 255.0 + 0.5); if (v >> 5 != 5) continue;
       sum += t.rgb; n += 1.0; vec4 kin = texelFetch(uForm, at6, 0); int form = int(kin.r * 255.0 + 0.5);
       if (form == 7 || form == 9) { stout += 1.0; continue; }
+      if (form > 9) { crusts += 1.0; if (form == 10) crust10 += 1.0; continue; }
       // Two leaves for each cell at every nearness: one before, one behind it in the shade of the others.
       for (int m = 0; m < uGo * 2; m++) {
         vec2 K = k + uFrom, h = hash2(K + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.15; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; vec2 off5 = p - at; if (dot(off5, off5) > 2.1) continue; float back = float(m);
@@ -514,6 +535,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     if (bells > n * 0.5 && n > 0.0) {      // blossom lets the light through: its shade is a deeper tone of its own colour
       vec3 own3 = sum / n; float top3 = max(own3.r, max(own3.g, own3.b)); vec3 deep3 = own3 * mix(vec3(1.0), own3 / max(top3, 0.01), 0.7); float dim = dot(glow_, vec3(0.333)), least = 0.62 * dot(sky * (0.62 + 0.38 * sun) + lamp, vec3(0.333)); if (dim < least) glow_ *= least / max(dim, 0.01); c = mix(c, deep3 * 0.80 * glow_, mass * 0.9); mass = 0.0;
     }
+    if (crusts > 0.0) { mass *= 1.0 - crusts / n; vec4 crust6 = crust_(p, crust10 * 2.0 >= crusts ? 10 : 11, sunAt, sky * (0.62 + 0.38 * sun) + lamp, aa); c = mix(c, crust6.rgb * wet, crust6.a); }
     // Small feathered leaves are loose: between them one sees more leaves, paler, and the sky; never a dark cloud.
     if (fans > n * 0.4 && n > 0.0) { float tuft = noise(P * 2.1 + 4.0) * 0.55 + noise(P * 4.7) * 0.45; mass *= smoothstep(0.20, 0.44, tuft + inside * 0.30 - 0.04); c = mix(c, sum / n * (0.62 + 0.34 * tuft) * glow_, mass * 0.92); }
     else if (n > 0.0) c = mix(c, sum / n * (fir ? 0.75 : 0.46) * glow_, mass);
