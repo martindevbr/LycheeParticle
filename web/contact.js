@@ -38,11 +38,11 @@ export function makeContacts() {
   // Someone or something of "Sobreviver" goes into the water: the wall of the crown that opens and falls back, drops torn
   // from its rim, the hollow that closes and shoots up, fine spray, and air dragged down that comes up again.
   function plunge(x, r, v, deep) {
-    const y = face(x); if (y == null) return; const e = min(1, deep / 9), high = min(15, (0.6 + v * v / 2600) * (0.45 + 0.13 * r)) * (0.5 + 0.5 * e), u = sqrt(2 * LIGHT * high), few = min(1, r / 3);
-    waves.knock(x, r * 0.9, min(105, v * 0.5 * min(1.4, 0.4 + r * 0.17)));
-    if (r > 1.4 && v > 45) add(CROWN, x, y, 0, u * 0.86, r, null, 1.9 * u * 0.86 / LIGHT);
+    const y = face(x); if (y == null) return; const e = min(1, deep / 9), high = min(17, (2.2 + v * v / 1700) * (0.45 + 0.13 * r)) * (0.5 + 0.5 * e), u = sqrt(2 * LIGHT * high), few = min(1, r / 3);
+    waves.knock(x, r * (0.9 + 0.7 * e), min(170, v * (0.6 + 0.8 * e) * min(1.4, 0.4 + r * 0.17)));
+    if (r > 1.4 && v > 32) add(CROWN, x, y, 0, u * 0.86, r, null, 1.9 * u * 0.86 / LIGHT);
     const drop = (X, vx, vy, size) => { add(DROP, X, y - 0.3, vx, vy, size, null, 2.5); const o = list[list.length - 1]; if (o) o.g = LIGHT; };
-    for (let k = 0, n = min(64, 5 + v * 0.22 * few * (0.5 + 0.5 * e)) | 0; k < n; k++) { const side = k % 2 ? 1 : -1, q = random(), lean = 0.12 + 0.62 * random(), up = u * (0.45 + 0.72 * q); drop(x + side * r * (0.75 + 0.5 * random()), side * up * sin(lean), -up * cos(lean), (0.14 + 0.30 * (1 - q)) * min(1.3, 0.7 + r * 0.12)); }
+    for (let k = 0, n = min(80, 9 + v * 0.42 * few * (0.5 + 0.5 * e)) | 0; k < n; k++) { const side = k % 2 ? 1 : -1, q = random(), lean = 0.12 + 0.62 * random(), up = u * (0.45 + 0.72 * q); drop(x + side * r * (0.75 + 0.5 * random()), side * up * sin(lean), -up * cos(lean), (0.14 + 0.30 * (1 - q)) * min(1.3, 0.7 + r * 0.12)); }
     if (v > 60) for (let k = 0; k < 5 * few; k++) add(DUST, x + (random() * 2 - 1) * r * 1.4, y - 1 - random() * high * 0.4, (random() - 0.5) * 22, -8 - random() * 12, 1.1 + random() * 1.2, MIST, 0.8);
     if (e > 0.5 && v > 50 && r > 1.2) later.push({ wait: 0.16 + 0.05 * r, x, r, v: u * 0.85, g: LIGHT });
     for (let k = 0, n = min(22, v * 0.12 * few * e) | 0; k < n; k++) add(BUBBLE, x + (random() * 2 - 1) * r * 0.9, y + 1 + random() * min(deep - 1, 2 + v * 0.03), (random() - 0.5) * 10, 10 + random() * v * 0.12, 0.16 + random() * 0.32, null, 3);

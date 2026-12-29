@@ -4,7 +4,7 @@
 // opens out, as in deep water. Waves run through each other and come back from walls. Nothing here changes the
 // engine: shader and drops only read `shown`.
 import { shift } from "./slide.js";
-const STEP = 1 / 120, SPEED2 = 620, SPREAD = 0.11, MOST = 3.2;
+const STEP = 1 / 120, SPEED2 = 620, SPREAD = 0.11, MOST = 4.6;
 
 export function makeWaves() {
   let w = 0, h = new Float32Array(0), v = h, shown = h, curve = h, owed = 0, last = 0, alive = false, far = 0;      // far: how much the window has slid, so that the swell keeps its place
@@ -44,11 +44,11 @@ export function makeWaves() {
     owed = Math.min(0.08, owed + Math.max(0, t - last)); last = t; if (!w || s.length !== w * 2) return 0; let top = 0;
     if (alive) for (; owed >= STEP; owed -= STEP) {
       for (let x = 0; x < w; x++) { if (s[x * 2] <= 0) { curve[x] = h[x] = v[x] = 0; continue; } const l = x && open(s, x, x - 1) ? h[x - 1] : h[x], r = x < w - 1 && open(s, x, x + 1) ? h[x + 1] : h[x]; curve[x] = l + r - 2 * h[x]; }
-      for (let x = 0; x < w; x++) { if (s[x * 2] <= 0) continue; const l = x && s[x * 2 - 2] > 0 ? curve[x - 1] : curve[x], r = x < w - 1 && s[x * 2 + 2] > 0 ? curve[x + 1] : curve[x], fourth = l + r - 2 * curve[x]; v[x] = (v[x] + SPEED2 * Math.min(1, (least[x] + 0.6) / 8) * STEP * (curve[x] + SPREAD * fourth)) * 0.9935 + curve[x] * 0.06; }
+      for (let x = 0; x < w; x++) { if (s[x * 2] <= 0) continue; const l = x && s[x * 2 - 2] > 0 ? curve[x - 1] : curve[x], r = x < w - 1 && s[x * 2 + 2] > 0 ? curve[x + 1] : curve[x], fourth = l + r - 2 * curve[x]; v[x] = (v[x] + SPEED2 * Math.min(1, (least[x] + 0.6) / 8) * STEP * (curve[x] + SPREAD * fourth)) * (0.9935 + 0.0033 * Math.min(1, least[x] / 8)) + curve[x] * 0.06; }
       for (let x = 0; x < w; x++) { const m = most(x), y = h[x] + v[x] * STEP; h[x] = Math.max(-m, Math.min(m, y)); if (h[x] !== y) v[x] *= 0.5; }
     } else owed = 0;
     // no wall of water: from column to column the line rises by a little at most
-    if (alive) { const steep = 0.85; for (let x = 1; x < w; x++) if (s[x * 2] > 0 && s[x * 2 - 2] > 0) h[x] = Math.max(h[x - 1] - steep, Math.min(h[x - 1] + steep, h[x])); for (let x = w - 2; x >= 0; x--) if (s[x * 2] > 0 && s[x * 2 + 2] > 0) h[x] = Math.max(h[x + 1] - steep, Math.min(h[x + 1] + steep, h[x])); }
+    if (alive) { const lean = x => 0.85 + 2.1 * Math.max(0, Math.min(1, (least[x] - 2) / 6)); for (let x = 1; x < w; x++) if (s[x * 2] > 0 && s[x * 2 - 2] > 0) h[x] = Math.max(h[x - 1] - lean(x), Math.min(h[x - 1] + lean(x), h[x])); for (let x = w - 2; x >= 0; x--) if (s[x * 2] > 0 && s[x * 2 + 2] > 0) h[x] = Math.max(h[x + 1] - lean(x), Math.min(h[x + 1] + lean(x), h[x])); }
     reach(s); const blow = Math.min(1, Math.abs(wind) * 1.4 + 0.30);
     for (let x = 0; x < w; x++) { const still = s[x * 2] > 0 ? calm(s, x) : 0; shown[x * 2] = s[x * 2]; shown[x * 2 + 1] = s[x * 2 + 1] + (still ? (h[x] + swell(x - far, t) * room[x] * Math.min(1, least[x] / 5) * blow * 1.15 - cling(s, x)) * still : 0); top = Math.max(top, Math.abs(h[x]), Math.abs(v[x]) * 0.02); }
     if (top < 0.004) { h.fill(0); v.fill(0); alive = false; } return top;
