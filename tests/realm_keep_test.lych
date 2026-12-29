@@ -200,3 +200,20 @@ test "a long journey with much digging stays small" {
 	b := realm_load(t) or world_new(64, 48, 1)
 	assert b.realm.on && b.realm.ox == s.realm.ox
 }
+
+test "a world begun when houses stood closer keeps them, a new one has few" {
+	s := realm_new(5)
+	text := realm_save(s)
+	assert text[..3] == "R3 "
+	new := realm_load(text) or return
+	old := realm_load("R2 " + text[3..]) or return
+	assert realm_save(new)[..3] == "R3 " && realm_save(old)[..3] == "R2 "
+	few := 0
+	many := 0
+	for j in 1..200 {
+		if slot_at(new.realm.desk, j).kind == ON_HUT { few += 1 }
+		if slot_at(old.realm.desk, j).kind == ON_HUT { many += 1 }
+	}
+	println("huts: ${few} now, ${many} before")
+	assert few > 0 && many > few * 2
+}

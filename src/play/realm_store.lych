@@ -156,7 +156,7 @@ fn unpack_cells(s World, r Reader, p Patch) {
 		ax := 0
 		color := 0
 		if x & 1 != 0 { ax = get_in(r, 0, 1 << 40) }
-		if x & 2 != 0 { color = get_in(r, 0, 0x1000000) }
+		if x & 2 != 0 { color = get_in(r, 0, 0x1fffffff) }
 		x = (x >> 2) - 1
 		hot := x >> 12
 		m := x >> 2 & 1023

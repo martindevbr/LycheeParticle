@@ -31,6 +31,7 @@ fn build_above(s World, q Sheet, z Lot) bool {
 	else if z.kind == ON_TOWER { _watch(s, q, z) }
 	else if z.kind == ON_WELL { _spring(s, q, z) }
 	else if z.kind == ON_CAMP { _camp(s, q, z) }
+	else if z.kind == ON_FALLEN { _fallen(s, q, z) }
 	else { return false }
 	return true
 }
@@ -481,6 +482,110 @@ fn _chapel(s World, q Sheet, z Lot) {
 	moss_on(q, z.x - 32, g - 46, z.x + 31, g + 1, 0.38, z.seed)
 }
 
+// ---- what fell and was left ----
+
+// A heap of what came down: pieces laid one on the other, steeper on the side it fell from.
+fn _heap(s World, q Sheet, x0 int, x1 int, floor int, high int, id int, color int, laid int, seed int) {
+	wide := x1 - x0
+	for x in x0..x1 + 1 {
+		u := float(x - x0) / float(max(1, wide))
+		top := int(float(high) * (1.0 - u) * (0.65 + 0.7 * wave1(float(x) / 5.0, seed)))
+		for y in floor - top..floor + 1 {
+			if hash3(fdiv(x, 3), fdiv(y, 2), seed) % 7 == 0 && y > floor - top { dot(s, q, x, y, M_CASCALHO) } else { lay(s, q, x, y, x, y, id, color, laid, seed) }
+		}
+	}
+	for n in 0..4 {      // what rolled farther
+		x := x1 + 2 + hash3(n, 3, seed) % 12
+		if is_free(q, x, floor) { lay(s, q, x, floor - n % 2, x + 1 + n % 2, floor, id, shade_of(color, -10), laid, seed + n) }
+	}
+}
+
+// A beam that lies aslant from one place to another, thick cells high.
+fn _slant(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, thick int, id int, color int, laid int) {
+	n := max(1, abs(x1 - x0))
+	step := 1
+	if x1 < x0 { step = -1 }
+	for k in 0..n + 1 {
+		y := y0 + (y1 - y0) * k / n
+		lay(s, q, x0 + k * step, y, x0 + k * step, y + thick - 1, id, color, laid, 1)
+	}
+}
+
+// A wall behind whose top has broken away: high at x0 or at x1, with steps where pieces fell out.
+fn _skyline(q Sheet, x0 int, x1 int, g int, left int, right int, back int, seed int) {
+	for x in fdiv(x0, 4)..fdiv(x1, 4) + 1 {
+		u := float(x * 4 - x0) / float(max(1, x1 - x0))
+		high := int(float(left) + float(right - left) * u + (wave1(float(x) / 2.3, seed) - 0.5) * 15.0)
+		if high > 3 { behind(q, x * 4, g - high, x * 4 + 3, g - 1, back) }
+	}
+}
+
+// A house of three sorts, long given up: one side stands, the rest came down and lies there under moss.
+fn _fallen(s World, q Sheet, z Lot) {
+	g := z.row
+	a := z.x - 24
+	b := z.x + 23
+	sort := z.seed % 3
+	if sort == 0 {
+		// Concrete: two floors that break off in the air, rusted bars at their ends, a slab that leans on the heap.
+		grey := 0x7b7e79
+		_poured(s, q, a - 2, g, b + 2, g + 3, z.seed)
+		_skyline(q, a, b, g, 44, 8, B_CONCRETE, z.seed)
+		behind(q, a + 8, g - 12, a + 15, g - 5, 0)
+		behind(q, a + 8, g - 28, a + 15, g - 21, 0)
+		_poured(s, q, a, g - 38 - z.seed % 5, a + 3, g - 1, z.seed)
+		reach := 26 + z.seed / 3 % 8
+		for k in 0..2 {
+			y := g - 16 - k * 16
+			end := a + reach - k * 10
+			_poured(s, q, a + 4, y, end, y + 2, z.seed + k)
+			for x in end + 1..end + 4 { if hash3(x, k, z.seed) % 3 > 0 { _poured(s, q, x, y + 1, x, y + 1 + x % 2, z.seed) } }
+			for n in 0..5 { lay(s, q, end + 1 + n, y + 1 + n * n / 6, end + 1 + n, y + 1 + n * n / 6, M_FERRUGEM, 0x7a4a30, 0, n) }
+		}
+		_poured(s, q, a + 20, g - 13, a + 22, g - 1, z.seed)
+		_heap(s, q, z.x + 4, b, g - 1, 9, M_CONCRETO, grey, POURED, z.seed)
+		_slant(s, q, a + reach - 2, g - 13, b - 2, g - 4, 2, M_CONCRETO, shade_of(grey, 8), POURED)
+		thing(q, "tambor", z.x - 14, g - 1, 0, false)
+		if z.seed % 2 == 0 { thing(q, "prateleira", grid_x(a + 4), g - 17, 0, false) }
+	} else if sort == 1 {
+		// Burnt timber: the chimney is what stays, beams lie black on each other, half a roof leans on its wall.
+		char := 0x2d2520
+		_blocks(s, q, a - 2, g, b + 2, g + 3, M_CALCARIO, 0x7d7a71, z.seed)
+		_skyline(q, a, b - 12, g, 30, 6, B_WOOD, z.seed)
+		_logs(s, q, a, g - 28, a + 3, g - 1, 0x4c392b)
+		_blocks(s, q, a - 1, g - 5, a + 4, g - 1, M_CALCARIO, 0x84807a, z.seed)
+		for k in 0..13 { lay(s, q, a - 5 + k * 2, g - 27 - k, a - 4 + k * 2 + 3, g - 26 - k, M_MADEIRA, 0x41332a, SHINGLES, z.seed) }
+		_slant(s, q, a + 18, g - 37, a + 31, g - 2, 3, M_MADEIRA, char, BEAM)
+		_slant(s, q, a + 6, g - 14, a + 22, g - 2, 2, M_MADEIRA, char, BOARDS)
+		_blocks(s, q, b - 9, g - 40 - z.seed % 8, b - 3, g - 1, M_CALCARIO, 0x77726a, z.seed + 2)
+		fill_box(s, q, b - 9, g - 7, b - 6, g - 1, M_AR)
+		behind(q, b - 9, g - 8, b - 4, g - 1, B_DARK)
+		_heap(s, q, a + 28, b - 12, g - 1, 4, M_MADEIRA, char, BOARDS, z.seed)
+		for x in a + 5..a + 20 { if hash3(x, 8, z.seed) % 3 == 0 && is_free(q, x, g - 1) { dot(s, q, x, g - 1, M_CARVAO) } }
+	} else {
+		// Bricks: a gable with an empty window, a doorway to nowhere, the far corner in pieces.
+		red := 0x8b4a3a
+		_blocks(s, q, a - 2, g, b + 2, g + 3, M_CALCARIO, 0x7d7a71, z.seed)
+		_skyline(q, a, b, g, 26, 40, B_BRICK, z.seed)
+		behind(q, z.x + 4, g - 24, z.x + 11, g - 13, 0)
+		behind(q, z.x - 12, g - 12, z.x - 5, g - 1, 0)
+		lay(s, q, b - 3, g - 40, b, g - 1, M_TIJOLO, red, BRICKS, z.seed)
+		for k in 0..6 { lay(s, q, b - 4 - k, g - 40 + k * 2, b - 4 - k, g - 36 + k * 2, M_TIJOLO, red, BRICKS, z.seed) }
+		lay(s, q, a, g - 15, a + 3, g - 1, M_TIJOLO, red, BRICKS, z.seed)
+		for n in 0..4 { if hash3(n, 2, z.seed) % 3 > 0 { lay(s, q, a + n, g - 18 + n % 2, a + n, g - 16, M_TIJOLO, red, BRICKS, z.seed) } }
+		_logs(s, q, b - 16, g - 20, b - 4, g - 19, 0x59422f)
+		_slant(s, q, b - 17, g - 19, z.x - 2, g - 2, 2, M_MADEIRA, 0x59422f, BOARDS)
+		_heap(s, q, a + 4, z.x - 8, g - 1, 8, M_TIJOLO, red, BRICKS, z.seed)
+		thing(q, "caixote", b - 13, g - 1, 0, false)
+	}
+	wear(q, a, g - 56, b, g - 4, 0.20, z.seed + 1, 0)      // fallen out
+	wear(q, a, g - 56, b, g - 1, 0.38, z.seed + 2, MOSSY)
+	wear(q, a, g - 56, b, g - 1, 2.0, z.seed + 3, TORN)
+	if z.seed / 3 % 2 == 0 { chest(s, q, grid_x(a + 8), g - 1, 1, false, M_CALCARIO) }
+	moss_on(q, a - 6, g - 52, b + 14, g + 1, 0.40, z.seed)
+	mark(q.life, z.x, g - 4, -ON_HUT, z.seed)
+}
+
 // A watch tower: rough stones, floors of boards that leave a hole, slits, a wider crown with teeth.
 fn _watch(s World, q Sheet, z Lot) {
 	g := z.row
@@ -500,8 +605,8 @@ fn _watch(s World, q Sheet, z Lot) {
 		if k % 2 == 0 { x = b - 9 }
 		fill_box(s, q, x, y, x + 5, y + 1, M_AR)
 		_ladder(q, x + 1, y + 15, 3)
-		if k < floors { fill_box(s, q, a, y - 10, a + 3, y - 6, M_AR)
-			fill_box(s, q, b - 3, y - 10, b, y - 6, M_AR) }
+		if k < floors { fill_box(s, q, a, y - 10, a + 1, y - 6, M_AR)
+			fill_box(s, q, b - 1, y - 10, b, y - 6, M_AR) }
 	}
 	// The crown stands out on both sides.
 	_blocks(s, q, a - 4, top - 2, a + 3, top + 1, M_GRANITO, stone, z.seed)

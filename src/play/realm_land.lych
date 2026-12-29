@@ -245,7 +245,7 @@ const ON_RUIN = 4
 const ON_TOWER = 5
 const ON_WELL = 6
 const ON_MARK = 7           // stones over a buried chest
-const ON_TRUNK = 8          // a dead hollow tree
+const ON_FALLEN = 8         // a house of which little stands
 const ON_CRATER = 9
 const ON_WRECK = 10
 const ON_CAMP = 11
@@ -298,11 +298,21 @@ fn slot_at(d Desk, j int) Lot {
 	}
 	q := (r - lake) / (1.0 - lake)
 	z.half = 24
-	if q < 0.22 { z.kind = ON_MOUTH } else if q < 0.34 { z.kind = ON_HUT } else if q < 0.46 { z.kind = ON_RUIN
-		z.half = 34 } else if q < 0.54 { z.kind = ON_TOWER } else if q < 0.62 { z.kind = ON_WELL
-		z.half = 14 } else if q < 0.74 { z.kind = ON_MARK
-		z.half = 12 } else if q < 0.84 { z.kind = ON_TRUNK
-		z.half = 16 } else if q < 0.9 { z.kind = ON_CAMP
+	if d.thick {
+		if q < 0.22 { z.kind = ON_MOUTH } else if q < 0.34 { z.kind = ON_HUT } else if q < 0.46 { z.kind = ON_RUIN
+			z.half = 34 } else if q < 0.54 { z.kind = ON_TOWER } else if q < 0.62 { z.kind = ON_WELL
+			z.half = 14 } else if q < 0.74 { z.kind = ON_MARK
+			z.half = 12 } else if q >= 0.84 && q < 0.9 { z.kind = ON_CAMP
+			z.half = 18 } else { return z }
+		z.row = fdiv(int(raw_row(d, z.x, p)), 4) * 4
+		return z
+	}
+	// What was built is rare: some hundred blocks lie between one and the next.
+	if q < 0.24 { z.kind = ON_MOUTH } else if q < 0.27 { z.kind = ON_HUT } else if q < 0.305 { z.kind = ON_RUIN
+		z.half = 34 } else if q < 0.32 { z.kind = ON_TOWER } else if q < 0.35 { z.kind = ON_WELL
+		z.half = 14 } else if q < 0.40 { z.kind = ON_MARK
+		z.half = 12 } else if q < 0.45 { z.kind = ON_FALLEN
+		z.half = 26 } else if q < 0.48 { z.kind = ON_CAMP
 		z.half = 18 } else { return z }
 	z.row = fdiv(int(raw_row(d, z.x, p)), 4) * 4
 	return z

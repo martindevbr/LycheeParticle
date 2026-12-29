@@ -116,6 +116,7 @@ struct Biome {
 
 struct Desk {
 	seed int
+	thick bool                // a world begun when houses stood closer together: it keeps them
 	biomes []Biome
 	bio_of map[str]int
 	strips map[int]Strip

@@ -858,7 +858,7 @@ fn realm_save(s World) str {
 	d := s.realm.desk
 	old := make([]str, 0)
 	for key, one in s.realm.old { append(old, key) }
-	head := "R2 ${s.realm.seed} ${s.realm.ox} ${s.realm.oy} ${s.realm.next_id} ${s.realm.start_x} ${s.realm.start_y} ${join(old, ";")}"
+	head := "R${3 - int(d.thick)} ${s.realm.seed} ${s.realm.ox} ${s.realm.oy} ${s.realm.next_id} ${s.realm.start_x} ${s.realm.start_y} ${join(old, ";")}"
 	out := [head]
 	adopt(s, d)
 	told := make(map[str]int)
@@ -925,11 +925,12 @@ fn realm_load_as(text str, names []str) ?World {
 	parts := split(text, "|")
 	head := split(parts[0], " ")
 	first := len(head) == 7 && head[0] == "R1"      // from before the back walls
-	if !first && (len(head) != 8 || head[0] != "R2") { return none }
+	if !first && (len(head) != 8 || head[0] != "R2" && head[0] != "R3") { return none }
 	n := make([]int, 0)
 	for t in head[1..7] { append(n, parse_int(t) or return none) }
 	if n[0] < 0 || n[0] > 0xfffffff || abs(n[1]) > FAR_X || n[2] < -14 * SIDE || n[2] > DEEP_END + 2 * SIDE - WIN_H || n[1] % SIDE != 0 || n[2] % SIDE != 0 || n[3] < 1 || n[3] > 1 << 40 || abs(n[4]) > FAR_X || abs(n[5]) > 5000 { return none }
 	s := _empty(n[0])
+	s.realm.desk.thick = head[0] != "R3"
 	if len(names) > 0 { _code(s, names) }
 	s.realm.ox = n[1]
 	s.realm.oy = n[2]
