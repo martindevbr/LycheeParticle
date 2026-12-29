@@ -143,7 +143,7 @@ export function makeLay() {
   let skyly = null, skyW = 0; const drift = new Map(), puffs = { n: 0, far: new Float32Array(36), more: new Float32Array(36) };
   function findSky(raw) {
     const W = w >> 1, H = h >> 1; if (!skyly || skyly.length !== W * H || skyW !== W) { skyly = new Float32Array(W * H); skyW = W; } const v = skyly, open_ = Float32Array.from({ length: W }, (_, x) => line && line.w === w && line.face[x * 2] < 0 ? 0.94 ** -line.face[x * 2] : 1), keep = new Float32Array(W * H);
-    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const c = raw[y * 2 * w + x * 2] >>> 29; if (c === 1 && y > 1) open_[x] = 0; keep[i] = c === 1 ? 0.885 : c === 2 ? 0.97 : 0.955; v[i] = open_[x]; }
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const c = raw[y * 2 * w + x * 2] >>> 29; if (c === 1 && y > 1) open_[x] = 0; else if (line && line.w === w && y * 2 < line.face[x * 2] - 96) open_[x] = 1;      /* under an island in the sky it is day too */ keep[i] = c === 1 ? 0.885 : c === 2 ? 0.97 : 0.955; v[i] = open_[x]; }
     for (let turn = 0; turn < 2; turn++) {
       for (let y = 1, i = W; y < H; y++) { for (let x = 0; x < W; x++, i++) { const a = Math.max(v[i - W], x ? v[i - 1] : 0) * keep[i]; if (a > v[i]) v[i] = a; } }
       for (let y = H - 2; y >= 0; y--) for (let x = W - 1, i = y * W + x; x >= 0; x--, i--) { const a = Math.max(v[i + W], x < W - 1 ? v[i + 1] : 0) * keep[i]; if (a > v[i]) v[i] = a; }
@@ -190,7 +190,8 @@ export function makeLay() {
   // from absolute row 0 up, so that they do not know of the window.
   function sky(cam) {
     if (natural) { level = -origin.y + Math.min(0, cam.y + origin.y + 10) * 0.85; horizon = cam.y + 10; }
-    return { uSky: natural ? [cam.x, 190, 64] : [w / 2, w, horizon], uHorizon: horizon, uFrom: [origin.x, origin.y] };
+    // The way of the sun spans what one sees, as something infinitely far does: it rises at one side and sets at the other.
+    return { uSky: natural ? [cam.x, eye ? eye[2] - eye[0] : 190, Math.min(64, eye ? ((eye[3] - eye[1]) * 0.42 + 10) / 0.86 : 64)] : [w / 2, w, horizon], uHorizon: horizon, uFrom: [origin.x, origin.y] };
   }
 
   // Clouds glide from one picture of the engine to the next, in all that can be measured of them.

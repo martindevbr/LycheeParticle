@@ -93,9 +93,9 @@ export function holdOf(item, p) {
   if (k === "tocha") return { ...o, turn: p.tool + PI / 2, grip: true, tip: [0, -0.33], size: 5 };
   if (k === "lampiao") return { ...o, turn: (p.hem || 0) * 0.35, y: 0.38, hang: true, tip: [0, 0.02], size: 4.4 };
   if (f === "balde") return { ...o, turn: (p.hem || 0) * 0.3 + p.pour, y: 0.35, hang: true, tip: [0, -0.2], size: 4.6 };
-  if (p.side && item !== p.side && (item.kind === "fixture" || item.kind === "block" || item.kind === "any")) return { ...o, x: 0.02, y: -0.10, size: 4.3, tip: [0, -0.2] };      // one hand is taken
+  if (p.side && item !== p.side && (item.kind === "fixture" || item.kind === "block" || item.kind === "wall" || item.kind === "any")) return { ...o, x: 0.02, y: -0.10, size: 4.3, tip: [0, -0.2] };      // one hand is taken
   if (item.kind === "fixture") return { ...o, both: true, y: k === "corda" ? 0.04 : -0.08, size: 5, tip: [0, -0.2] };
-  if (item.kind === "block" || item.kind === "any") return { ...o, both: true, y: -0.06, size: 5.2 };
+  if (item.kind === "block" || item.kind === "wall" || item.kind === "any") return { ...o, both: true, y: -0.06, size: 5.2 };
   return { ...o, y: -0.05, x: 0.05, size: 3.7, tip: [0, -0.15] };
 }
 // The light in the other hand.

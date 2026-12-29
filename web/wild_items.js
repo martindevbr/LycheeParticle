@@ -154,6 +154,14 @@ function block(g, item) {
   if (OF[k]) return OF[k](g, c); if (GEMS.test(k)) return gem(g, c); if (/metais/.test(group) || S.catalog?.elements.some(e => e.sym === k) || /aco|bronze|latao/.test(k)) return ingot(g, c);
   if (form === "P" || /farinha|salitre|enxofre|polvora/.test(k)) return heap(g, c, k); if (/minerios/.test(group)) return rock(g, [116, 112, 110], k, c); rock(g, c, k);
 }
+// A piece of wall: courses of its sort in a frame, so that it is no block.
+function wallpiece(g, c, k) {
+  g.save(); g.beginPath(); g.roundRect(-38, -38, 76, 76, 7); g.clip(); const low = dark(c, 0.62); g.fillStyle = css(low); g.fillRect(-38, -38, 76, 76); const wood = k === "parede_madeira", big = /concreto|aco|marmore/.test(k), H = wood ? 12.7 : big ? 25.4 : 15.2, W = wood ? 90 : big ? 38 : 27, r = chance(k.length * 7);
+  for (let y = -38, j = 0; y < 38; y += H, j++) for (let x = -38 - (j % 2 ? W / 2 : 0); x < 38; x += W) { g.fillStyle = css(r() < 0.5 ? pale(dark(c, 0.16), r() * 0.12) : dark(c, 0.16 + r() * 0.14)); g.beginPath(); g.roundRect(x + 1.2, y + 1.2, W - 2.4, H - 2.4, /caverna|pintada|musgo|pedra/.test(k) ? 6 : 1.5); g.fill(); }
+  if (/musgo/.test(k)) for (let n = 0; n < 26; n++) { g.fillStyle = css(r() < 0.5 ? [84, 122, 48] : [58, 92, 38]); oval(g, -38 + r() * 76, -38 + r() * r() * 70, 4 + r() * 6, 3 + r() * 3); g.fill(); }
+  if (/pintada/.test(k)) { g.strokeStyle = g.fillStyle = "rgba(120,34,14,.92)"; g.lineWidth = 4; g.lineCap = "round"; oval(g, 0, 0, 17, 7.5); g.fill(); oval(g, -19, -6, 7, 5); g.fill(); g.beginPath(); for (const x of [-11, -5, 6, 12]) { g.moveTo(x, 4); g.lineTo(x + 1, 18); } g.moveTo(-22, -10); g.quadraticCurveTo(-28, -18, -20, -24); g.stroke(); }
+  g.restore(); g.strokeStyle = "rgba(8,14,18,.55)"; g.lineWidth = 3; g.beginPath(); g.roundRect(-38, -38, 76, 76, 7); g.stroke();
+}
 function one(g, item) {      // in the box
   const c = rgb(item.tint || "#999999"), k = item.key, f = family(k);
   if (LONG[f]) { g.save(); g.rotate(Math.PI / 4); const s = f === "espada" ? 0.74 : f === "lanca" || f === "cajado" ? 0.6 : 0.82; g.scale(s, s); g.translate(0, f === "lanca" ? 45 : f === "cajado" ? 38 : f === "flecha" ? 26 : f === "espada" ? 52 : 44); LONG[f](g, c, ROUGH.test(k), k); g.restore(); }
@@ -161,6 +169,7 @@ function one(g, item) {      // in the box
   else if (PLATE[f]) PLATE[f](g, c, /couro/.test(k)); else if (ONE[k]) ONE[k](g, c); else if (WET.test(k)) vial(g, c);
   else if (k === "corda") coil(g, c);
   else if (item.kind === "fixture") { const [w, h] = SIZES[k] || [10, 10], s = 84 / Math.max(w, h * 1.02); g.save(); g.scale(s, s); g.translate(-w / 2, h / 2); paintFixture(g, k, w, h, { t: 0.4, still: true, icon: true }); g.restore(); }
+  else if (item.kind === "wall") wallpiece(g, c, k);
   else if (item.kind === "block" || item.kind === "any") block(g, item); else orb(g, c);
 }
 

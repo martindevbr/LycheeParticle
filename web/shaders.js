@@ -141,7 +141,7 @@ vec3 backdrop(vec2 p, vec2 px) {
   if (uSeason > 2.5) low = mix(low, vec3(0.84, 0.88, 0.90) * (0.2 + 0.8 * day), 0.4); else if (uSeason > 1.5) low = mix(low, vec3(0.90, 0.80, 0.66) * (0.2 + 0.8 * day), 0.4);
   vec3 dull = vec3(0.42, 0.48, 0.50) * (0.2 + 0.8 * day); top = mix(top, dull * 0.8, grey); low = mix(low, dull * 1.25, grey);
   vec3 c = mix(top, low, h * h * (3.0 - 2.0 * h));
-  float night = 1.0 - day, reach = max(170.0, uSky.z * 1.3); bool far7 = uSky.y == 190.0;      // the endless world: what is infinitely far stands still however one walks
+  float night = 1.0 - day, reach = max(170.0, uSky.z * 1.3); bool far7 = uTorch > 0.5;      // the endless world: what is infinitely far stands still however one walks
   vec2 sunAt = skyAt(1.0), moonAt = skyAt(-1.0), face = (p - moonAt) / reach;
   float d = length(p - sunAt) / reach, m = length(face), dots = weave4(P), full6 = 0.5 - 0.5 * cos(uMoon * 6.28318);
   // through more air the light loses its blue first: high up the sun is white, low it is weaker and orange
@@ -180,7 +180,7 @@ vec3 backdrop(vec2 p, vec2 px) {
       c = mix(c, own6 + uFlash * 0.5 * storm, heap.x * 0.985); }
     veil = max(veil, heap.x);
   } veil = max(veil, sheet);
-  float open6 = exp(-heap.x * heap.x * 6.5) * (1.0 - 0.55 * clamp(veil - heap.x, 0.0, 1.0)) * (1.0 - grey);      // what a cloud lets through of the disc behind it
+  float open6 = exp(-heap.x * heap.x * 6.5) * (1.0 - 0.55 * clamp(veil - heap.x, 0.0, 1.0)) * max(0.0, 1.0 - grey * 1.24);      // what a cloud lets through of the disc behind it
   if (day > 0.01) {      // the sun: brighter than white, a little darker and redder at its rim; low down the air flattens it and makes it waver
     vec2 f6 = (p - (far7 ? sunAt : snap(sunAt))) / reach; f6.x += sin(P.y * 1.3 + uTime * 2.2) * 0.0016 * low6; f6.y *= 1.0 + 0.30 * low6; float r6 = dot(f6, f6) / 0.00090;
     if (r6 < 1.0) { float limb = 1.0 - 0.60 * (1.0 - sqrt(1.0 - r6)); c = mix(c, sunny6 * pow(vec3(limb), vec3(0.5, 1.0, 1.7)) * mix(2.5, 1.45, low6), open6 * smoothstep(-0.10, 0.02, sunUp)); }
@@ -295,6 +295,56 @@ void main() {
     if (h > 0.5 && under < 34.0 && uZoom > 3.0) { float d = 9.0; for (int k = 1; k <= 5; k++) { vec4 t = texelFetch(uPix, clamp(ivec2(p) - ivec2(0, k), ivec2(0), ivec2(uSize) - 1), 0); if (int(t.a * 255.0 + 0.5) >> 5 == 1) { d = float(k) - 1.0 + fract(p.y); break; } }
       float l = 1.0 + 4.0 * hash(vec2(id, 9.0)), v = d / l; if (v < 1.0) hole = mix(hole, vec3(0.43, 0.32, 0.21), (1.0 - smoothstep(0.03, 0.13 * (1.0 - v * 0.7) + aa, abs(along - 0.22 * sin(P.y * 1.7 + h * 40.0)))) * 0.75); }
     c = mix(c, hole * (max(light, vec3(0.78)) * 0.75 + lamp * 0.6), smoothstep(0.04, 0.85, hollow));
+  }
+
+  // The walls that hands put up behind a place (aux A in the endless world): masonry of its sort, torn edges, moss, pipes, ochre.
+  float wall9 = 0.0; int tile9 = uTorch > 0.5 ? int(texelFetch(uAux, clamp(ivec2(p) / 4, ivec2(0), ivec2(uSize) / 4 - 1), 0).a * 255.0 + 0.5) : 0;
+  if (tile9 > 0) {
+    int sort = tile9 % 16; float marks = float(tile9 / 16), torn = mod(floor(marks / 2.0), 2.0), extra = floor(marks / 4.0); vec2 in9 = mod(p, 4.0), P4 = P / 4.0;
+    float e = 9.0; ivec2 at9 = ivec2(p) / 4, last9 = ivec2(uSize) / 4 - 1;
+    if (texelFetch(uAux, clamp(at9 + ivec2(-1, 0), ivec2(0), last9), 0).a < 0.002) e = min(e, in9.x); if (texelFetch(uAux, clamp(at9 + ivec2(1, 0), ivec2(0), last9), 0).a < 0.002) e = min(e, 4.0 - in9.x);
+    if (texelFetch(uAux, clamp(at9 + ivec2(0, -1), ivec2(0), last9), 0).a < 0.002) e = min(e, in9.y); if (texelFetch(uAux, clamp(at9 + ivec2(0, 1), ivec2(0), last9), 0).a < 0.002) e = min(e, 4.0 - in9.y);
+    wall9 = smoothstep(-aa * 0.5, aa * 0.5 + 0.05, e - (0.10 + (0.25 + 1.9 * torn) * noise(P * 0.9 + 3.0)));
+    float damp = 0.0, ochre = 0.0; vec2 g9 = p / 4.0 - 0.5, f9 = smoothstep(0.0, 1.0, fract(g9)); ivec2 i9 = ivec2(floor(g9));
+    for (int k = 0; k < 4; k++) { ivec2 o9 = ivec2(k % 2, k / 2); float v = floor(texelFetch(uAux, clamp(i9 + o9, ivec2(0), last9), 0).a * 255.0 + 0.5), w = (k % 2 == 0 ? 1.0 - f9.x : f9.x) * (k / 2 == 0 ? 1.0 - f9.y : f9.y), n = floor(v / 16.0); damp += w * mod(n, 2.0); ochre += w * (n > 11.5 ? 1.0 : 0.0); }
+    vec3 tone9 = vec3(0.42, 0.42, 0.39); vec2 size9 = vec2(4.6, 2.7); float joint = 0.16, rough = 0.30, vary = 0.22;
+    if (sort == 1) { tone9 = vec3(0.44, 0.29, 0.17); size9 = vec2(17.0, 2.0); joint = 0.10; vary = 0.26; }
+    else if (sort == 3) { tone9 = vec3(0.52, 0.25, 0.18); size9 = vec2(2.6, 1.16); joint = 0.13; }
+    else if (sort == 4) { tone9 = vec3(0.44, 0.45, 0.43); size9 = vec2(8.0, 8.0); joint = 0.08; vary = 0.08; }
+    else if (sort == 5) { tone9 = vec3(0.33, 0.38, 0.41); size9 = vec2(8.0, 4.0); joint = 0.09; vary = 0.10; rough = 0.16; }
+    else if (sort == 6) { tone9 = vec3(0.62, 0.61, 0.57); size9 = vec2(6.0, 4.0); joint = 0.08; vary = 0.08; }
+    else if (sort == 7) { tone9 = vec3(0.60, 0.48, 0.31); size9 = vec2(5.4, 2.7); }
+    else if (sort == 11) { tone9 = vec3(0.36, 0.38, 0.38); size9 = vec2(5.2, 3.2); }
+    else if (sort == 12) { tone9 = vec3(0.17, 0.17, 0.20); }
+    vec3 face9; float grain9 = fbm(P * 1.3) - 0.5;
+    if (sort == 8) { float a = fbm(P * 0.16), b = fbm(P * 0.16 + vec2(0.10, 0.14)), chip = fbm(P * 0.55 + a * 3.0); face9 = vec3(0.42, 0.33, 0.24) * (0.80 + (a - b) * 3.2 + (chip - 0.5) * 0.7 + grain9 * 0.3); face9 *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, abs(fbm(P * 0.11 + 9.0) - 0.5))); }
+    else if (sort == 9) { float r = noise(vec2(P.x * 1.6 + fbm(P * 0.2) * 3.0, P.y * 0.16)); face9 = vec3(0.34, 0.24, 0.16) * (0.65 + 0.7 * r + grain9 * 0.3); }
+    else if (sort == 10) { face9 = vec3(0.50, 0.40, 0.27) * (0.80 + 0.20 * sin(P.x * 1.1 + fbm(P * 0.15) * 5.0) + grain9 * 0.2); }
+    else {
+      vec2 b9 = P / size9; float row9 = floor(b9.y); b9.x += (sort == 4 || sort == 5) ? 0.0 : (sort == 1 ? hash(vec2(row9, 7.0)) : 0.5 * mod(row9, 2.0)); vec2 id9 = floor(b9), f = fract(b9) * size9; float own = hash(id9 + 31.0);
+      if (sort == 2 || sort == 11 || sort == 12) f += (vec2(noise(P * 0.9), noise(P * 0.9 + 40.0)) - 0.5) * 0.5;
+      float in8 = min(min(f.x, size9.x - f.x), min(f.y, size9.y - f.y)), body9 = smoothstep(joint * 0.5, joint * 0.5 + 0.12 + aa, in8), up9 = smoothstep(0.45, 0.0, f.y - joint) - smoothstep(0.55, 0.0, size9.y - f.y - joint);
+      float cut9 = sort == 1 ? noise(vec2(P.x * 0.35, P.y * 4.0 + own * 9.0)) - 0.5 : grain9;
+      face9 = tone9 * (1.0 + (own - 0.5) * vary * 2.0 + cut9 * rough * 2.0 + up9 * 0.22); face9 = mix(tone9 * 0.34, face9, body9);
+      if (sort == 4) { face9 = mix(face9, vec3(0.36, 0.25, 0.17), 0.42 * smoothstep(0.62, 0.80, noise(vec2(P.x * 0.55, P.y * 0.05))) * smoothstep(0.2, 0.7, fract(P.y / 16.0))); face9 *= 1.0 - 0.5 * (1.0 - smoothstep(0.10, 0.10 + aa, abs(length(mod(P, 8.0) - 4.0) - 0.35))) * step(length(mod(P, 8.0) - 4.0), 0.6); }
+      if (sort == 5) { vec2 r = abs(f - size9 * 0.5) - size9 * 0.5 + 0.6; float d = length(r); face9 = mix(face9, tone9 * (1.5 - d * 1.6), 1.0 - smoothstep(0.22, 0.22 + aa, d)); face9 = mix(face9, vec3(0.40, 0.23, 0.13), 0.6 * smoothstep(0.56, 0.74, fbm(P * 0.35 + 70.0))); }
+      if (sort == 6) face9 *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.035, abs(fbm(P * 0.22 + own * 20.0) - 0.5)));
+    }
+    if (extra > 2.5 || ochre > 0.01) {      // hands, beasts and hunters, one to a field of the wall
+      vec2 q = P / vec2(11.0, 8.0), id = floor(q); float pick = hash(id + 3.0); q = (fract(q) - 0.5) * vec2(11.0, 8.0) + (hash2(id) - 0.5) * vec2(2.0, 1.4); float d = 9.0;
+      if (pick < 0.30) { d = length(q - vec2(0.0, 0.7)) - 0.85; for (int k = 0; k < 5; k++) { float a = -2.75 + float(k) * 0.56; vec2 to = vec2(cos(a), sin(a)); float l = clamp(dot(q - vec2(0.0, 0.7), to), 0.0, k == 0 || k == 4 ? 1.7 : 2.2); d = min(d, length(q - vec2(0.0, 0.7) - to * l) - 0.24); } }
+      else if (pick < 0.72) { float s = hash(id + 8.0) < 0.5 ? -1.0 : 1.0; q.x *= s; d = length((q - vec2(0.0, -0.1)) / vec2(2.3, 1.0)) - 1.0; d = min(d, length((q - vec2(-1.7, -0.6)) / vec2(1.0, 0.9)) - 1.0); d = min(d, length((q - vec2(-2.9, -0.5)) / vec2(0.8, 0.5)) - 1.0); for (int k = 0; k < 4; k++) { float x = -1.6 + float(k) * 1.05; d = min(d, max(abs(q.x - x - (q.y - 0.5) * 0.16 * (k % 2 == 0 ? 1.0 : -1.0)) - 0.17, abs(q.y - 1.5) - 1.0)); } d = min(d, max(abs(length(q - vec2(-3.5, -1.9)) - 1.1) - 0.13, -(q.x + 3.4))); }
+      else if (pick < 0.90) { d = length(q - vec2(0.0, -2.0)) - 0.5; d = min(d, max(abs(q.x) - 0.17, abs(q.y + 0.4) - 1.2)); d = min(d, max(abs(abs(q.x) - (q.y - 0.7) * 0.6) - 0.16, abs(q.y - 1.7) - 1.0)); d = min(d, max(abs(q.y + 1.0 + q.x * 0.3) - 0.14, abs(q.x) - 1.5)); d = min(d, max(abs(q.x - 1.6) - 0.10, abs(q.y + 0.6) - 2.2)); }
+      else { float a = atan(q.y, q.x), r = length(q); d = max(abs(fract(r * 0.8 - a / 6.28318) - 0.5) * 1.25 - 0.17, r - 2.6); }
+      vec3 paint9 = hash(id + 5.0) < 0.68 ? vec3(0.46, 0.15, 0.07) : vec3(0.10, 0.07, 0.06); face9 = mix(face9, paint9, (1.0 - smoothstep(-0.05, 0.12 + aa, d)) * smoothstep(0.35, 0.65, ochre) * smoothstep(0.26, 0.50, fbm(P * 1.1 + 13.0)) * 0.88);
+    }
+    if (extra > 0.5 && extra < 1.5) { float v = abs(in9.y - 1.1) - 0.55, v2 = abs(in9.y - 2.7) - 0.32; vec3 pipe = vec3(0.42, 0.44, 0.42); float s = max(1.0 - smoothstep(0.0, aa + 0.03, v), 0.0); face9 = mix(face9 * (1.0 - 0.4 * smoothstep(0.5, 0.0, v)), pipe * (1.25 - 1.5 * abs((in9.y - 0.95) / 0.75)), s); face9 = mix(face9, vec3(0.45, 0.20, 0.12) * (1.25 - 2.0 * abs((in9.y - 2.6) / 0.5)), 1.0 - smoothstep(0.0, aa + 0.03, v2)); face9 = mix(face9, pipe * 0.62, (1.0 - smoothstep(0.3, 0.3 + aa, abs(mod(P.x, 16.0) - 8.0))) * step(in9.y, 3.2)); }
+    if (extra > 1.5 && extra < 2.5) { float s = smoothstep(0.0, 0.12, abs(fract((P.x + P.y) / 5.0) - 0.5) - 0.25); face9 = mix(face9, mix(vec3(0.10, 0.10, 0.10), vec3(0.72, 0.55, 0.10), s) * (0.9 + grain9 * 0.5), 0.80 * smoothstep(0.30, 0.46, fbm(P * 0.6 + 4.0))); }
+    float moss9 = clamp(damp * 1.1, 0.0, 1.0), patch9 = smoothstep(0.0, 0.16, moss9 * 0.62 - 1.0 + fbm(P * 0.30 + 20.0) * 1.35);
+    face9 = mix(face9, mix(vec3(0.13, 0.22, 0.08), vec3(0.30, 0.42, 0.14), noise(P * 2.3)) * (0.75 + 0.5 * noise(P * 5.0)), patch9 * 0.92);
+    float near9 = soft(uMask, uv, 2.6).r, over9 = textureLod(uMask, uv - vec2(1.0, 3.0) / uSize, 2.0).r;
+    face9 *= 0.66 * (1.0 - 0.42 * smoothstep(0.10, 0.75, near9)) * (1.0 - 0.30 * smoothstep(0.2, 0.9, over9));
+    c = mix(c, face9 * (max(light, sky * 0.7) * 0.9 + lamp * 0.9), wall9);
   }
 
   // liquid
@@ -484,7 +534,9 @@ void main() {
     vec4 b = uPush[k]; vec2 d = p - b.xy; float R = b.z * 2.0 + 3.0, L = length(d); p.y -= b.w * 1.4 * exp(-d.x * d.x / (R * R)); if (L < R && L > 0.01) p = b.xy + d / L * max(L * 0.35, L - b.z * (0.35 + 0.5 * b.w) * (1.0 - L / R));
   }
   uv = p / uSize;
-  float leafy = soft(uMask, uv, 1.6).b; if (leafy > 0.003) { p.x -= (sin(uTime * 1.2 + P.x * 0.09 + P.y * 0.05) * 0.5 + clamp((air.b * 255.0 - 128.0) / 16.0 + uWind * 0.5, -3.0, 3.0) * 0.2) * 0.45; uv = p / uSize; }
+  float leafy = soft(uMask, uv, 1.6).b, flood8 = leafy > 0.003 ? smoothstep(0.05, 0.24, soft(uMask, uv, 5.0).a) : 0.0;      // a crown under water
+  if (flood8 > 0.0) { float give8 = flood8 * smoothstep(0.0, 0.5, leafy); p += vec2(sin(uTime * 0.75 + P.y * 0.11 + P.x * 0.035) * 1.25, sin(uTime * 0.55 + P.x * 0.13) * 0.45) * give8; uv = p / uSize; }      // it follows the slow swell
+  if (leafy > 0.003) { p.x -= (1.0 - flood8) * (sin(uTime * 1.2 + P.x * 0.09 + P.y * 0.05) * 0.5 + clamp((air.b * 255.0 - 128.0) / 16.0 + uWind * 0.5, -3.0, 3.0) * 0.2) * 0.45; uv = p / uSize; }
   if (leafy > 0.003) {
     float wind = clamp((air.b * 255.0 - 128.0) / 16.0, -3.0, 3.0) + uWind * 0.3, dir = uWind < 0.0 ? -1.0 : 1.0, gust = pow(max(0.0, sin(P.x * 0.045 - dir * uTime * 0.7)), 5.0) * (0.55 + 0.45 * sin(P.x * 0.013 + uTime * 0.11)) * min(2.6, 0.5 + abs(uWind) * 1.6); wind = clamp(wind + dir * gust * 1.3 + (noise(vec2(P.x * 0.055 - dir * uTime * 0.9, P.y * 0.045 + uTime * 0.12)) - 0.5) * min(2.4, 0.7 + abs(uWind) * 1.2), -4.0, 4.0);      // the same wave as in ambient.js
     vec2 off = sunAt * 3.0 / uSize;
@@ -542,7 +594,12 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
       for (int j = -1; j < uGo * 2; j++) for (int i = -1; i < uGo * 2; i++) { vec2 k5 = b5 + vec2(i, j), v5 = k5 + 0.25 + hash2(k5) * 0.5 - g5; float l5 = dot(v5, v5); if (l5 < d5) { e5 = d5; d5 = l5; to5 = -v5; } else e5 = min(e5, l5); }
       float round5 = sqrt(e5) - sqrt(d5); vec3 ball5 = normalize(vec3(to5 * 1.55, sqrt(max(0.06, 1.0 - dot(to5, to5) * 2.0)))), sun5 = normalize(vec3(sunAt.x, sunAt.y - 0.35, 0.75)); glow_ *= clamp(0.46 + 0.84 * max(dot(ball5, sun5), -0.2) - 0.40 * (1.0 - smoothstep(0.0, 0.34, round5)), 0.36, 1.36);
     }
-    glow_ *= 1.0 + gust * 0.13; glow_ *= layer; cover *= 1.0 - cut; mass *= 1.0 - cut;
+    glow_ *= 1.0 + gust * 0.13 * (1.0 - flood8); glow_ *= layer;
+    if (flood8 > 0.0) { float net8 = pow(1.0 - abs(sin(P.x * 0.23 + sin(P.y * 0.17 + uTime * 0.8) * 1.6 + uTime * 0.35) * sin(P.y * 0.19 - P.x * 0.07 + uTime * 0.5)), 5.0); glow_ *= mix(vec3(1.0), vec3(0.58, 0.88, 1.02) * (0.86 + 0.75 * net8 * (0.25 + 0.75 * uDay)), flood8); }
+    else if (uWet > 0.02 && uIndoor < 0.5 && best > -8.0) {      // rain on the blades: a shine along the rib, and beads that gather and run to the tip
+      float bead8 = fract(uTime * 0.16 + hash(floor(seat5) + 3.0)), on8 = step(0.45, hash(floor(seat5) + 9.0)), far8 = length((top5.xy - vec2(mix(-0.5, 0.85, bead8 * bead8), 0.0)) * vec2(1.0, 1.25)), size8 = 0.10 + 0.07 * bead8;
+      leaf *= 1.0 - 0.16 * uWet; leaf += own5_ * uWet * (0.55 * smoothstep(0.30, 0.0, abs(top5.y - 0.12)) * smoothstep(-0.6, 0.4, top5.x)) + vec3(0.62, 0.74, 0.80) * uWet * on8 * smoothstep(5.0, 11.0, uZoom) * (1.0 - smoothstep(size8 * 0.6, size8 + aa * 0.4, far8)) * 0.75;
+    } cover *= 1.0 - cut; mass *= 1.0 - cut;
     float full3 = dot(sky * (0.62 + 0.38 * sun) + lamp, vec3(0.333)), dim3 = dot(glow_, vec3(0.333)); if (dim3 < full3 * 0.72) glow_ *= mix(full3 * 0.72, max(dim3, full3 * 0.40), 0.35) / max(dim3, 0.01);      // the darkest leaf still has its colour
     glow_ *= mix(vec3(1.0), mix(vec3(0.78, 0.94, 1.24), vec3(1.13, 1.05, 0.76), smoothstep(0.50, 1.15, dim3 / max(full3, 0.01))), 0.35 + 0.65 * uDay);      // light leans to yellow, shade to blue
     // near a fire leaves dry, turn dark and go from holes that grow, with a glowing seam around them
@@ -587,7 +644,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
   // With a person in it (uTorch) the inside of the earth is black where neither the sky nor a flame reaches.
   // The far land behind a house is out in the light: only matter, and the back wall of a cave, are dark.
   float seen9 = clamp(max(smoothstep(0.04, 0.62, deep_.a), max(hot.a * 3.0, max(lamp.r, max(lamp.g, lamp.b)) * 3.2)), 0.045, 1.0);
-  if (uTorch > 0.5) c *= mix(1.0, seen9, clamp(max(solid + hot.a + lies9, max(smoothstep(0.1, 0.6, hollow), smoothstep(3.0, 14.0, under))), 0.0, 1.0));
+  if (uTorch > 0.5) c *= mix(1.0, seen9, clamp(max(max(solid + hot.a + lies9, wall9), max(smoothstep(0.1, 0.6, hollow), smoothstep(3.0, 14.0, under))), 0.0, 1.0));
   vec4 far_ = textureLod(uGlow, uv, 5.6); vec3 bloom = far_.r + far_.g + far_.b < 0.002 ? vec3(0.0) : soft(uGlow, uv, 1.5).rgb * 0.22 + soft(uGlow, uv, 3.0).rgb * 0.34 + soft(uGlow, uv, 4.4).rgb * 0.45;
   c += bloom * 0.45 * (1.0 - 0.35 * uDay * sun) + vec3(0.25, 0.85, 0.75) * smoothstep(0.05, 1.0, air.g) * 0.14;
 

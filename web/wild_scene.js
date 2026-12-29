@@ -56,7 +56,7 @@ function lightOn(x, y, wet, ms, lamp) {
 // What the day does to skin and clothes. It lives in the picture only: water washes, air dries, digging soils.
 function weather(p, me, k, at, ms) {
   const s = ms / 1000, to = (n, v, pace) => { p[n] += clamp(v - p[n], -s / pace, s / pace); }, rain = (S.info?.weather === 2 || S.info?.weather === 4) && (now.layer ?? 1) < 2, deep = k.cell(at.x, at.y - 3) === 2, hot = me.cold > 0.4 || me.burning;
-  if (deep) to("wet", 1, 0.5); else if (rain) to("wet", 0.75, 9); else to("wet", 0, hot ? 7 : 22); const work = (p.run > 0.7 ? 0.7 : 0) + (me.swing > 0 ? 0.6 : 0) + (hot ? 1 : 0); to("sweat", Math.min(1, work), work ? 25 : 14);
+  to("wet", me.soak ?? (deep ? 1 : 0), 1); const work = (p.run > 0.7 ? 0.7 : 0) + (me.swing > 0 ? 0.6 : 0) + (hot ? 1 : 0); to("sweat", Math.min(1, work), work ? 25 : 14);
   if (deep) { to("dirt", 0, 5); to("blood", 0, 6); } else { if (rain) to("dirt", 0.1, 30); else if (me.swing > 0 && now.aim?.does === "mine") to("dirt", 0.75, 60); else if (p.run > 0.6) to("dirt", 0.35, 400); const left = me.hp / (me.most || 100); to("blood", clamp((0.55 - left) * 1.7, 0, 0.8), left < 0.55 ? 1.5 : 12); }
 }
 
