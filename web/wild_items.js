@@ -47,7 +47,10 @@ const LONG = {
   },
 };
 function chips(g, c, at) { for (const [x, y] of at) { poly(g, [x - 5, y + 2, x, y - 4, x + 6, y, x + 1, y + 4], css(pale(c, 0.25), 0.5)); poly(g, [x - 5, y + 2, x + 1, y + 4, x + 6, y, x + 2, y + 6], css(dark(c, 0.5), 0.45)); } }
-export function halo(g, x, y, r, c, a) { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, css(pale(c, 0.4), a)); f.addColorStop(0.4, css(c, a * 0.4)); f.addColorStop(1, css(c, 0)); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); }
+// While `glows.list` is set, soft light is only noted, with the place of the canvas: it is laid over the finished picture
+// (wild_scene.js), for in the canvas of the animals each would get a hard rim.
+export const glows = { list: null };
+export function halo(g, x, y, r, c, a) { if (glows.list) { glows.list.push([g.getTransform(), x, y, r, c, a * g.globalAlpha]); return; } const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, css(pale(c, 0.4), a)); f.addColorStop(0.4, css(c, a * 0.4)); f.addColorStop(1, css(c, 0)); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); }
 // A flame that stands on x, y; t moves it.
 export function flame(g, x, y, w, h, t, tint = [255, 132, 34]) {
   for (const [k, c] of [[1, css(tint, 0.85)], [0.68, "rgba(255,196,70,.95)"], [0.38, "rgba(255,248,214,.98)"]]) {
@@ -139,7 +142,7 @@ const GEMS = /diamante|rubi|safira|esmeralda|ametista|quartzo|topazio|cristal/, 
 function block(g, item) {
   const c = rgb(item.tint), m = S.catalog?.materials[item.mat], form = typeof m?.form === "number" ? "PLGR"[m.form] : m?.form, group = m?.group || "", k = item.key;
   if (OF[k]) return OF[k](g, c); if (GEMS.test(k)) return gem(g, c); if (/metais/.test(group) || S.catalog?.elements.some(e => e.sym === k) || /aco|bronze|latao/.test(k)) return ingot(g, c);
-  if (form === "P") return heap(g, c, k); if (/minerios/.test(group)) return rock(g, [116, 112, 110], k, c); rock(g, c, k);
+  if (form === "P" || /farinha|salitre|enxofre|polvora/.test(k)) return heap(g, c, k); if (/minerios/.test(group)) return rock(g, [116, 112, 110], k, c); rock(g, c, k);
 }
 function one(g, item) {      // in the box
   const c = rgb(item.tint || "#999999"), k = item.key, f = family(k);

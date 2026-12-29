@@ -3,7 +3,7 @@
 import { S, $, clamp } from "./state.js";
 import { mk } from "./paint.js";
 
-const SIDE = 256, CELL = 4, SPAN = SIDE * CELL; let sheets = new Map(), touched = false, view = { x: 0, y: 0, z: 1.6 }, row = 0;
+const SIDE = 256, CELL = 4, SPAN = SIDE * CELL; let sheets = new Map(), touched = false, view = { x: 0, y: 0, z: 5 }, row = 0;
 const sheet = (i, j, make) => { const k = i + "," + j; let s = sheets.get(k); if (!s && make) { const c = mk(SIDE, SIDE), g = c.getContext("2d", { willReadFrequently: true }); s = { i, j, c, g }; sheets.set(k, s); } return s; };
 export const clearMap = () => { sheets = new Map(); touched = false; };
 export async function mapBlob() { if (!touched) return null; touched = false; const out = []; for (const s of sheets.values()) out.push({ i: s.i, j: s.j, png: await new Promise(ok => s.c.toBlob(ok, "image/png")) }); return out; }
@@ -17,7 +17,7 @@ export function explore(f, wild, hollow) {
     const Y = row + ay, j = Math.floor(Y / SIDE), v = Y - j * SIDE; let from = x0; while (from < x1) {
       const X = from + ax, i = Math.floor(X / SIDE), u = X - i * SIDE, n = Math.min(x1 - from, SIDE - u), s = sheet(i, j, true), im = s.g.getImageData(u, v, n, 1), d = im.data;
       for (let k = 0; k < n; k++) {
-        const cx = from + k, l = (row * f.cw + cx) * 4, bright = Math.max(f.light[l], f.light[l + 1], f.light[l + 2], f.light[l + 3]), near = Math.hypot(cx * 4 - wild.me.x, row * 4 - wild.me.y + 6) < 22; if (bright < 14 && !near) continue; let r = 0, g = 0, b = 0, solid = 0;
+        const cx = from + k, l = (row * f.cw + cx) * 4, up = Math.max(0, l - f.cw * 24), side = Math.max(0, l - f.cw * 12 + (cx & 1 ? 12 : -12)), at = o => Math.max(f.light[o], f.light[o + 1], f.light[o + 2], f.light[o + 3]), bright = Math.max(at(l), at(up), at(side)), near = Math.hypot(cx * 4 - wild.me.x, row * 4 - wild.me.y + 6) < 22; if (bright < 14 && !near) continue; let r = 0, g = 0, b = 0, solid = 0;
         for (const [a, e] of [[1, 1], [3, 1], [1, 3], [3, 3]]) { const o = ((row * 4 + e) * f.w + cx * 4 + a) * 4, c = f.pix[o + 3] >> 5; if (c && c !== 3) { r += f.pix[o]; g += f.pix[o + 1]; b += f.pix[o + 2]; solid++; } }
         const o = k * 4; if (solid > 1) { d[o] = r / solid * 1.05; d[o + 1] = g / solid * 1.05; d[o + 2] = b / solid * 1.05; } else if (hollow(cx * 4 + 1, row * 4 + 1) || wild.layer > 2) { d[o] = 40; d[o + 1] = 33; d[o + 2] = 34; } else { const t = clamp((Y + 60) / 80, 0, 1); d[o] = (88 + 60 * t) * 1; d[o + 1] = 150 + 30 * t; d[o + 2] = 190 + 10 * t; } d[o + 3] = 255;
       }

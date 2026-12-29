@@ -36,8 +36,8 @@ export function makePerson() {
     else if (item?.key === "tocha" || item?.key === "lampiao") { hand = [2 + beat * 0.3, 0.75 + breath]; tool = -1.42 - p.lean; }
     else if (bow) { hand = [0.9 + beat * 0.5, 2.55 + breath]; tool = 0.5; }
     else if (long) { hand = [0.95 + beat * 0.8, 2.6 - Math.abs(beat) * 0.3 + breath]; tool = /^(espada|lanca)/.test(item.key) ? -0.35 + beat * 0.12 : -0.72 + beat * 0.14; }
-    else if (item) { hand = [1.35 + beat * 0.8, 2.15 + breath]; tool = -1.35; } else { hand = [0.35 + beat * 2, 2.85 - Math.abs(beat) * 0.75 + breath]; tool = -1.2; }
-    let off = [-0.25 - beat * 2, 2.85 - Math.abs(beat) * 0.75 + breath]; if (bow && p.charge > 0.04) off = [cos(a) * (2.4 - p.charge * 2.5), sin(a) * (2.4 - p.charge * 2.5) + 0.05];
+    else if (item) { hand = [1.35 + beat * 0.8, 2.15 + breath]; tool = -1.35; } else { hand = [0.35 + beat * 2, 3.2 - Math.abs(beat) * 0.75 + breath]; tool = -1.2; }
+    let off = [-0.3 - beat * 2, 3.2 - Math.abs(beat) * 0.75 + breath]; if (bow && p.charge > 0.04) off = [cos(a) * (2.4 - p.charge * 2.5), sin(a) * (2.4 - p.charge * 2.5) + 0.05];
     if (p.air > 0.3 && !use) { const u = p.vy; off = [mix(off[0], -1.9, p.air), mix(off[1], 0.7 - u * 1.4, p.air)]; if (!item) hand = [mix(hand[0], 1.9, p.air), mix(hand[1], 0.4 - u * 1.4, p.air)]; }
     if (p.swim > 0.3) { const q = p.ph * 2 * PI; if (!use) hand = [1.3 + 1.5 * cos(q), 1.1 + 1.9 * sin(q)]; off = [1.2 + 1.5 * cos(q + PI), 1.1 + 1.9 * sin(q + PI)]; } if (p.climb > 0.3) { const q = sin(p.ph * 2 * PI); if (!use) hand = [0.75, -1.6 + q * 1.1]; off = [0.75, -1.6 - q * 1.1]; }
     const h = ease(quick); p.hand = [mix(p.hand[0], hand[0], h), mix(p.hand[1], hand[1], h)]; p.tool = mix(p.tool, tool, h); p.off = [mix(p.off[0], off[0], ease(60)), mix(p.off[1], off[1], ease(60))]; p.use = use;

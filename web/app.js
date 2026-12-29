@@ -62,7 +62,7 @@ link.onframe = (f, now) => {
   const size = f.w !== S.world.w || f.h !== S.world.h;
   if (S.frame) worn.push(S.frame);
   S.world = { w: f.w, h: f.h }; S.info = f.info; S.frame = f;
-  const slid = f.info.wild?.slid; if (slid && (slid[0] || slid[1])) slideAll(...slid);
+  const slid = f.info.wild?.slid; if (slid && (slid[0] || slid[1])) slideAll(...slid); if (f.info.wild) renderer.setOrigin?.(f.info.wild.ox, f.info.wild.oy); if (f.info.wild?.land) renderer.setGround?.(f.info.wild.land);
   renderer.upload(dress(f));
   // below 1x the whole picture runs on a slower clock, so that what moves glides from tick to tick
   if (f.steps || fresh || size || link.paused || link.speed >= 1) overlay.push(f, clock);
