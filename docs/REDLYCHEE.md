@@ -69,10 +69,10 @@ Measured on one PC (RTX 3060, hidden Edge), WebGL2 and WebGPU in turns:
 | | WebGL2 | WebGPU |
 |---|---|---|
 | ms per picture, 1366 x 768: `floresta` / `recife` / `vulcao` / `savana` | 2.09 / 1.78 / 1.91 / 1.85 | 2.30 / 1.96 / 2.04 / 1.99 |
-| Sobreviver, the same moment: day / night / from near | 2.25 / 2.25 / 2.54 | 2.49 / 2.38 / 2.57 |
+| Sobreviver, the same moment: day / night / from near | 2.06 / 2.07 / 2.14 | 2.12 / 2.14 / 2.22 |
 | 1920 x 1080, the four scenes (stage 3) | 3.54 / 2.95 / 3.17 / 2.96 | 3.73 / 3.18 / 3.31 / 3.21 |
 | first visit, simple picture | 2.9 to 4.2 s | 2.3 to 2.8 s |
-| first visit, full picture | 24 to 26 s | 3.2 to 3.4 s |
+| first visit, full picture | 24 to 27 s | 2.9 to 3.4 s |
 | later visits, full picture | 0.4 to 0.6 s | 0.5 to 0.6 s |
 
 Runs of 200 pictures without a pause. Pass by pass WebGPU is not slower. What is left is the canvas of animals and
