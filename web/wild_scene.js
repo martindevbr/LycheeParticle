@@ -5,7 +5,7 @@ import { mk, css, pale, rgb } from "./paint.js";
 import { makePerson, figure, heldSprite } from "./wild_person.js";
 import { stepFoe, paintFoe, ownLight, forgetFoes } from "./wild_foes.js";
 import { drawFixtures, drawDrop, drawShot, drawAim } from "./wild_things.js";
-import { itemOf, halo } from "./wild_items.js";
+import { itemOf, halo, glows } from "./wild_items.js";
 
 const mix = (a, b, f) => a + (b - a) * f, calm = matchMedia("(prefers-reduced-motion: reduce)"), coarse = matchMedia("(pointer: coarse)");
 export const scene = { look: null, aim: 0, who: null };      // look: of the person; aim: angle of the hand, forward 0
@@ -30,17 +30,19 @@ const pad = mk(8, 8), ink = pad.getContext("2d");
 function stage(g, k, x, y, w, h, below, paint, { flip = 1, glow = 0, wet = false, wash = null, turn = 0 } = {}) {
   const s = k.z * k.ratio, big = Math.min(1, 900 / (Math.max(w, h) * s)), q = s * big, W = Math.ceil(w * q), H = Math.ceil(h * q); if (W < 2 || H < 2) return;
   if (pad.width < W || pad.height < H) { pad.width = Math.max(pad.width, W); pad.height = Math.max(pad.height, H); } ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalCompositeOperation = "source-over"; ink.globalAlpha = 1; ink.clearRect(0, 0, W + 1, H + 1);
-  ink.setTransform(q * flip, 0, 0, q, W / 2, H - below * q); if (turn) ink.rotate(turn); paint(ink); ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalAlpha = 1; ink.globalCompositeOperation = "source-atop";
+  ink.setTransform(q * flip, 0, 0, q, W / 2, H - below * q); if (turn) ink.rotate(turn); const from = glows.list?.length || 0; paint(ink); ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalAlpha = 1; ink.globalCompositeOperation = "source-atop";
   const l = soft(x - 3, y - h * 0.35, wet), r = soft(x + 3, y - h * 0.35, wet), dim = c => clamp(1 - (c[0] + c[1] + c[2]) / 3 * 1.04, 0, 0.93) * (1 - glow), a = dim(l), b = dim(r); if (a > 0.03 || b > 0.03) { const n = ink.createLinearGradient(W * 0.3, 0, W * 0.7, 0); n.addColorStop(0, `rgba(9,20,38,${a})`); n.addColorStop(1, `rgba(9,20,38,${b})`); ink.fillStyle = n; ink.fillRect(0, 0, W, H); }
   const warm = c => Math.max(0, c[0] - (c[1] + c[2]) / 2); if (warm(l) + warm(r) > 0.08) { ink.fillStyle = `rgba(255,140,50,${Math.min(0.2, (warm(l) + warm(r)) * 0.22)})`; ink.fillRect(0, 0, W, H); }
   if (wash) { ink.fillStyle = wash; ink.fillRect(0, 0, W, H); } ink.globalCompositeOperation = "source-over";
-  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(pad, 0, 0, W, H, Math.round(k.X(x) * k.ratio - W / 2 / big), Math.round(k.Y(y) * k.ratio - (H - below * q) / big), W / big, H / big);
+  const left = Math.round(k.X(x) * k.ratio - W / 2 / big), top = Math.round(k.Y(y) * k.ratio - (H - below * q) / big); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(pad, 0, 0, W, H, left, top, W / big, H / big);
+  if (glows.list) for (let n = from; n < glows.list.length; n++) glows.list[n][0] = new DOMMatrix([1 / big, 0, 0, 1 / big, left, top]).multiply(glows.list[n][0]);
 }
+let lights = []; const spots = new Map(), glowOf = c => { const k = rgb(c).map(v => v >> 3).join(); let p = spots.get(k); if (!p) { if (spots.size > 60) spots.clear(); p = mk(96, 96); halo(p.getContext("2d"), 48, 48, 48, c, 1); spots.set(k, p); } return p; };
 let blot = null; function shadow(g, k, x, y, wide, a) { if (!blot) { blot = mk(128, 32); const q = blot.getContext("2d"); q.scale(1, 0.25); const r = q.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, "rgba(4,10,14,.8)"); r.addColorStop(0.5, "rgba(4,10,14,.38)"); r.addColorStop(1, "rgba(4,10,14,0)"); q.fillStyle = r; q.fillRect(0, 0, 128, 128); } k.at(x, y); g.globalAlpha = a; g.drawImage(blot, -wide / 2, -wide * 0.07, wide, wide * 0.16); g.globalAlpha = 1; }
 const firm = c => c === 1 || c === 6;
 
 export const guest = {
-  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; drawFixtures(g, now.fixtures || [], { ...k, ms }); },
+  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; glows.list = []; drawFixtures(g, now.fixtures || [], { ...k, ms }); },
   front(g, k) {
     if (!now) return; look_ = k.light; const { f } = k, ms = this.ms || 16, s = ms / 1000, t = k.t;
     const was = (list, id) => (old?.[list] || []).find(o => o[0] === id), glide = (o, n, a) => o && Math.hypot(o[a] - n[a], o[a + 1] - n[a + 1]) < 30 ? [mix(o[a], n[a], f), mix(o[a + 1], n[a + 1], f)] : [n[a], n[a + 1]];
@@ -62,10 +64,11 @@ export const guest = {
       if (me.burning) for (let n = 0; n < 2; n++) bit(at.x + (Math.random() - 0.5) * 4, at.y - Math.random() * 9, Math.random() < 0.5 ? "#ffb040" : "#ff6a20", 9, 0.5, 0.5, 2.4); scene.person = person; scene.at = at;
     }
     for (const o of now.shots || []) if (k.seen(o[1], o[2], 8)) drawShot(g, o[0], o[1] - (old?.shots?.length === now.shots.length ? (o[1] - near(old.shots, o)[1]) * (1 - f) : 0), o[2] - (old?.shots?.length === now.shots.length ? (o[2] - near(old.shots, o)[2]) * (1 - f) : 0), o[3], t, k.at);
-    bits = bits.filter(b => (b.t += s) < b.life); for (const b of bits) { b.vy += 62 * s; const nx = b.x + b.vx * s, ny = b.y + b.vy * s; if (firm(k.cell(nx, ny))) { b.vx *= 0.4; b.vy *= -0.25; } else { b.x = nx; b.y = ny; } k.at(b.x, b.y); const l = k.light(b.x, b.y), v = Math.min(1, (l[0] + l[1] + l[2]) / 3 + 0.1); g.globalAlpha = Math.min(1, (1 - b.t / b.life) * 2) * v; g.fillStyle = b.color; g.fillRect(-b.size / 2, -b.size / 2, b.size, b.size); } g.globalAlpha = 1;
+    bits = bits.filter(b => (b.t += s) < b.life); for (const b of bits) { b.vy += 62 * s; const nx = b.x + b.vx * s, ny = b.y + b.vy * s; if (firm(k.cell(nx, ny))) { b.vx *= 0.4; b.vy *= -0.25; } else { b.x = nx; b.y = ny; } k.at(b.x, b.y); const l = k.light(b.x, b.y), v = Math.min(1, (l[0] + l[1] + l[2]) / 3 + 0.1); g.globalAlpha = Math.min(1, (1 - b.t / b.life) * 2) * v; g.fillStyle = b.color; g.fillRect(-b.size / 2, -b.size / 2, b.size, b.size); } g.globalAlpha = 1; lights = glows.list; glows.list = null;
   },
   above(g, k) {
-    if (!now) return; const { z, ratio } = k, t = performance.now(), me = now.me; if (!me?.dead && !scene.busy) drawAim(g, now.aim, itemOf(now.bag?.[now.hand]?.[0]), t / 1000, z, { at: k.at, touch: coarse.matches });
+    if (!now) return; g.globalCompositeOperation = "lighter"; for (const [m, x, y, r, c, a] of lights) { const p = glowOf(c); g.setTransform(m); g.globalAlpha = Math.min(1, a) * 0.55; g.drawImage(p, x - r, y - r, r * 2, r * 2); } g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+    const { z, ratio } = k, t = performance.now(), me = now.me; if (!me?.dead && !scene.busy) drawAim(g, now.aim, itemOf(now.bag?.[now.hand]?.[0]), t / 1000, z, { at: k.at, touch: coarse.matches });
     for (const o of now.foes || []) { const kind = S.catalog.wild.foes[o[1]], b = foeAt.get(o[0]); if (!kind || kind.way === "boss" || !b || o[8] >= 0.999) continue; g.setTransform(ratio, 0, 0, ratio, 0, 0); const w = Math.max(26, kind.w * z * 0.8), x = k.X(b.x) - w / 2, y = k.Y(b.y - kind.h * 1.12) - 9; g.fillStyle = "rgba(5,20,24,.7)"; g.beginPath(); g.roundRect(x - 1.5, y - 1.5, w + 3, 7, 3.5); g.fill(); g.fillStyle = "#ff7a59"; g.beginPath(); g.roundRect(x, y, Math.max(4, w * o[8]), 4, 2); g.fill(); }
     // what stands under the hand and can be opened, a quiet ring
     if (now.aim?.does === "open" && !scene.busy) { const o = (now.fixtures || []).find(q => q[2] === now.aim.x && Math.abs(q[3] - q[5] + 1 - now.aim.y) < 2); if (o) { k.at(o[2], o[3]); g.strokeStyle = "rgba(255,226,150,.85)"; g.lineWidth = 1.8 / z; g.beginPath(); g.roundRect(-0.6, -o[5] - 0.6, o[4] + 1.2, o[5] + 1.2, 0.9); g.stroke(); } }
