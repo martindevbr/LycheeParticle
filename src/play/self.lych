@@ -57,6 +57,7 @@ fn door_at(s World, x float, y float, half float, high float) bool {
 fn go(s World, b Box) {
 	b.wall = false
 	b.fell = 0.0
+	stood := b.ground
 	n := 1 + int(max(abs(b.vx), abs(b.vy)) / 0.9)
 	for k in 0..n {
 		dx := b.vx / float(n)
@@ -91,9 +92,13 @@ fn go(s World, b Box) {
 		}
 	}
 	// Down a slope the feet stay on the ground.
-	if b.ground && b.vy >= 0.0 && b.step > 1 && !blocked(s, b.x, b.y + 1.0, b.half, b.high) {
-		for q in 2..b.step + 1 { if blocked(s, b.x, b.y + float(q), b.half, b.high) {
-			b.y += float(q - 1)
+	if stood && !b.ground && b.vy >= 0.0 && b.step > 1 {
+		row := float(int(b.y))      // it has sunk by a part of a cell already
+		for q in 1..b.step + 1 { if blocked(s, b.x, row + float(q), b.half, b.high) {
+			b.y = row + float(q - 1)
+			if blocked(s, b.x, b.y, b.half, b.high) { b.y = row }
+			b.vy = 0.0
+			b.ground = true
 			return
 		} }
 	}
