@@ -61,7 +61,8 @@ Language: `lychee spec` (short), `lychee spec full`, `lychee spec MODULE`.
 | change how stirred water and drops look | `findChurn` in `web/gl.js`, the liquid part of `web/shaders.js`; drops: `web/spray.js` |
 | draw the world with the engine RedLychee (WebGPU, a trial at `dist/red/`) | `red/`; what it has and what is missing: `docs/REDLYCHEE.md` |
 | see whether a change left all worlds as they were | `lychee run tools/same.lych 400` before and after |
-| change light, fog, bloom, the film curve or the look of large dots | `web/light.js`; size of a dot: `inDots` in `web/app.js` |
+| change light, fog, bloom, shadows of animals and things, or the film curve | `web/light.js` |
+| see how each thing in the world is drawn and lit | `docs/LOOK.md` |
 | change light that spreads, trails, exposure or colour grading | `web/glow.js` |
 | change what is seen where things meet (splash, dust, sparks, squeezed balls) | `web/contact.js`; the swinging surface: `web/waves.js` |
 | add an animal shape | `web/sprites.js`, `docs/PROTOCOL.md` |

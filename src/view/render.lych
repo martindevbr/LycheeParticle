@@ -263,6 +263,7 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 				if id == M_CASCALHO { extra = 5 }
 				rubble = true
 			} else if q.fl[id] & F_METAL != 0 { extra = 2 }
+			else if q.made[id] { extra = 4 }
 			c = color_of(s, i, -1)
 			if c < 0 {
 				c = q.c_solid[id]
@@ -317,7 +318,7 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 			else {
 				c = mix_color(c, glow_color(t), k)
 				class = CLASS_GLOW
-				extra = int(k * 26.0)
+				extra = int(k * 21.0)      // 22 and more have a meaning of their own: blue shine, fire, lamps
 			}
 		}
 		b := 1.0 + grain * 0.24

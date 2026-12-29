@@ -66,6 +66,7 @@ struct Mats {
 	pot []float       // electrode potential of a metal, 9 for none
 	rep []int         // angle of repose of its grains, degrees
 	brit []bool       // breaks when it falls
+	made []bool       // comes from a workshop: straight edges, no chips
 	fric []float      // how it holds on to what it touches, 0..1
 	jump []float      // part of the speed that it gives back in a blow, 0..1
 	kin []int         // bits: 1 rock and ore, 2 metal and devices, 4 masonry; blocks with a bit in common hold on to each other
@@ -136,6 +137,7 @@ fn mat_add(q Mats, key str, name str, formula str, group str) int {
 	append(q.rep, 36)
 	append(q.brit, false)
 	append(q.fric, -1.0)
+	append(q.made, one_of(group, "dispositivos construcao energia"))
 	append(q.jump, -1.0)
 	append(q.kin, 0)
 	q.by_key[key] = i
