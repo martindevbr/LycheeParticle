@@ -67,7 +67,7 @@ const voice = m => { if (!m) return "earth"; if (m.c === 5) return "wood"; if (m
 let strokeAt = 0;
 function noises(w) {
   const { me } = w, walls = w.layer > 1 ? 1 : 0, held = itemOf(w.bag[w.hand]?.[0]);
-  const chips = w.chips || []; for (let k = 0; k < chips.length; k += 3) { const wood = chips[k + 2] === 217 || chips[k + 2] === 218; for (let n = 0; n < 2; n++) bit(chips[k] + (Math.random() - 0.5) * 3, chips[k + 1], ["#8a6238", "#5f4226", "#b98b55"][Math.random() * 3 | 0], 26, 0.9, wood ? 0.75 : 0.45, 0.8); }
+  const chips = w.chips || []; for (let k = 0; k < chips.length; k += 3) { const wood = chips[k + 2] === 217 || chips[k + 2] === 218; if (!wood) { const m = matterAt(chips[k], chips[k + 1]); for (let n = 0; n < 3; n++) bit(chips[k] + (Math.random() - 0.5) * 4, chips[k + 1], m?.rgb || "#8b867c", 12, 1, 0.5, 0.7); continue; } for (let n = 0; n < 2; n++) bit(chips[k] + (Math.random() - 0.5) * 3, chips[k + 1], ["#8a6238", "#5f4226", "#b98b55"][Math.random() * 3 | 0], 26, 0.9, wood ? 0.75 : 0.45, 0.8); }
   const plops = w.plops || []; for (let k = 0; k < plops.length; k += 3) play("splash", { pan: pan(plops[k]), off: Math.hypot(plops[k] - me.x, plops[k + 1] - me.y) + 26, walls });      // a small splash: heard as from further off
   if (me.pose === 4 && Math.hypot(me.vx, me.vy) > 0.15 && performance.now() > strokeAt) { strokeAt = performance.now() + 1500 + Math.random() * 500; play("swim", { walls }); }
   for (const [whole, x, y] of w.sounds) { const [key, of] = whole.split(":");

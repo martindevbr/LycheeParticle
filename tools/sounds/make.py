@@ -56,6 +56,8 @@ S={ # name: (files or takes, seconds, low-pass, more)
  'creak':(['creak1.ogg','creak2.ogg','creak3.ogg'],.8,4000,dict(rise=.03)),
  'snap':(['wood_breaking_01.ogg','bfh1_wood_falling_01.ogg','wood_falling_01.ogg'],.55,4800,{}),
  'fell':([('chop-tree-fall.ogg',0,2.6),'impactwood05.mp3.flac','impactwood03.mp3.flac'],2.4,5000,dict(rise=.015)),
+ 'crash_wood':(['wood_falling_01.ogg','wood_falling_03.ogg','wood_falling_05.ogg','impactwood05.mp3.flac'],.9,4600,dict(level=.12)),
+ 'crash_stone':(['bfh1_rock_falling_01.ogg','bfh1_falling_01.ogg','bfh1_falling_04.ogg','stones_02.ogg'],1.1,4200,dict(level=.13)),
  'craft':(['wood_hit_03.ogg','item_wood_02.ogg','wooden_03.ogg'],.4,4200,{}),
  'foe':(['zombie-1.wav','zombie-17.wav','zombie-18.wav','zombie-20.wav','zombie-22.wav'],1.4,4000,dict(rise=.05)),
  'foe_die':(['zombie-16.wav','zombie-21.wav','zombie-9.wav'],1.5,4000,dict(rise=.03)),

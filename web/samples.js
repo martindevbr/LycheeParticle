@@ -4,9 +4,9 @@ import { TAKES, LOOPS } from "./samples_table.js";
 
 let tape = null, asked = false; const cuts = {}, before = {};
 const AS = { step: { metal: "stone", glass: "stone", ice: "snow" }, dig: { water: "earth", sand: "earth" }, break: { sand: "earth", snow: "earth", metal: "stone" }, place: { sand: "earth", snow: "earth", metal: "stone", glass: "stone" } };
-const BODY = { dig: 0.55, break: 0.7, place: 0.5, fell: 0.6, land: 0.6, hit: 0.5, foe_hit: 0.5, boom: 0.5 };
+const BODY = { dig: 0.55, break: 0.7, place: 0.5, fell: 0.6, crash: 0.9, land: 0.6, hit: 0.5, foe_hit: 0.5, boom: 0.5 };
 // level, how much the pitch varies
-const HOW = { step: [0.3, 0.07], dig: [0.82, 0.06], break: [0.88, 0.06], place: [0.74, 0.06], fell: [0.95, 0.04], creak: [0.4, 0.1], snap: [0.8, 0.05], swing: [0.22, 0.1], hit: [0.6, 0.08], bow: [0.4, 0.05], boom: [1.2, 0.05], open: [0.55, 0.04], close: [0.55, 0.04], eat: [0.5, 0.06], drink: [0.4, 0.05], hurt: [0.45, 0.05], land: [0.45, 0.07], splash: [0.6, 0.06], pick: [0.4, 0.07], die: [0.6, 0.03], swim: [0.26, 0.08], door_open: [0.55, 0.04], door_shut: [0.6, 0.04], sneeze: [0.45, 0.06], foe_hit: [0.55, 0.08], foe: [0.42, 0.08], foe_die: [0.55, 0.06], thunder: [1.1, 0.06], craft: [0.5, 0.05] };
+const HOW = { step: [0.3, 0.07], dig: [0.82, 0.06], break: [0.88, 0.06], place: [0.74, 0.06], fell: [0.95, 0.04], crash: [0.95, 0.1], creak: [0.4, 0.1], snap: [0.8, 0.05], swing: [0.22, 0.1], hit: [0.6, 0.08], bow: [0.4, 0.05], boom: [1.2, 0.05], open: [0.55, 0.04], close: [0.55, 0.04], eat: [0.5, 0.06], drink: [0.4, 0.05], hurt: [0.45, 0.05], land: [0.45, 0.07], splash: [0.6, 0.06], pick: [0.4, 0.07], die: [0.6, 0.03], swim: [0.26, 0.08], door_open: [0.55, 0.04], door_shut: [0.6, 0.04], sneeze: [0.45, 0.06], foe_hit: [0.55, 0.08], foe: [0.42, 0.08], foe_die: [0.55, 0.06], thunder: [1.1, 0.06], craft: [0.5, 0.05] };
 
 // An mp3 starts a little late, not the same in every browser: the start of each take is looked for near its place.
 export async function load(ctx) {
