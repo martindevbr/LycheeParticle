@@ -35,7 +35,7 @@ const q = s => $(s, root);
 export const isOpen = () => !q(".open").hidden, mapOpen = () => !q(".atlas").hidden, cardOpen = () => !q(".card").hidden;
 export const busy = () => isOpen() || mapOpen() || cardOpen();
 const urls = new Map(), url = n => { let u = urls.get(n); if (!u) { const c = iconOf(n, 96); if (!c) return ""; u = c.toDataURL(); urls.set(n, u); } return u; };
-export function warm() { let n = 0; const all_ = S.catalog.wild.items.length, idle = window.requestIdleCallback || (f => setTimeout(f, 30)); (function next() { if (n >= all_) return; const until = performance.now() + 5; while (n < all_ && performance.now() < until) url(n++); idle(next); })(); }
+export function warm() { let n = 0; const all_ = S.catalog.wild.items.length, idle = window.requestIdleCallback || (f => setTimeout(f, 30)); (function next() { if (n >= all_) return; const until = performance.now() + 2; while (n < all_ && performance.now() < until) url(n++); idle(next); })(); }
 const at_ = n => n >= 100 ? info?.chest?.items[n - 100] : info?.bag[n], count = n => n > 999 ? "999+" : n > 1 ? n : "";
 
 function paintSlot(b) {

@@ -686,7 +686,7 @@ fn _buried(s World, q Sheet, z Lot) {
 	chest(s, q, grid_x(z.x), y, 3, true, M_ARGILA)
 }
 
-// A dead giant: hollow, with moss on its bark.
+// A dead giant with moss on its bark; low in it is a hollow that nobody sees from outside.
 fn _trunk(s World, q Sheet, z Lot) {
 	g := z.row
 	high := 40 + z.seed % 24
@@ -704,7 +704,7 @@ fn _trunk(s World, q Sheet, z Lot) {
 			if x < z.x - wide + 2 && hash3(x, y, z.seed) % 3 == 0 { c = 0x5f8f2c }
 			tint(q, x + off, y, c)
 		}
-		if k > 3 && k < high - 9 { fill_box(s, q, z.x - 5 + off, y, z.x + 5 + off, y, M_AR) }
+		if k > 3 && k < 16 { fill_box(s, q, z.x - 5 + off, y, z.x + 5 + off, y, M_AR) }
 	}
 	for k in 0..14 { fill_box(s, q, z.x + 9 + k, g - high * 2 / 3 - k / 2, z.x + 9 + k, g - high * 2 / 3 + 3 - k / 2, M_MADEIRA) }
 	chest(s, q, grid_x(z.x - 4), g - 5, 3, true, M_MADEIRA)

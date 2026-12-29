@@ -12,7 +12,7 @@ larva|Larva gigante|dig|9|6|80|18|.75|c89a78|cave deep|carne_crua:1:3
 aranha|Aranha gigante|walk|11|6|64|17|.8|3a3034|cave deep from=2|fio_teia:1:4
 espectro|Espectro|fly|7|10|70|20|.7|9ac0ff|deep night from=4|essencia:1:2
 golem|Golem|walk|12|15|210|32|.32|8a8890|deep from=3|nucleo:.6:1
-lobo_gelo|Lobo de gelo|walk|11|7|54|17|1|c8e0f0|cold night|pele:1:2
+lobo_gelo|Lobo de gelo|walk|11|7|54|17|1|c8e0f0|cold|pele:1:2
 rainha|Rainha das formigas|boss|30|16|1500|28|.8|7a3020|-|coroa:1:1 coracao:1:2 Au:1:20
 serpente|Serpente de magma|boss|16|16|3200|40|1.2|ff5a1a|-|escama:1:1 coracao:1:3 diamante:1:10"
 }

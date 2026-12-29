@@ -3,12 +3,12 @@
 // hour, weather, wind, cells); push() reads a frame, draw() paints over the plants. `gust` is the wave of wind
 // that the grass here and the crowns in shaders.js share; `wet` and `heat` go to the shader too.
 import { makeSpray } from "./spray.js";
-import { carry } from "./slide.js";
+import { carry, origin } from "./slide.js";
 
 const { sin, cos, abs, min, max, random, PI } = Math, clamp = v => max(0, min(1, v)), ramp = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = n => abs(sin(n * 12.9898) * 43758.5453) % 1, bell = (v, mid, half) => ramp(0, 1, 1 - abs(v - mid) / half);
 const LEAF = 0, PETAL = 1, WING = 2, TUFT = 3, FLAKE = 4, FRUIT = 5, MOST = 170, REST = 16;
-export const gust = (x, t, wind) => { const d = wind < 0 ? -1 : 1; return d * max(0, sin(x * 0.045 - d * t * 0.7)) ** 5 * (0.55 + 0.45 * sin(x * 0.013 + t * 0.11)) * min(2.6, 0.5 + abs(wind) * 1.6); };
+export const gust = (at, t, wind) => { const x = at + origin.x, d = wind < 0 ? -1 : 1; return d * max(0, sin(x * 0.045 - d * t * 0.7)) ** 5 * (0.55 + 0.45 * sin(x * 0.013 + t * 0.11)) * min(2.6, 0.5 + abs(wind) * 1.6); };
 
 function sprite(w, h, paint) { const c = document.createElement("canvas"); c.width = w; c.height = h; paint(c.getContext("2d"), w, h); return c; }
 const puff = rgb => sprite(64, 64, g => { const f = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [at, a] of [[0, 1], [0.35, 0.62], [0.7, 0.18], [1, 0]]) f.addColorStop(at, `rgba(${rgb},${a})`); g.fillStyle = f; g.fillRect(0, 0, 64, 64); });
@@ -74,11 +74,11 @@ export function makeAmbient() {
     if (z < 2.2) return;
     if (sky) {
       // mist lies on ponds around dawn
-      const fog = max(bell(hour, 0.255, 0.085), bell(hour, 0.80, 0.05) * 0.4) * (0.6 + 0.4 * dry); if (fog > 0.03) for (let k = Math.floor(left / 8) - 2; k < right / 8 + 2; k++) { const e = hash(k), x = k * 8 + sin(t * 0.09 + e * 30) * 5 + e * 4, y = face(s, x); if (y == null || !inside(x, y, 18)) continue; const l = light(x, y - 3, false), m = clamp(0.35 + (l[0] + l[1] + l[2]) / 3); stamp(white, x, y - 1.2 - e * 2.6, 11 + e * 8, 1.8 + e * 2.4, fog * 0.55 * m * (0.75 + 0.25 * sin(t * 0.2 + e * 50))); }
+      const fog = max(bell(hour, 0.255, 0.085), bell(hour, 0.80, 0.05) * 0.4) * (0.6 + 0.4 * dry); if (fog > 0.03) for (let k = Math.floor(left / 8) - 2; k < right / 8 + 2; k++) { const e = hash(k + origin.x / 8), x = k * 8 + sin(t * 0.09 + e * 30) * 5 + e * 4, y = face(s, x); if (y == null || !inside(x, y, 18)) continue; const l = light(x, y - 3, false), m = clamp(0.35 + (l[0] + l[1] + l[2]) / 3); stamp(white, x, y - 1.2 - e * 2.6, 11 + e * 8, 1.8 + e * 2.4, fog * 0.55 * m * (0.75 + 0.25 * sin(t * 0.2 + e * 50))); }
       // pollen shines in the low sun
-      const pollen = bell(hour, 0.345, 0.09) * dry * (f.season < 2 ? 1 : 0.35) * (still ? 0 : 1); if (pollen > 0.05) for (let k = 0; k < 42; k++) { const e = hash(k + 3), q = hash(k + 71), W = 110, H = 64, x0 = e * W + t * (0.5 + wind * 0.8) + sin(t * 0.5 + k) * 1.5, y0 = q * H + sin(t * 0.33 + k * 2) * 2.2 - t * 0.12, x = x0 + W * Math.ceil((left - x0) / W), y = y0 + H * Math.ceil((top - y0) / H); if (!inside(x, y, 0) || at(x, y) !== 0 || floor(x, y) - y > 46) continue; const a = pollen * (0.45 + 0.55 * sin(t * 1.4 + k * 9) ** 2), r = 0.16 + e * 0.13; stamp(gold, x, y, r * 3.4, r * 3.4, a * 0.5); stamp(gold, x, y, r, r, a); }
+      const pollen = bell(hour, 0.345, 0.09) * dry * (f.season < 2 ? 1 : 0.35) * (still ? 0 : 1); if (pollen > 0.05) for (let k = 0; k < 42; k++) { const e = hash(k + 3), q = hash(k + 71), W = 110, H = 64, x0 = e * W - origin.x + t * (0.5 + wind * 0.8) + sin(t * 0.5 + k) * 1.5, y0 = q * H - origin.y + sin(t * 0.33 + k * 2) * 2.2 - t * 0.12, x = x0 + W * Math.ceil((left - x0) / W), y = y0 + H * Math.ceil((top - y0) / H); if (!inside(x, y, 0) || at(x, y) !== 0 || floor(x, y) - y > 46) continue; const a = pollen * (0.45 + 0.55 * sin(t * 1.4 + k * 9) ** 2), r = 0.16 + e * 0.13; stamp(gold, x, y, r * 3.4, r * 3.4, a * 0.5); stamp(gold, x, y, r, r, a); }
       // dew on the grass, and drops after rain
-      const dew = max(bell(hour, 0.275, 0.06), wet * dry * ramp(0.4, 0.8, day) * 0.8); if (dew > 0.05 && turf.length) { let n = 0; for (let k = 0; k < turf.length && n < 34; k++) { const [x, y] = turf[k], e = hash(x * 3.7); if (e > 0.34 || !inside(x, y)) continue; n++; const b = max(0, sin(t * 1.1 + e * 200)) ** 8, r = 0.25 + b * 0.75; stamp(white, x + 0.5 + e, y - 0.4 - e * 3, 0.42, 0.42, dew * 0.75); stamp(star, x + 0.5 + e, y - 0.5 - e * 3, r * 1.7, r * 1.7, dew * (0.3 + 0.7 * b)); } }
+      const dew = max(bell(hour, 0.275, 0.06), wet * dry * ramp(0.4, 0.8, day) * 0.8); if (dew > 0.05 && turf.length) { let n = 0; for (let k = 0; k < turf.length && n < 34; k++) { const [x, y] = turf[k], e = hash((x + origin.x) * 3.7); if (e > 0.34 || !inside(x, y)) continue; n++; const b = max(0, sin(t * 1.1 + e * 200)) ** 8, r = 0.25 + b * 0.75; stamp(white, x + 0.5 + e, y - 0.4 - e * 3, 0.42, 0.42, dew * 0.75); stamp(star, x + 0.5 + e, y - 0.5 - e * 3, r * 1.7, r * 1.7, dew * (0.3 + 0.7 * b)); } }
       const wetSky = sky && f.clouds ? f.clouds.filter(c => c[5]) : null, under = (x, y) => !wetSky || wetSky.some(c => abs(x - c[0] - (y - c[1]) * wind * 0.12) < c[2] * 0.42 && y > c[1] + c[2] * 0.07);      // rain falls out of clouds only
       // Rain falls in three depths: far off a fine fast veil, near the eye few long bright streaks. All lean with the wind.
       if (rain > 0.08) { const H = bottom - top + 24, W = right - left + 40, tilt = clamp(wind * 0.16, -0.7, 0.7), size = Math.sqrt(W * H / 9000);

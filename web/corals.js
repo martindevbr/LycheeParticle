@@ -1,7 +1,7 @@
 // Corals, sponges and anemones. read() finds their cells (solid, extra 3), sorts them into colonies of one
 // species, and draw() shows each colony in the form of its species, fitted to the height and width of its
 // cells. Hard forms are painted once per size and light and kept; soft ones move. Forms: coralforms.js.
-import { places, moved } from "./slide.js";
+import { places, moved, origin, seedAt } from "./slide.js";
 import { plant, each } from "./species.js";
 import { formOf, FORMS } from "./coralforms.js";
 import { blend, css, mk, rgb } from "./paint.js";
@@ -37,7 +37,7 @@ export function makeCorals() {
       const xs = part.map(c => c[0]), x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, mid = (x0 + x1) / 2;
       let root = part[0], far = -1e9; for (const c of part) { const v = c[1] - Math.abs(c[0] + 0.5 - mid) * 0.8; if (v > far) { far = v; root = c; } }
       const x = root[0] + 0.5, y = root[1] + 1.1, tall = y - Math.min(...part.map(c => c[1])), mean = [0, 1, 2].map(k => part.reduce((s, c) => s + pix[c[2] * 4 + k], 0) / part.length);
-      list.push({ id: root[2] - root[2] % 3, print: part.reduce((s, c) => (Math.imul(s, 31) + c[2]) | 0, 7), x, y, tall, form, sp, cells: part.map(c => [c[0] + 0.5 - x, c[1] + 0.5 - y]), left: x0 - x, right: x1 - x, color: sp ? blend(mean, rgb(sp.c1), 0.75) : mean, tip: sp?.c3 || mean, seed: root[2] * 0.618 % 1, kept: null });
+      list.push({ id: root[2] - ((root[0] + origin.x) % 3 + 3) % 3, print: part.reduce((s, c) => (Math.imul(s, 31) + c[2]) | 0, 7), x, y, tall, form, sp, cells: part.map(c => [c[0] + 0.5 - x, c[1] + 0.5 - y]), left: x0 - x, right: x1 - x, color: sp ? blend(mean, rgb(sp.c1), 0.75) : mean, tip: sp?.c3 || mean, seed: seedAt(root[2], w), kept: null });
     }
   }
 

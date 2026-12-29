@@ -26,7 +26,8 @@ precision highp float;
 out vec4 color;
 `, PLACE = `
 uniform sampler2D uMask, uLines, uNoise;
-uniform vec2 uView, uCam, uSize; uniform float uZoom, uTime, uHour, uDay, uHorizon;
+uniform vec2 uView, uCam, uSize, uFrom; uniform vec3 uSky; uniform float uZoom, uTime, uHour, uDay, uHorizon;
+#define P (p + uFrom)
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); return textureLod(uNoise, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / 256.0, 0.0).r; }
 vec2 place() { return uCam + (vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) - uView * 0.5) / uZoom; }
 `;
@@ -43,17 +44,17 @@ void main() {
   float high = max(0.0, row.b - p.y), dusk = exp(-pow((up - 0.04) / 0.2, 2.0)), depth = textureLod(uDepth, uv, 0.0).r * 255.0, wet = smoothstep(0.25, 0.75, what.a);
   float seen = 1.0, d = 1.0 + 2.0 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));      // the start differs from point to point, so no bands show
   for (int k = 0; k < 14; k++) { vec2 q = p + dir * d; if (q.y < 0.0) break; vec4 m = textureLod(uMask, q / uSize, log2(1.0 + d * 0.16)); seen *= 1.0 - 0.36 * smoothstep(0.10, 0.80, m.r + m.b * 0.85); d += 2.2 + float(k) * 0.75; }
-  float gap = 0.0; for (int k = 0; k < uClouds; k++) { vec4 b = uCloud[k]; float far = p.y - b.y; if (far < 0.0) continue; float x = p.x - dir.x / dir.y * far - b.x + (noise(vec2(p.x * 0.05, 3.0 + float(k))) - 0.5) * 9.0, half_ = b.z * 0.40; gap = max(gap, smoothstep(half_ + 3.0 + far * 0.10, half_ - 5.0, abs(x))); }
+  float gap = 0.0; for (int k = 0; k < uClouds; k++) { vec4 b = uCloud[k]; float far = p.y - b.y; if (far < 0.0) continue; float x = p.x - dir.x / dir.y * far - b.x + (noise(vec2(P.x * 0.05, 3.0 + float(k))) - 0.5) * 9.0, half_ = b.z * 0.40; gap = max(gap, smoothstep(half_ + 3.0 + far * 0.10, half_ - 5.0, abs(x))); }
   float shaft = uClouds > 0 ? (1.0 - gap) * smoothstep(0.0, 1.0, float(uClouds)) : 0.0; seen *= 1.0 - 0.62 * gap;      // clouds throw their shade through the haze, and between them stand beams
-  float near = length(p - vec2(uSize.x * (0.5 - cos(ang) * 0.42), uHorizon * (0.98 - up * 0.84))) / max(170.0, uHorizon * 1.3);      // as skyAt() of shaders.js
-  float roll = noise(p * vec2(0.035, 0.09) + vec2(uTime * 0.05, 0.0)) * 0.6 + noise(p * vec2(0.09, 0.21) - vec2(uTime * 0.04, uTime * 0.02)) * 0.4;
+  float near = length(p - vec2(uSky.x - uSky.y * cos(ang) * 0.42, uHorizon - uSky.z * (0.02 + up * 0.84))) / max(170.0, uSky.z * 1.3);      // as skyAt() of shaders.js
+  float roll = noise(P * vec2(0.035, 0.09) + vec2(uTime * 0.05, 0.0)) * 0.6 + noise(P * vec2(0.09, 0.21) - vec2(uTime * 0.04, uTime * 0.02)) * 0.4;
   float dens = (uMist * exp(-high / 20.0) * (0.35 + 1.3 * roll) + (0.02 + uMist * 0.14 + 0.045 * shaft * uDay * (0.4 + 0.6 * dusk)) * exp(-high / 90.0)) * smoothstep(5.0, -1.0, p.y - row.a) * (1.0 - 0.72 * smoothstep(0.3, 0.9, what.r)) * (1.0 - 0.45 * what.b);
   vec3 sunny = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.66, 0.42), dusk) * smoothstep(-0.12, 0.35, up) * (1.0 - uGrey * 0.75), air = mix(vec3(0.07, 0.11, 0.18), mix(vec3(0.62, 0.74, 0.80), vec3(0.72, 0.60, 0.60), dusk * 0.6), uDay);
   float phase = 0.30 + 1.10 * exp(-near * 2.6);      // haze shines most around the sun
   vec3 lamp = textureLod(uLight, uv, 0.0).gba * 1.4; dens = clamp(dens, 0.0, 0.85) * (1.0 - wet);
   color = clamp(vec4((air * (0.62 + 0.30 * seen) + sunny * seen * phase * 0.62 + lamp) * dens, dens * 0.92), vec4(0.0), vec4(4.0, 4.0, 4.0, 1.0));
   if (wet > 0.01) {      // beams that the waves cut out of the light; they move with the swell and end where something shades them
-    float side = p.x - p.y * dir.x / dir.y * 0.62, beam = smoothstep(0.42, 0.80, noise(vec2(side * 0.11 + uTime * 0.10, uTime * 0.13)) * 0.65 + noise(vec2(side * 0.31 - uTime * 0.14, 7.0 + uTime * 0.09)) * 0.35);
+    float side = P.x - P.y * dir.x / dir.y * 0.62, beam = smoothstep(0.42, 0.80, noise(vec2(side * 0.11 + uTime * 0.10, uTime * 0.13)) * 0.65 + noise(vec2(side * 0.31 - uTime * 0.14, 7.0 + uTime * 0.09)) * 0.35);
     float in_ = wet * exp(-depth / 46.0) * smoothstep(0.0, 5.0, depth) * uDay * (1.0 - uGrey * 0.7); color.rgb += vec3(0.42, 0.86, 0.80) * in_ * seen * (0.03 + 0.42 * beam) + textureLod(uLight, uv, 0.0).gba * wet * 0.10; color.a += in_ * 0.05;
   }
 }`;
@@ -93,7 +94,7 @@ void main() {
     for (int j = 0; j < 4; j++) { vec4 b = uBoom[j]; if (b.w <= 0.0) continue; vec2 mid = (b.xy - uCam) * uZoom + uView * 0.5; mid.y = uView.y - mid.y; vec2 d = vec2(k) - mid; float l = length(d) + 0.01, big = sqrt(b.w), ring = (4.0 + b.z * 150.0) * uZoom, wide = (5.0 + big) * uZoom * 0.6, on = exp(-pow((l - ring) / wide, 2.0)) * exp(-b.z * 4.5);
       k -= ivec2(round(d / l * on * min(7.0, 1.5 + big * 0.7))); struck += vec3(1.0, 0.80, 0.52) * exp(-l * l / pow((8.0 + big * 5.0) * uZoom, 2.0)) * exp(-b.z * 11.0) * min(1.6, 0.35 + big * 0.12) + vec3(0.5, 0.6, 0.7) * on * 0.10; }
     // Moving water bends the light: what is seen through it sways by a dot or two.
-    if (uIndoor < 0.5 && wetAt(k) > 0.6) { float py = float(k.y) / uZoom, sway = sin(py * 0.75 + uTime * 1.3 + noise(vec2(float(k.x) / uZoom * 0.12, py * 0.2)) * 5.0) * 0.9 + (noise(vec2(float(k.x) / uZoom * 0.3, py * 0.6 - uTime * 0.7)) - 0.5) * 1.4; ivec2 o = k + ivec2(int(round(sway * min(far, 5.0 + (far - 5.0) * 0.35))), 0); if (wetAt(o) > 0.6) k = o; }
+    if (uIndoor < 0.5 && wetAt(k) > 0.6) { vec2 w5 = uFrom + uCam + (vec2(k) - uView * 0.5) / uZoom * vec2(1.0, -1.0); float py = -w5.y, sway = sin(py * 0.75 + uTime * 1.3 + noise(vec2(w5.x * 0.12, py * 0.2)) * 5.0) * 0.9 + (noise(vec2(w5.x * 0.3, py * 0.6 - uTime * 0.7)) - 0.5) * 1.4; ivec2 o = k + ivec2(int(round(sway * min(far, 5.0 + (far - 5.0) * 0.35))), 0); if (wetAt(o) > 0.6) k = o; }
   }
   vec4 t = texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0); vec3 c = t.rgb * uSpan; vec4 own = art(k); { float top = max(c.r, max(c.g, c.b)); if (top > 1.0) c *= (1.0 + 0.30 * (1.0 - exp(1.0 - top))) / top * mix(vec3(1.0), vec3(1.0, 0.90, 0.62), t.a * smoothstep(1.0, 2.5, top) * step(c.b, c.r)); }      // the hottest fire is yellow, not a white hole
   if (uRaw > 0.5) { color = vec4(c * (1.0 - own.a) + own.rgb, 1.0); return; }
@@ -102,7 +103,7 @@ void main() {
     // Still water is a mirror, most at a flat angle (Fresnel): what stands above its line is seen below it, drawn out and shaken by the waves.
     vec4 line2 = texelFetch(uLines, ivec2(p.x, 0), 0); float line = line2.x + line2.y, d = p.y - line;
     if (line2.x > 0.0 && d > 0.0 && d < 26.0 && wet > 0.0) {
-      float swing = 0.25 + 0.20 * abs(uWind), push = (noise(vec2(p.x * 0.55, p.y * 2.1 - uTime * 0.9)) - 0.5) * (0.5 + d * 0.30) * swing * 2.2 + (noise(vec2(p.x * 1.7, p.y * 4.3 + uTime * 1.3)) - 0.5) * 0.5 * swing;
+      float swing = 0.25 + 0.20 * abs(uWind), push = (noise(vec2(P.x * 0.55, P.y * 2.1 - uTime * 0.9)) - 0.5) * (0.5 + d * 0.30) * swing * 2.2 + (noise(vec2(P.x * 1.7, P.y * 4.3 + uTime * 1.3)) - 0.5) * 0.5 * swing;
       vec2 q = (vec2(p.x + push, line - 0.5 - d * 1.9) - uCam) * uZoom + uView * 0.5, s = q / uView;
       float edge = smoothstep(0.0, 0.05, s.x) * smoothstep(1.0, 0.95, s.x) * smoothstep(0.0, 0.07, s.y), fresnel = 0.03 + 0.80 * pow(1.0 - d / (d + 7.0), 2.6);
       if (edge > 0.0) c = mix(c, seen(ivec2(q.x, uView.y - q.y)) * vec3(0.84, 0.95, 0.98), fresnel * edge * wet * smoothstep(0.0, 0.6, d));
