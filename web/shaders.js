@@ -49,6 +49,27 @@ float noise1(float x, float s) { float i = floor(x), f = fract(x); return mix(ha
 float fbm(vec2 p) { return noise(p) * 0.52 + noise(p * 2.03 + 17.1) * 0.27 + noise(p * 4.1 + 5.3) * 0.14 + noise(p * 8.3) * 0.07; }
 
 // Cubic B-spline in four linear reads.
+// The grain of a place: matter is made of crumbs of uneven form (cells of Worley). x: how far it is to the next
+// crumb, yz: the way from the middle of its own, w: the number of the crumb, 0..1. All sizes are in cells of the world.
+vec4 crumb(vec2 q) {
+  vec2 b = floor(q), f = q - b, to = vec2(0.0); float a1 = 9.0, a2 = 9.0, own = 0.0;
+  for (int j = -1; j <= uGo; j++) for (int i = -1; i <= uGo; i++) { vec2 e = vec2(i, j), h = hash2(b + e), d = f - e - 0.1 - 0.8 * h; float l = dot(d, d); if (l < a1) { a2 = a1; a1 = l; to = d; own = fract(h.x * 17.31 + h.y * 7.77); } else a2 = min(a2, l); }
+  return vec4(sqrt(a2) - sqrt(a1), to, own);
+}
+// One size of crumbs as a factor around 1: each has a shade of its own, a lit side and a dark seam. It comes up softly
+// when a crumb is some points wide, and does not change how bright the place is as a whole.
+float crumbs(vec4 g, vec2 sunAt, float seam) { return (g.w - 0.5) * 0.55 + dot(g.yz, sunAt) * 0.62 - (1.0 - smoothstep(0.02, 0.24, g.x)) * seam + 0.42 * seam; }
+// The stones of the tile of bakes.js, worked out here for the near view: the same places and forms, with sharp edges.
+vec2 stones(vec2 p) {
+  float size = 5.12, best = 0.0, tone = 0.5; vec2 at = mod(p, 128.0);
+  for (int j = -1; j <= uGo; j++) for (int i = -1; i <= uGo; i++) {
+    vec2 k = floor(at / size) + vec2(i, j), id = mod(k, 25.0), h = hash2(id + 31.0); if (hash(id + 7.7) < 0.60) continue;
+    vec2 q = at - (k + 0.2 + h * 0.6) * size; float r = 0.40 + 1.25 * h.x * h.y, t = h.x * 6.28; vec2 m = mat2(cos(t), -sin(t), sin(t), cos(t)) * q; m.y *= 1.45;
+    float e = length(m) / r * (0.88 + 0.24 * noise(q * 1.3 + id)), in_ = 1.0 - smoothstep(1.0 - 1.4 / (r * uZoom), 1.0, e);
+    if (in_ > best) { best = in_; tone = (0.55 + 0.25 * h.y) * (0.82 - 0.44 * q.y / r - 0.18 * q.x / r) * (0.84 + 0.32 * noise(p * 5.0)) * (1.0 - 0.35 * smoothstep(0.75, 1.0, e)) * (0.90 + 0.20 * noise(p * 19.0)); }
+  }
+  return vec2(best, tone);
+}
 // The whirls around the hills of a noise: a flow that never piles up, which is how smoke is carried.
 vec2 curl(vec2 p) { float a = noise(p); return vec2(noise(p + vec2(0.0, 0.2)) - a, a - noise(p + vec2(0.2, 0.0))) * 5.0; }
 vec4 cubic(sampler2D t, vec2 p) {
@@ -186,35 +207,31 @@ vec3 backdrop(vec2 p, vec2 px) {
 // The body of a cactus from the distance to its edge: round at tips and elbows, ribs that run along it and
 // close at the top, tufts of spines on their crests, and spines that stand out from its outline.
 vec4 cactus_(vec2 p, vec3 own, vec2 sunAt, vec3 light, float aa) {
-  ivec2 last = ivec2(uSize) - 1; vec2 k0 = floor(p), out2 = vec2(0.0); float sum = 0.0, near = 9.0, pads = 0.0; bool in_ = false; vec2 way = vec2(0.0);
+  // The cells are only the measure: the outline is a smooth line through a soft field of them, so no step of a cell is seen at any nearness.
+  ivec2 last = ivec2(uSize) - 1; vec2 k0 = floor(p), slope2 = vec2(0.0); float sum = 0.0, all = 0.0, pads = 0.0, mine_ = 0.0, soil = 0.0; vec2 pull = vec2(0.0);
   for (int j = -3; j < uGo * 4; j++) for (int i = -3; i < uGo * 4; i++) {
-    vec2 k = k0 + vec2(i, j); int sort = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5); bool mine = sort == 7 || sort == 9, full = mine || int(texelFetch(uPix, clamp(ivec2(k), ivec2(0), last), 0).a * 255.0 + 0.5) >> 5 == 1;
-    vec2 d = p - clamp(p, k, k + 1.0); float l = length(d);
-    if (i == 0 && j == 0) { if (full && !mine) {      // it goes a little way into the ground, which stays ground
-        int over = int(texelFetch(uForm, clamp(ivec2(k) - ivec2(0, 1), ivec2(0), last), 0).r * 255.0 + 0.5); if (over != 7 && over != 9 || fract(p.y) > 0.10 + 0.75 * noise(p * vec2(2.6, 0.7))) return vec4(0.0);
-      } in_ = full; }
-    if (sort == 9) pads += 1.0;
-    if (full) { if (mine && l < near) { near = l; way = d; } } else { float w = exp(-2.3 * l); sum += w; out2 -= w * d / max(l, 0.001); }
+    vec2 k = k0 + vec2(i, j), d = p - k - 0.5; float w = exp(-dot(d, d) * 0.42); int sort = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5); bool mine = sort == 7 || sort == 9, hard = !mine && int(texelFetch(uPix, clamp(ivec2(k), ivec2(0), last), 0).a * 255.0 + 0.5) >> 5 == 1;
+    all += w; pull -= 0.84 * d * w; if (sort == 9) pads += 1.0; if (mine) mine_ += w; if (hard) soil += w;
+    if (mine || hard) { sum += w; slope2 -= 0.84 * d * w; }
   }
-  if (!in_) {      // spines against the light
-    if (near > 0.62) return vec4(0.0); bool side = abs(way.x) > abs(way.y); float along = side ? p.y : p.x, id = floor(along * 1.7), h = hash(vec2(id, side ? sign(way.x) : 7.0)), at = (along * 1.7 - id - 0.5) + (h - 0.5) * 0.5 + (near - 0.1) * (h - 0.4) * 1.6;
-    return vec4(vec3(0.80, 0.74, 0.58) * light, (1.0 - smoothstep(0.03, 0.05 + aa * 1.4, abs(at))) * (1.0 - smoothstep(0.30 + h * 0.25, 0.36 + h * 0.25, near)) * 0.85);
+  if (soil > mine_ * (1.0 + 0.5 * noise(p * vec2(2.6, 0.7)))) return vec4(0.0);      // it goes a little way into the ground, which stays ground
+  float f = sum / all; vec2 in2 = (slope2 - f * pull) / all; float steep = max(length(in2), 0.12); vec2 to = -in2 / steep; float e = (f - 0.47) / max(steep, 0.24), slope = exp(-max(e, 0.0) * 0.95);
+  if (e < -0.6) return vec4(0.0);
+  float body = smoothstep(-aa * 0.7, aa * 0.7, e), li = dot(to, sunAt) * slope;
+  if (pads > 0.5) {      // flat joints: smooth skin with a pale rim, tufts of spines in slanting rows; those at the rim stand out against the light
+    vec3 s = own * (0.98 + 0.50 * li - 0.20 * slope) * (0.92 + 0.16 * noise(p * 1.3)) * (1.0 + (noise(p * 9.0) - 0.5) * 0.10 * smoothstep(14.0, 40.0, uZoom)); s += own * vec3(0.8, 1.0, 0.6) * (0.12 * smoothstep(0.34, 0.05, e) + 0.35 * pow(clamp(li, 0.0, 1.0), 2.0));
+    vec2 g = vec2(p.x + p.y, p.x - p.y) * 0.42, u = fract(g) - 0.5, c2 = -vec2(u.x + u.y, u.x - u.y) / 0.84; float r = length(u), rooted = smoothstep(0.02, 0.12, e - dot(to, c2)), rays = pow(abs(cos(atan(u.y, u.x) * 2.5 + hash(floor(g)) * 6.0)), 22.0 + uZoom * 0.5) * (1.0 - smoothstep(0.14, 0.30, r)), seen = smoothstep(4.0, 8.0, uZoom) * rooted;
+    float wool = (1.0 - smoothstep(0.03, 0.08 + aa * 0.3, r)) * 0.85, tuft = max(rays * 0.8, wool) * seen;
+    s *= 1.0 - 0.22 * (1.0 - smoothstep(0.05, 0.17, r)) * seen; s = mix(s, vec3(0.90, 0.85, 0.68), tuft); return vec4(s * light, max(body, tuft));
   }
-  float e = sum > 0.0 ? -log(sum) / 2.3 + 0.44 : 3.2, slope = exp(-max(e, 0.0) * 0.95); vec2 to = out2 / max(sum, 1e-4); to /= max(length(to), 0.2);
   float ph = pow(max(e, 0.0), 0.78) * 1.30, crest = 0.5 + 0.5 * cos((ph - 0.42) * 6.28318), id = floor(ph + 0.08), along = abs(to.x) > abs(to.y) ? p.y : p.x;
-  float li = dot(to, sunAt) * slope;
-  if (pads > 0.5) {      // flat joints: smooth skin with a pale rim, tufts of spines in slanting rows
-    vec3 s = own * (0.98 + 0.50 * li - 0.20 * slope) * (0.92 + 0.16 * noise(p * 1.3)); s += own * vec3(0.8, 1.0, 0.6) * (0.10 * smoothstep(0.30, 0.10, e) + 0.35 * pow(clamp(li, 0.0, 1.0), 2.0));
-    vec2 g = vec2(p.x + p.y, p.x - p.y) * 0.42, u = fract(g) - 0.5; float r = length(u), rays = pow(abs(cos(atan(u.y, u.x) * 2.5 + hash(floor(g)) * 6.0)), 22.0) * (1.0 - smoothstep(0.14, 0.30, r)), seen = smoothstep(4.0, 8.0, uZoom) * step(0.35, e);
-    s = mix(s, vec3(0.90, 0.85, 0.68), max(rays * 0.7, (1.0 - smoothstep(0.03, 0.08 + aa * 0.3, r)) * 0.85) * seen); return vec4(s * light, smoothstep(-aa, aa, e - 0.05));
-  }
   vec3 c = own * (0.94 + 0.66 * li + 0.30 * crest - 0.22 * slope) * (0.94 + 0.12 * noise(p * vec2(1.7, 0.6)) + 0.06 * noise(p * 6.0));
   c = mix(c, c * vec3(0.62, 0.74, 0.72), (1.0 - crest) * 0.55);                 // the folds lie in shade
   c += own * vec3(0.9, 1.0, 0.7) * pow(clamp(li, 0.0, 1.0), 2.0) * 0.45;       // wax that shines
   float a = (fract(ph + 0.08) - 0.5) / 1.05, step_ = along * 0.95 + id * 0.5, b = (fract(step_) - 0.5) / 0.95, r = length(vec2(a, b)), turn = atan(b, a), show = smoothstep(4.0, 8.0, uZoom) * step(0.16, e);
   float ray = pow(abs(cos(turn * 3.5 + hash(vec2(id, floor(step_))) * 3.0)), 26.0) * (1.0 - smoothstep(0.26, 0.44, r)), wool = 1.0 - smoothstep(0.06, 0.06 + 0.07 + aa * 0.6, r);
   c = mix(c, vec3(0.88, 0.82, 0.64), max(ray * 0.75, wool * 0.8) * show);
-  return vec4(c * light, smoothstep(-aa, aa, e - 0.05));
+  return vec4(c * light, body);
 }
 
 void main() {
@@ -312,9 +329,10 @@ void main() {
     // stone and earth are read a little beside the place, by a rough field: edges are chipped, and where two
     // materials meet they bite into each other in place of running together
     float raw_ = solid > 0.02 ? own.a / solid : wide.a / max(0.02, round_.r), rough = smoothstep(0.05, 0.22, raw_) * smoothstep(1.6, 4.0, uZoom);
-    if (rough > 0.01) { vec2 q = p + rough * ((vec2(noise(p * 0.85), noise(p * 0.85 + 9.0)) - 0.5) * 1.5 + (vec2(noise(p * 2.7 + 3.0), noise(p * 2.7 + 13.0)) - 0.5) * 0.45); vec4 m = cubic(uMask, q); own = cubic(uSolid, q); body_ = m.r + m.g; gap = max(0.0, 1.0 - body_ - m.b - m.a - hot.a) + max(0.0, m.a - what.a); }
+    vec4 grain = vec4(0.5, 0.0, 0.0, 0.5); float grainy = smoothstep(0.35, 0.70, raw_) * smoothstep(5.0, 12.0, uZoom); vec2 bent = p + (vec2(noise(p * 1.9), noise(p * 1.9 + 9.0)) - 0.5) * 0.5; if (uZoom > 5.0 && raw_ > 0.2) grain = crumb(bent * 3.1);
+    if (rough > 0.01) { vec2 q = p - grain.yz / 3.1 * grainy * 0.85 + rough * ((vec2(noise(p * 0.85), noise(p * 0.85 + 9.0)) - 0.5) * 1.5 + (vec2(noise(p * 2.7 + 3.0), noise(p * 2.7 + 13.0)) - 0.5) * 0.45);      /* a loose crumb is whole: all of it has the matter of its middle */ vec4 m = cubic(uMask, q); own = cubic(uSolid, q); body_ = m.r + m.g; gap = max(0.0, 1.0 - body_ - m.b - m.a - hot.a) + max(0.0, m.a - what.a); }
     vec3 far = wide.rgb / max(0.02, round_.r + round_.g), near2 = body_ > 0.02 ? own.rgb / body_ : far, base = mix(near2, far, 0.5 * (1.0 - smoothstep(0.05, 0.22, length(near2 - far)) * 0.85));
-    float cover = smoothstep(0.36 - aa, 0.36 + aa, body_ / (body_ + gap + what.a + hot.a + 1e-4) + rough * (1.0 - smoothstep(0.3, 0.9, raw_)) * (noise(p * 4.3) - 0.5) * 0.11), glass = what.g / max(solid, 0.01), loose = clamp((raw_ - 0.3) / 0.7, 0.0, 1.0);
+    float cover = smoothstep(0.36 - aa, 0.36 + aa, body_ / (body_ + gap + what.a + hot.a + 1e-4) + rough * (1.0 - smoothstep(0.3, 0.9, raw_)) * ((noise(p * 4.3) - 0.5) * 0.11 + (noise(p * 15.0) - 0.5) * 0.05 * smoothstep(12.0, 30.0, uZoom))), glass = what.g / max(solid, 0.01), loose = clamp((raw_ - 0.3) / 0.7, 0.0, 1.0);
     vec2 e = vec2(1.2, 0.0) / uSize, u = vec2(0.0, 1.2) / uSize;
     float lit = (textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r) * 0.8 + (textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r) * 0.35;
     float inside = soft(uMask, uv, 3.4).r, over_ = deep_.r * 255.0, deep = smoothstep(0.0, 80.0, p.y - ground), seen5 = mix(mix(smoothstep(0.0, 0.95, deep_.a), 1.0, 0.22 + 0.20 * uDay), 1.0, uIndoor);      // sky light that gets so far into the earth
@@ -329,8 +347,11 @@ void main() {
     float show = loose * smoothstep(2.6, 5.0, uZoom) * (1.0 - smoothstep(0.86, 0.995, inside) * (1.0 - dune * 0.85));
     float brown = smoothstep(1.15, 1.45, base.r / max(base.b, 0.01)) * (1.0 - smoothstep(0.40, 0.54, dot(base, vec3(0.35, 0.5, 0.15)))), earth = brown * max(loose, step(0.0, under)) * (1.0 - smoothstep(0.36, 0.52, dot(base, vec3(0.35, 0.5, 0.15))));
     float wood = brown * (1.0 - loose) * (1.0 - step(0.0, under));
-    vec4 tile = textureLod(uTile, p / 128.0, max(0.0, log2(16.0 / uZoom))); float near_ = smoothstep(2.0, 5.0, uZoom);
-    body *= 1.0 + earth * ((tile.r - 0.5) * 1.5 * mix(0.6, 1.0, near_) + (fbm(p * 0.13) - 0.5) * 0.4) + wood * (1.0 - glass) * ((noise(vec2(p.x * 2.1 + noise(p * 0.3) * 1.6, p.y * 0.24)) - 0.5) * 0.42 + (noise(vec2(p.x * 5.0, p.y * 0.7)) - 0.5) * 0.18);
+    vec4 tile = textureLod(uTile, p / 128.0, max(0.0, log2(16.0 / uZoom))); float near_ = smoothstep(2.0, 5.0, uZoom); if (uZoom > 13.0 && earth > 0.01 && textureLod(uTile, p / 128.0, 5.0).g > 0.004) tile.gb = stones(p);
+    // finer relief of the same rock, and finer fibres of the same wood, come up when one is near
+    float fine1 = smoothstep(12.0, 30.0, uZoom), fine2 = smoothstep(50.0, 120.0, uZoom), chips = 0.0; vec2 chipped = vec2(0.0);
+    if (fine1 > 0.0) { float lod1 = max(0.0, log2(85.0 / uZoom)), lod2 = max(0.0, log2(430.0 / uZoom)); vec2 p1 = p * 5.3 + vec2(11.3, 7.1), p2 = mat2(0.8, 0.6, -0.6, 0.8) * p * 27.0; float a1 = textureLod(uTile, p1 / 128.0, lod1).a; chips = (a1 - 0.49) * 0.8 * fine1; chipped = (vec2(textureLod(uTile, (p1 + vec2(0.3, 0.0)) / 128.0, lod1).a, textureLod(uTile, (p1 + vec2(0.0, 0.3)) / 128.0, lod1).a) - a1) * fine1; if (fine2 > 0.0) chips += (textureLod(uTile, p2 / 128.0, lod2).a - 0.49) * 0.7 * fine2; }
+    body *= 1.0 + earth * ((tile.r - 0.5) * 1.5 * mix(0.6, 1.0, near_) + (fbm(p * 0.13) - 0.5) * 0.4) + wood * (1.0 - glass) * ((noise(vec2(p.x * 2.1 + noise(p * 0.3) * 1.6, p.y * 0.24)) - 0.5) * 0.42 + (noise(vec2(p.x * 5.0, p.y * 0.7)) - 0.5) * 0.18 + (noise(vec2(p.x * 19.0, p.y * 1.7)) - 0.5) * 0.22 * fine1 + (noise(vec2(p.x * 61.0, p.y * 5.0)) - 0.5) * 0.20 * fine2);
     if (earth > 0.01 && under > -1.0) {      // humus above, then veined soil with stones, clay in bands far down
       float d = under + (noise(p * vec2(0.09, 0.2)) - 0.5) * 9.0, humus = 1.0 - smoothstep(2.0, 9.0, d), clay = smoothstep(20.0, 34.0, d);
       vec3 rich = body * mix(vec3(1.22, 1.14, 1.06), vec3(1.05, 0.98, 0.92), humus); rich = mix(rich, dot(body, vec3(0.34)) * vec3(1.85, 1.08, 0.74), clay * 0.55) * (1.0 + clay * 0.16 * sin((p.y + noise(p * vec2(0.05, 0.1)) * 9.0) * 0.9));
@@ -344,34 +365,41 @@ void main() {
     float rock = (1.0 - loose) * (1.0 - glass) * (1.0 - brown) * smoothstep(1.6, 4.0, uZoom) * mix(smoothstep(0.42, 0.68, inside), 0.35 + 0.65 * smoothstep(0.08, 0.35, inside), rough) * (1.0 - smoothstep(0.70, 0.82, dot(base, vec3(0.35, 0.5, 0.15)))); vec4 here = texelFetch(uPix, clamp(ivec2(p), ivec2(0), ivec2(uSize) - 1), 0); if ((int(here.a * 255.0 + 0.5) & 31) == 2) rock = 0.0;
     if (rock > 0.01) {
       vec3 own_ = near2, crisp = mix(own_, far, 0.12) * (1.0 + lit * 0.62) * (1.0 - 0.38 * deep); crisp += vec3(0.085, 0.075, 0.072) * (1.0 - smoothstep(0.16, 0.42, dot(crisp, vec3(0.35, 0.5, 0.15))));
-      body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 1.5), rock);
+      body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 1.5 + chips), rock);
     }
     // Normal and roughness of the place: the relief of its material on the slope of its edge.
     vec2 slope_ = vec2(textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r, textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r), bump = vec2(0.0); float metal = (1.0 - smoothstep(0.02, 0.06, raw_)) * (1.0 - glass) * (1.0 - brown), pit = 0.0;
     if (near_ > 0.01 && (rock > 0.01 || earth > 0.01)) { float lod_ = max(0.0, log2(16.0 / uZoom)); vec2 a4 = textureLod(uTile, (p + vec2(0.30, 0.0)) / 128.0, lod_).ra, b4 = textureLod(uTile, (p + vec2(0.0, 0.30)) / 128.0, lod_).ra, low4 = textureLod(uTile, p / 128.0, lod_ + 3.6).ra, w4 = vec2(earth * 1.5, rock * 2.4);
-      bump = vec2(dot(a4 - tile.ra, w4), dot(b4 - tile.ra, w4)) * near_; pit = clamp(dot(low4 - tile.ra, w4), 0.0, 1.0); }
+      bump = vec2(dot(a4 - tile.ra, w4), dot(b4 - tile.ra, w4)) * near_ + chipped * rock * 1.1; pit = clamp(dot(low4 - tile.ra, w4), 0.0, 1.0); }
     vec3 nrm = normalize(vec3(slope_ * -0.9 - bump * 1.9, 1.0)), flatN = normalize(vec3(-bump * 1.9, 1.0)), sunL = normalize(vec3(sunAt, 0.80));
     float raspy = clamp(mix(mix(0.62, 0.92, max(earth, loose)), 0.30, metal) + (noise(p * 2.3) - 0.5) * 0.24 + (0.5 - tile.a) * 0.30 * rock, 0.16, 1.0); raspy = mix(raspy, raspy * 0.42, uWet * (1.0 - smoothstep(0.5, 4.0, under)) * step(uIndoor, 0.5));
     body *= mix(1.0, clamp(dot(flatN, sunL) / sunL.z, 0.35, 1.75), 0.75 * (0.35 + 0.65 * uDay)) * (1.0 - 0.55 * pit);
-    float best = -1.0, rim = 0.0; vec3 stone = body;
-    // gravel is pebbles, every other powder is fine: nine specks to a cell, each with a shade of its own
+    // crumbs of soil and grains of sand, in four sizes: each comes up when it is some points wide, over the larger ones
+    float mealy = max(earth, loose * (1.0 - glass)), snowy = smoothstep(0.62, 0.80, dot(base, vec3(0.35, 0.5, 0.15))) * loose;
+    if (mealy > 0.01 && uZoom > 2.2) {
+      float pale5 = 1.0 - 0.78 * snowy, sandy = loose * (1.0 - earth) * (1.0 - snowy), sum5 = 0.0; sum5 += crumbs(crumb((bent + (noise(p * 4.1) - 0.5) * 0.25) * 1.05 + 5.0), sunAt, 0.12) * smoothstep(2.2, 6.0, uZoom) * 0.42 * (1.0 - sandy);
+      if (uZoom > 5.0) sum5 += crumbs(grain, sunAt, 0.24 + 0.26 * sandy) * smoothstep(5.0, 14.0, uZoom) * (0.62 + 0.25 * sandy);
+      if (uZoom > 19.0) sum5 += crumbs(crumb((p + (noise(p * 9.0) - 0.5) * 0.05) * 10.7 + 3.0), sunAt, 0.42) * smoothstep(19.0, 48.0, uZoom) * (0.62 - 0.30 * sandy);
+      if (uZoom > 64.0) sum5 += crumbs(crumb(p * 37.0), sunAt, 0.42) * smoothstep(64.0, 170.0, uZoom) * (0.50 - 0.28 * sandy);
+      body *= clamp(1.0 + sum5 * pale5 * mealy, 0.30, 1.9);
+      // sand is quartz, some feldspar and a little mica; snow and salt glitter
+      float of5 = fract(grain.w * 57.0), seen5_ = smoothstep(5.0, 14.0, uZoom); body *= mix(vec3(1.0), mix(vec3(1.07, 0.99, 0.90), vec3(0.95, 1.01, 1.09), of5) * (of5 > 0.955 ? 0.55 : 1.02), sandy * seen5_);
+      body += step(0.955, fract(grain.w * 31.0)) * (0.10 * sandy + 0.13 * snowy) * seen5_;
+      if (earth > 0.01 && uZoom > 26.0) {      // threads of fungus go from crumb to crumb
+        float th = noise(p * 0.83 + 40.0) * 0.8 + noise(p * 3.1) * 0.2, line5 = 1.0 - smoothstep(0.004, 0.006 + 0.35 * aa * 0.2, abs(th - 0.5)); body = mix(body, vec3(0.60, 0.54, 0.45) * (0.5 + body), line5 * smoothstep(26.0, 60.0, uZoom) * earth * smoothstep(0.42, 0.62, noise(p * 0.31 + 9.0)) * 0.55);
+      }
+    }
+    // gravel is pebbles that overlap
+    float best = -1.0, rim = 0.0, pebbly = 0.0; vec3 stone = body;
     if (show > 0.01) for (int j = -1; j <= uGo; j++) for (int i = -1; i <= uGo; i++) {
       vec2 k = floor(p) + vec2(i, j); vec4 t = texelFetch(uPix, clamp(ivec2(k), ivec2(0), ivec2(uSize) - 1), 0);
-      if (int(t.a * 255.0 + 0.5) != 37) continue;
+      if (int(t.a * 255.0 + 0.5) != 37) continue; pebbly += 0.2;
       vec2 h = hash2(k), q = p - k - 0.5 - (h - 0.5) * 0.7; float r = 0.30 + 0.26 * hash(k + 6.1) + 0.42 * smoothstep(0.80, 1.0, hash(k + 3.7)), a = h.x * 6.28; vec2 n = q / r;
-      q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; q.y *= 1.05 + 0.6 * h.y; float d = length(q) / r; rim = max(rim, 1.0 - smoothstep(1.0 - aa * 1.6, 1.0, d));
-      if (d < 1.0 && h.y > best) { best = h.y; stone = t.rgb * (0.76 + 0.40 * h.x - 0.18 * n.x - 0.31 * n.y) + vec3(1.0, 0.97, 0.88) * pow(max(0.0, 1.0 - length(n + vec2(0.32, 0.40)) * 1.9), 2.0) * 0.38; }
+      q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; q.y *= 1.05 + 0.6 * h.y; float d = length(q) / r * (0.90 + 0.20 * noise(p * 2.7 + h.x * 9.0)); rim = max(rim, 1.0 - smoothstep(1.0 - aa * 1.6, 1.0, d));
+      if (d < 1.0 && h.y > best) { best = h.y; stone = t.rgb * (0.76 + 0.40 * h.x - 0.18 * n.x - 0.31 * n.y) * (1.0 + chips * 0.8) + vec3(1.0, 0.97, 0.88) * pow(max(0.0, 1.0 - length(n + vec2(0.32, 0.40)) * 1.9), 2.0) * 0.30; }
     }
-    float fine = loose * smoothstep(1.5, 3.0, uZoom) * (1.0 - earth * 0.6), soft_ = clamp(aa * 1.5, 0.12, 0.9);
-    if (fine > 0.01) { vec2 f3 = p * 3.0; for (int j = -1; j <= uGo; j++) for (int i = -1; i <= uGo; i++) {
-      vec2 k = floor(f3) + vec2(i, j); vec2 of = (k + 0.5) / 3.0 + (hash2(k + 31.7) - 0.5) * 0.8; vec4 t = texelFetch(uPix, clamp(ivec2(floor(of)), ivec2(0), ivec2(uSize) - 1), 0);
-      int kind = int(t.a * 255.0 + 0.5); if (kind != 33 && !(kind == 32 && dune > 0.3)) continue;
-      vec2 h = hash2(k + 0.5); float d = length(f3 - k - 0.5 - (h - 0.5) * 0.8) / (0.42 + 0.26 * h.y), in_ = 1.0 - smoothstep(1.0 - soft_, 1.0 + soft_ * 0.4, d); if (in_ <= rim) continue;
-      rim = in_; float own_ = hash(floor(of) + 2.7); stone = t.rgb * (0.74 + 0.34 * h.x + 0.16 * own_) + step(0.965, hash(k + 1.9)) * 0.16;
-    } show = max(show, fine); }
-    float grain = rim;
-    body = mix(mix(body, body * (0.62 + 0.55 * noise(p * 5.0) + 0.20 * noise(p * 11.0)), show), stone * (1.0 - 0.3 * deep), grain * show);
-    cover = max(cover * (1.0 - show * (1.0 - grain) * (1.0 - smoothstep(0.45, 0.8, solid))), grain * show);
+    pebbly = min(1.0, pebbly) * show; body = mix(mix(body, body * 0.55, pebbly), stone * (1.0 - 0.3 * deep), rim * show);
+    cover = max(cover * (1.0 - pebbly * (1.0 - rim) * (1.0 - smoothstep(0.45, 0.8, solid))), rim * show);
     // where land and water, crowns and ground meet: a wet dark rim, light nets on a shallow bed, soft shade
     if (uIndoor < 0.5 && under < 9.0) {
       float damp = textureLod(uMask, uv - vec2(0.0, 1.0) / uSize, 2.4).a * (1.0 - smoothstep(0.0, 1.5, over_)), top_ = 1.0 - smoothstep(0.0, 5.0, under);
@@ -415,48 +443,60 @@ void main() {
     vec4 b = uPush[k]; vec2 d = p - b.xy; float R = b.z * 2.0 + 3.0, L = length(d); p.y -= b.w * 1.4 * exp(-d.x * d.x / (R * R)); if (L < R && L > 0.01) p = b.xy + d / L * max(L * 0.35, L - b.z * (0.35 + 0.5 * b.w) * (1.0 - L / R));
   }
   uv = p / uSize;
-  float leafy = soft(uMask, uv, 1.6).b;
+  float leafy = soft(uMask, uv, 1.6).b; if (leafy > 0.003) { p.x -= (sin(uTime * 1.2 + p.x * 0.09 + p.y * 0.05) * 0.5 + clamp((air.b * 255.0 - 128.0) / 16.0 + uWind * 0.5, -3.0, 3.0) * 0.2) * 0.45; uv = p / uSize; }
   if (leafy > 0.003) {
     float wind = clamp((air.b * 255.0 - 128.0) / 16.0, -3.0, 3.0) + uWind * 0.3, dir = uWind < 0.0 ? -1.0 : 1.0, gust = pow(max(0.0, sin(p.x * 0.045 - dir * uTime * 0.7)), 5.0) * (0.55 + 0.45 * sin(p.x * 0.013 + uTime * 0.11)) * min(2.6, 0.5 + abs(uWind) * 1.6); wind = clamp(wind + dir * gust * 1.3 + (noise(vec2(p.x * 0.055 - dir * uTime * 0.9, p.y * 0.045 + uTime * 0.12)) - 0.5) * min(2.4, 0.7 + abs(uWind) * 1.2), -4.0, 4.0);      // the same wave as in ambient.js
     vec2 off = sunAt * 3.0 / uSize;
     float inside = soft(uMask, uv, 3.0).b, lit = textureLod(uMask, uv - off, 2.4).b - textureLod(uMask, uv + off, 2.4).b, bulk = textureLod(uMask, uv - off * 2.4, 3.6).b - textureLod(uMask, uv + off * 2.4, 3.6).b;
-    lit = lit * 0.75 + bulk * 0.6; float edge = 1.0 - smoothstep(0.45, 0.92, inside), veins = smoothstep(7.0, 13.0, uZoom); int many = uZoom > 13.0 ? uGo * 2 : uGo;
+    lit = lit * 0.75 + bulk * 0.6; float edge = 1.0 - smoothstep(0.45, 0.92, inside), veins = smoothstep(7.0, 18.0, uZoom);
 vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec3 v = texelFetch(uForm, clamp(ivec2(floor(at4)) + o, ivec2(0), ivec2(uSize) - 1), 0).gba; if (v.y > 0.0) hang += vec3(v.xy, 1.0) * (o.x == 1 ? fr.x : 1.0 - fr.x) * (o.y == 1 ? fr.y : 1.0 - fr.y); } bool fir = hang.z > 0.01; if (fir) hang /= hang.z; float layer = 1.0, cut = 0.0, way = (hang.x * 255.0 - 128.0) / 80.0;      // boughs of a conifer: they hang outwards in layers
     if (fir) { float dx = way * hang.y * 255.0, row = (p.y - abs(dx) * 0.52 + dx * dx * 0.006) / 4.8 + (dx > 0.0 ? 0.45 : 0.0) + (noise(p * vec2(0.25, 0.12)) - 0.5) * 0.9, f = fract(row); layer = mix(1.45, 0.42, smoothstep(0.0, 1.0, f)) * (0.86 + 0.28 * hash(vec2(floor(row), sign(dx)))); cut = smoothstep(0.0, 0.10, abs(way) - (1.02 - 0.34 * f)); }
-    float best = -1.0, cover = 0.0, bells = 0.0, fans = 0.0; float stout = 0.0; vec3 leaf = vec3(0.0), sum = vec3(0.0); float n = 0.0;
+    float best = -9.0, cover = 0.0, bells = 0.0, fans = 0.0, stout = 0.0, n = 0.0, over5 = -9.0, dim5 = 0.0, second = -9.0, whole5 = 1.0; vec2 seat5 = p; vec3 under5 = vec3(0.0), leaf = vec3(0.0), sum = vec3(0.0); vec4 top5 = vec4(0.0); vec3 own5_ = vec3(0.0);      // top5: place on the leaf that is seen, half its width there, its form
     vec3 wet = mix(vec3(1.0), vec3(0.55, 0.85, 0.92), smoothstep(0.0, 30.0, cubic(uDepth, p).r * 255.0) * 0.7);
     ivec2 last = ivec2(uSize) - 1; vec2 first = floor(p - 0.5) - 1.0;      // 4 x 4 cells are all that can reach this point
     for (int j = 0; j < uGo * 4; j++) for (int i = 0; i < uGo * 4; i++) {
-      vec2 k = first + vec2(i, j), mid = p - k - 0.5; if (dot(mid, mid) > 3.6) continue; vec4 t = texelFetch(uPix, clamp(ivec2(k), ivec2(0), ivec2(uSize) - 1), 0);
+      vec2 k = first + vec2(i, j), mid = p - k - 0.5; if (dot(mid, mid) > 4.4) continue; ivec2 at6 = clamp(ivec2(k), ivec2(0), last); vec4 t = texelFetch(uPix, at6, 0);
       int v = int(t.a * 255.0 + 0.5); if (v >> 5 != 5) continue;
-      sum += t.rgb; n += 1.0; float high = float(v & 31) / 31.0;
-      vec2 sway = vec2((sin(uTime * 1.2 + k.x * 0.09 + k.y * 0.05) * 0.5 + wind * 0.2) * (0.2 + high * 1.1) * 0.6, 0.0);
-      int kind9 = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5); if (kind9 == 7 || kind9 == 9) { stout += 1.0; continue; }
-      for (int m = 0; m < many; m++) {
-        vec2 h = hash2(k + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.2 + sway; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; if (dot(p - at, p - at) > 1.6) continue; int form = int(texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).r * 255.0 + 0.5);
-        float a = fir ? (way > 0.0 ? 0.55 : 2.6) + (h.x - 0.5) * 0.9 : (h.x - 0.5) * 2.4 + (h.y > 0.5 ? 0.6 : 2.5), r = (0.86 + 0.40 * h.y) * mix(0.30, 1.0, texelFetch(uForm, clamp(ivec2(k), ivec2(0), last), 0).a); vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / r;
-        if (abs(q.x) >= 1.0) continue; float x2 = 1.0 - q.x * q.x, y = abs(q.y), tilt = 1.0 - 0.28 * q.x;
-        if (form == 4) { fans += 1.0;      // feathers in fans: those of a block of cells spread from one twig, and droop
-          vec2 g3 = floor(k / 3.0), root = (g3 + 0.5) * 3.0 + (hash2(g3 + 7.0) - 0.5) * 1.6 + vec2(0.0, -0.8) + sway, d3 = k + 0.5 - root; a = atan(d3.y + 0.35, d3.x + 0.001) + (h.x - 0.5) * 0.7; q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p - at) / (r * 1.12); if (abs(q.x) >= 1.0) continue; x2 = 1.0 - q.x * q.x; y = abs(q.y);
+      sum += t.rgb; n += 1.0; vec4 kin = texelFetch(uForm, at6, 0); int form = int(kin.r * 255.0 + 0.5);
+      if (form == 7 || form == 9) { stout += 1.0; continue; }
+      // Two leaves for each cell at every nearness: one before, one behind it in the shade of the others.
+      for (int m = 0; m < uGo * 2; m++) {
+        vec2 h = hash2(k + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.15; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; vec2 off5 = p - at; if (dot(off5, off5) > 2.1) continue; float back = float(m);
+        float a = fir ? (way > 0.0 ? 0.55 : 2.6) + (h.x - 0.5) * 0.9 : (h.x - 0.5) * 2.4 + (h.y > 0.5 ? 0.6 : 2.5), r = (0.86 + 0.40 * h.y) * mix(0.30, 1.0, kin.a); vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * off5 / r;
+        if (form == 4) { fans += 0.5;      // feathers in fans: those of a block of cells spread from one twig, and droop
+          vec2 g3 = floor(k / 3.0), root = (g3 + 0.5) * 3.0 + (hash2(g3 + 7.0) - 0.5) * 1.6 + vec2(0.0, -0.8), d3 = k + 0.5 - root; a = atan(d3.y + 0.35, d3.x + 0.001) + (h.x - 0.5) * 0.7; q = mat2(cos(a), sin(a), -sin(a), cos(a)) * off5 / (r * 1.12);
         }
-        if (form == 8) { bells += 1.0; r = 0.40 + 0.16 * h.y; q = (p - at - (hash2(floor(k / 2.5)) - 0.5) * 0.5) / r; q.y -= 0.1; a = 0.0; if (dot(q, q) > 1.7) continue; x2 = 1.0; y = length(q * vec2(1.0 + 0.35 * max(0.0, -q.y), 0.86)); }
-        float half_ = form == 8 ? 0.80 + 0.13 * cos(atan(q.y, q.x) * 5.0 + h.x * 6.0) : form == 4 ? 0.34 * sqrt(x2) * (1.0 - 0.35 * q.x) : form == 0 ? 0.50 * x2 * tilt : form == 2 ? 0.21 * x2 * tilt : form == 3 ? 0.60 * x2 * (0.70 + 0.36 * cos(q.x * 10.5)) : form == 5 ? 0.66 * sqrt(x2) * tilt : form == 6 ? 0.15 * sqrt(x2) : 0.46 * sqrt(x2) * tilt, d = y - half_, order = h.y + float(m) * 0.3;
-        if (form == 1) d = max(d, (abs(fract(q.x * 3.5 - y * 2.6) - 0.5) - 0.17) * 0.30); if (form == 4) d = max(d, (abs(fract(q.x * 5.0 - y * 3.4) - 0.5) - mix(0.44, 0.27, smoothstep(8.0, 15.0, uZoom)) * (1.0 - y / max(half_, 0.01) * 0.45)) * 0.18); if (form == 1 || form == 4) d = min(d, y - 0.035);
-        cover = max(cover, 1.0 - smoothstep(-aa * 1.2, aa * 0.3, d));
-        if (d < 0.0 && order > best) { best = order;
-          vec2 up = vec2(-sin(a), cos(a)) * (q.y > 0.0 ? 1.0 : -1.0); float rib = 1.0 - smoothstep(0.0, 0.04 + aa * 0.5, y), li = dot(p - at, sunAt) * 0.34 + dot(up, sunAt) * 0.13 * smoothstep(0.0, 0.10, y);
-          float side_ = (1.0 - smoothstep(0.03, 0.10 + aa, abs(fract((q.x - y * 0.95) * 4.5) - 0.5))) * (1.0 - smoothstep(half_ * 0.6, half_, y)), brim = smoothstep(-0.09, 0.0, d);
-          leaf = t.rgb * (0.70 + 0.24 * hash(k + 5.0 + float(m)) + 0.20 * smoothstep(0.2, 1.1, order) + li + (rib * 0.20 + side_ * 0.10 - brim * 0.10) * veins);
-          if (form == 8) leaf = t.rgb * (0.84 + 0.42 * hash(k + 5.0 + float(m)) + li * 0.8 - 0.42 * smoothstep(0.42, 0.10, length(q - vec2(0.05, 0.16))) + 0.16 * smoothstep(0.45, 0.8, y));      // a bell with a dark throat and a pale rim
-          if (form == 1) leaf *= 1.45;
-          leaf += t.rgb * vec3(1.05, 1.0, 0.35) * edge * uDay * (0.10 + 0.22 * smoothstep(0.0, 0.8, dot(p - at, sunAt)) - rib * 0.22 * veins);      // light through the leaves of the rim
+        if (form == 8) { bells += 0.5; r = 0.40 + 0.16 * h.y; q = (off5 - (hash2(floor(k / 2.5)) - 0.5) * 0.5) / r; q.y -= 0.1; a = 0.0; if (dot(q, q) > 1.7) continue; }
+        if (q.x >= 1.0 || q.x <= -1.35) continue; float x2 = max(0.0, 1.0 - q.x * q.x), y = abs(q.y), tilt = 1.0 - 0.28 * q.x;
+        if (form == 8) { x2 = 1.0; y = length(q * vec2(1.0 + 0.35 * max(0.0, -q.y), 0.86)); }
+        float half_ = form == 8 ? 0.80 + 0.13 * cos(atan(q.y, q.x) * 5.0 + h.x * 6.0) : form == 4 ? 0.34 * sqrt(x2) * (1.0 - 0.35 * q.x) : form == 0 ? 0.50 * x2 * tilt : form == 2 ? 0.21 * x2 * tilt : form == 3 ? 0.60 * x2 * (0.70 + 0.36 * cos(q.x * 10.5)) : form == 5 ? 0.66 * sqrt(x2) * tilt : form == 6 ? 0.15 * sqrt(x2) : 0.46 * sqrt(x2) * tilt, d = y - half_, order = h.y - back * 0.8;
+        if (form == 1) d = max(d, (abs(fract(q.x * 3.5 - y * 2.6) - 0.5) - 0.17) * 0.30); if (form == 4) d = max(d, (abs(fract(q.x * 5.0 - y * 3.4) - 0.5) - mix(0.44, 0.27, smoothstep(4.0, 22.0, uZoom)) * (1.0 - y / max(half_, 0.01) * 0.45)) * 0.18); if (form == 1 || form == 4) d = min(d, y - 0.035);
+        if (form != 8 && q.x < -0.8) d = min(d, y - 0.035);      // the stalk of the leaf
+        cover = max(cover, 1.0 - smoothstep(-aa * 0.8, aa * 0.5, d));
+        if (d >= 0.0) { if (d < 0.24 && order > over5) { over5 = order; dim5 = 1.0 - d / 0.24; } }      // the leaf above throws a soft shade beside it
+        else if (order > second) {
+          vec2 up = vec2(-sin(a), cos(a)) * (q.y > 0.0 ? 1.0 : -1.0); float rib = 1.0 - smoothstep(0.0, 0.035 + aa * 0.5, y), li = dot(off5, sunAt) * 0.30 + dot(up, sunAt) * 0.15 * smoothstep(0.0, 0.10, y);
+          float brim = smoothstep(-0.09, 0.0, d); vec3 blade;
+          blade = t.rgb * ((0.74 + 0.24 * hash(k + 5.0 + back) + 0.12 * smoothstep(0.2, 1.1, order) + li) * (1.0 - 0.34 * back) + (rib * 0.17 - brim * 0.08) * veins);
+          if (form == 8) blade = t.rgb * (0.84 + 0.42 * hash(k + 5.0 + back) + li * 0.8 - 0.42 * smoothstep(0.42, 0.10, length(q - vec2(0.05, 0.16))) + 0.16 * smoothstep(0.45, 0.8, y));      // a bell with a dark throat and a pale rim
+          if (form == 1) blade *= 1.45;
+          blade += t.rgb * vec3(1.0, 1.0, 0.42) * edge * uDay * (1.0 - 0.6 * back) * (0.05 + 0.15 * smoothstep(0.0, 0.8, dot(off5, sunAt)) - rib * 0.12 * veins);      // light through the leaves of the rim
+          if (order > best) { second = best; under5 = leaf; best = order; leaf = blade; whole5 = clamp(-d * r * uZoom + 0.3, 0.0, 1.0); seat5 = at; top5 = vec4(q, max(half_, 0.02), float(form)); own5_ = t.rgb; } else { second = order; under5 = blade; }
         }
       }
     }
-    float clump = noise(p * 0.21 + 3.0) * 0.6 + noise(p * 0.45) * 0.4, mass = smoothstep(0.40 - aa, 0.62 + aa, what.b);
+    if (over5 > best) leaf *= 1.0 - 0.42 * dim5 * dim5;
+    int form5 = int(top5.w + 0.5); if (best > -8.0 && (form5 == 0 || form5 == 2 || form5 == 3 || form5 == 5) && uZoom > 7.0) {
+      // The blade from near: side veins that run forward to the rim, the skin swells between them, and a fine net joins them.
+      float y5 = abs(top5.y), s5 = (top5.x - y5 * 0.85 - y5 * y5 * 0.5) * 5.0, w5 = fract(s5) - 0.5, v5 = (1.0 - smoothstep(0.015, 0.05 + aa * 1.2, abs(w5))) * (1.0 - smoothstep(top5.z * 0.65, top5.z, y5));
+      leaf += own5_ * (v5 * 0.11 - w5 * 0.16 * smoothstep(0.05, 0.2, abs(w5)) * smoothstep(0.0, 0.12, y5)) * veins;
+      if (uZoom > 24.0) { float net5 = cracks(top5.xy * vec2(17.0, 19.0) + best * 40.0); leaf += own5_ * ((1.0 - smoothstep(0.02, 0.16, net5)) * 0.10 - 0.03) * smoothstep(26.0, 80.0, uZoom); if (uZoom > 80.0) leaf += own5_ * ((1.0 - smoothstep(0.02, 0.22, cracks(top5.xy * 83.0))) * 0.10 - 0.03) * smoothstep(80.0, 180.0, uZoom); }
+    }
+    if (second > -8.0) leaf = mix(under5, leaf, whole5);      // no steps where one leaf ends upon another
+    float clump = noise(p * 0.21 + 3.0) * 0.6 + noise(p * 0.45) * 0.4, mass = smoothstep(0.62, 0.95, cubic(uMask, p).b + (noise(p * 1.9 + 8.0) - 0.5) * 0.30);      // only well inside, where no sky shows between the leaves
     vec3 glow_ = wet * (1.06 + lit * 0.95 - inside * 0.34 + (clump - 0.5) * 0.65) * (sky * (0.62 + 0.38 * sun) + lamp);
-    if (stout < 0.5) {      // a crown is made of round clumps: each is lit on the side of the sun and dark where it meets the next
-      vec2 g5 = p / 8.5 + vec2(noise(p * 0.12), noise(p * 0.12 + 7.0)) * 0.8, b5 = floor(g5), to5 = vec2(0.0); float d5 = 9.0, e5 = 9.0;
+    if (stout < 0.5) {      // a crown is made of round clumps: each is lit on the side of the sun and dark where it meets the next. A leaf belongs whole to one of them
+      vec2 g5 = seat5 / 8.5 + vec2(noise(seat5 * 0.12), noise(seat5 * 0.12 + 7.0)) * 0.8, b5 = floor(g5), to5 = vec2(0.0); float d5 = 9.0, e5 = 9.0;
       for (int j = -1; j < uGo * 2; j++) for (int i = -1; i < uGo * 2; i++) { vec2 k5 = b5 + vec2(i, j), v5 = k5 + 0.25 + hash2(k5) * 0.5 - g5; float l5 = dot(v5, v5); if (l5 < d5) { e5 = d5; d5 = l5; to5 = -v5; } else e5 = min(e5, l5); }
       float round5 = sqrt(e5) - sqrt(d5); vec3 ball5 = normalize(vec3(to5 * 1.55, sqrt(max(0.06, 1.0 - dot(to5, to5) * 2.0)))), sun5 = normalize(vec3(sunAt.x, sunAt.y - 0.35, 0.75)); glow_ *= clamp(0.46 + 0.84 * max(dot(ball5, sun5), -0.2) - 0.40 * (1.0 - smoothstep(0.0, 0.34, round5)), 0.36, 1.36);
     }
@@ -472,12 +512,12 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     }
     // Small feathered leaves are loose: between them one sees more leaves, paler, and the sky; never a dark cloud.
     if (fans > n * 0.4 && n > 0.0) { float tuft = noise(p * 2.1 + 4.0) * 0.55 + noise(p * 4.7) * 0.45; mass *= smoothstep(0.20, 0.44, tuft + inside * 0.30 - 0.04); c = mix(c, sum / n * (0.62 + 0.34 * tuft) * glow_, mass * 0.92); }
-    else if (n > 0.0) c = mix(c, sum / n * (fir ? 0.75 : 0.52) * glow_, mass);
+    else if (n > 0.0) c = mix(c, sum / n * (fir ? 0.75 : 0.46) * glow_, mass);
     if (stout > 0.0) { vec4 body4 = cactus_(p, sum / max(n, 1.0), sunAt, sky * (0.62 + 0.38 * sun) + lamp, aa); c = mix(c, body4.rgb * wet, body4.a); cover = 0.0; }
     // Light goes through a leaf and leaves it yellow green: strongest where few others stand towards the sun.
     float thin = mix(1.0, through(p, sunAt), direct); vec3 own5 = n > 0.0 ? sum / n : vec3(0.0); c *= mix(1.0, 0.86 + 0.20 * thin, mass * step(stout, 0.5));
     vec3 leaf5 = leaf * glow_ * mix(vec3(0.72, 0.80, 0.90), vec3(1.10, 1.08, 1.0), thin) + vec3(0.05, 0.06, 0.02) * max(lit, 0.0) * sky;
-    leaf5 += (bells > 0.5 ? own5 * 0.45 : vec3(own5.r * 1.05 + own5.g * 0.25, own5.g * 1.05, own5.b * 0.35)) * thin * direct * (0.07 + 0.24 * (1.0 - smoothstep(0.35, 0.95, inside))) * wet + sky * pow(max(lit, 0.0), 2.0) * 0.10 * thin * direct;
+    leaf5 += (bells > 0.5 ? own5 * 0.45 : vec3(own5.r * 1.0 + own5.g * 0.16, own5.g * 1.0, own5.b * 0.45)) * thin * direct * (0.06 + 0.16 * (1.0 - smoothstep(0.35, 0.95, inside))) * wet + sky * pow(max(lit, 0.0), 2.0) * 0.10 * thin * direct;
     leaf5 += sky * vec3(1.0, 0.94, 0.66) * edge * smoothstep(0.04, 0.40, lit) * direct * 0.20 * wet;      // the rim of the crown before the light
     c = mix(c, leaf5, cover); seam7 *= max(cover, mass); c += vec3(1.55, 0.50, 0.09) * seam7 * (0.75 + 0.35 * noise(vec2(uTime * 3.0, p.x * 0.4))); shines = max(shines, seam7 * 0.8);
   }

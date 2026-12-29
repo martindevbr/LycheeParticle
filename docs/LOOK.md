@@ -29,7 +29,7 @@ When you add or change something, compare it with its line here, and look at it 
 | Smoke, gas | carried by whirls | thick smoke hides, thin smoke shows shafts | shaders.js |
 | Explosion | flash, ring | bends the picture, shakes it, glow that fades | light.js |
 | Broad trees | trunk with bark, boughs, single leaves in tufts | leaf glows against the sun, dark heart, moss, seasons, char and embers | trunks.js, crowns.js, shaders.js |
-| Palms, firs, willows, cacti | painted whole; cacti shaded by ribs and thorns | light of the place, sway | palms.js, firs.js, willows.js, shaders.js |
+| Palms, firs, willows, cacti | painted whole; columns of cacti are tubes with ribs and spines, pads have a smooth outline | light of the place, sway | palms.js, firs.js, willows.js, trunks.js, bark.js, shaders.js |
 | Grass, flowers, ferns, lilies | single blades and petals | bend under weight and wind, dew when near | plants.js |
 | Corals, kelp | round branches, fans, domes, ribbons | polyps when near, sway | corals.js, coralforms.js |
 | Fish | scales, fins, sheen by kind | light of the place, shimmer | fish.js, portrait.js |
@@ -40,6 +40,7 @@ When you add or change something, compare it with its line here, and look at it 
 Rules that hold for all of it:
 
 - Light never changes with the nearness of the view. Shades around animals grow with the zoom, so they keep their size.
+- A thing has one form, measured in cells of the world, from the whole world in view to one leaf. Nearness adds finer detail to the same form and lets it fade in (`smoothstep` on uZoom, `comes()` in plants.js). No width in points of the screen, no `if (z > ...)` that brings a thing in at once, no layer laid over the picture from near.
 - Shade is never black: `max(tone, ...)` in shaders.js keeps forms readable.
 - Cells never show as squares. A new material needs the right `extra` in the frame (see PROTOCOL.md).
 - A slow machine paints the world in parts (`GRADES` in gl.js); the look stays the same.
