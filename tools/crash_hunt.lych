@@ -1,0 +1,60 @@
+// Looks for stops of the engine in the endless world: carries a person through many worlds and depths at random,
+// digging, building and blowing things up, with every event of chaos allowed.
+//   lychee build tools/crash_hunt.lych -o dist/hunt.exe && dist/hunt.exe FIRST_SEED WORLDS
+import "../src/sim.lych"
+import "../src/view/state.lych"
+import "../src/phys/blast.lych"
+import "../src/play/realm.lych"
+import "../src/play/person.lych"
+
+fn main() ! {
+	a := args()
+	first := parse_int(a[0])?
+	for seed in first..first + parse_int(a[1])? {
+		s := wild_new(seed)
+		r := seed * 7919
+		for leg in 0..5 {
+			r = (r * 1103515245 + 12345) & 0x7fffffff
+			x0 := (r >> 8) % 6000 - 3000
+			r = (r * 1103515245 + 12345) & 0x7fffffff
+			y0 := (r >> 8) % 4100 - 400
+			println("seed ${seed} leg ${leg} at ${x0} ${y0}")
+			realm_go(s, x0, y0)
+			w := s.wild
+			still := leg % 2
+			vx := float(1 - still) * float((r >> 5) % 5 - 2) * 0.45
+			vy := float(1 - still) * float((r >> 11) % 5 - 2) * 0.35
+			x := float(x0)
+			y := float(y0)
+			for k in 0..900 {
+				if k % 100 == 5 { _crowd(s, r + k) }
+				x += vx
+				y += vy
+				w.x = x - float(s.realm.ox)
+				w.y = y - float(s.realm.oy)
+				w.from = 0.0
+				w.hp = 100.0
+				w.air = 100.0
+				if k % 90 == 60 { w.event = 0 }      // chaos now
+				if k % 70 == 30 { explode(s, clampi(int(w.x) + 30, 3, s.w - 4), clampi(int(w.y), 3, s.h - 4), 9.0) }
+				sim_step(s)
+				if k % 25 == 0 { info(s, true, "") }
+			}
+		}
+	}
+	println("done")
+}
+
+// Animals of all kinds right at the edges of the window, where a look beside them falls outside.
+fn _crowd(s World, r0 int) {
+	r := r0
+	for q in 0..16 {
+		r = (r * 1103515245 + 12345) & 0x7fffffff
+		x := 4 + (r >> 7) % (s.w - 8)
+		y := 2 + (r >> 17) % 14
+		if q % 4 == 3 { y = s.h - 3 - (r >> 17) % 10 }
+		sp := (r >> 4) % len(s.fauna)
+		if q % 2 == 0 { for i, f in s.fauna { if f.key == ["toupeira", "tuco_tuco", "rato_toupeira", "minhoca"][q / 2 % 4] { sp = i } } }
+		animal_add(s, sp, float(x), float(y))
+	}
+}

@@ -1,6 +1,6 @@
 // Flowers and fruit. bloom(g, ...) paints one at 0,0 in the form of its species: sunflower, daisy, tulip,
 // lily, poppy, pompom or a plain corolla, always in the colour of the cells; green ones are buds.
-import { css, dark, pale, blend, chance, texture, oval, hairline, ball, TAU, sin, cos } from "./paint.js";
+import { css, dark, pale, blend, chance, vivid, texture, oval, hairline, ball, TAU, sin, cos } from "./paint.js";
 
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const NAMES = [[/girassol/, "sun"], [/margarida|camomila|aster|calendula|zinia|cosmos|gerbera/, "daisy"], [/tulipa|lotus|nenufar|vitoria/, "cup"], [/lirio|iris|narciso|orquidea|amarilis/, "lily"], [/papoula|hibisco|rosa mosqueta|petunia|linho/, "poppy"], [/dente-de|trevo|cebol|hortensia|mimosa|dormideira|acacia/, "pompom"], [/rosa|roseira|peonia|camelia|gardenia|azaleia/, "rose"]];
@@ -32,7 +32,7 @@ const front = (kind, c, n) => texture(`${kind} ${c} ${n}`, 68, 68, x => PAINT[ki
 export function lotus(g, c, size, open, lean, z) {      // seen from the side, its foot at 0,0: rows of pointed petals
   const L = size * (1.02 - 0.10 * open); g.save(); g.rotate(lean);
   const leaf = (a, l, w, f) => { g.save(); g.rotate(a); const q = g.createLinearGradient(0, 0, 0, -l); q.addColorStop(0, css(blend(pale(c, 0.62), "#f4eec0", 0.3))); q.addColorStop(0.45, css(dark(pale(c, 0.30), f))); q.addColorStop(1, css(dark(c, f))); g.fillStyle = q; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-w * 0.9, -l * 0.22, -w, -l * 0.68, 0, -l); g.bezierCurveTo(w, -l * 0.68, w * 0.9, -l * 0.22, 0, 0); g.fill(); g.strokeStyle = css(dark(c, 0.35), 0.35); g.lineWidth = size * 0.012; g.stroke();
-    if (z > 12) { g.beginPath(); for (const s of [-0.45, -0.2, 0, 0.2, 0.45]) { g.moveTo(s * w * 0.3, -l * 0.08); g.quadraticCurveTo(s * w * 1.25, -l * 0.5, s * w * 0.25, -l * 0.93); } g.stroke(); } g.restore(); };
+    if (z > 9) { g.globalAlpha *= Math.min(1, (z - 9) / 10); g.beginPath(); for (const s of [-0.45, -0.2, 0, 0.2, 0.45]) { g.moveTo(s * w * 0.3, -l * 0.08); g.quadraticCurveTo(s * w * 1.25, -l * 0.5, s * w * 0.25, -l * 0.93); } g.stroke(); } g.restore(); };
   const row = (n, spread, l, w, f) => { for (let k = 0; k < n; k++) { const u = k / (n - 1) * 2 - 1, i = Math.abs(u); leaf(u * spread * (0.10 + 0.90 * open), l * (1 - i * i * 0.12 * open), w, f + (u > 0 ? 0.05 : 0)); } };
   row(8, 1.32, L, L * 0.21, 0.16); row(7, 0.98, L * 0.98, L * 0.21, 0.08);
   if (open > 0.4) { ball(g, 0, -L * 0.36, L * 0.17, L * 0.13, "#d8b840", 0, 0.3); g.strokeStyle = "#f0cc58"; g.lineWidth = L * 0.022; g.beginPath(); for (let k = 0; k < 15; k++) { const u = k / 7 - 1; g.moveTo(u * L * 0.12, -L * 0.28); g.lineTo(u * L * 0.32, -L * (0.52 - u * u * 0.10)); } g.stroke(); }
@@ -50,7 +50,10 @@ export function bloom(g, kind, c, size, seed, lean = 0) {
 export function spike(g, c, high, broad, ear) {
   const n = Math.max(5, high * (ear ? 3.2 : 2.4) | 0); g.lineCap = "round";
   if (ear) { for (let k = 0; k < n; k++) { const v = k / n, s = k % 2 ? 1 : -1, y = high * v, l = broad * (0.35 + 0.5 * sin(Math.PI * Math.min(1, v * 0.9 + 0.12))); g.strokeStyle = css(k % 3 ? c : pale(c, 0.28)); g.lineWidth = 0.17; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(s * l * 0.4, y - 0.25, s * l * 0.75, y - 0.75); g.stroke(); } return; }
-  for (let k = n - 1; k >= 0; k--) { const v = k / n, w = Math.min(0.36, broad * 0.2) * (0.45 + v * 0.75), a = k * 2.4; ball(g, cos(a) * w * 1.2, high * v, w + 0.08, w * 0.85 + 0.08, sin(a) > 0 ? c : dark(c, 0.2), 0, 0.3); }
+  if (vivid(c) < 60 || c[1] > c[2] * 1.1 && c[0] > c[2] * 1.1) {      // the plume of a grass: soft hairs that all point up and out
+    const m = Math.min(90, high * 11 | 0), wide = Math.min(0.55, broad * 0.3); for (const [f, thin, part] of [[dark(c, 0.30), 0.075, 0], [c, 0.055, 1], [pale(c, 0.42), 0.035, 2]]) { g.strokeStyle = css(f); g.lineWidth = thin; g.beginPath(); for (let k = part; k < m; k += 3) { const v = k / m, s = k % 2 ? 1 : -1, l = wide * (0.35 + 0.8 * sin(Math.PI * Math.min(1, 0.18 + v * 0.8))) * (0.7 + 0.3 * sin(k * 7.1)), y = high * v; g.moveTo(0, y + 0.25); g.quadraticCurveTo(s * l * 0.55, y, s * l, y - 0.42 - 0.2 * (1 - v)); } g.stroke(); } return;
+  }
+  const m = Math.max(9, high * 5.5 | 0); for (let k = m - 1; k >= 0; k--) { const v = k / m, w = Math.min(0.36, broad * 0.2) * (0.45 + v * 0.75), a = k * 2.4, r = w * 0.52 + 0.05; ball(g, cos(a) * w * 1.15, high * v, r, r * 1.15, sin(a) > 0 ? c : dark(c, 0.28), cos(a) * 0.5, 0.3); }
 }
 // A ripe sunflower: one heavy brown disc that hangs its head, with a few dry petals.
 export function ripeSun(g, c, size, seed) {

@@ -114,13 +114,13 @@ void main() {
     // animals and things throw a soft shadow away from the sun on what lies behind them, and darken the corner where they stand
     float thrown = 0.0, close = 0.0; for (int j = 1; j < 6; j++) thrown += wide(k + ivec2(sunK * float(j) * 1.9 * far)).a * (1.15 - float(j) * 0.17); for (int j = 0; j < 4; j++) close += wide(k + ivec2(vec2(j < 2 ? 2 : -2, (j & 1) == 0 ? 2 : -2) * far)).a;
     c *= 1.0 - (firm + here.b * 0.95) * (0.40 * clamp(thrown / 3.0, 0.0, 1.0) * (0.3 + 0.7 * uDay) + 0.045 * close);
-    if (own.a > 0.02) {      // volume: the edge that looks at the sun is lit, the other lies in cool shade
+    if (own.a > 0.004) {      // volume: the edge that looks at the sun is lit, the other lies in cool shade
       vec2 g = vec2(0.0); for (int j = 1; j < 4; j++) { int e = j * 2 - 1; e = int(float(e) * far + 0.5); g += vec2(wide(k - ivec2(e, 0)).a - wide(k + ivec2(e, 0)).a, wide(k - ivec2(0, e)).a - wide(k + ivec2(0, e)).a); }
       float l = clamp(dot(g, sunK) * 0.36, -1.0, 1.0) * (0.35 + 0.65 * uDay); own.rgb *= l > 0.0 ? vec3(1.0) + vec3(0.38, 0.34, 0.24) * l : vec3(1.0) + vec3(0.34, 0.30, 0.20) * l;
-      own.rgb += vec3(0.13, 0.12, 0.08) * smoothstep(0.55, 1.0, l) * uDay;
+      own.rgb += vec3(0.13, 0.12, 0.08) * smoothstep(0.55, 1.0, l) * uDay * own.a;
       // light that the place throws back: green among leaves, warm over sand, blue in the sea; most on the shaded side
       vec3 env = vec3(0.0); for (int j = 0; j < 6; j++) { float a6 = float(j) * 1.0472 + 0.4; ivec2 q = k + ivec2(vec2(cos(a6), sin(a6)) * (j % 2 == 0 ? 9.0 : 16.0) * far); vec4 a = wide(q); env += mix(min(texelFetch(uSheet, clamp(q, ivec2(0), ivec2(uView) - 1), 0).rgb * uSpan, vec3(1.0)), a.rgb, a.a); }
-      env /= 6.0; float lum = max(dot(env, vec3(0.30, 0.55, 0.15)), 0.02); own.rgb = own.rgb * mix(vec3(1.0), clamp(env / lum, vec3(0.55), vec3(1.5)), l < 0.0 ? 0.24 : 0.12) + env * (l < 0.0 ? 0.07 : 0.03);
+      env /= 6.0; float lum = max(dot(env, vec3(0.30, 0.55, 0.15)), 0.02); own.rgb = own.rgb * mix(vec3(1.0), clamp(env / lum, vec3(0.55), vec3(1.5)), mix(0.12, 0.24, smoothstep(0.03, -0.03, l))) + env * mix(0.03, 0.07, smoothstep(0.03, -0.03, l)) * own.a;
     }
   }
   // under water things take the colour of the water, more with the depth

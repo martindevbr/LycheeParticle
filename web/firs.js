@@ -32,7 +32,7 @@ export function makeFirs() {
   function paint(t, S, sun) {
     const o = t.want, { l, r, n, axis } = o, wide = max(...l), broad = max(...r), M = 3; S = min(S, Math.sqrt(6e6 / ((wide + broad + M * 2) * (n + M * 2)))); const x0 = o.x - wide - M - 2, W = wide + broad + M * 2 + 4, H = n + M * 2 + 2, y0 = o.top - M;
     const c = mk(Math.ceil(W * S), Math.ceil(H * S)), g = c.getContext("2d"), rnd = chance(t.id * 7 + 3), key = o.p.key, [droop, gap, thick, tip] = STYLE[key] || STYLE.abeto; g.setTransform(S, 0, 0, S, -x0 * S, -y0 * S); g.lineCap = "round"; g.lineJoin = "round";
-    const big = clamp(n / 45, 0.45, 1.5), few = S < 7 ? 2 : S < 12 ? 1.5 : 1, tiers = []; for (let y = 0.5; y < n; y += mix(0.9, 2.1, (y / n) ** 0.8) * gap * big * (0.75 + rnd() * 0.5)) tiers.push(y);
+    const big = clamp(n / 45, 0.45, 1.5), few = S < 7 ? 2 : S < 12 ? 1.5 : S < 20 ? 1 : 0.62, tiers = []; for (let y = 0.5; y < n; y += mix(0.9, 2.1, (y / n) ** 0.8) * gap * big * (0.75 + rnd() * 0.5)) tiers.push(y);
     const tone = (light, k = 1) => css(o.color.map((v, q) => clamp(v * light * k * (q === 2 && light < 0.8 ? 1.12 : 1), 0, 255)));
     const bough = (y, side, long, light, back) => {      // one branch: wood, the hanging mass of its twigs, needles, light on its back
       const u = y / n, X = axis[clamp(y | 0, 0, n - 1)] - side * 0.35, Y = o.top + y, d = (0.65 + rnd() * 0.7) * long * (u < 0.12 ? -0.35 : droop < 0 ? droop : droop * mix(0.35, 1.25, u)), at = s => [X + side * long * s, Y + d * s ** 1.25 - tip * long * s ** 3], hang = s => (0.55 * big + long * 0.17) * thick * (1 - s) ** 0.55 * (0.5 + s * 1.1) + 0.12, steps = max(3, round(long / 0.5));
@@ -40,8 +40,8 @@ export function makeFirs() {
       if (rnd() > o.full * 1.5) return;      // bare branches of a larch in winter
       const twigs = []; for (let k = 0; k <= steps; k++) { const s = (k + rnd() * 0.6) / (steps + 0.6), [x, v] = at(s), h = hang(s) * (0.7 + rnd() * 0.6), lean = 0.25 + s * 0.75; twigs.push([x, v, x + side * h * lean, v + h * (1.05 - lean * 0.35), h, lean]); }
       // Each twig is a slender spray: a soft dark body that runs to a point, and needles on both sides of it, the upper ones in the light.
-      g.fillStyle = tone(light, back ? 0.42 : 0.55); g.beginPath(); for (const [a, b, p, q, h] of twigs) { const l = Math.hypot(p - a, q - b) || 1, m = (back ? 0.34 : 0.22) * big ** 0.5, u = -(q - b) / l * m, v = (p - a) / l * m; g.moveTo(a + u * 0.5, b + v * 0.5); g.quadraticCurveTo(mix(a, p, 0.45) + u * 1.3, mix(b, q, 0.45) + v * 1.3, p, q); g.quadraticCurveTo(mix(a, p, 0.45) - u * 1.3, mix(b, q, 0.45) - v * 1.3, a - u * 0.5, b - v * 0.5); } g.fill();
-      for (const [part, k, thin] of back ? [[0, 0.46, 0.13]] : [[0, 0.74, 0.115], [1, 1.02, 0.085], [2, 1.38, 0.06]]) {
+      g.fillStyle = tone(light, back ? 0.50 : 0.55); g.beginPath(); for (const [a, b, p, q, h] of twigs) { const l = Math.hypot(p - a, q - b) || 1, m = (back ? 0.34 : 0.22) * big ** 0.5, u = -(q - b) / l * m, v = (p - a) / l * m; g.moveTo(a + u * 0.5, b + v * 0.5); g.quadraticCurveTo(mix(a, p, 0.45) + u * 1.3, mix(b, q, 0.45) + v * 1.3, p, q); g.quadraticCurveTo(mix(a, p, 0.45) - u * 1.3, mix(b, q, 0.45) - v * 1.3, a - u * 0.5, b - v * 0.5); } g.fill();
+      for (const [part, k, thin] of back ? [[0, 0.58, 0.12]] : [[0, 0.74, 0.115], [1, 1.02, 0.085], [2, 1.38, 0.06]]) {
         g.strokeStyle = tone(light, k); g.lineWidth = thin * few; g.beginPath();      // few: from far some needles stand for more
         for (const [a, b, p, q, h] of twigs) {
           const l = Math.hypot(p - a, q - b) || 1, ux = (p - a) / l, uy = (q - b) / l, gap_ = (back ? 0.26 : 0.19) * few / l;
@@ -57,7 +57,7 @@ export function makeFirs() {
       if (back) return;
       g.strokeStyle = "rgba(92,70,48,.75)"; g.lineWidth = 0.075 * big; g.beginPath(); for (let k = 0; k <= 6; k++) g.lineTo(...at(k / 6 * 0.96)); g.stroke();
       for (const [k, thin, off] of [[1.05, 0.10, 0], [1.42, 0.06, 0.09]]) {      // needles on the back of the bough, seen from above and against the light
-        g.strokeStyle = tone(light, k); g.lineWidth = thin; g.beginPath(); const step = 0.15 / max(0.4, long); for (let s = 0.05 + off * step; s < 1.02; s += step) { const [x, v] = at(s), m = 0.40 * (1 - s * 0.35); g.moveTo(x, v); g.lineTo(x + side * m * 0.80, v - m * (0.52 + off)); g.moveTo(x, v); g.lineTo(x + side * m * 0.9, v + m * 0.32); } g.stroke();
+        g.strokeStyle = tone(light, k); g.lineWidth = thin * min(1, few); g.beginPath(); const step = 0.15 * min(1, few) / max(0.4, long); for (let s = 0.05 + off * step; s < 1.02; s += step) { const [x, v] = at(s), m = 0.40 * (1 - s * 0.35); g.moveTo(x, v); g.lineTo(x + side * m * 0.80, v - m * (0.52 + off)); g.moveTo(x, v); g.lineTo(x + side * m * 0.9, v + m * 0.32); } g.stroke();
       }
     };
     const lit = (side, u) => 0.86 + 0.24 * side * sun + 0.14 * (0.5 - u);

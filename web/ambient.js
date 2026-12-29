@@ -2,6 +2,7 @@
 // the glow of fireflies, rain on the ground. All of it follows what the frame says (season,
 // hour, weather, wind, cells); push() reads a frame, draw() paints over the plants. `gust` is the wave of wind
 // that the grass here and the crowns in shaders.js share; `wet` and `heat` go to the shader too.
+import { ownerOf } from "./species.js";
 import { makeSpray } from "./spray.js";
 import { carry, origin } from "./slide.js";
 
@@ -17,7 +18,7 @@ export function makeAmbient() {
   const white = puff("236,244,244"), lamp = puff("214,255,96"), gold = puff("255,240,176");
   const star = sprite(48, 48, g => { g.fillStyle = "#fff"; g.translate(24, 24); for (const [l, w] of [[23, 1.6], [12, 1.2]]) { for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -w, l, 0); g.quadraticCurveTo(0, w, -l, 0); g.fill(); g.rotate(PI / 2); } g.rotate(PI / 4); } g.beginPath(); g.arc(0, 0, 3.4, 0, 7); g.fill(); });
   const spray = makeSpray();
-  let falls = 0, f = null, pix = null, w = 0, h = 0, flying = [], puffs = [], taps = [], steam = [], embers = [], flies = new Map(), told = new Map(), lampOf = -1, drops = [], last = 0, owed = 0, frames = 0, rain = 0, wet = 0, view = null, api;
+  let falls = 0, roof = null, f = null, pix = null, w = 0, h = 0, flying = [], puffs = [], taps = [], steam = [], embers = [], flies = new Map(), told = new Map(), lampOf = -1, drops = [], last = 0, owed = 0, frames = 0, rain = 0, wet = 0, view = null, api;
   const at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 1 : pix[((y | 0) * w + (x | 0)) * 4 + 3] >> 5, cell = i => [pix[i * 4], pix[i * 4 + 1], pix[i * 4 + 2]];
   const face = (s, x) => { const k = (x | 0) * 2; return s[k] > 0 ? s[k] + s[k + 1] : null; }, floor = (x, y) => { x |= 0; for (let j = max(0, y | 0); j < h; j++) { const c = at(x, j); if (c === 1 || c === 6) return j; if (c === 2) return -1; } return -1; };
   const add = (kind, x, y, c, seed) => { if (flying.length < MOST) flying.push({ kind, x, y, c, seed, age: 0, rest: 0, on: 0, long: (kind === LEAF ? 0.95 : kind === PETAL ? 0.58 : 0.75) * (0.8 + hash(seed + 5) * 0.5) }); };
@@ -30,6 +31,8 @@ export function makeAmbient() {
     // single drops spread over the air tell that it rains, whoever ordered it
     // (a few drops, or many at one place, are steam that condenses, a brush or a spring)
     if (drops.all) { let parts = 0; for (let k = 0; k < drops.length; k += 3) parts |= 1 << (drops[k] / w * 16 | 0); let wide = 0; for (; parts; parts &= parts - 1) wide++; falls = f.weather === 3 || wide < 7 ? 0 : min(1, drops.length / w * 6); }
+    // the first two cells of ground or building from above: below them it does not rain. Plants are no roof
+    if (!roof || roof.length !== w || frames % 40 === 7) { roof = new Int16Array(w).fill(h); for (let x = 0; x < w; x++) for (let y = 0, n = 0; y < h; y++) { const i = y * w + x, c = pix[i * 4 + 3] >> 5; n = (c === 1 || c === 6) && !ownerOf(i) ? n + 1 : 0; if (n === 2) { roof[x] = y; break; } } }
     rain += (falls - rain) * 0.03; const pours = f.clouds ? f.clouds.filter(c => c[5]) : []; if (pours.length) rain = max(rain, min(1, 0.45 + 0.4 * max(...pours.map(c => c[3])))); if (f.weather === 2 || f.weather === 4) rain = max(rain, f.weather === 4 ? 1 : 0.6); wet += ((rain > 0.12 ? 1 : 0) - wet) * (rain > 0.12 ? 0.02 : 0.0007);
     // steam: gas that stands just over the face of the water
     if (frames % 12 === 0) { steam = []; for (let x = max(2, view.left | 0); x < min(w - 2, view.right); x += 3) { const y = face(s, x); if (y == null) continue; let n = 0; for (let k = 1; k < 6; k++) if (at(x, y - k) === 3) n++; if (n > 1) steam.push(x); } }
@@ -64,7 +67,7 @@ export function makeAmbient() {
     if (o.kind === WING) { const s = o.on ? 1 : cos(o.age * 14 + o.seed); g.fillStyle = `rgb(${c})`; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * s, -L * 1.1, L * 1.7 * s, -L * 0.35); g.quadraticCurveTo(L * s, -L * 0.1, 0, 0); g.fill(); g.fillStyle = "#5e4024"; g.beginPath(); g.arc(0, 0, L * 0.24, 0, 7); g.fill(); g.restore(); return; }
     g.rotate(turn); g.scale(1, flat); g.fillStyle = `rgb(${c})`; g.beginPath();
     if (o.kind === PETAL) { g.moveTo(-L, 0); g.bezierCurveTo(-L * 0.3, -L, L, -L * 0.8, L * 0.8, 0); g.bezierCurveTo(L, L * 0.8, -L * 0.3, L, -L, 0); g.fill(); }
-    else { g.moveTo(-L, 0); g.quadraticCurveTo(-L * 0.1, -L * 0.85, L, 0); g.quadraticCurveTo(-L * 0.1, L * 0.85, -L, 0); g.fill(); if (L * z > 5) { g.strokeStyle = `rgba(${c.map(v => v * 0.55 | 0)},.8)`; g.lineWidth = 0.07; g.beginPath(); g.moveTo(-L * 1.35, 0); g.lineTo(L * 0.85, 0); g.stroke(); } }
+    else { g.moveTo(-L, 0); g.quadraticCurveTo(-L * 0.1, -L * 0.85, L, 0); g.quadraticCurveTo(-L * 0.1, L * 0.85, -L, 0); g.fill(); if (L * z > 3) { g.strokeStyle = `rgba(${c.map(v => v * 0.55 | 0)},${0.8 * min(1, (L * z - 3) / 5)})`; g.lineWidth = 0.07; g.beginPath(); g.moveTo(-L * 1.35, 0); g.lineTo(L * 0.85, 0); g.stroke(); } }
     g.restore();
   }
 
@@ -83,12 +86,12 @@ export function makeAmbient() {
       // Rain falls in three depths: far off a fine fast veil, near the eye few long bright streaks. All lean with the wind.
       if (rain > 0.08) { const H = bottom - top + 24, W = right - left + 40, tilt = clamp(wind * 0.16, -0.7, 0.7), size = Math.sqrt(W * H / 9000);
         for (let d = 0; d < 3; d++) {
-          const many = [620, 380, 110][d] * rain * clamp(size, 0.5, 1.5), long = [2.6, 5.2, 10][d], speed = [48, 74, 112][d]; g.globalAlpha = 1; g.lineCap = "round"; g.strokeStyle = `rgba(${day > 0.4 ? "232,243,250" : "158,186,214"},${[0.34, 0.52, 0.42][d] * (0.7 + 0.5 * rain)})`; g.lineWidth = max([0.09, 0.15, 0.26][d], [0.9, 1.4, 2.2][d] / z); g.beginPath();
-          for (let k = 0; k < many; k++) { const e = hash(k + 9 + d * 400), s = t * speed * (0.85 + e * 0.3) / H + e * 7, turn = Math.floor(s), y = top - 12 + (s - turn) * H, x0 = hash(k + 31 + d * 400 + turn % 97 * 13) * W + y * tilt, x = x0 + W * Math.ceil((left - 20 - x0) / W), l = long * (0.7 + e * 0.6); if (at(x, y) !== 0 || !under(x, y) || floor(x, y) - y > 260) continue; g.moveTo(x, y); g.lineTo(x - tilt * l, y - l); }
-          g.stroke();
+          const many = [620, 380, 110][d] * rain * clamp(size, 0.5, 1.5), long = [2.6, 5.2, 10][d], speed = [48, 74, 112][d]; g.globalAlpha = 1; g.lineCap = "round"; g.fillStyle = `rgba(${day > 0.4 ? "232,243,250" : "158,186,214"},${[0.34, 0.48, 0.36][d] * (0.7 + 0.5 * rain)})`; const thin = max([0.05, 0.08, 0.12][d], [1.1, 1.7, 2.4][d] / z) / 2; g.beginPath();      // a streak runs out to a point behind the drop
+          for (let k = 0; k < many; k++) { const e = hash(k + 9 + d * 400), s = t * speed * (0.85 + e * 0.3) / H + e * 7, turn = Math.floor(s), y = top - 12 + (s - turn) * H, x0 = hash(k + 31 + d * 400 + turn % 97 * 13) * W + y * tilt, x = x0 + W * Math.ceil((left - 20 - x0) / W), l = long * (0.7 + e * 0.6); if (at(x, y) !== 0 || !under(x, y) || y > (roof[x | 0] ?? 0) || floor(x, y) - y > 260) continue; g.moveTo(x - tilt * l, y - l); g.lineTo(x - thin, y); g.quadraticCurveTo(x, y + thin * 1.6, x + thin, y); }
+          g.fill();
         } g.lineCap = "butt"; }
       // and bursts where it meets the ground
-      if (rain > 0.08 && dt && z > 4) { owed += dt * rain * (right - left) * 2.6; for (; owed > 1; owed--) { const x = left + random() * (right - left); if (x < 1 || x > w - 1) continue; const y = floor(x, max(0, top - 5)); if (y > 0 && taps.length < 170 && under(x, y)) taps.push({ x, y, age: 0, e: random(), wet: at(x, y) === 2 || at(x, y + 1) === 2 }); } }
+      if (rain > 0.08 && dt && z > 4) { owed += dt * rain * (right - left) * 2.6; for (; owed > 1; owed--) { const x = left + random() * (right - left); if (x < 1 || x > w - 1) continue; const y = floor(x, max(0, top - 5)); if (y > 0 && y < (roof[x | 0] ?? 0) + 3 && taps.length < 170 && under(x, y)) taps.push({ x, y, age: 0, e: random(), wet: at(x, y) === 2 || at(x, y + 1) === 2 }); } }
     }
     spray.draw(g, t, z, day, inside);
     taps = taps.filter(o => (o.age += dt) < (o.wet ? 0.9 : 0.34)); for (const o of taps) if (o.wet) { const u = o.age / 0.9, r = 0.3 + u * 2.3; g.globalAlpha = (1 - u) * (0.35 + 0.35 * day); g.strokeStyle = "rgb(226,242,248)"; g.lineWidth = max(0.08, 0.7 / z); g.beginPath(); g.ellipse(o.x, o.y + 0.1, r, r * 0.20, 0, 0, 7); g.stroke(); } if (taps.length) { g.globalAlpha = 1; g.fillStyle = g.strokeStyle = `rgba(196,218,230,${(0.16 + 0.26 * day) * ramp(4, 9, z)})`; g.lineWidth = 0.08; g.beginPath(); for (const o of taps) { if (o.age > 0.34) continue; const u = o.age / 0.34, r = 0.2 + u * 0.7; g.moveTo(o.x - r, o.y - 0.1); g.quadraticCurveTo(o.x, o.y - 0.5 * (1 - u), o.x + r, o.y - 0.1); } g.stroke(); g.beginPath(); for (const o of taps) if (o.age < 0.34) for (const d of [-1, 0.2, 1]) { const u = o.age * 5, x = o.x + d * u * (0.7 + o.e), y = o.y - (1.7 + o.e) * u * 0.7 + u * u * 0.95; if (y < o.y) { g.moveTo(x + 0.08, y); g.arc(x, y, 0.08, 0, 7); } } g.fill(); }
@@ -110,6 +113,7 @@ export function makeAmbient() {
     g.globalAlpha = 1;
   }
   function slide(dx, dy) {
+    roof = null;
     for (const l of [flying, puffs, taps, embers, flies.values()]) carry(l, dx, dy); steam = steam.map(x => x + dx).filter(x => x > 1 && x < w - 2); spray.slide(dx, dy); pix = null;
   }
   return api = { push, draw, slide, get landed() { return spray.landed; }, indoor: false, learn(c) { lampOf = c.animals.findIndex(a => a.shape === "firefly"); }, get wet() { return api.indoor ? 0 : wet; }, get heat() { return !f || api.indoor ? 0 : ramp(29, 38, f.temp || 0) * f.day * (1 - rain); }, get count() { return { flying: flying.length, puffs: puffs.length, taps: taps.length, steam: steam.length, rain, wet }; }, get flying() { return flying; }, add };

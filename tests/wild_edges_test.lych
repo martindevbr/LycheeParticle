@@ -1,0 +1,49 @@
+// The endless world slides under what lives in it: nothing may be looked up outside of the window (docs/WILD.md).
+// tools/crash_hunt.lych does the same in many more worlds.
+import "../src/sim.lych"
+import "../src/play/realm.lych"
+import "../src/play/person.lych"
+
+const DIGGERS = ["toupeira", "tuco_tuco", "rato_toupeira", "minhoca"]
+
+fn _carry(s World, x0 int, y0 int, vx float, vy float, ticks int) {
+	realm_go(s, x0, y0)
+	w := s.wild
+	x := float(x0)
+	y := float(y0)
+	for k in 0..ticks {
+		if k % 100 == 5 { for q in 0..12 {
+			sp := (k * 7 + q * 31) % len(s.fauna)
+			for i, f in s.fauna { if q & 1 == 0 && f.key == DIGGERS[q / 2 % 4] { sp = i } }
+			animal_add(s, sp, float(6 + (q * 53 + k) % (s.w - 12)), float(2 + (q * 5 + k / 100) % 14))
+		} }
+		x += vx
+		y += vy
+		w.x = x - float(s.realm.ox)
+		w.y = y - float(s.realm.oy)
+		w.from = 0.0
+		w.hp = 100.0
+		w.air = 100.0
+		sim_step(s)
+	}
+}
+
+fn _all_inside(s World) bool {
+	for p in s.plants { if p.alive { for i in p.cells { if i < s.w || i >= s.n - s.w { return false } } } }
+	return true
+}
+
+test "what digs at the top row of a window deep in the earth" {
+	s := wild_new(1202)
+	_carry(s, 686, 3015, 0.0, 0.0, 900)
+	_carry(s, 2716, 292, 0.0, 0.0, 900)
+	assert _all_inside(s)
+}
+
+test "plants that came up by themselves leave with the window" {
+	s := wild_new(32094)
+	_carry(s, 2524, 200, 0.9, 0.7, 700)
+	assert _all_inside(s)
+	_carry(s, -1284, -52, -0.9, 0.7, 700)
+	assert _all_inside(s)
+}

@@ -4,10 +4,11 @@
 // and bushes stay there and become leaves in the shader. draw() paints under the animals.
 import { makeAmbient, gust } from "./ambient.js";
 import { rgb, css, dark, pale, blend, TAU, sin } from "./paint.js";
-import { plant, sort, petal, known, flowers, anyFlower } from "./species.js";
+import { plant, sort, petal, known, flowers, anyFlower, ownerOf, speciesOf } from "./species.js";
 import { bloom, spike, ripeSun, trap, harvest, flowerWidth, flowerKind, isGreen, lotus, leafSkin } from "./flowers.js";
 import { makeCorals } from "./corals.js";
 import { makeTrunks } from "./trunks.js";
+import { makeFungi, isFungus } from "./fungi.js";
 import { makeFirs } from "./firs.js";
 import { makePalms } from "./palms.js";
 import { makeWillows } from "./willows.js";
@@ -19,7 +20,7 @@ const comes = (z, a, b) => { const v = Math.max(0, Math.min(1, (z - a) / (b - a)
 const skins = new Map(), skinOf = g => { if (!skins.has(g)) { const p = g.createPattern(leafSkin(), "repeat"); p.setTransform(new DOMMatrix().scale(1 / 240)); skins.set(g, p); } return skins.get(g); };
 export function makePlants() {
   let api = null;
-  const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), willows = makeWillows(), contacts = makeContacts();
+  const corals = makeCorals(), trunks = makeTrunks(), firs = makeFirs(), palms = makePalms(), willows = makeWillows(), contacts = makeContacts(), fungi = makeFungi();
   const SLIM = new Set(["grass", "stalk", "kelp", "fern", "pad"]), TUBES = new Set(["sarracenia", "darlingtonia", "heliamphora"]), FLOWER = 191;      // leaf, extra 31
   let blossoms = [], leafy = [], blade_ = new Uint8Array(0), dust = [], litter = [], lastPix = null, who = new Int16Array(0), list = [], turf = [], hide = [], old = new Map(), count = 0, drawn = 0, w = 0, h = 0, out = null;
 
@@ -51,6 +52,7 @@ export function makePlants() {
       if (q.length < 500) for (const i of q) if (pix[i * 4 + 3] === 33) { gone[i] = 1; dust.push(i); }
     }
     for (let k = 0; k < dust.length; k += 4) put(dust[k], false, "seed");
+    const mush = new Map(); for (let i = 0; i < n; i++) if (pix[i * 4 + 3] >> 5 === 5) { const o = ownerOf(i); if (!o) continue; let is = mush.get(o); if (is === undefined) mush.set(o, is = isFungus(speciesOf(i))); if (is) gone[i] = 1; }      // fungi.js has them
     seen.fill(0); for (let i = 0; i < n; i++) if (i % 4096 === 0 && late()) yield; else if (kind(i) === 5 && pix[i * 4 + 3] !== FLOWER && petal(pix, i)) pix[i * 4 + 3] = FLOWER;
     for (let s = 0; s < n; s++) {
       if (s % 2048 === 0 && late()) yield;
@@ -178,16 +180,16 @@ export function makePlants() {
   const ambient = makeAmbient();
   function strip(f, on) {
     hour = f.info?.time ?? hour; if (f.info?.wilt) { dry = f.info.wilt; for (const p of list) p.thirst = thirst(p); }
-    lastPix = f.pix; if (!on) { work = null; trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
+    lastPix = f.pix; if (!on) { work = null; trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); fungi.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
     if ((f.info?.tick ?? 0) < tick) { near = null; w = 0; count = 0; trunks.clear(); } tick = f.info?.tick ?? 0;      // another world
     if (f.w !== w || f.h !== h || !near) {
       near = true; readNow(f); readAt = count + 10;
     } else if (work) { if (go(2)) readAt = count + 10; } else if (count >= readAt) begin(f);
     count++;
-    palms.hear(f); if (count % 10 === 1) corals.read(f); if (trunks.step(f, count % 24 === 3 || count < 3)) { firs.read(f, trunks.axes); palms.read(f); willows.read(f); }
+    palms.hear(f); if (count % 10 === 1) corals.read(f); if (count % 10 === 6 || count === 1) fungi.read(f); if (trunks.step(f, count % 24 === 3 || count < 3)) { firs.read(f, trunks.axes); palms.read(f); willows.read(f); }
     if (!out || out.length !== f.pix.length) out = new Uint8Array(f.pix.length); out.set(f.pix);
     const all = new Uint32Array(out.buffer), raw = new Uint32Array(f.pix.buffer, f.pix.byteOffset, f.pix.length / 4);
-    for (const i of hide) { if (raw[i] >>> 29 !== 5) continue; let to = 0; for (let k = 0; k < 10; k++) { const v = raw[i + ASIDE[k]] || 0; if (v >>> 29 === 2) { to = v; break; } }
+    for (const cells of [hide, fungi.hide]) for (const i of cells) { if (raw[i] >>> 29 !== 5) continue; let to = 0; for (let k = 0; k < 10; k++) { const v = raw[i + ASIDE[k]] || 0; if (v >>> 29 === 2) { to = v; break; } }
       if (!to) { let a = 0, b = 0; for (let d = 1; d < 6; d++) { if (!a && raw[i - d] >>> 29 === 1) a = raw[i - d]; if (!b && raw[i + d] >>> 29 === 1) b = raw[i + d]; } if (a && b) to = a; } all[i] = to; }      // a stem in front of a wall leaves the wall
     for (const i of dust) if (raw[i] >>> 29 === 1) all[i] = raw[i - 1] >>> 29 === 2 ? raw[i - 1] : raw[i + 1] >>> 29 === 2 ? raw[i + 1] : 0;
     for (let k = 0; k < leafy.length; k += 2) { const i = leafy[k], v = raw[leafy[k + 1]]; if (raw[i] >>> 29 === 5) all[i] = leafy[k + 1] && v >>> 29 === 5 ? v : 0; }
@@ -197,7 +199,7 @@ export function makePlants() {
 
   // The window has slid: what is known of the plants moves with it, and the search begins again for the new land.
   function slide(dx, dy) {
-    ambient.slide(dx, dy); contacts.slide(dx, dy); if (!w || !near) return; corals.slide(dx, dy); trunks.slide(dx, dy, w, h); firs.slide(dx, dy, h); palms.slide(dx, dy, h); willows.slide(dx, dy, h);
+    ambient.slide(dx, dy); contacts.slide(dx, dy); if (!w || !near) return; corals.slide(dx, dy); fungi.slide(dx, dy); trunks.slide(dx, dy, w, h); firs.slide(dx, dy, h); palms.slide(dx, dy, h); willows.slide(dx, dy, h);
     if (eye) eye = [eye[0] + dx, eye[1] + dy, eye[2] + dx, eye[3] + dy]; work = apart = reading = null; readAt = count; const at = i => moved(i, w, h, dx, dy), kept = new Map();
     for (const p of list) { p.id = at(p.id); p.x += dx; p.y += dy; for (const c of p.cells) { c[0] += dx; c[1] += dy; } for (const c of p.line || []) { c[0] += dx; c[1] += dy; } for (const q of p.flowers) { q.x += dx; q.y += dy; q.hi += dy; q.lo += dy; q.l += dx; q.r += dx; } if (p.id >= 0) kept.set(p.id, p); }
     list = list.filter(p => p.id >= 0); old = kept; for (const b of blossoms) { b.x += dx; b.y += dy; b.i = at(b.i); b.from = [b.from[0] + dx, b.from[1] + dy]; } blossoms = blossoms.filter(b => b.i >= 0); carry(litter, dx, dy); carry(air, dx, dy);
@@ -361,7 +363,7 @@ export function makePlants() {
     const f = g.createLinearGradient(0, y, 0, y - l); f.addColorStop(0, c[0]); f.addColorStop(0.5, c[1]); f.addColorStop(1, c[2]); g.fillStyle = f;
     g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); for (const q of Q) g.lineTo(q[0], q[1]); g.fill();
     const far = comes(half * z, 1.6, 4); if (far > 0) { g.beginPath(); for (let i = 0; i <= N; i += 1) g.lineTo(...at(i / N * 0.96)); g.strokeStyle = `rgba(225,245,185,${0.24 * far})`; g.lineWidth = half * 0.20; g.stroke(); }
-    if (half * z > 5) near_(g, P, Q, at, half, l, z, x);
+    if (half * z > 2) near_(g, P, Q, at, half, l, z, x);
   }
   // A pitcher plant of the bog: trumpets of different age that rise from one root, each with a red lip and a lid.
   function trumpets(g, p, l, day, move, z) {
@@ -378,15 +380,17 @@ export function makePlants() {
   // A clump of grass: many thin blades of different height that bend outwards, in three tones.
   function clump(g, p, l, tone, tone2, t, wind, z) {
     const n = Math.min(60, 12 + p.girth * 5 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06);      // as many blades from far as from near, and as wide: all in cells of the world
+    const veins = comes(z, 24, 80), ribs = [];
     for (let layer = 0; layer < 3; layer++) {
       const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone, soft = Math.min(0.3, 0.55 / l); f.addColorStop(0, css(dark(p.color, 0.62), 0)); f.addColorStop(soft, c[0]); f.addColorStop(0.6, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
       for (let k = layer; k < n; k += 3) {
         const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = (0.085 + l * 0.0055) * (0.75 + d * 0.6);
         const s = (u * 0.30 + (d - 0.5) * 0.42) * long + (sin(t * 1.3 + (p.x + origin.x) * 0.12 + k * 0.4) * 0.05 + sin(t * 3.1 + k + p.seed * 50) * 0.012 + wind * 0.07) * long, X = x + s, Y = p.y - long * (1 - Math.abs(s) / long * 0.22), mx = x + s * 0.22, my = p.y - long * 0.58;
-        g.moveTo(x - w, p.y); g.quadraticCurveTo(mx - w, my, X, Y); g.quadraticCurveTo(mx + w, my, x + w, p.y);
+        g.moveTo(x - w, p.y); g.quadraticCurveTo(mx - w, my, X, Y); g.quadraticCurveTo(mx + w, my, x + w, p.y); if (veins > 0 && layer) ribs.push(x, 0, mx, my, X, Y, w);
       }
       g.fill();
     }
+    if (veins > 0) for (const [o, ink, much] of [[0, "20,40,10", 0.34], [0.42, "240,250,200", 0.20], [-0.42, "20,40,10", 0.16], [-0.68, "240,250,200", 0.14]]) { g.strokeStyle = `rgba(${ink},${much * veins})`; g.lineWidth = 0.014; g.beginPath(); for (let k = 0; k < ribs.length; k += 7) { const w = ribs[k + 6] * o; g.moveTo(ribs[k] + w, p.y - 0.4); g.quadraticCurveTo(ribs[k + 2] + w, ribs[k + 3], ribs[k + 4], ribs[k + 5]); } g.stroke(); }
   }
 
   // The short grass at the edge of living soil: each blade starts broad and ends in a point, in three rows from dark to pale.
@@ -394,7 +398,7 @@ export function makePlants() {
   function lawn(g, z, left, right, t, light, breeze) {
     const veins = comes(z, 14, 34);
     for (const [low, tip, long, row] of ROWS) {
-      let ribs = null, base = 0; const done = () => { if (ribs === null) return; g.fill(); if (veins > 0) { g.strokeStyle = `rgba(232,248,190,${0.30 * veins})`; g.lineWidth = 0.028; g.beginPath(); for (let k = 0; k < ribs.length; k += 6) { g.moveTo(ribs[k], ribs[k + 1]); g.quadraticCurveTo(ribs[k + 2], ribs[k + 3], ribs[k + 4], ribs[k + 5]); } g.stroke(); } };
+      let ribs = null, base = 0; const done = () => { if (ribs === null) return; g.fill(); if (veins > 0) { const s = g.createLinearGradient(0, base + 0.3, 0, base - 0.5); s.addColorStop(0, "rgba(232,248,190,0)"); s.addColorStop(1, `rgba(232,248,190,${0.30 * veins})`); g.strokeStyle = s; g.lineWidth = 0.028; g.beginPath(); for (let k = 0; k < ribs.length; k += 6) { g.moveTo(ribs[k], ribs[k + 1]); g.quadraticCurveTo(ribs[k + 2], ribs[k + 3], ribs[k + 4], ribs[k + 5]); } g.stroke(); } };
       for (let k = 0; k < turf.length; k++) {
         const [x, y, thick] = turf[k]; if (x < left - 3 || x > right + 3) continue; const wind = breeze + (t ? gust(x, t, breeze) : 0);
         if (k % 8 === 0 || !ribs || Math.abs(y - base) > 0.5) { done(); base = y; const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62), c = g.createLinearGradient(0, y + 0.75, 0, y - long * 1.1), root = blend([14, 34, 58], low, f); c.addColorStop(0, css(root, 0)); c.addColorStop(0.32, css(root));      // the foot goes into the soil without an edge
@@ -411,7 +415,7 @@ export function makePlants() {
   // camera rests. Bubbles go straight to the canvas.
   const layer = document.createElement("canvas"), own = layer.getContext("2d"); let seenAt = "", turns = 0, shownLayer = null;
   function draw(g, cam, W, H, ratio, t, light, wind, still) {
-    const at = [cam.x, cam.y, cam.z, g.canvas.width, g.canvas.height].join(), many = list.length + turf.length / 4 + blossoms.length / 2 + corals.size * 3 + (firs.size + palms.size + willows.size) * 4 > 60;
+    const at = [cam.x, cam.y, cam.z, g.canvas.width, g.canvas.height].join(), many = list.length + turf.length / 4 + blossoms.length / 2 + corals.size * 3 + fungi.size * 2 + (firs.size + palms.size + willows.size) * 4 > 60;
     shownLayer = many ? layer : null; eye = [cam.x - W / 2 / cam.z, cam.y - H / 2 / cam.z, cam.x + W / 2 / cam.z, cam.y + H / 2 / cam.z];
     if (!many) paintAll(g, cam, W, H, ratio, t, light, wind, still);
     else {
@@ -423,14 +427,14 @@ export function makePlants() {
     ambient.draw(g, { left: cam.x - W / 2 / z, right: cam.x + W / 2 / z, top: cam.y - H / 2 / z, bottom: cam.y + H / 2 / z, z }, t, light, still, contacts.surface.length ? contacts.surface : surface, turf);
   }
   function paintAll(g, cam, W, H, ratio, t, light, breeze, still) {
-    if (!list.length && !turf.length && !blossoms.length && !litter.length && !corals.size && !firs.size && !palms.size && !willows.size) return;
+    if (!list.length && !turf.length && !blossoms.length && !litter.length && !corals.size && !fungi.size && !firs.size && !palms.size && !willows.size) return;
     const z = cam.z, left = cam.x - W / 2 / z, right = cam.x + W / 2 / z, top = cam.y - H / 2 / z, bottom = cam.y + H / 2 / z;
     g.setTransform(ratio * z, 0, 0, ratio * z, ratio * (W / 2 - cam.x * z), ratio * (H / 2 - cam.y * z)); g.lineCap = "round";
     corals.draw(g, z, ratio, { left, right, top, bottom }, t, light, still);
     if (palms.size) palms.draw(g, { left, right, top, bottom }, z, ratio, t, light, still ? 0 : breeze, hour);
     if (willows.size) willows.draw(g, { left, right, top, bottom }, z, ratio, t, light, still ? 0 : breeze, hour);
     if (firs.size) firs.draw(g, { left, right, top, bottom }, z, ratio, t, light, still ? 0 : breeze, hour);
-    lawn(g, z, left, right, t, light, breeze);
+    lawn(g, z, left, right, t, light, breeze); fungi.draw(g, z, { left, right, top, bottom }, t, light, still);
     // Who goes through a plant pushes it aside and the water with it; it swings back behind him.
     const brushed = p => { let m = 0; for (const [x, y, size, vx] of api.passers || []) { const d = p.x - x, r = size * 0.6 + 2; if (d > r || d < -r || y > p.y + 3 || y < p.y - p.tall - size * 0.5) continue; m += (Math.sign(vx) * 0.6 + d / r * 0.5) * (1 - Math.abs(d) / r) * Math.min(1, 0.4 + Math.abs(vx) * 3) * Math.min(1, size / 9); } return Math.max(-0.45, Math.min(0.45, m)); };
     // What lies on a plant bends it: a blade of length l under a thing at height h lies sqrt(l² - h²) to the side.

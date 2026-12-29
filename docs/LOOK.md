@@ -31,6 +31,8 @@ When you add or change something, compare it with its line here, and look at it 
 | Broad trees | trunk with bark, boughs, single leaves in tufts | leaf glows against the sun, dark heart, moss, seasons, char and embers | trunks.js, crowns.js, shaders.js |
 | Palms, firs, willows, cacti | painted whole; columns of cacti are tubes with ribs and spines, pads have a smooth outline | light of the place, sway | palms.js, firs.js, willows.js, trunks.js, bark.js, shaders.js |
 | Grass, flowers, ferns, lilies | single blades and petals | bend under weight and wind, dew when near | plants.js |
+| Mushrooms, globe cactus | whole, in the form of the kind: cap, bolete, funnel, bracket, bell, veil | gills and pores when near | fungi.js |
+| Moss, lichen | a crust on what it holds to: tiny pointed leaves, curled plates | light by the slope of the crust | `crust_` in shaders.js |
 | Corals, kelp | round branches, fans, domes, ribbons | polyps when near, sway | corals.js, coralforms.js |
 | Fish | scales, fins, sheen by kind | light of the place, shimmer | fish.js, portrait.js |
 | Land animals, birds, insects | fur, feathers, plates | light of the place, own volume, soft shadow away from the sun, contact shadow at the feet | portrait.js, stance.js, light.js |

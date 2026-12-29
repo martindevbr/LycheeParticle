@@ -94,6 +94,7 @@ export function enter(name) {
   S.mode = name; document.body.dataset.mode = name;
   if (name === "create") { link.speed = settings.speed; setTool("brush"); pause(false); }
 }
+export function leaveMenu() { close(); }
 function close() { clearTimeout(wait); root.hidden = true; before = null; }
 
 export function openMenu(from = null) {

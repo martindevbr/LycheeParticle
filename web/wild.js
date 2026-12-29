@@ -6,7 +6,7 @@ import { pause as halt } from "./panels.js";
 import { scene, guest, pushScene, slideScene, clearScene, whereNow, bit, portrait } from "./wild_scene.js";
 import { root, buildHud, update, toggle, toggleMap, isOpen, mapOpen, cardOpen, busy, closeAll, card, closeCard, cardKey, compass, refreshMap, typing, volumes, warm, mirror } from "./wild_hud.js";
 import { explore, mapBlob, readMap, clearMap, panMap, zoomMap } from "./wild_map.js";
-import { keep, textOf, mapOf, newId } from "./wild_store.js";
+import { keep, textOf, mapOf, newId, worlds } from "./wild_store.js";
 import { itemOf } from "./wild_items.js";
 import { wake, play, place, hush, voiceOf } from "./wild_sound.js";
 
@@ -21,8 +21,18 @@ const on = () => S.mode === "wild";
 export const seedOf = text => { const t = text.trim(); if (!t) return Math.random() * 2147483647 | 0; if (/^\d{1,9}$/.test(t)) return +t; let h = 7; for (const c of t) h = Math.imul(h, 31) + c.codePointAt(0) | 0; return Math.abs(h); };
 export function newWorld(name, seed, look) { begin({ id: newId(), name, seed: seedOf(seed), look, day: 1, marks: [], when: Date.now(), pic: "" }); send(`wild new ${world.seed}`); }
 export async function openWorld(w) { let text = null; try { text = await textOf(w.id); } catch (e) { console.error(e); } if (!text) { toast("Este mundo não abriu. O arquivo dele está vazio."); return false; } const map = await mapOf(w.id).catch(() => null); begin(w); await readMap(map); send("wild load " + text); return true; }
+// The engine has stopped: the page loads again and opens the world where it was last kept. Not twice within a minute,
+// or a world that stops at once would go round for ever.
+export function rescue() {
+  if (!on() || !world) return false; const last = JSON.parse(sessionStorage.getItem("rescue") || "null"); if (last && last.id === world.id && Date.now() - last.t < 60000) return false;
+  sessionStorage.setItem("rescue", JSON.stringify({ id: world.id, t: Date.now(), open: true })); location.reload(); return true;
+}
+export async function rescued() {
+  const last = JSON.parse(sessionStorage.getItem("rescue") || "null"); if (!last?.open) return false; sessionStorage.setItem("rescue", JSON.stringify({ ...last, open: false }));
+  const w = (await worlds().catch(() => [])).find(w => w.id === last.id); if (!w || !await openWorld(w)) return false; toast("O jogo falhou e voltou ao último ponto salvo.", 6000); return true;
+}
 function begin(w) {
-  buildOnce(); closeAll(); clearScene(); clearMap(); world = w; scene.look = w.look; info = null; first = true; dead = false; played = 0; down = mouse = touch = pad = 0; stopped = false; S.scene = ""; S.pin = null; S.tool = "move"; page.overlay.guest = guest; tell("scene"); S.mode = "wild"; document.body.dataset.mode = "wild"; link.speed = 1; halt(false); wake(); warm(); started = performance.now(); aim.mode = matchMedia("(pointer: coarse)").matches ? "touch" : "mouse"; navigator.storage?.persist?.();
+  buildOnce(); closeAll(); clearScene(); clearMap(); world = w; scene.look = w.look; info = null; first = true; dead = false; played = 0; since = -50000; down = mouse = touch = pad = 0; stopped = false; S.scene = ""; S.pin = null; S.tool = "move"; page.overlay.guest = guest; tell("scene"); S.mode = "wild"; document.body.dataset.mode = "wild"; link.speed = 1; halt(false); wake(); warm(); started = performance.now(); aim.mode = matchMedia("(pointer: coarse)").matches ? "touch" : "mouse"; navigator.storage?.persist?.();
 }
 // The text of the engine comes a moment after it is asked; what waits for it goes on then.
 function save(then) { if (!world || !info) { then?.(); return; } if (then) (saving ||= []).push(then); saving ||= []; if (!wanted) { wanted = true; send("wild save"); } tick(performance.now()); }
@@ -43,7 +53,8 @@ export function wildFrame(f) {
   if (me.dead && !dead) { dead = true; stopped = false; toggle(false); toggleMap(false); world.marks = world.marks.filter(m => m[0] !== "death"); world.marks.push(["death", w.ox + me.x | 0, w.oy + me.y | 0]); setTimeout(() => { if (dead && on()) card("Você morreu", `Dia ${w.day}`, [["again", "Voltar"], ["menu", "Menu"]]); }, 1300); } if (!me.dead && dead) { dead = false; closeCard(); first = true; S.cam.x = me.x; S.cam.y = me.y - 8; }
   if (counts % 90 === 0) save_();
 }
-let since = 0; const save_ = () => { if (played - since > 60000) { since = played; save(); } };
+let since = 0;      // the first time after ten seconds, then each minute
+const save_ = () => { if (played - since > 60000) { since = played; save(); } };
 export function wildSlide(dx, dy) { if (!on()) return; slideScene(dx, dy); aim.x += dx; aim.y += dy; }
 function chests(w) { for (const o of w.fixtures) if (o[6] && /^bau/.test(itemOf(o[1])?.key || "") && o[0] === w.chest?.id) { const x = w.ox + o[2] + o[4] / 2, y = w.oy + o[3]; if (!world.marks.some(m => m[0] === "chest" && Math.abs(m[1] - x) < 6 && Math.abs(m[2] - y) < 6)) world.marks.push(["chest", x, y]); } }
 export function marks() {
