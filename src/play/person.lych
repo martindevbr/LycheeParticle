@@ -7,6 +7,7 @@ import "../phys/light.lych"
 import "../phys/meteor.lych"
 import "../phys/volcano.lych"
 import "../phys/weather.lych"
+import "../phys/fly.lych"
 import "craft.lych"
 import "self.lych"
 import "hand.lych"
@@ -54,6 +55,7 @@ fn _ready(s World) {
 	if len(w.bag) != WORN { w.bag = bag_new() }
 	w.buff = make([]int, 5)
 	w.tile = [0, 0]
+	fly_ready(s)      // the rules ask how fast cells fall
 	s.run_time = false
 	s.said = make(map[str]int)
 }
