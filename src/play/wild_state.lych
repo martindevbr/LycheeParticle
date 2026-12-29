@@ -111,8 +111,15 @@ fn _aim(s World) str {
 	t := aimed(s)
 	ok := false
 	if does == "mine" { ok = can_mine(s, t) || t.pow == 0 && t.rock + t.plant > 0 || fixture_under(s, w.ax, w.ay) != none }
-	if does == "build" { if q := held_item(s) { ok = can_build(s, q) } }
-	return "{\"x\":${t.x},\"y\":${t.y},\"ok\":${_flag(ok)},\"does\":\"${does}\",\"part\":${_r(w.part)}}"
+	at := ""
+	if does == "build" { if q := held_item(s) {
+		ok = can_build(s, q)
+		if q.kind == "fixture" {
+			p := build_at(s, q)
+			at = ",\"at\":[${p[0]},${p[1]}]"
+		}
+	} }
+	return "{\"x\":${t.x},\"y\":${t.y},\"ok\":${_flag(ok)},\"does\":\"${does}\",\"part\":${_r(w.part)}${at}}"
 }
 
 // The page has what happened: it is told once.

@@ -223,3 +223,19 @@ test "a chest of an older version keeps its things though the table changed" {
 		assert g.items[3] == -1 && g.items[4] == 0
 	} }
 }
+
+test "on natural ground the bench finds a place near by, in any world" {
+	for seed in [7, 77, 42, 1234] {
+		s := wild_new(seed)
+		_run(s, 40)
+		_hold(s, "bancada", 1)
+		good := 0
+		for k in 0..6 {
+			s.wild.ax = s.wild.x + [-20.0, -14.0, -9.0, 9.0, 14.0, 20.0][k]
+			s.wild.ay = s.wild.y - 3.0
+			if can_build(s, s.wild.craft.items[item_no(s, "bancada")]) { good += 1 }
+		}
+		println("seed ${seed}: ${good} of 6")
+		assert good >= 2
+	}
+}
