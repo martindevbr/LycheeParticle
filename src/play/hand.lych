@@ -599,10 +599,18 @@ fn _fits_at(s World, i Item, x int, y int, wide int, high int) []int {
 		above := y - high
 		ok = above > 0 && solid(s, above * s.w + x)
 		for f in s.realm.fixtures { if f.kind == "corda" && abs(f.x - s.realm.ox - x) < 3 && f.y - s.realm.oy == above { ok = true } }
+	} else if i.key == "escada" { ok = _leans(s, x, y, wide, high)
 	} else if hangs(i.key) { ok = _near_solid(s, x, y - high + 1, wide, high) || has_back(s, x + wide / 2, y - high / 2) }
 	else { ok = _floor(s, x, y, wide) }
 	if ok { return [x, y, 1] }
 	return no
+}
+
+// A ladder stands on a floor or on another one, or leans on a wall beside or behind it.
+fn _leans(s World, x int, y int, wide int, high int) bool {
+	if _floor(s, x, y, wide) || has_back(s, x + wide / 2, y - high / 2) || _near_solid(s, x, y - high + 1, wide, high) { return true }
+	for f in s.realm.fixtures { if f.kind == "escada" && f.x - s.realm.ox == x && f.y - f.h - s.realm.oy == y { return true } }
+	return false
 }
 
 // Lower left corner of the place of what is in the hand, for the page.
@@ -707,6 +715,7 @@ fn _build(s World, i Item) {
 			if !_loose(s, i.mat) {
 				s.ph[c] = RIGID
 				if len(s.held) == s.n { s.held[c] = 1 }
+				if s.mats.group[i.mat] == "rochas" && s.mats.form[i.mat] == RIGID { lay_cell(s, c, s.mats.c_solid[i.mat], 2) }
 			}
 			if i.mat == M_TERRA { s.ax[c] = 30 }
 		} }
@@ -770,7 +779,13 @@ fn fixtures_step(s World) {
 			}
 		}
 		if (k + s.tick) % 6 != 0 || f.kind == "corda" { continue }
-		if hangs(f.kind) {
+		if f.kind == "escada" {
+			if !_leans(s, x, y, f.w, f.h) {
+				drop_new(s, item_no(s, "escada"), 1, 0.0, float(x) + 2.0, float(y) - 3.0)
+				_remove(s, f)
+				return
+			}
+		} else if hangs(f.kind) {
 			if !_near_solid(s, x, y - f.h + 1, f.w, f.h) && !has_back(s, x + f.w / 2, y - f.h / 2) {
 				drop_new(s, item_no(s, f.kind), 1, 0.0, float(x), float(y) - 3.0)
 				_remove(s, f)

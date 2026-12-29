@@ -87,6 +87,7 @@ cama|Cama|fixture|c84a5a|size=17x7 stack=5|Você volta aqui. Também pula a noit
 placa|Placa|fixture|a97b4a|size=8x8 stack=20|Tem algo escrito.
 altar|Altar antigo|fixture|6a5a8a|size=16x9 stack=1|Espera uma oferenda.
 corda|Corda|fixture|c8a878|size=2x8 climb stack=999|Suba e desça por ela.
+escada|Escada|fixture|8a6a44|size=4x8 climb stack=999|Velha, mas aguenta. Apoie no chão ou numa parede.
 fogueira|Fogueira|fixture|ff8a3a|size=9x4 light=1.1 stack=20|Pedras em volta, brasa no meio. Atrai como a tocha.
 luminaria|Luminária de teto|fixture|dff0e0|size=6x3 light=1.2 stack=50|Fria e forte. Não esquenta.
 caixote|Caixote|fixture|b0885a|size=7x6 stack=20|Range, mas aguenta.
@@ -99,6 +100,8 @@ totem|Totem|fixture|8a5a3a|size=5x14 stack=9|Ninguém lembra o nome dele.
 cranio|Crânio|fixture|e0d8c4|size=5x3 stack=20|Sorri o tempo todo.
 ossada|Ossada|fixture|d8d0ba|size=11x3 stack=9|Alguém ficou.
 parede_madeira|Parede de madeira|wall|7e5a34|wall=1 stack=999|Fundo de tábuas. Fica atrás de tudo.
+parede_reboco|Parede de reboco|wall|cbbf9f|wall=13 stack=999|Reboco claro entre vigas. Fica atrás de tudo.
+janela|Janela de fundo|wall|a8d0dc|wall=14 stack=999|Vidraça com caixilho: o céu aparece.
 parede_pedra|Parede de pedra|wall|85877f|wall=2 stack=999|Fundo de pedras. Fica atrás de tudo.
 parede_tijolo|Parede de tijolo|wall|9a4e38|wall=3 stack=999|Fundo de tijolos. Fica atrás de tudo.
 parede_concreto|Parede de concreto|wall|8a8d87|wall=4 stack=999|Fundo de concreto. Fica atrás de tudo.

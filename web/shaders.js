@@ -22,7 +22,7 @@ void main() {
   bool solid = c == 1 || c == 6;
   if (uPart < 0.5) {
     a = vec4(c == 1, c == 6, c == 5, c == 2);                                  // what: solid, glass, leaf, liquid
-    b = solid ? vec4(t.rgb, c != 1 || (v & 31) == 2 ? 0.0 : (v & 31) == 1 || (v & 31) == 5 ? 1.0 : (v & 31) == 4 ? 0.051 : 0.25) : vec4(0.0);  // colour of solids; loose grains 1, stone 1/4, made by hand 1/20, metal 0
+    b = solid ? vec4(t.rgb, c != 1 || (v & 31) == 2 ? 0.0 : (v & 31) == 1 || (v & 31) == 5 ? 1.0 : (v & 31) == 4 || (v & 31) > 7 ? 0.051 : 0.25) : vec4(0.0);  // colour of solids; loose grains 1, stone 1/4, made by hand 1/20, metal 0
     d = c == 2 ? vec4(t.rgb, e) : vec4(0.0);                                   // colour of liquids, opacity
   } else {
     a = c == 4 ? vec4(t.rgb * (0.45 + 0.55 * e), 1.0) : vec4(0.0);             // what gives light
@@ -101,6 +101,26 @@ vec4 kind6; float stir6 = 0.0;
 // Few tones, mixed by a pattern of dots that belongs to the world: it does not crawl when the view moves.
 float weave4(vec2 p) { ivec2 d = ivec2(floor(p * uZoom + 0.01)) & 3; int v = d.x ^ d.y; return (float(((v & 1) << 3) | ((d.y & 1) << 2) | (v & 2) | ((d.y & 2) >> 1)) + 0.5) / 16.0 - 0.5; }
 vec2 snap(vec2 a) { return uCam + (floor((a - uCam) * uZoom + uView * 0.5) - uView * 0.5) / uZoom; }      // a place on the grid of dots
+// How the built cell at a place is laid (extra 8 to 15), 0 for none; beside its edge the nearest one counts.
+int laid7(vec2 p) {
+  for (int k = 0; k < uGo * 5; k++) { vec2 o = k == 0 ? vec2(0.0) : k == 1 ? vec2(0.0, 0.8) : k == 2 ? vec2(0.8, 0.0) : k == 3 ? vec2(-0.8, 0.0) : vec2(0.0, -0.8); int v = int(texelFetch(uPix, clamp(ivec2(floor(p + o)), ivec2(0), ivec2(uSize) - 1), 0).a * 255.0 + 0.5); if (v >> 5 == 1) return (v & 31) > 7 ? (v & 31) - 7 : 0; }
+  return 0;
+}
+// Work of hands: boards, dressed stones, bricks, concrete, shingles, an upright beam, plaster, thatch. own: the colour of the place.
+vec3 wrought(int k, vec2 p, vec3 own, float aa) {
+  float near = smoothstep(1.6, 4.5, uZoom), fine = fbm(P * 1.3) - 0.5; vec2 size = k == 1 ? vec2(17.0, 2.0) : k == 2 ? vec2(4.0, 2.0) : k == 3 ? vec2(2.0, 1.0) : k == 4 ? vec2(8.0, 4.0) : vec2(1.6, 1.0);
+  if (k == 6) return own * (1.0 + near * ((noise(vec2(P.x * 4.0, P.y * 0.35)) - 0.5) * 0.45 + fine * 0.2));
+  if (k == 7) { float crack = 1.0 - smoothstep(0.0, 0.03 + aa * 0.05, abs(fbm(P * 0.33 + 5.0) - 0.5)); return own * (1.0 + near * (fine * 0.22 + (noise(P * 0.22) - 0.5) * 0.16)) * (1.0 - 0.22 * crack * near); }
+  if (k == 8) { float s = noise(vec2(P.x * 3.2 + P.y * 1.4, P.y * 0.30)) - 0.5, t = noise(vec2(P.x * 8.0 + P.y * 3.0, P.y * 0.7)) - 0.5, l = fract((P.y + noise(P * 0.5) * 0.8) / 3.0); return own * (1.0 + near * (s * 0.7 + t * 0.45 - 0.28 * smoothstep(0.72, 1.0, l))); }
+  vec2 b = P / size; float row = floor(b.y); b.x += k == 4 ? 0.0 : k == 1 ? hash(vec2(row, 7.0)) : 0.5 * mod(row, 2.0); vec2 id = floor(b), f = fract(b) * size; float self = hash(id + 31.0);
+  if (k == 2) f += (vec2(noise(P * 0.9), noise(P * 0.9 + 40.0)) - 0.5) * 0.24;
+  if (k == 5) { float lip = f.y + 0.20 * cos((f.x / size.x - 0.5) * 6.28318), edge = min(f.x, size.x - f.x); return own * (0.80 + (self - 0.5) * 0.44 + near * (0.34 * smoothstep(0.0, 1.0, lip) + (noise(vec2(P.x * 6.0, P.y * 0.6)) - 0.5) * 0.24)) * (1.0 - near * 0.55 * max(smoothstep(0.24, 0.0, lip), 1.0 - smoothstep(0.03, 0.10 + aa, edge))); }
+  float joint = k == 1 ? 0.10 : k == 4 ? 0.07 : 0.15, side = min(min(f.x, size.x - f.x), min(f.y, size.y - f.y)), body = smoothstep(joint * 0.5, joint * 0.5 + 0.10 + aa, side), rise = smoothstep(0.40, 0.0, f.y - joint) - smoothstep(0.45, 0.0, size.y - f.y - joint);
+  float cut = k == 1 ? (noise(vec2(P.x * 0.35, P.y * 4.0 + self * 9.0)) - 0.5) * 1.1 + (noise(vec2(P.x * 1.1, P.y * 9.0)) - 0.5) * 0.4 : fine;
+  vec3 c = own * (1.0 + (self - 0.5) * (k == 4 ? 0.10 : 0.34) + near * (cut * (k == 4 ? 0.26 : 0.44) + rise * 0.24));
+  if (k == 1) c *= 1.0 - 0.6 * near * (1.0 - smoothstep(0.11, 0.13 + aa, length(vec2(min(f.x, size.x - f.x) - 0.45, f.y - 1.0))));      // a nail at each end
+  return mix(c, own * (k == 3 ? vec3(0.72, 0.84, 0.86) : k == 2 ? vec3(0.50) : vec3(0.36)), (1.0 - body) * mix(0.35, 1.0, near));
+}
 vec4 heaps(vec2 p, vec2 to) {
   float cover = 0.0, rise = 0.0, way = 0.0, first = 0.0, relief = 0.0; kind6 = vec4(0.0); vec2 roll = vec2(uTime * 0.0016, uTime * 0.0005), whirl = curl(P * 0.045 + vec2(uTime * 0.012, 3.0)) * 5.0;      // a flow without sources curls the heaps
   for (int j = 0; j < uGo * 7; j++) {
@@ -298,12 +318,15 @@ void main() {
   }
 
   // The walls that hands put up behind a place (aux A in the endless world): masonry of its sort, torn edges, moss, pipes, ochre.
-  float wall9 = 0.0; int tile9 = uTorch > 0.5 ? int(texelFetch(uAux, clamp(ivec2(p) / 4, ivec2(0), ivec2(uSize) / 4 - 1), 0).a * 255.0 + 0.5) : 0;
+  float wall9 = 0.0; int tile9 = uTorch > 0.5 ? int(texelFetch(uAux, clamp(ivec2(p) / 4, ivec2(0), ivec2(uSize) / 4 - 1), 0).a * 255.0 + 0.5) : 0; bool tucked = false;
+  // It goes on a little way behind the matter at its edge: no gap of sky between a wall and the floor or the post it meets.
+  if (uTorch > 0.5 && tile9 == 0 && texelFetch(uMask, clamp(ivec2(floor(p)), ivec2(0), ivec2(uSize) - 1), 0).r > 0.5) { for (int k = 0; k < uGo * 4; k++) { vec2 o = k == 0 ? vec2(0.0, -1.8) : k == 1 ? vec2(-1.8, 0.0) : k == 2 ? vec2(1.8, 0.0) : vec2(0.0, 1.8); int v = int(texelFetch(uAux, clamp(ivec2(floor(p + o)) / 4, ivec2(0), ivec2(uSize) / 4 - 1), 0).a * 255.0 + 0.5); if (v > 0) { tile9 = v; tucked = true; break; } } }
   if (tile9 > 0) {
     int sort = tile9 % 16; float marks = float(tile9 / 16), torn = mod(floor(marks / 2.0), 2.0), extra = floor(marks / 4.0); vec2 in9 = mod(p, 4.0), P4 = P / 4.0;
     float e = 9.0; ivec2 at9 = ivec2(p) / 4, last9 = ivec2(uSize) / 4 - 1;
-    if (texelFetch(uAux, clamp(at9 + ivec2(-1, 0), ivec2(0), last9), 0).a < 0.002) e = min(e, in9.x); if (texelFetch(uAux, clamp(at9 + ivec2(1, 0), ivec2(0), last9), 0).a < 0.002) e = min(e, 4.0 - in9.x);
-    if (texelFetch(uAux, clamp(at9 + ivec2(0, -1), ivec2(0), last9), 0).a < 0.002) e = min(e, in9.y); if (texelFetch(uAux, clamp(at9 + ivec2(0, 1), ivec2(0), last9), 0).a < 0.002) e = min(e, 4.0 - in9.y);
+    if (texelFetch(uAux, clamp(at9 + ivec2(-1, 0), ivec2(0), last9), 0).a < 0.002 && texelFetch(uMask, clamp(ivec2(floor(p + vec2(-1.3, 0.0))), ivec2(0), ivec2(uSize) - 1), 0).r < 0.5) e = min(e, in9.x); if (texelFetch(uAux, clamp(at9 + ivec2(1, 0), ivec2(0), last9), 0).a < 0.002 && texelFetch(uMask, clamp(ivec2(floor(p + vec2(1.3, 0.0))), ivec2(0), ivec2(uSize) - 1), 0).r < 0.5) e = min(e, 4.0 - in9.x);
+    if (texelFetch(uAux, clamp(at9 + ivec2(0, -1), ivec2(0), last9), 0).a < 0.002 && texelFetch(uMask, clamp(ivec2(floor(p + vec2(0.0, -1.3))), ivec2(0), ivec2(uSize) - 1), 0).r < 0.5) e = min(e, in9.y); if (texelFetch(uAux, clamp(at9 + ivec2(0, 1), ivec2(0), last9), 0).a < 0.002 && texelFetch(uMask, clamp(ivec2(floor(p + vec2(0.0, 1.3))), ivec2(0), ivec2(uSize) - 1), 0).r < 0.5) e = min(e, 4.0 - in9.y);
+    if (tucked || texelFetch(uMask, clamp(ivec2(floor(p)), ivec2(0), ivec2(uSize) - 1), 0).r > 0.5) e = 9.0;
     wall9 = smoothstep(-aa * 0.5, aa * 0.5 + 0.05, e - (0.10 + (0.25 + 1.9 * torn) * noise(P * 0.9 + 3.0)));
     float damp = 0.0, ochre = 0.0; vec2 g9 = p / 4.0 - 0.5, f9 = smoothstep(0.0, 1.0, fract(g9)); ivec2 i9 = ivec2(floor(g9));
     for (int k = 0; k < 4; k++) { ivec2 o9 = ivec2(k % 2, k / 2); float v = floor(texelFetch(uAux, clamp(i9 + o9, ivec2(0), last9), 0).a * 255.0 + 0.5), w = (k % 2 == 0 ? 1.0 - f9.x : f9.x) * (k / 2 == 0 ? 1.0 - f9.y : f9.y), n = floor(v / 16.0); damp += w * mod(n, 2.0); ochre += w * (n > 11.5 ? 1.0 : 0.0); }
@@ -316,10 +339,19 @@ void main() {
     else if (sort == 7) { tone9 = vec3(0.60, 0.48, 0.31); size9 = vec2(5.4, 2.7); }
     else if (sort == 11) { tone9 = vec3(0.36, 0.38, 0.38); size9 = vec2(5.2, 3.2); }
     else if (sort == 12) { tone9 = vec3(0.17, 0.17, 0.20); }
+    float pane9 = 0.0; if (sort == 14 && tucked) sort = 13;
     vec3 face9; float grain9 = fbm(P * 1.3) - 0.5;
     if (sort == 8) { float a = fbm(P * 0.16), b = fbm(P * 0.16 + vec2(0.10, 0.14)), chip = fbm(P * 0.55 + a * 3.0); face9 = vec3(0.42, 0.33, 0.24) * (0.80 + (a - b) * 3.2 + (chip - 0.5) * 0.7 + grain9 * 0.3); face9 *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, abs(fbm(P * 0.11 + 9.0) - 0.5))); }
     else if (sort == 9) { float r = noise(vec2(P.x * 1.6 + fbm(P * 0.2) * 3.0, P.y * 0.16)); face9 = vec3(0.34, 0.24, 0.16) * (0.65 + 0.7 * r + grain9 * 0.3); }
     else if (sort == 10) { face9 = vec3(0.50, 0.40, 0.27) * (0.80 + 0.20 * sin(P.x * 1.1 + fbm(P * 0.15) * 5.0) + grain9 * 0.2); }
+    else if (sort == 13) {      // plaster between posts and rails, with a brace from post to post
+      vec2 q = vec2(mod(P.x, 16.0), mod(P.y, 16.0)); float d = min(abs(q.x - 8.0) - 0.75, abs(q.y - 14.0) - 0.7); d = min(d, max(abs(q.x - 8.0 - (q.y - 14.0) * 0.55) * 0.876 - 0.55, -q.y)); face9 = vec3(0.80, 0.74, 0.61) * (0.96 + grain9 * 0.26 + (noise(P * 0.2) - 0.5) * 0.18);
+      vec3 post9 = vec3(0.33, 0.22, 0.14) * (0.9 + 0.5 * (noise(P * vec2(2.4, 1.1)) - 0.5) + grain9 * 0.3); face9 = mix(face9 * (1.0 - 0.35 * smoothstep(0.7, 0.0, d)), post9, 1.0 - smoothstep(0.0, aa + 0.05, d));
+    }
+    else if (sort == 14) {      // a window: one pane to a tile, bars between them, light on the glass
+      vec2 q = min(in9, 4.0 - in9); float d = min(q.x, q.y); pane9 = smoothstep(0.42, 0.42 + aa + 0.04, d); face9 = vec3(0.40, 0.27, 0.17) * (0.95 + grain9 * 0.5 + 0.35 * smoothstep(0.25, 0.42, d));
+      face9 = mix(face9, vec3(0.75, 0.88, 0.94), pane9); face9 += pane9 * 0.5 * smoothstep(0.10, 0.0, abs(fract((P.x + P.y) / 9.0) - 0.4) - 0.05);
+    }
     else {
       vec2 b9 = P / size9; float row9 = floor(b9.y); b9.x += (sort == 4 || sort == 5) ? 0.0 : (sort == 1 ? hash(vec2(row9, 7.0)) : 0.5 * mod(row9, 2.0)); vec2 id9 = floor(b9), f = fract(b9) * size9; float own = hash(id9 + 31.0);
       if (sort == 2 || sort == 11 || sort == 12) f += (vec2(noise(P * 0.9), noise(P * 0.9 + 40.0)) - 0.5) * 0.5;
@@ -344,7 +376,7 @@ void main() {
     face9 = mix(face9, mix(vec3(0.13, 0.22, 0.08), vec3(0.30, 0.42, 0.14), noise(P * 2.3)) * (0.75 + 0.5 * noise(P * 5.0)), patch9 * 0.92);
     float near9 = soft(uMask, uv, 2.6).r, over9 = textureLod(uMask, uv - vec2(1.0, 3.0) / uSize, 2.0).r;
     face9 *= 0.66 * (1.0 - 0.42 * smoothstep(0.10, 0.75, near9)) * (1.0 - 0.30 * smoothstep(0.2, 0.9, over9));
-    c = mix(c, face9 * (max(light, sky * 0.7) * 0.9 + lamp * 0.9), wall9);
+    c = mix(c, face9 * (max(light, sky * 0.7) * 0.9 + lamp * 0.9), wall9 * (1.0 - 0.74 * pane9)); wall9 *= 1.0 - pane9;
   }
 
   // liquid
@@ -429,7 +461,7 @@ void main() {
     float inside = soft(uMask, uv, 3.4).r, over_ = deep_.r * 255.0, deep = smoothstep(0.0, 80.0, p.y - ground), seen5 = mix(mix(smoothstep(0.0, 0.95, deep_.a), 1.0, 0.22 + 0.20 * uDay), 1.0, uIndoor);      // sky light that gets so far into the earth
     // How far up is the open air? Near it the ground takes the shadows of what stands over it, and corners lie in shade.
     vec2 face_ = p; float up_ = 0.0; for (int k = 0; k < 6; k++) { if (textureLod(uMask, face_ / uSize, 0.0).r < 0.5) break; face_.y -= 1.4; up_ += 1.4; }
-    float bare = (1.0 - smoothstep(3.0, 8.0, up_)) * (1.0 - glass), cast_ = bare > 0.01 && direct > 0.01 ? mix(1.0, shadow(face_ - vec2(0.0, 0.5), sunAt), bare * direct) : 1.0;
+    int made7 = uZoom > 1.2 ? laid7(p) : 0; float bare = (1.0 - smoothstep(3.0, 8.0, up_)) * (1.0 - glass) * (made7 > 0 ? 0.0 : 1.0), cast_ = bare > 0.01 && direct > 0.01 ? mix(1.0, shadow(face_ - vec2(0.0, 0.5), sunAt), bare * direct) : 1.0;
     float corner = max(smoothstep(0.58, 0.92, textureLod(uMask, (face_ - vec2(0.0, 1.5)) / uSize, 2.6).r), smoothstep(0.55, 0.90, textureLod(uMask, (face_ - vec2(0.0, 3.0)) / uSize, 3.8).r)), shut = 1.0 - 0.42 * corner * bare;
     vec3 tone = (sky * (0.66 + 0.34 * sun) * mix(vec3(0.54, 0.60, 0.72), vec3(1.05, 1.03, 0.99), cast_) * seen5 + (vec3(0.085, 0.11, 0.19) * seen5 + (vec3(0.33, 0.42, 0.62) + vec3(0.28, 0.10, 0.07) * dusk) * exp(-up_ * 0.10 - max(0.0, p.y - ground) * 0.030) * sun * mix(0.6, 1.0, cast_)) * (1.0 - uDay) + lamp) * shut * mix(vec3(1.0), vec3(0.80, 0.90, 0.92), smoothstep(0.0, 40.0, over_) * (0.8 - 0.55 * loose));
     vec3 body = mix(base, vec3(dot(base, vec3(0.3, 0.55, 0.15))), 0.06) * 1.20 * (1.0 + lit * 0.42) * (1.0 - 0.38 * deep) * (0.97 + 0.06 * noise(P * 0.9));
@@ -453,10 +485,14 @@ void main() {
     }
     show *= 1.0 - earth * 0.72;
     // stone: its own colour cell by cell, small pits, crisp grain and light on the edges of its relief
-    float rock = (1.0 - loose) * (1.0 - glass) * (1.0 - brown) * smoothstep(1.6, 4.0, uZoom) * mix(smoothstep(0.42, 0.68, inside), 0.35 + 0.65 * smoothstep(0.08, 0.35, inside), rough) * (1.0 - smoothstep(0.70, 0.82, dot(base, vec3(0.35, 0.5, 0.15)))); vec4 here = texelFetch(uPix, clamp(ivec2(p), ivec2(0), ivec2(uSize) - 1), 0); if ((int(here.a * 255.0 + 0.5) & 31) == 2) rock = 0.0;
+    float rock = (1.0 - loose) * (1.0 - glass) * (1.0 - brown) * smoothstep(1.6, 4.0, uZoom) * mix(smoothstep(0.42, 0.68, inside), 0.35 + 0.65 * smoothstep(0.08, 0.35, inside), rough) * (1.0 - smoothstep(0.70, 0.82, dot(base, vec3(0.35, 0.5, 0.15)))); if (made7 > 0) rock = 0.0; vec4 here = texelFetch(uPix, clamp(ivec2(p), ivec2(0), ivec2(uSize) - 1), 0); if ((int(here.a * 255.0 + 0.5) & 31) == 2) rock = 0.0;
     if (rock > 0.01) {
       vec3 own_ = near2, crisp = mix(own_, far, 0.12) * (1.0 + lit * 0.62) * (1.0 - 0.38 * deep); crisp += vec3(0.085, 0.075, 0.072) * (1.0 - smoothstep(0.16, 0.42, dot(crisp, vec3(0.35, 0.5, 0.15))));
       body = mix(body, crisp * (1.0 + (tile.a - 0.5) * 1.5 + chips), rock);
+    }
+    if (made7 > 0) {      // what hands have laid: its joints, and moss where its colour has gone green
+      float moss7 = smoothstep(0.015, 0.09, near2.g - near2.r), grown = moss7 * smoothstep(0.30, 0.62, 0.30 * moss7 + noise(P * 1.1) * 0.5 + noise(P * 3.7) * 0.3); vec3 face7 = wrought(made7, p, mix(near2, vec3(dot(near2, vec3(0.34))), moss7 * 0.7), aa);
+      body = mix(face7, mix(vec3(0.13, 0.20, 0.07), vec3(0.32, 0.43, 0.15), noise(P * 2.3)) * (0.7 + 0.6 * noise(P * 6.0)), grown) * (1.0 + lit * 0.5) * (1.0 - 0.38 * deep); earth = 0.0;
     }
     // Normal and roughness of the place: the relief of its material on the slope of its edge.
     vec2 slope_ = vec2(textureLod(uMask, uv + e, 1.3).r - textureLod(uMask, uv - e, 1.3).r, textureLod(uMask, uv + u, 1.3).r - textureLod(uMask, uv - u, 1.3).r), bump = vec2(0.0); float metal = (1.0 - smoothstep(0.02, 0.06, raw_)) * (1.0 - glass) * (1.0 - brown), pit = 0.0;

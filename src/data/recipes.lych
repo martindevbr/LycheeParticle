@@ -5,6 +5,7 @@ fn data_recipes() str {
 tocha 4||madeira:1 carvao:1
 tocha 3||madeira:1 gel:1
 corda 3||fibra:4
+escada 2||madeira:3
 picareta_madeira 1|bancada|madeira:8
 machado_madeira 1|bancada|madeira:7
 espada_madeira 1|bancada|madeira:6
@@ -18,6 +19,8 @@ placa 1|bancada|madeira:4
 cama 1|bancada|madeira:12 fibra:16
 parede_madeira 4||madeira:1
 parede_pedra 4||pedra:1
+parede_reboco 8|bancada|calcario:1 madeira:1
+janela 4|bancada|vidro:2 madeira:1
 parede_musgo 4||pedra:1 fibra:1
 parede_tijolo 4|bancada|tijolo:1
 parede_concreto 4|bancada|concreto:1

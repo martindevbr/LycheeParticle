@@ -78,7 +78,7 @@ let blot = null; function shadow(g, k, x, y, wide, a) { if (!blot) { blot = mk(1
 const firm = c => c === 1 || c === 6;
 
 export const guest = {
-  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; glows.list = []; drawFixtures(g, now.fixtures || [], { ...k, ms, sky: sky() }); },
+  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; glows.list = []; drawFixtures(g, now.fixtures || [], { ...k, ms, sky: (now.layer ?? 1) > 1 ? 0 : sky() }); },
   front(g, k) {
     if (!now) return; look_ = k.light; const { f } = k, ms = this.ms || 16, s = ms / 1000, t = k.t;
     const was = (list, id) => (old?.[list] || []).find(o => o[0] === id), glide = (o, n, a) => o && Math.hypot(o[a] - n[a], o[a + 1] - n[a + 1]) < 30 ? [mix(o[a], n[a], f), mix(o[a + 1], n[a + 1], f)] : [n[a], n[a + 1]];

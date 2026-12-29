@@ -4,7 +4,7 @@ import { css, dark, pale, blend, chance, ball, oval, mk } from "./paint.js";
 import { S } from "./state.js";
 import { iconOf, itemOf, flame, halo } from "./wild_items.js";
 
-export const SIZES = { tocha: [2, 7], lampiao: [4, 7], bancada: [12, 7], fornalha: [11, 11], bigorna: [9, 6], caldeirao: [9, 8], bau: [9, 7], bau_ouro: [9, 7], porta: [4, 13], cama: [17, 7], placa: [8, 8], altar: [16, 9], corda: [2, 8], fogueira: [9, 4], luminaria: [6, 3], caixote: [7, 6], prateleira: [12, 13], beliche: [16, 14], tambor: [6, 8], vaso: [5, 6], tapete: [13, 2], totem: [5, 14], cranio: [5, 3], ossada: [11, 3] };
+export const SIZES = { tocha: [2, 7], lampiao: [4, 7], bancada: [12, 7], fornalha: [11, 11], bigorna: [9, 6], caldeirao: [9, 8], bau: [9, 7], bau_ouro: [9, 7], porta: [4, 13], cama: [17, 7], placa: [8, 8], altar: [16, 9], corda: [2, 8], escada: [4, 8], fogueira: [9, 4], luminaria: [6, 3], caixote: [7, 6], prateleira: [12, 13], beliche: [16, 14], tambor: [6, 8], vaso: [5, 6], tapete: [13, 2], totem: [5, 14], cranio: [5, 3], ossada: [11, 3] };
 const OAK = [148, 104, 64], IRON = [96, 102, 112], TAU = Math.PI * 2;
 const fall = (g, x, y0, y1, c, a = 0.25, b = 0.4) => { const l = g.createLinearGradient(x, y0, x, y1); l.addColorStop(0, css(pale(c, a))); l.addColorStop(0.35, css(c)); l.addColorStop(1, css(dark(c, b))); return l; };
 const box = (g, x, y, w, h, r, c, a, b) => { g.fillStyle = fall(g, x, y, y + h, c, a, b); g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
@@ -65,6 +65,11 @@ const BODY = {
   },
   placa(g, w, h) { box(g, w / 2 - 0.5, -4, 1, 4, 0.1, dark(OAK, 0.2)); plank(g, 0, -h, w, 2.4, OAK, 6); plank(g, 0.15, -h + 2.4, w - 0.4, 2.3, dark(OAK, 0.08), 9); for (const [x, y] of [[0.6, -h + 0.7], [w - 0.6, -h + 0.7], [0.7, -h + 4], [w - 0.8, -h + 4]]) nail(g, x, y, 0.15); for (const [y, a, b] of [[-h + 1.3, 1.4, 6.6], [-h + 2.9, 1.4, 5.8], [-h + 3.8, 1.4, 4.4]]) line(g, [a, y, b, y], 0.24, "rgba(44,24,12,.6)"); },
   altar(g, w, h) { const c = [100, 92, 124]; stones(g, 2, -h + 2.2, w - 4, h - 3.4, c, 7, 3); box(g, 0.8, -1.4, w - 1.6, 1.4, 0.25, c, 0.3, 0.45); box(g, 0, -h, w, 2.3, 0.35, pale(c, 0.12), 0.4, 0.4); g.fillStyle = css(dark(c, 0.62)); oval(g, w / 2, -h + 0.45, 3.3, 0.45); g.fill(); line(g, [2, -h + 1.5, 4, -h + 1.5, 4.6, -h + 1.1], 0.14, "rgba(20,14,34,.5)"); },
+  escada(g, w, h, o) {      // old: grey wood, worn rungs, one of them mended with cord
+    const c = [126, 100, 72]; for (const [k, y] of [[0, 1.1], [1, 3.1], [2, 5.1], [3, 7.1]]) { const tilt = [0.06, -0.1, 0.12, -0.05][k]; line(g, [0.5, -y, w - 0.5, -y + tilt], 0.62, css(dark(c, 0.55))); line(g, [0.5, -y - 0.1, w - 0.5, -y - 0.1 + tilt], 0.40, css(k === 2 ? pale(c, 0.12) : c)); line(g, [1.1, -y - 0.22, w - 1.3, -y - 0.2 + tilt], 0.10, css(pale(c, 0.4), 0.7)); }
+    for (const x of [0.12, w - 0.84]) { plank(g, x, -h, 0.72, h, dark(c, x > 1 ? 0.16 : 0.04), 81 + x, false); for (const y of [1.1, 3.1, 5.1, 7.1]) nail(g, x + 0.36, -y, 0.11, [92, 84, 76]); }
+    for (const y of [4.75, 5.0, 5.25, 5.5]) line(g, [0.1, -y, 0.95, -y - 0.22], 0.14, "rgba(200,176,128,.9)");
+  },
   corda(g, w, h) { const c = [198, 166, 116]; g.save(); g.translate(w / 2, 0); const l = g.createLinearGradient(-0.5, 0, 0.5, 0); l.addColorStop(0, css(pale(c, 0.3))); l.addColorStop(1, css(dark(c, 0.5))); g.fillStyle = l; g.fillRect(-0.46, -h, 0.92, h); for (let y = 0; y < h; y += 0.8) line(g, [-0.46, -y, 0.46, -y - 0.65], 0.14, css(dark(c, 0.55), 0.75)); g.restore(); },
 };
 function chest(g, w, h, c, m, o) {
@@ -92,7 +97,7 @@ const generic = (g, w, h, c) => { box(g, 0, -h, w, h, 0.6, c); };
 const kept = new Map();
 function body(key, w, h, open, s) {
   const id = `${key} ${open} ${s}`; let p = kept.get(id); if (p) return p; if (kept.size > 90) kept.clear(); const m = 2, c = mk(Math.ceil((w + m * 2) * s), Math.ceil((h + m * 2 + 1) * s)), g = c.getContext("2d"); g.setTransform(s, 0, 0, s, m * s, (h + m + 1) * s);
-  if (BODY[key]) paintFixture(g, key, w, h, { open }); else generic(g, w, h, OAK); const d = mk(c.width, c.height), k = d.getContext("2d"); k.drawImage(c, 0, 0); k.globalCompositeOperation = "source-in"; k.fillStyle = "rgb(10,22,40)"; k.fillRect(0, 0, d.width, d.height); p = { c, d, s, m, h }; kept.set(id, p); return p;
+  if (BODY[key]) paintFixture(g, key, w, h, { open }); else generic(g, w, h, OAK); const d = mk(c.width, c.height), k = d.getContext("2d"); k.drawImage(c, 0, 0); k.globalCompositeOperation = "source-in"; k.fillStyle = "rgb(3,6,14)"; k.fillRect(0, 0, d.width, d.height); p = { c, d, s, m, h }; kept.set(id, p); return p;
 }
 const lids = new Map();      // chests and doors move a little before they stand open
 // `at(x, y)` sets the canvas in cells there; light(x, y) is that of the place.
@@ -100,7 +105,7 @@ export function drawFixtures(g, list, { at, light, z, ratio, t, ms, seen, sky = 
   const S = [4, 8, 12, 18, 26, 40].find(s => s >= z * ratio * 0.9) || 40;
   for (const [id, kind, x, y, w, h, open] of list) {
     if (!seen(x + w / 2, y - h / 2, Math.max(w, h))) continue; const key = itemOf(kind)?.key || ""; let lid = lids.get(id) ?? (open ? 1 : 0); lid += Math.sign((open ? 1 : 0) - lid) * Math.min(Math.abs((open ? 1 : 0) - lid), ms / 220); lids.set(id, lid);
-    const p = body(key, w, h, key === "porta" ? +(lid > 0.5) : /^bau/.test(key) ? Math.round(lid * 6) / 6 : 0, S), lit = Math.max(...[[w / 2, h / 2], [w / 2, h + 2], [-2, h / 2], [w + 2, h / 2]].map(([a, b]) => light(x + a, y - b)).map(l => (l[0] + l[1] + l[2]) / 3)); at(x, y); g.drawImage(p.c, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); const shade = Math.max(0, Math.min(0.96 - sky * 1.15, 1 - lit * 1.12)); if (shade > 0.03) { g.globalAlpha = shade; g.drawImage(p.d, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); g.globalAlpha = 1; }
+    const p = body(key, w, h, key === "porta" ? +(lid > 0.5) : /^bau/.test(key) ? Math.round(lid * 6) / 6 : 0, S), lit = Math.max(...[[w / 2, h / 2], [w / 2, h + 2], [-2, h / 2], [w + 2, h / 2]].map(([a, b]) => light(x + a, y - b)).map(l => (l[0] + l[1] + l[2]) / 3)); at(x, y); g.drawImage(p.c, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); const shade = Math.max(0, Math.min(0.99 - sky * 1.4, 1 - Math.max(0, lit - 0.18) * 1.5)); if (shade > 0.03) { g.globalAlpha = shade; g.drawImage(p.d, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); g.globalAlpha = 1; }
     LIVE[key]?.(g, w, h, t + id * 1.7, z);
   }
   if (lids.size > 400) lids.clear();
@@ -156,5 +161,5 @@ export function drawStrains(g, list, z, at) {
   }
 }
 // The first pick that breaks this rock.
-const pickFor = need => S.catalog?.wild?.items.filter(i => i.kind === "tool" && (i.word || []).includes("pick") && i.opt?.pow >= need).sort((a, b) => a.opt.pow - b.opt.pow)[0]?.name;
+const pickFor = need => S.catalog?.wild?.items.filter(i => i.kind === "tool" && i.opt?.pick && i.opt?.pow >= need).sort((a, b) => a.opt.pow - b.opt.pow)[0]?.name;
 const tiles = new Map(); function tileOf(item) { let c = tiles.get(item.key); if (!c) { c = mk(32, 32); const g = c.getContext("2d"), r = chance(item.key); g.fillStyle = item.tint; g.fillRect(0, 0, 32, 32); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = r() < 0.5 ? `rgba(255,255,255,${r() * 0.16})` : `rgba(0,0,0,${r() * 0.18})`; g.fillRect(x * 4, y * 4, 4, 4); } g.fillStyle = "rgba(255,255,255,.2)"; g.fillRect(0, 0, 32, 3); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, 29, 32, 3); tiles.set(item.key, c); } return c; }

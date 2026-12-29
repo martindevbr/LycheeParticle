@@ -999,10 +999,16 @@ fn swap_cells(s World, i int, j int) {
 }
 
 // Gives a cell a colour of its own, over that of its material.
-fn paint(s World, i int, color int) { s.v[i] = (s.v[i] & 255) | (color + 1) << 8 }
+fn paint(s World, i int, color int) { s.v[i] = (s.v[i] >> 33 << 33) | (s.v[i] & 255) | (color + 1) << 8 }
+
+// How a built cell was laid, over its colour in the same number: 0 not at all, 1 boards, 2 dressed stones, 3 bricks,
+// 4 poured concrete, 5 shingles, 6 an upright beam, 7 plaster, 8 thatch.
+fn laid_of(s World, i int) int { return s.v[i] >> 33 & 15 }
+
+fn lay_cell(s World, i int, color int, laid int) { s.v[i] = (s.v[i] & 255) | (color + 1) << 8 | laid << 33 }
 
 fn color_of(s World, i int, other int) int {
-	c := s.v[i] >> 8
+	c := s.v[i] >> 8 & 0x1ffffff
 	if c == 0 { return other }
 	return c - 1
 }

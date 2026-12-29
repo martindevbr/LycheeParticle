@@ -51,8 +51,7 @@ fn _soak(s World, i int) {
 }
 
 fn color_at(s World, i int) int {
-	if s.v[i] >> 8 > 0 { return (s.v[i] >> 8) - 1 }
-	return 0x7d5433
+	return color_of(s, i, 0x7d5433)
 }
 
 fn is_mossy(s World, i int) bool {

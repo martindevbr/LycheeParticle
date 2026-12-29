@@ -22,7 +22,7 @@ test "chests stand free and on a floor, each needs only digging" {
 			under := 0
 			for xx in x..x + f.w { i := (y + 1) * s.w + xx
 				if s.ph[i] == RIGID || s.ph[i] == POWDER { under += 1 } }
-			hung := f.kind == "corda" || f.kind == "luminaria"
+			hung := f.kind == "corda" || f.kind == "escada" || f.kind == "luminaria"
 			if f.kind != "porta" && f.kind != "placa" && !hung || in_way > 0 { if in_way > 0 || under * 2 < f.w {
 				key := "${f.kind} in ${in_way} floor ${under}"
 				if !has(seen, key) { append(bad, "${key} at ${f.x},${f.y} secret ${f.secret}") }

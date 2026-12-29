@@ -249,10 +249,10 @@ fn _beside(s World, x float, y float) int {
 fn _rope(s World) bool {
 	w := s.wild
 	for f in s.realm.fixtures {
-		if f.kind != "corda" { continue }
+		if f.kind != "corda" && f.kind != "escada" { continue }
 		x := float(f.x - s.realm.ox)
 		y := float(f.y - s.realm.oy) + 1.0
-		if abs(x + 1.0 - w.x) < 3.0 && w.y > y - float(f.h) && w.y - 8.0 < y { return true }
+		if abs(x + float(f.w) * 0.5 - w.x) < 3.0 && w.y > y - float(f.h) && w.y - 8.0 < y { return true }
 	}
 	return false
 }

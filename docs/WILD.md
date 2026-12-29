@@ -179,6 +179,11 @@ Sounds: `creak`, `snap`.
 - Items of kind `wall` go behind (`realm.back`, one byte a tile): no weight, nobody stands on them; torches, lamps and signs hang on
   them. The right button with the same wall in the hand takes it back. Blasts open them.
 - `src/play/realm_build.lych` draws the buildings: above cabins, chapels, towers, wells, camps; below caves of the first people and bunkers.
+- How a built cell is laid stands over its colour in `s.v` (`lay_cell`, `laid_of` in `src/core/world.lych`); plain colours there, the joints
+  are drawn by `wrought` in `web/shaders.js`. Plain rock put by the person becomes dressed stone.
+- Back walls 13 (plaster between timbers) and 14 (a window: the sky shows). The page draws a back wall on behind the matter at its edge.
+- Buildings have old ladders (`escada`: stands on a floor or another ladder, or leans on a wall) and no torches.
+- Steps are named after the floor (`_floor` in `src/play/self.lych`): grass, leaves, mud, earth, stone, gravel, sand, snow, wood, water.
 - A door opens by itself for the person and shuts behind them. One that was opened by hand stays open.
 
 ## Rain and loose bits

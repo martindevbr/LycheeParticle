@@ -11,7 +11,7 @@ The engine (`src/`, Lychee, WebAssembly) runs in a Web Worker (`web/worker.js`).
   | class | what | extra |
   |---|---|---|
   | 0 | air: the sky or the background shows; RGB undefined | 0 |
-  | 1 | opaque solid | 1 loose grains (sand, salt, soil, metal powder), 5 pebbles (gravel), 2 rigid metal, 3 coral, 4 made in a workshop (straight edges), 0 the rest |
+  | 1 | opaque solid | 1 loose grains (sand, salt, soil, metal powder), 5 pebbles (gravel), 2 rigid metal, 3 coral, 4 made in a workshop (straight edges), 8 to 15 laid by hands (straight edges, the page draws the joints): 8 boards, 9 dressed stones, 10 bricks, 11 poured concrete, 12 shingles, 13 upright beam, 14 plaster, 15 thatch; 0 the rest |
   | 2 | liquid, translucent | opacity |
   | 3 | gas or smoke, translucent | opacity |
   | 4 | gives light itself (fire, lava, plasma, lamp): not darkened, blooms | strength |
