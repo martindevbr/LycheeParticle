@@ -83,3 +83,26 @@ test "loose wood in the boughs stops nobody, a block does" {
 		assert (w.x > 142.0) == (kind < 2)
 	}
 }
+
+test "feet sound like the floor they walk on" {
+	for kind, want in ["grass", "leaves", "mud", "earth", "stone", "gravel", "wood"] {
+		s := _place()
+		w := s.wild
+		top := int(w.y) + 1
+		for y in top - 1..top + 6 { for x in 60..200 {
+			if y < top { clear(s, y * s.w + x)
+				continue }
+			m := M_TERRA
+			if kind == 4 { m = M_GRANITO } else if kind == 5 { m = M_CASCALHO } else if kind == 6 { m = M_MADEIRA }
+			put(s, y * s.w + x, m, 20.0)
+		} }
+		at := int(w.x)
+		if kind == 1 { put(s, (top - 30) * s.w + at, M_FOLHA, 20.0) }
+		if kind == 2 { put(s, top * s.w + at + 3, M_AGUA, 20.0) }
+		if kind == 3 { put(s, (top - 30) * s.w + at, M_GRANITO, 20.0) }
+		_run(s, 1)
+		w.sounds = []
+		sound_foot(s, "step")
+		assert w.sounds[0] == "step:" + want
+	}
+}

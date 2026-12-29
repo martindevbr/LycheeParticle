@@ -208,6 +208,26 @@ fn voice_of(s World, m int) str {
 // A sound of a thing: "dig:stone".
 fn sound_of(s World, key str, m int) { sound(s, "${key}:${voice_of(s, m)}") }
 
+// The floor at cell i as feet hear it: earth is mud by the water, leaves under a crown, grass under the sky.
+fn _floor(s World, i int) str {
+	k := s.mats.key[s.m[i]]
+	if k == "cascalho" { return "gravel" }
+	if k == "lama" { return "mud" }
+	v := voice_of(s, s.m[i])
+	if v != "earth" { return v }
+	x := i % s.w
+	y := i / s.w
+	for yy in max(1, y - 2)..min(s.h - 1, y + 2) { for xx in max(1, x - 4)..min(s.w - 1, x + 5) {
+		if s.ph[yy * s.w + xx] == LIQUID { return "mud" } } }
+	for yy in y - 60..y - 1 {
+		if yy < 1 { continue }
+		o := yy * s.w + x
+		if s.m[o] == M_FOLHA { return "leaves" }
+		if s.ph[o] == RIGID && !_plant(s, o) { return "earth" }      // a roof: no grass here
+	}
+	return "grass"
+}
+
 // A sound under the feet: water when they stand in it.
 fn sound_foot(s World, key str) {
 	if wet(s, s.wild.x, s.wild.y - 1.0) {
@@ -217,7 +237,7 @@ fn sound_foot(s World, key str) {
 	for k in 0..5 { for x in [0.0, 1.5, -1.5] {
 		i := cell_at(s, s.wild.x + x, s.wild.y + float(k) - 0.5)
 		if solid(s, i) {
-			sound_of(s, key, s.m[i])
+			sound(s, "${key}:${_floor(s, i)}")
 			return
 		}
 	} }

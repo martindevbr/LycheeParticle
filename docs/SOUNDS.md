@@ -11,5 +11,5 @@
 Made by a model of sound (EzAudio, MIT) and then softened: drink, hurt, die, bow, sneeze, boom, birds, lava.
 
 `tools/sounds/make.py OLD_WEB OUT` cuts them. It wants the packs unpacked in `x/` and single files in `dl/` of the folder it runs in. Each sound gets
-a round attack, a low-pass that fits what it is (wood 1.9 kHz), a short end and the loudness of the others; a peak is rounded and never cut.
+a round attack, a gentle low-pass that keeps it clear, a short end and the loudness of the others; a peak is rounded and never cut.
 One blow of a tool gives one sound, when it is seen to land (`_lands` in `src/play/hand.lych`).

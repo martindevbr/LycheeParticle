@@ -3,7 +3,7 @@
 import { TAKES, LOOPS } from "./samples_table.js";
 
 let tape = null, asked = false; const cuts = {}, before = {};
-const AS = { step: { metal: "stone", glass: "stone" }, dig: { water: "earth", sand: "earth" }, break: { sand: "earth", snow: "earth", metal: "stone" }, place: { sand: "earth", snow: "earth", metal: "stone", glass: "stone" } };
+const AS = { step: { metal: "stone", glass: "stone", ice: "snow" }, dig: { water: "earth", sand: "earth" }, break: { sand: "earth", snow: "earth", metal: "stone" }, place: { sand: "earth", snow: "earth", metal: "stone", glass: "stone" } };
 // level, how much the pitch varies
 const HOW = { step: [0.3, 0.07], dig: [0.62, 0.06], break: [0.72, 0.06], place: [0.6, 0.06], fell: [0.95, 0.04], creak: [0.4, 0.1], snap: [0.8, 0.05], swing: [0.22, 0.1], hit: [0.6, 0.08], bow: [0.4, 0.05], boom: [1.2, 0.05], open: [0.55, 0.04], close: [0.55, 0.04], eat: [0.5, 0.06], drink: [0.4, 0.05], hurt: [0.45, 0.05], land: [0.45, 0.07], splash: [0.6, 0.06], pick: [0.4, 0.07], die: [0.6, 0.03], swim: [0.26, 0.08], door_open: [0.55, 0.04], door_shut: [0.6, 0.04], sneeze: [0.45, 0.06], foe_hit: [0.55, 0.08], foe: [0.42, 0.08], foe_die: [0.55, 0.06], thunder: [1.1, 0.06], craft: [0.5, 0.05] };
 
