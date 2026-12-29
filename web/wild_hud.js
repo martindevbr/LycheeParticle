@@ -35,7 +35,7 @@ const q = s => $(s, root);
 export const isOpen = () => !q(".open").hidden, mapOpen = () => !q(".atlas").hidden, cardOpen = () => !q(".card").hidden;
 export const busy = () => isOpen() || mapOpen() || cardOpen();
 const urls = new Map(), url = n => { let u = urls.get(n); if (!u) { const c = iconOf(n, 96); if (!c) return ""; u = c.toDataURL(); urls.set(n, u); } return u; };
-export function warm() { let n = 0; const all_ = S.catalog.wild.items.length, idle = window.requestIdleCallback || (f => setTimeout(f, 30)); (function next() { if (n >= all_) return; const until = performance.now() + 5; while (n < all_ && performance.now() < until) url(n++); idle(next); })(); }
+export function warm() { let n = 0; const all_ = S.catalog.wild.items.length, idle = window.requestIdleCallback || (f => setTimeout(f, 30)); (function next() { if (n >= all_) return; const until = performance.now() + 2; while (n < all_ && performance.now() < until) url(n++); idle(next); })(); }
 const at_ = n => n >= 100 ? info?.chest?.items[n - 100] : info?.bag[n], count = n => n > 999 ? "999+" : n > 1 ? n : "";
 
 function paintSlot(b) {
@@ -52,7 +52,7 @@ export function update(wild, world) {
   for (const b of all(".bar .slot", root)) { paintSlot(b); const is = +b.dataset.s === wild.hand; if (b.classList.contains("on") !== is) { b.classList.toggle("on", is); b.setAttribute("aria-pressed", is); } }
   const h = at_(wild.hand), name = h ? itemOf(h[0])?.name : "", id = wild.hand + name; if (id !== lastHand) { lastHand = id; const e = q(".held"); e.textContent = name || ""; e.classList.add("on"); clearTimeout(heldTimer); heldTimer = setTimeout(() => e.classList.remove("on"), 1500); }
   const g = wild.goal?.text || ""; if (g !== goal) { const e = q(".aimfor"), first = !goal; if (first) { e.textContent = g; e.classList.toggle("on", !!g); } else { e.classList.add("done"); setTimeout(() => { e.classList.remove("done"); e.textContent = g; e.classList.toggle("on", !!g); }, 1300); } goal = g; }
-  const boss = wild.foes.find(o => S.catalog.wild.foes[o[1]]?.way === "boss"), bb = q(".boss"); bb.hidden = !boss; if (boss) { set($("b", bb), S.catalog.wild.foes[boss[1]].name); bar(bb, boss[8]); }
+  const boss = wild.foes.find(o => S.catalog.wild.foes[o[1]]?.way === "boss"), bb = q(".boss"); bb.hidden = !boss; if (boss) { set($("b", bb), S.catalog.wild.foes[boss[1]].name); bar(bb, boss[7]); }
   if (wild.chest && q(".chest").hidden) { toggle(true); tab = coarse.matches && innerWidth < 900 ? "chest" : tab; tabs(); } if (!wild.chest && !q(".chest").hidden) tabs();
   if (isOpen()) { for (const b of all(".open .slot", root)) paintSlot(b); recipes(); if (carry && !at_(carry.from)) drop(); }
 }

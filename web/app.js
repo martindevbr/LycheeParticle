@@ -12,7 +12,7 @@ import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from ".
 import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges, showsGhost } from "./input.js";
 import { heard } from "./ghost.js";
 import { buildMenu, openMenu, enter, menuPad, quietView, settings } from "./menu.js";
-import { wildFrame, wildLines, wildView, wildPad, wildSaved, useWorld, wildSlide, wildInfo } from "./wild.js";
+import { wildFrame, wildLines, wildView, wildPad, wildSaved, useWorld, wildSlide, wildInfo, wildLand } from "./wild.js";
 
 const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
 let renderer, overlay, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false, cost = 0;
@@ -141,7 +141,7 @@ function paint(now) {
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens", "rod"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
   const high = plants.step(t), view = inDots(), tool = { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, ghost: showsGhost() ? [pointer.cx, pointer.cy] : null, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null };
   overlay.draw(view, view.ratio, clock, t, tool, link.paused);
-  renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene || "floresta"); renderer.draw(view, t, overlay.flash, indoors()); document.body.classList.toggle("making", renderer.making);
+  renderer.ripple(plants.contacts.surface, high); renderer.setLand(wildLand() || S.scene || "floresta", !!wildLand()); renderer.draw(view, t, overlay.flash, indoors()); document.body.classList.toggle("making", renderer.making);
   overlay.drawAbove(S.cam, over.width / S.box.w, clock, tool);
 }
 // The eye moves by whole points of the screen, or fine grain would shimmer as the view glides.

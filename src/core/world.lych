@@ -490,6 +490,9 @@ struct Realm {
 	next_id int
 	far map[str]str  // regions that are not in the window, packed, by "rx,ry"
 	made map[str]int // regions that were ever made
+	names []str      // item keys of this world's texts: packed chests hold places in this list, whatever the table says today
+	code []int       // item number of today -> place in names; empty while both are the same
+	item []int       // the way back
 	desk Desk        // the workshop (play/realm_desk.lych)
 }
 

@@ -93,14 +93,6 @@ In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w
 - Speed is 1x in this mode. Target: a tick below 4 ms and a picture below 6 ms of the main thread on this PC, 60 pictures a second.
 - Texts for players Portuguese, short; code and comments simple English, no em dashes. No marks of AI in commits.
 
-## Wishes
-
-From the page, for the engine:
-
-- `me.home` or `home: [x, y]` (absolute cells) and whether it is a bed: for the map and the compass.
-- `wild trash SLOT N`: what is thrown away for good.
-- A foe that is close to a hit could have state 2 for some ticks before it: the page swings its arm or opens its mouth then.
-
 ## The slide in the picture
 
 - `web/slide.js` holds `origin`, the absolute cell of the window's first one. `renderer.setOrigin(ox, oy)` sets it. Every seed and every
@@ -110,3 +102,5 @@ From the page, for the engine:
 - `renderer.setGround(land)` gives the natural line of the ground; without it the line is guessed from the first pictures.
 - The sky (sun, moon, far land) goes with the camera, from absolute row 0 up.
 - The origin begins anew every 16384 cells, so patterns change once there.
+
+## Wishes
