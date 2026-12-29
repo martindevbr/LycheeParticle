@@ -78,11 +78,15 @@ fn wild_line(s World) str {
 	for k in 0..len(w.hits) / 4 { append(hits, "[${_r(w.hits[k * 4])},${_r(w.hits[k * 4 + 1])},${_r(w.hits[k * 4 + 2])},${int(w.hits[k * 4 + 3])}]") }
 	sounds := make([]str, 0)
 	for q in w.sounds { append(sounds, "[${json_encode(q)},${_r(w.x)},${_r(w.y)}]") }
+	home := "null"
+	if has(w.did, "bed") { home = "[${w.home_x},${w.home_y}]" }
 	goal := "null"
 	g := goals()
 	if w.goal < len(g) { goal = "{\"text\":${json_encode(g[w.goal][1])},\"part\":${_r(float(w.goal) / float(len(g)))}}" }
 	y := int(w.y) + s.realm.oy
-	append(out, ",\"hits\":[${join(hits, ",")}],\"sounds\":[${join(sounds, ",")}],\"day\":${w.day + 1},\"biome\":${json_encode(realm_biome(s, int(w.x) + s.realm.ox))},\"layer\":${realm_layer(y)},\"depth\":${y / TILE},\"goal\":${goal}}")
+	biome := ""
+	if s.realm.on { biome = realm_biome(s, int(w.x) + s.realm.ox) }
+	append(out, ",\"hits\":[${join(hits, ",")}],\"sounds\":[${join(sounds, ",")}],\"day\":${w.day + 1},\"biome\":${json_encode(biome)},\"layer\":${realm_layer(y)},\"depth\":${y / TILE},\"goal\":${goal},\"home\":${home}}")
 	return join(out, "")
 }
 
