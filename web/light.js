@@ -81,16 +81,19 @@ vec3 join(vec3 a, vec3 b) { return pow(pow(max(a, 0.0), vec3(2.2)) + pow(max(b, 
 float bayer(ivec2 p) { int x = p.x & 3, y = p.y & 3, v = x ^ y; return (float(((v & 1) << 3) | ((y & 1) << 2) | (v & 2) | ((y & 2) >> 1)) + 0.5) / 16.0 - 0.5; }
 float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec4 art(ivec2 k) { vec4 a = texelFetch(uArt, clamp(k, ivec2(0), ivec2(uView) - 1), 0); return a; }
+// The same picture softened, for shades and volumes that are many dots wide from near: soft_ is the step of nearness it is read at.
+float soft_ = 0.0;
+vec4 wide(ivec2 k) { return soft_ < 0.01 ? art(k) : textureLod(uArt, (vec2(clamp(k, ivec2(0), ivec2(uView) - 1)) + 0.5) / uView, soft_); }
 vec3 seen(ivec2 k) { vec4 a = art(k); return min(texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0).rgb * uSpan, vec3(2.5)) * (1.0 - a.a) + a.rgb; }
 float wetAt(ivec2 k) { vec2 q = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; return textureLod(uMask, q / uSize, 0.0).a; }
 void main() {
-  ivec2 k = ivec2(gl_FragCoord.xy / uDot); vec2 at = gl_FragCoord.xy / uFull; vec3 struck = vec3(0.0); float far = clamp(uZoom * 0.24, 1.0, 5.0);
+  ivec2 k = ivec2(gl_FragCoord.xy / uDot); vec2 at = gl_FragCoord.xy / uFull; vec3 struck = vec3(0.0); float far = clamp(uZoom * 0.24, 1.0, 62.0); soft_ = max(0.0, log2(far / 4.0));
   if (uRaw < 0.5) {
     // An explosion sends a ring through the picture that bends what is behind it, and lights its place for a moment.
     for (int j = 0; j < 4; j++) { vec4 b = uBoom[j]; if (b.w <= 0.0) continue; vec2 mid = (b.xy - uCam) * uZoom + uView * 0.5; mid.y = uView.y - mid.y; vec2 d = vec2(k) - mid; float l = length(d) + 0.01, big = sqrt(b.w), ring = (4.0 + b.z * 150.0) * uZoom, wide = (5.0 + big) * uZoom * 0.6, on = exp(-pow((l - ring) / wide, 2.0)) * exp(-b.z * 4.5);
       k -= ivec2(round(d / l * on * min(7.0, 1.5 + big * 0.7))); struck += vec3(1.0, 0.80, 0.52) * exp(-l * l / pow((8.0 + big * 5.0) * uZoom, 2.0)) * exp(-b.z * 11.0) * min(1.6, 0.35 + big * 0.12) + vec3(0.5, 0.6, 0.7) * on * 0.10; }
     // Moving water bends the light: what is seen through it sways by a dot or two.
-    if (uIndoor < 0.5 && wetAt(k) > 0.6) { float py = float(k.y) / uZoom, sway = sin(py * 0.75 + uTime * 1.3 + noise(vec2(float(k.x) / uZoom * 0.12, py * 0.2)) * 5.0) * 0.9 + (noise(vec2(float(k.x) / uZoom * 0.3, py * 0.6 - uTime * 0.7)) - 0.5) * 1.4; ivec2 o = k + ivec2(int(round(sway * far)), 0); if (wetAt(o) > 0.6) k = o; }
+    if (uIndoor < 0.5 && wetAt(k) > 0.6) { float py = float(k.y) / uZoom, sway = sin(py * 0.75 + uTime * 1.3 + noise(vec2(float(k.x) / uZoom * 0.12, py * 0.2)) * 5.0) * 0.9 + (noise(vec2(float(k.x) / uZoom * 0.3, py * 0.6 - uTime * 0.7)) - 0.5) * 1.4; ivec2 o = k + ivec2(int(round(sway * min(far, 5.0 + (far - 5.0) * 0.35))), 0); if (wetAt(o) > 0.6) k = o; }
   }
   vec4 t = texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0); vec3 c = t.rgb * uSpan; vec4 own = art(k); { float top = max(c.r, max(c.g, c.b)); if (top > 1.0) c *= (1.0 + 0.30 * (1.0 - exp(1.0 - top))) / top * mix(vec3(1.0), vec3(1.0, 0.90, 0.62), t.a * smoothstep(1.0, 2.5, top) * step(c.b, c.r)); }      // the hottest fire is yellow, not a white hole
   if (uRaw > 0.5) { color = vec4(c * (1.0 - own.a) + own.rgb, 1.0); return; }
@@ -108,14 +111,14 @@ void main() {
   float ang = (uHour - 0.25) * 6.28318; vec2 sunK = normalize(vec2(-cos(ang) * 0.9, 0.85)); vec4 here = inside ? textureLod(uMask, p / uSize, 0.0) : vec4(0.0); float firm = here.r;
   {
     // animals and things throw a soft shadow away from the sun on what lies behind them, and darken the corner where they stand
-    float thrown = 0.0, close = 0.0; for (int j = 1; j < 6; j++) thrown += art(k + ivec2(sunK * float(j) * 1.9 * far)).a * (1.15 - float(j) * 0.17); for (int j = 0; j < 4; j++) close += art(k + ivec2(vec2(j < 2 ? 2 : -2, (j & 1) == 0 ? 2 : -2) * far)).a;
+    float thrown = 0.0, close = 0.0; for (int j = 1; j < 6; j++) thrown += wide(k + ivec2(sunK * float(j) * 1.9 * far)).a * (1.15 - float(j) * 0.17); for (int j = 0; j < 4; j++) close += wide(k + ivec2(vec2(j < 2 ? 2 : -2, (j & 1) == 0 ? 2 : -2) * far)).a;
     c *= 1.0 - (firm + here.b * 0.95) * (0.40 * clamp(thrown / 3.0, 0.0, 1.0) * (0.3 + 0.7 * uDay) + 0.045 * close);
     if (own.a > 0.02) {      // volume: the edge that looks at the sun is lit, the other lies in cool shade
-      vec2 g = vec2(0.0); for (int j = 1; j < 4; j++) { int e = j * 2 - 1; e = int(float(e) * far + 0.5); g += vec2(art(k - ivec2(e, 0)).a - art(k + ivec2(e, 0)).a, art(k - ivec2(0, e)).a - art(k + ivec2(0, e)).a); }
+      vec2 g = vec2(0.0); for (int j = 1; j < 4; j++) { int e = j * 2 - 1; e = int(float(e) * far + 0.5); g += vec2(wide(k - ivec2(e, 0)).a - wide(k + ivec2(e, 0)).a, wide(k - ivec2(0, e)).a - wide(k + ivec2(0, e)).a); }
       float l = clamp(dot(g, sunK) * 0.36, -1.0, 1.0) * (0.35 + 0.65 * uDay); own.rgb *= l > 0.0 ? vec3(1.0) + vec3(0.38, 0.34, 0.24) * l : vec3(1.0) + vec3(0.34, 0.30, 0.20) * l;
       own.rgb += vec3(0.13, 0.12, 0.08) * smoothstep(0.55, 1.0, l) * uDay;
       // light that the place throws back: green among leaves, warm over sand, blue in the sea; most on the shaded side
-      vec3 env = vec3(0.0); for (int j = 0; j < 6; j++) { float a6 = float(j) * 1.0472 + 0.4; ivec2 q = k + ivec2(vec2(cos(a6), sin(a6)) * (j % 2 == 0 ? 9.0 : 16.0) * far); vec4 a = art(q); env += mix(min(texelFetch(uSheet, clamp(q, ivec2(0), ivec2(uView) - 1), 0).rgb * uSpan, vec3(1.0)), a.rgb, a.a); }
+      vec3 env = vec3(0.0); for (int j = 0; j < 6; j++) { float a6 = float(j) * 1.0472 + 0.4; ivec2 q = k + ivec2(vec2(cos(a6), sin(a6)) * (j % 2 == 0 ? 9.0 : 16.0) * far); vec4 a = wide(q); env += mix(min(texelFetch(uSheet, clamp(q, ivec2(0), ivec2(uView) - 1), 0).rgb * uSpan, vec3(1.0)), a.rgb, a.a); }
       env /= 6.0; float lum = max(dot(env, vec3(0.30, 0.55, 0.15)), 0.02); own.rgb = own.rgb * mix(vec3(1.0), clamp(env / lum, vec3(0.55), vec3(1.5)), l < 0.0 ? 0.24 : 0.12) + env * (l < 0.0 ? 0.07 : 0.03);
     }
   }
