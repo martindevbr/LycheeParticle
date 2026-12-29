@@ -8,6 +8,7 @@ import "craft.lych"
 
 const WEIGH = 0.11        // cells for each tick and tick
 const FASTEST = 4.6
+const VEIL = 25          // coarse cells across the widest glow
 const MY_HALF = 2.0
 const MY_HIGH = 10.6
 
@@ -101,12 +102,54 @@ fn wet(s World, x float, y float) bool { return s.ph[cell_at(s, x, y)] == LIQUID
 
 fn my_place(s World) int { return cell_at(s, s.wild.x, s.wild.y - 7.0) }
 
-// Light that something gives in this tick.
+// Light of a lamp, a torch or a flame: a round glow that open air carries far and rock swallows.
+// Each coarse cell takes what the one before it on the way from the lamp let through.
 fn shine(s World, x float, y float, much float, warm float) {
+	if s.tick & 1 == 1 || abs(x - s.wild.x) > 280.0 || abs(y - s.wild.y) > 190.0 { return }      // light.lych spreads at even ticks
+	w := s.wild
+	if len(w.veil) != VEIL * VEIL { w.veil = make([]float, VEIL * VEIL) }
 	c := chunk_of(s, cell_at(s, x, y))
+	cx := c % s.cw
+	cy := c / s.cw
+	wide := 4.0 + 7.0 * min(1.0, much)
+	r := min(VEIL / 2, int(wide))
+	green := 1.0 - 0.24 * warm
+	blue := 1.0 - 0.62 * warm
+	mid := VEIL / 2 * VEIL + VEIL / 2
+	w.veil[mid] = 1.0
+	_lit(s, c, much, green, blue)
+	for n in 1..r + 1 {
+		k := 0
+		while k < n * 8 {      // round the square ring of that distance
+			dx := k - n
+			dy := -n
+			if k >= n * 6 { dx = -n
+				dy = n * 7 - k }
+			else if k >= n * 4 { dx = n * 5 - k
+				dy = n }
+			else if k >= n * 2 { dx = n
+				dy = k - n * 3 }
+			k += 1
+			px := (dx * (n - 1) * 2 + n * 101) / (n * 2) - 50
+			py := (dy * (n - 1) * 2 + n * 101) / (n * 2) - 50
+			qx := cx + dx
+			qy := cy + dy
+			at := mid + dy * VEIL + dx
+			w.veil[at] = 0.0
+			if qx < 1 || qy < 1 || qx >= s.cw - 1 || qy >= s.ch - 1 { continue }
+			o := qy * s.cw + qx
+			v := w.veil[mid + py * VEIL + px] * (0.60 + 0.40 * s.trans[o])
+			w.veil[at] = v
+			d := 1.0 - hypot(float(dx), float(dy)) / (wide + 0.5)
+			if d > 0.0 && v > 0.01 { _lit(s, o, much * v * d * d, green, blue) }
+		}
+	}
+}
+
+fn _lit(s World, c int, much float, green float, blue float) {
 	s.lr[c] = max(s.lr[c], much)
-	s.lg[c] = max(s.lg[c], much * (1.0 - 0.24 * warm))
-	s.lb[c] = max(s.lb[c], much * (1.0 - 0.62 * warm))
+	s.lg[c] = max(s.lg[c], much * green)
+	s.lb[c] = max(s.lb[c], much * blue)
 	if len(s.lit) == s.ch { s.lit[c / s.cw] = GLOWS }
 }
 

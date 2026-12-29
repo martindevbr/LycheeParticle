@@ -128,8 +128,9 @@ struct Desk {
 	open []float              // columns of chunks: 1 where the sky is over the window
 	shades []int              // rocks: material * 8 + shade to a colour
 	sky bool                  // clouds are in the window
-	lava []int                // blocks: 1 where molten rock lies at home
+	lava []int                // blocks: 1 where molten rock lies at home, 2 when something was changed there
 	low int                   // rows of the window over this one have the weather of the open land
 	fold int                  // turn of the slow looks
+	buzz int                  // last tick with a current somewhere
 	slides int
 }
