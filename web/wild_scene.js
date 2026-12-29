@@ -25,13 +25,16 @@ export function bit(x, y, color, speed = 20, life = 0.6, size = 0.34, up = 0.6) 
 // Light glides between the places where the engine measures it, or a walking person would flicker.
 let look_ = null; const soft = (x, y, wet) => { const u = x / 4 - 0.5, v = y / 4 - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, l = (p, q) => look_(p * 4 + 2, q * 4 + 2, wet), [p, q, r, s] = [l(i, j), l(i + 1, j), l(i, j + 1), l(i + 1, j + 1)]; return [0, 1, 2].map(k => mix(mix(p[k], q[k], a), mix(r[k], s[k], a), b)); };
 
+// In the open, the blue of the sky reaches into every shadow by day.
+const sky = () => 0.07 + ((now?.layer ?? 1) < 2 ? 0.42 * (S.info?.day || 0) : 0);
+
 // Who moves is painted on a small canvas of its own, darkened there by the light of its place, then laid into the picture.
 const pad = mk(8, 8), ink = pad.getContext("2d");
-function stage(g, k, x, y, w, h, below, paint, { flip = 1, glow = 0, wet = false, wash = null, turn = 0, least = 0.07 } = {}) {
+function stage(g, k, x, y, w, h, below, paint, { flip = 1, glow = 0, wet = false, wash = null, turn = 0, least = 0 } = {}) {
   const s = k.z * k.ratio, big = Math.min(1, 900 / (Math.max(w, h) * s)), q = s * big, W = Math.ceil(w * q), H = Math.ceil(h * q); if (W < 2 || H < 2) return;
   if (pad.width < W || pad.height < H) { pad.width = Math.max(pad.width, W); pad.height = Math.max(pad.height, H); } ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalCompositeOperation = "source-over"; ink.globalAlpha = 1; ink.clearRect(0, 0, W + 1, H + 1);
   ink.setTransform(q * flip, 0, 0, q, W / 2, H - below * q); if (turn) ink.rotate(turn); const from = glows.list?.length || 0; paint(ink); ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalAlpha = 1; ink.globalCompositeOperation = "source-atop";
-  const l = soft(x - 3, y - h * 0.35, wet), r = soft(x + 3, y - h * 0.35, wet), dim = c => clamp(1 - (c[0] + c[1] + c[2]) / 3 * 1.04, 0, 1 - least) * (1 - glow), a = dim(l), b = dim(r); if (a > 0.03 || b > 0.03) { const n = ink.createLinearGradient(W * 0.3, 0, W * 0.7, 0); n.addColorStop(0, `rgba(9,20,38,${a})`); n.addColorStop(1, `rgba(9,20,38,${b})`); ink.fillStyle = n; ink.fillRect(0, 0, W, H); }
+  const l = soft(x - 3, y - h * 0.35, wet), r = soft(x + 3, y - h * 0.35, wet), dim = c => clamp(1 - (c[0] + c[1] + c[2]) / 3 * 1.04, 0, 1 - Math.max(least, sky())) * (1 - glow), a = dim(l), b = dim(r); if (a > 0.03 || b > 0.03) { const n = ink.createLinearGradient(W * 0.3, 0, W * 0.7, 0); n.addColorStop(0, `rgba(9,20,38,${a})`); n.addColorStop(1, `rgba(9,20,38,${b})`); ink.fillStyle = n; ink.fillRect(0, 0, W, H); }
   const warm = c => Math.max(0, c[0] - (c[1] + c[2]) / 2); if (warm(l) + warm(r) > 0.08) { ink.fillStyle = `rgba(255,140,50,${Math.min(0.2, (warm(l) + warm(r)) * 0.22)})`; ink.fillRect(0, 0, W, H); }
   if (wash) { ink.fillStyle = wash; ink.fillRect(0, 0, W, H); } ink.globalCompositeOperation = "source-over";
   const left = Math.round(k.X(x) * k.ratio - W / 2 / big), top = Math.round(k.Y(y) * k.ratio - (H - below * q) / big); g.setTransform(1, 0, 0, 1, 0, 0); const rim = least > 0.2 ? Math.max(a, b) - 0.12 : 0; if (rim > 0) { g.shadowColor = `rgba(188,216,236,${Math.min(0.85, rim * 2.2)})`; g.shadowBlur = Math.max(1.5, s * 0.34); }
@@ -43,7 +46,7 @@ let blot = null; function shadow(g, k, x, y, wide, a) { if (!blot) { blot = mk(1
 const firm = c => c === 1 || c === 6;
 
 export const guest = {
-  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; glows.list = []; drawFixtures(g, now.fixtures || [], { ...k, ms }); },
+  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; glows.list = []; drawFixtures(g, now.fixtures || [], { ...k, ms, sky: sky() }); },
   front(g, k) {
     if (!now) return; look_ = k.light; const { f } = k, ms = this.ms || 16, s = ms / 1000, t = k.t;
     const was = (list, id) => (old?.[list] || []).find(o => o[0] === id), glide = (o, n, a) => o && Math.hypot(o[a] - n[a], o[a + 1] - n[a + 1]) < 30 ? [mix(o[a], n[a], f), mix(o[a + 1], n[a + 1], f)] : [n[a], n[a + 1]];
