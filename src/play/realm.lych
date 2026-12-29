@@ -407,6 +407,7 @@ fn _slide(s World, mx int, my int) {
 	_rolli(s.warm, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rolli(d.lava, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rollf(d.air, s.bw, s.bh, dx / 16, dy / 16, 20.0)
+	_rollf(s.cover, s.cw, 1, dx / 4, 0, 0.0)      // the shade of the clouds, or all light jumps for some ticks
 	_rolli(s.calm, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rolli(s.breeze, s.bw, s.bh, dx / 16, dy / 16, 0)
 	_rolli(s.quiet, s.bw, s.ch, dx / 16, dy / 4, 0)
@@ -601,7 +602,6 @@ fn _things(s World, ix int, iy int) {
 	s.vent.x += ix
 	s.vent.y += iy
 	s.vent.deep += iy
-	s.cover = make([]float, 0)
 	s.rested = make(map[int]int)
 	s.rock = make([]int, 0)
 	s.spring = 0
