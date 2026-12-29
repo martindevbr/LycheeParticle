@@ -100,11 +100,11 @@ export async function makeRenderer(canvas) {
   }
 
   // Cells of liquid above each one; leaves and bubbles do not end it. Sideways it changes gently.
-  function findDepth(pix) {
+  function findDepth(raw) {
     for (let y = 0, i = 0; y < h; y++) {
       const row = i;
       for (let x = 0; x < w; x++, i++) {
-        const c = pix[i * 4 + 3] >> 5, up = y ? depth[i - w] : 0;
+        const c = raw[i] >>> 29, up = y ? depth[i - w] : 0;
         depth[i] = c === 2 ? Math.min(250, up + 1) : c === 0 || c === 4 ? 0 : up;
         if (x && c === 2 && depth[i - 1] > depth[i] + 2) depth[i] = depth[i - 1] - 2;
       }
@@ -113,21 +113,26 @@ export async function makeRenderer(canvas) {
   }
 
   // How much water comes and goes in each cell: a calm surface has none, a splash or a fall is full of it. The
-  // shader makes foam, spray and a torn edge of it. True while anything is stirred.
-  function findChurn(pix, steps) {
-    if (!steps) return false; const keep = 0.90 ** Math.min(steps, 8) * 256 | 0; let from = -1, to = 0, much = 0;
-    for (let i = 0, n = w * h, k = 3; i < n; i++, k += 4) {
-      const c = pix[k] >> 5, is = c === 2 ? 1 : c === 0 || c === 3 ? 0 : 2; let v = churn[i];      // water, air, or a grain: only air beaten into water foams
+  // shader makes foam, spray and a torn edge of it. Only the cells in view are watched; those that come into view are
+  // looked at once before they count. True while anything is stirred.
+  let eye = null, watched = [0, 0, 0, 0];      // left, top, right, bottom
+  function findChurn(raw, steps) {
+    if (!steps) return false; const keep = 0.90 ** Math.min(steps, 8) * 256 | 0, [a0, b0, a1, b1] = watched, whole = [0, 0, w, h], now = eye ? eye.map((v, k) => k < 2 ? Math.max(0, Math.floor(v) - 20) : Math.min(whole[k], Math.ceil(v) + 20)) : whole; watched = now;
+    const [x0, y0, x1, y1] = now; let from = -1, to = 0, much = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0, i = y * w + x; x < x1; x++, i++) {
+      const c = raw[i] >>> 29, is = c === 2 ? 1 : c === 0 || c === 3 ? 0 : 2; let v = churn[i];      // water, air, or a grain: only air beaten into water foams
+      if (is === wasWet[i] && !v) continue; if (x < a0 || x >= a1 || y < b0 || y >= b1) { churn[i] = 0; wasWet[i] = is; continue; }
       if (is !== wasWet[i]) { if (count && is + wasWet[i] === 1) v = Math.min(255, v + 170); wasWet[i] = is; }
-      if (v) { churn[i] = v * keep >> 8; if (from < 0) from = i; to = i; if (v > 90) much++; }
+      if (v) { churn[i] = v * keep >> 8; if (from < 0) from = y; to = y; if (v > 90) much++; }
     }
     // it spreads softly, forth and back over the rows that have some
     if (from >= 0) {
-      const a = Math.max(w + 1, from - w * 3), b = Math.min(w * h - w - 2, to + w * 3);
-      for (let i = a; i <= b; i++) churn[i] = churn[i] * 2 + churn[i - 1] + churn[i - w] >> 2;
-      for (let i = b; i >= a; i--) churn[i] = churn[i] * 2 + churn[i + 1] + churn[i + w] >> 2;
+      const a = Math.max(1, from - 3), b = Math.min(h - 2, to + 3), l = Math.max(1, x0), r = Math.min(w - 2, x1 - 1);
+      for (let y = a; y <= b; y++) for (let i = y * w + l, e = y * w + r; i <= e; i++) churn[i] = churn[i] * 2 + churn[i - 1] + churn[i - w] >> 2;
+      for (let y = b; y >= a; y--) for (let i = y * w + r, e = y * w + l; i >= e; i--) churn[i] = churn[i] * 2 + churn[i + 1] + churn[i + w] >> 2;
     }
-    const was = stirred; stirred = from >= 0; wild = much > 60; return stirred || was;
+    const was = stirred; stirred = from >= 0; wild = much > 60; if (!stirred && !was) return false;
+    for (let y = y0; y < y1; y++) for (let i = y * w + x0, e = y * w + x1; i < e; i++) both[i] = (both[i] & 0xff00ffff | churn[i] << 16) >>> 0; return true;
   }
 
   // The first cell of thick ground from above, without what is narrow (trunks, posts).
@@ -182,16 +187,18 @@ export async function makeRenderer(canvas) {
     if (!w) return; for (const a of [depth, hollow, churn, both]) shift(a, w, h, dx, dy); shift(wasWet, w, h, dx, dy, 3); shift(forms, w, h, dx, dy, 0, 4); slideLeaves(w, h, dx, dy);
     if (line && line.w === w) for (const a of [line.top, line.face]) { shift(a, w, 1, dx, 0, h); for (let x = 0; x < w; x++) a[x] += dy; }
     if (skyly) shift(skyly, skyW, skyly.length / skyW, dx >> 1, dy >> 1, 1); for (const o of drift.values()) { o[0] += dx; o[1] += dy; } for (const o of pushes) { o[0] += dx; o[1] += dy; }
-    last.x += dx; last.y += dy; if (trailAt) { trailAt.x += dx; trailAt.y += dy; } digging = null; hasty = news = fresh = true;
+    if (eye) eye = [eye[0] + dx, eye[1] + dy, eye[2] + dx, eye[3] + dy]; watched = [watched[0] + dx, watched[1] + dy, watched[2] + dx, watched[3] + dy]; laid = null; last.x += dx; last.y += dy; if (trailAt) { trailAt.x += dx; trailAt.y += dy; } digging = null; hasty = news = fresh = true;
   }
 
   // How dark the open cells below the natural line are. The light of the sky falls from row to row and spreads a
   // little to the sides, as walls let it: a wide pit stays bright, a shaft or the place under a roof fades softly.
   // It is long work for a large world, so it runs in slices of 2 ms (`digging`), and what is shown stays the last result.
   let digging = null, hasty = false, natural = null, landed = false, classes = new Uint8Array(0);
-  function dig(pix, ms) { digging ||= findHollows(pix); const end = performance.now() + ms; while (performance.now() < end) if (digging.next().done) { digging = null; return true; } return false; }
-  function* findHollows(pix) {      // from a copy: between two slices the picture goes back to the engine
-    if (classes.length !== w * h) classes = new Uint8Array(w * h); for (let i = 0, k = 3; i < classes.length; i++, k += 4) classes[i] = pix[k];
+  function dig(raw, ms) { digging ||= findHollows(raw); const end = performance.now() + ms; while (performance.now() < end) if (digging.next().done) { digging = null; return true; } return false; }
+  let laid = null;
+  function* findHollows(raw) {      // from a copy: between two slices the picture goes back to the engine
+    if (classes.length !== w * h) classes = new Uint8Array(w * h); let same = laid === line; for (let i = 0; i < classes.length; i++) { const v = raw[i] >>> 24; if (v !== classes[i]) { const a = v >> 5, b = classes[i] >> 5; if (a !== b && (a === 1 || b === 1 || a === 6 || b === 6 || a === 2 || b === 2)) same = false; classes[i] = v; } }
+    if (same) return; laid = null;      // no wall and no water has moved
     const wall = i => { const c = classes[i] >> 5; return c === 1 || c === 6; }, face = line.face, REACH = 2; shade.fill(0);
     let y0 = h; for (let x = 0; x < w; x++) y0 = Math.min(y0, face[x] | 0); y0 = Math.max(1, y0 - 2);
     let above = new Float32Array(w + 4).fill(1); for (let x = 0; x < w; x++) above[x + REACH] = Math.max(0, Math.min(1, 1 + face[x] / 12)); let here = new Float32Array(w + 4).fill(1), soft = new Float32Array(w + 4);
@@ -213,14 +220,15 @@ export async function makeRenderer(canvas) {
     }
     yield; hollow.fill(0);
     for (let y = Math.max(1, y0 - 10); y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; hollow[i] = wall(i) ? Math.max(shade[i - 1], shade[i + 1], shade[i - w], shade[i + w]) : shade[i]; }      // up to under the edge of the walls
+    laid = line;
   }
 
   // How much of the sky reaches each place, as in games of blocks: all of it in the open, less with every cell
   // of earth, so that the ground is dark a little under its skin. Worked out on every second cell, by four sweeps.
   let skyly = null, skyW = 0; const drift = new Map(), puffs = { n: 0, far: new Float32Array(36), more: new Float32Array(36) };
-  function findSky(pix) {
+  function findSky(raw) {
     const W = w >> 1, H = h >> 1; if (!skyly || skyly.length !== W * H || skyW !== W) { skyly = new Float32Array(W * H); skyW = W; } const v = skyly, open_ = Float32Array.from({ length: W }, (_, x) => line && line.w === w && line.face[x * 2] < 0 ? 0.94 ** -line.face[x * 2] : 1), keep = new Float32Array(W * H);
-    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const c = pix[(y * 2 * w + x * 2) * 4 + 3] >> 5; if (c === 1 && y > 1) open_[x] = 0; keep[i] = c === 1 ? 0.885 : c === 2 ? 0.97 : 0.955; v[i] = open_[x]; }
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const c = raw[y * 2 * w + x * 2] >>> 29; if (c === 1 && y > 1) open_[x] = 0; keep[i] = c === 1 ? 0.885 : c === 2 ? 0.97 : 0.955; v[i] = open_[x]; }
     for (let turn = 0; turn < 2; turn++) {
       for (let y = 1, i = W; y < H; y++) { for (let x = 0; x < W; x++, i++) { const a = Math.max(v[i - W], x ? v[i - 1] : 0) * keep[i]; if (a > v[i]) v[i] = a; } }
       for (let y = H - 2; y >= 0; y--) for (let x = W - 1, i = y * W + x; x >= 0; x--, i--) { const a = Math.max(v[i + W], x < W - 1 ? v[i + 1] : 0) * keep[i]; if (a > v[i]) v[i] = a; }
@@ -230,9 +238,11 @@ export async function makeRenderer(canvas) {
     if (f.w !== w || f.h !== h) resize(f);
     trunks = f.trunks; info = f.info; raw = f.pix[3] >> 5 === 7;
     if (!info.wild && natural) { natural = line = null; }
-    if (!raw) { let deep = false; if (count % (w * h > 7e5 ? 6 : 3) === 0) { findDepth(f.pix); deep = true; } const grown = !line || line.w !== w || line.h !== h; const step = f.info.tick - lastTick; if (step < 0 || step > (moved ? 40 : 600) || grown && !f.info.grown) { settle = 3; moved = false; } lastTick = f.info.tick;      // another world, by its clock
-      if (natural) { if (landed || grown) layGround(); } else if (settle-- > 0 || grown) keepGround(f.pix, f.info.grown); if (grown) digging = null; if ((digging || grown || hasty || count % (w * h > 7e5 ? 30 : 18) === 1) && (hasty = false, dig(f.pix, grown ? 1e9 : 2))) deep = true; if (leafForms(f.pix, forms, w, f.trunks?.boughs || [], count)) fresh = true; if (findChurn(f.pix, f.steps ?? 1)) deep = true; count++;
-      if (deep) { findSky(f.pix); for (let y = 0, i = 0; y < h; y++) { const row = Math.min((h >> 1) - 1, y >> 1) * skyW; for (let x = 0; x < w; x++, i++) both[i] = (depth[i] | hollow[i] << 8 | churn[i] << 16 | skyly[row + Math.min(skyW - 1, x >> 1)] * 255 << 24) >>> 0; } news = true; } }      // one texture: a card has 16 places
+    if (!raw) { const cells = new Uint32Array(f.pix.buffer, f.pix.byteOffset, w * h), rest = w * h > 7e5 ? 2 : 1; let deep = false; const grown = !line || line.w !== w || line.h !== h; const step = f.info.tick - lastTick; if (step < 0 || step > (moved ? 40 : 600) || grown && !f.info.grown) { settle = 3; moved = false; } lastTick = f.info.tick;      // another world, by its clock
+      const anew = grown || settle > 0; if (anew || count % (4 * rest) === 0) { findDepth(cells); deep = true; }
+      const early = settle-- > 0 || grown; if (natural) { if (landed || grown) layGround(); } else if (early) keepGround(f.pix, f.info.grown); if (grown) digging = null; if ((digging || grown || hasty || count % (18 * rest) === 1) && (hasty = false, dig(cells, grown ? 1e9 : 2))) deep = true; if (leafForms(f.pix, forms, w, f.trunks?.boughs || [], count)) fresh = true; if (anew || count % (12 * rest) === 2) { findSky(cells); deep = true; }
+      if (deep) for (let y = 0, i = 0; y < h; y++) { const row = Math.min((h >> 1) - 1, y >> 1) * skyW; for (let x = 0; x < w; x++, i++) both[i] = (depth[i] | hollow[i] << 8 | churn[i] << 16 | skyly[row + Math.min(skyW - 1, x >> 1)] * 255 << 24) >>> 0; }
+      if (findChurn(cells, f.steps ?? 1)) deep = true; count++; if (deep) news = true; }      // one texture: a card has 16 places
     const put = (n, fmt, W, H, format, type, data) => { gl.bindTexture(gl.TEXTURE_2D, tex[n]); const size = W + "x" + H; if (sizes[n] === size) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, format, type, data); else { sizes[n] = size; gl.texImage2D(gl.TEXTURE_2D, 0, fmt, W, H, 0, format, type, data); } };
     gl.activeTexture(gl.TEXTURE0);
     wetness = f.ambient?.wet || 0; heat = f.ambient?.heat || 0;
@@ -340,7 +350,7 @@ export async function makeRenderer(canvas) {
   // view: x, y the cell in the middle, zoom dots for a cell, W and H the picture in dots, dot pixels of the canvas for
   // one of them, art the canvas with animals and things in the same dots.
   function draw(view, time, flash, indoor) {
-    if (!info) return; if (finished()) { done = 0; size = 0; } for (let n = 0; n < 3; n++) if (shows[n] > 0) shows[n] = Math.min(1, shows[n] + 0.03); const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
+    if (!info) return; eye = [view.x - view.W / 2 / view.zoom, view.y - view.H / 2 / view.zoom, view.x + view.W / 2 / view.zoom, view.y + view.H / 2 / view.zoom]; if (finished()) { done = 0; size = 0; } for (let n = 0; n < 3; n++) if (shows[n] > 0) shows[n] = Math.min(1, shows[n] + 0.03); const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
     if (o.W !== W || o.H !== H) { room(W, H); done = 0; size = 0; } const cut = o.place !== place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== view.x || o.y !== view.y || o.z !== z;
     o.x = view.x; o.y = view.y; o.z = z; o.W = W; o.H = H; o.place = place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
     if (moves && !cut && move < 1) { done = 0; size = move; world(rough, view, zoom * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }

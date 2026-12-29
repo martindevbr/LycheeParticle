@@ -17,7 +17,7 @@ export function makeAmbient() {
   const white = puff("236,244,244"), lamp = puff("214,255,96"), gold = puff("255,240,176");
   const star = sprite(48, 48, g => { g.fillStyle = "#fff"; g.translate(24, 24); for (const [l, w] of [[23, 1.6], [12, 1.2]]) { for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -w, l, 0); g.quadraticCurveTo(0, w, -l, 0); g.fill(); g.rotate(PI / 2); } g.rotate(PI / 4); } g.beginPath(); g.arc(0, 0, 3.4, 0, 7); g.fill(); });
   const spray = makeSpray();
-  let f = null, pix = null, w = 0, h = 0, flying = [], puffs = [], taps = [], steam = [], embers = [], flies = new Map(), told = new Map(), lampOf = -1, drops = [], last = 0, owed = 0, frames = 0, rain = 0, wet = 0, view = null, api;
+  let falls = 0, f = null, pix = null, w = 0, h = 0, flying = [], puffs = [], taps = [], steam = [], embers = [], flies = new Map(), told = new Map(), lampOf = -1, drops = [], last = 0, owed = 0, frames = 0, rain = 0, wet = 0, view = null, api;
   const at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 1 : pix[((y | 0) * w + (x | 0)) * 4 + 3] >> 5, cell = i => [pix[i * 4], pix[i * 4 + 1], pix[i * 4 + 2]];
   const face = (s, x) => { const k = (x | 0) * 2; return s[k] > 0 ? s[k] + s[k + 1] : null; }, floor = (x, y) => { x |= 0; for (let j = max(0, y | 0); j < h; j++) { const c = at(x, j); if (c === 1 || c === 6) return j; if (c === 2) return -1; } return -1; };
   const add = (kind, x, y, c, seed) => { if (flying.length < MOST) flying.push({ kind, x, y, c, seed, age: 0, rest: 0, on: 0, long: (kind === LEAF ? 0.95 : kind === PETAL ? 0.58 : 0.75) * (0.8 + hash(seed + 5) * 0.5) }); };
@@ -29,8 +29,8 @@ export function makeAmbient() {
     if (f.falling) { for (const [x, y, kind, c, seed] of f.falling) { const known = told.has(seed); told.set(seed, frames); if (!known && x > view.left - 30 && x < view.right + 30 && y < view.bottom + 5) add(kind, x, y, typeof c === "number" ? [c >> 16 & 255, c >> 8 & 255, c & 255] : c || [150, 120, 50], seed); } if (frames % 200 === 0) for (const [k, n] of told) if (frames - n > 300) told.delete(k); }      // each is told in several frames; far ones are never seen
     // single drops spread over the air tell that it rains, whoever ordered it
     // (a few drops, or many at one place, are steam that condenses, a brush or a spring)
-    let parts = 0; for (let k = 0; k < drops.length; k += 3) parts |= 1 << (drops[k] / w * 16 | 0); let wide = 0; for (; parts; parts &= parts - 1) wide++;
-    rain += ((f.weather === 3 || wide < 7 ? 0 : min(1, drops.length / w * 6)) - rain) * 0.03; const pours = f.clouds ? f.clouds.filter(c => c[5]) : []; if (pours.length) rain = max(rain, min(1, 0.45 + 0.4 * max(...pours.map(c => c[3])))); if (f.weather === 2 || f.weather === 4) rain = max(rain, f.weather === 4 ? 1 : 0.6); wet += ((rain > 0.12 ? 1 : 0) - wet) * (rain > 0.12 ? 0.02 : 0.0007);
+    if (drops.all) { let parts = 0; for (let k = 0; k < drops.length; k += 3) parts |= 1 << (drops[k] / w * 16 | 0); let wide = 0; for (; parts; parts &= parts - 1) wide++; falls = f.weather === 3 || wide < 7 ? 0 : min(1, drops.length / w * 6); }
+    rain += (falls - rain) * 0.03; const pours = f.clouds ? f.clouds.filter(c => c[5]) : []; if (pours.length) rain = max(rain, min(1, 0.45 + 0.4 * max(...pours.map(c => c[3])))); if (f.weather === 2 || f.weather === 4) rain = max(rain, f.weather === 4 ? 1 : 0.6); wet += ((rain > 0.12 ? 1 : 0) - wet) * (rain > 0.12 ? 0.02 : 0.0007);
     // steam: gas that stands just over the face of the water
     if (frames % 12 === 0) { steam = []; for (let x = max(2, view.left | 0); x < min(w - 2, view.right); x += 3) { const y = face(s, x); if (y == null) continue; let n = 0; for (let k = 1; k < 6; k++) if (at(x, y - k) === 3) n++; if (n > 1) steam.push(x); } }
   }

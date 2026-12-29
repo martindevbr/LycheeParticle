@@ -198,7 +198,7 @@ export function makePlants() {
   // The window has slid: what is known of the plants moves with it, and the search begins again for the new land.
   function slide(dx, dy) {
     ambient.slide(dx, dy); contacts.slide(dx, dy); if (!w || !near) return; corals.slide(dx, dy); trunks.slide(dx, dy, w, h); firs.slide(dx, dy, h); palms.slide(dx, dy, h); willows.slide(dx, dy, h);
-    work = apart = reading = null; readAt = count; const at = i => moved(i, w, h, dx, dy), kept = new Map();
+    if (eye) eye = [eye[0] + dx, eye[1] + dy, eye[2] + dx, eye[3] + dy]; work = apart = reading = null; readAt = count; const at = i => moved(i, w, h, dx, dy), kept = new Map();
     for (const p of list) { p.id = at(p.id); p.x += dx; p.y += dy; for (const c of p.cells) { c[0] += dx; c[1] += dy; } for (const c of p.line || []) { c[0] += dx; c[1] += dy; } for (const q of p.flowers) { q.x += dx; q.y += dy; q.hi += dy; q.lo += dy; q.l += dx; q.r += dx; } if (p.id >= 0) kept.set(p.id, p); }
     list = list.filter(p => p.id >= 0); old = kept; for (const b of blossoms) { b.x += dx; b.y += dy; b.i = at(b.i); b.from = [b.from[0] + dx, b.from[1] + dy]; } blossoms = blossoms.filter(b => b.i >= 0); carry(litter, dx, dy); carry(air, dx, dy);
     hide = places(hide, w, h, dx, dy); dust = places(dust, w, h, dx, dy); turf = turf.map(([x, y, thick]) => [x + dx, y + dy, thick]).filter(q => q[0] >= 0 && q[0] < w); trace = trace.map(([x, y]) => [x + dx, y + dy]);
@@ -207,13 +207,14 @@ export function makePlants() {
   }
 
   // Small pockets of gas inside a liquid become round bubbles for draw(); the liquid closes over their cells.
-  const drops = [];
+  const drops = []; let eye = null;      // eye: left, top, right, bottom of the view
   let air = [], trace = [], near = null, tick = 0;
   const free = (all, i) => { const k = all[i] >>> 29; return k === 0 || k === 3; };
   function bubbles(all, raw) {
-    drops.length = 0; const found = [], n = raw.length - 3 * w;
+    // Only what is in view is looked at; now and then all, to know whether it rains.
+    drops.length = 0; drops.all = !eye || count % 16 === 5; const found = [], [x0, y0, x1, y1] = drops.all ? [0, 0, w, h] : eye, l = Math.max(2, x0 - 24 | 0), r = Math.min(w - 2, x1 + 24 | 0), low = Math.min(h - 3, y1 + 24 | 0);
     // Most cells are air or earth far from any water: they cost one look. before: class of the cell to the left
-    for (let i = 3 * w, wet = -9, before = 1; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
+    for (let y = Math.max(3, y0 - 24 | 0); y < low; y++) for (let i = y * w + l, n = y * w + r, wet = -9, before = 1; i < n && found.length < 600; i++) {      // wet: the last cell of liquid passed
       const v = all[i], c = v >>> 29, open = before === 0 || before === 3; before = c;
       if (c !== 2 && i - wet > 2 && (c !== 1 || !open)) continue;
       if (c === 1 && open && v >>> 25 === 16 && (v & 255) > 160 && (v >>> 16 & 255) > 160 && drops.length < 900 && free(all, i + 1) && free(all, i + w) && free(all, i - w) && free(all, i + 2 * w)) { drops.push(i % w + 0.5, (i / w | 0) + 0.5, v); all[i] = before = 0; continue; }      // a lone grain of snow in the air is a flake
@@ -411,7 +412,7 @@ export function makePlants() {
   const layer = document.createElement("canvas"), own = layer.getContext("2d"); let seenAt = "", turns = 0, shownLayer = null;
   function draw(g, cam, W, H, ratio, t, light, wind, still) {
     const at = [cam.x, cam.y, cam.z, g.canvas.width, g.canvas.height].join(), many = list.length + turf.length / 4 + blossoms.length / 2 + corals.size * 3 + (firs.size + palms.size + willows.size) * 4 > 60;
-    shownLayer = many ? layer : null;
+    shownLayer = many ? layer : null; eye = [cam.x - W / 2 / cam.z, cam.y - H / 2 / cam.z, cam.x + W / 2 / cam.z, cam.y + H / 2 / cam.z];
     if (!many) paintAll(g, cam, W, H, ratio, t, light, wind, still);
     else {
       if (at !== seenAt || turns++ % 2 === 0) { seenAt = at; if (layer.width !== g.canvas.width || layer.height !== g.canvas.height) { layer.width = g.canvas.width; layer.height = g.canvas.height; } else { own.setTransform(1, 0, 0, 1, 0, 0); own.clearRect(0, 0, layer.width, layer.height); } paintAll(own, cam, W, H, ratio, t, light, wind, still); }
