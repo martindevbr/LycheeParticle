@@ -60,6 +60,7 @@ struct Tile {
 	plant int
 	wood int
 	timber int       // of rock: cells of worked wood
+	top int          // the material of most of it, or of the last cell seen
 	free int
 	hard float
 	pow int
@@ -78,12 +79,14 @@ fn look_at(s World, x int, y int) Tile {
 			continue }
 		if m >= M_RAIZ && m <= M_CORAL {
 			t.plant += 1
+			if t.rock == 0 { t.top = m }
 			if m == M_TRONCO || m == M_CAULE {
 				t.wood += 1
 				t.hard = max(t.hard, 14.0)
 			}
 		} else {
 			t.rock += 1
+			t.top = m
 			if m == M_MADEIRA { t.timber += 1 }
 			t.hard = max(t.hard, min(150.0, s.mats.hard[m]))
 			t.pow = max(t.pow, needs_pow(s, m))
@@ -347,7 +350,7 @@ fn break_tile(s World, t Tile, woody bool) {
 		for j in _scrap(s, i) { if s.ph[j] != GAS && s.ph[j] != LIQUID { _gather(s, j, t.x, t.y) } }
 	} }
 	for xx in t.x - 1..t.x + TILE + 1 { wake_xy(s, clampi(xx, 1, s.w - 2), clampi(t.y - 1, 1, s.h - 2)) }
-	sound(s, "break")
+	sound_of(s, "break", t.top)
 }
 
 fn _worn(s World, k int, uses float) {
@@ -457,7 +460,7 @@ fn _mine(s World) {
 	if t.wood > 0 { thick = len(_trunk(s, t)) }
 	if thick > 7 { need *= 3.0 + float(thick) / 8.0 }      // a trunk is cut through its whole width
 	w.part += speed / need
-	if s.tick % 9 == 0 { sound(s, "dig") }
+	if s.tick % 9 == 0 { sound_of(s, "dig", t.top) }
 	if w.part >= 1.0 {
 		w.part = 0.0
 		if t.wood > 0 { _fell(s, t) }

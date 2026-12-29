@@ -1,11 +1,11 @@
-// Recorded sounds of "Sobreviver": one file with all of them, one after the other (sounds.mp3), and the table of where
+// Sounds of "Sobreviver", made by a model of sound (EzAudio) and chosen by another (CLAP): one file with all of them, one after the other (sounds.mp3), and the table of where
 // each lies (samples_table.js). Each has several takes; none is heard twice in a row, and pitch and level vary a little.
-import { TAKES } from "./samples_table.js";
+import { TAKES, LOOPS } from "./samples_table.js";
 
 let tape = null, asked = false; const cuts = {}, before = {};
-const AS = { step: { metal: "stone", glass: "stone" }, dig: {}, break: { sand: "earth", snow: "earth", metal: "stone" }, place: { sand: "earth", snow: "earth", metal: "stone", glass: "stone" } };
+const AS = { step: { metal: "stone", glass: "stone" }, dig: { water: "earth" }, break: { sand: "earth", snow: "earth", metal: "stone" }, place: { sand: "earth", snow: "earth", metal: "stone", glass: "stone" } };
 // level, how much the pitch varies
-const HOW = { step: [0.34, 0.08], dig: [0.8, 0.07], break: [0.95, 0.06], place: [0.75, 0.06], fell: [1.25, 0.05], creak: [0.6, 0.12], snap: [1.15, 0.06], swing: [0.4, 0.1], hit: [0.85, 0.1], bow: [0.6, 0.05], boom: [1.6, 0.06], open: [0.7, 0.05], close: [0.75, 0.05], eat: [0.6, 0.06], drink: [0.6, 0.05], hurt: [0.75, 0.05], land: [0.7, 0.08], splash: [0.85, 0.08], jump: [0.3, 0.1], foe: [0.6, 0.12], foe_die: [0.85, 0.09], thunder: [1.5, 0.08], craft: [0.7, 0.05] };
+const HOW = { step: [0.34, 0.08], dig: [0.8, 0.07], break: [0.95, 0.06], place: [0.75, 0.06], fell: [1.25, 0.05], creak: [0.6, 0.12], snap: [1.15, 0.06], swing: [0.4, 0.1], hit: [0.85, 0.1], bow: [0.6, 0.05], boom: [1.6, 0.06], open: [0.7, 0.05], close: [0.75, 0.05], eat: [0.6, 0.06], drink: [0.6, 0.05], hurt: [0.75, 0.05], land: [0.7, 0.08], splash: [0.85, 0.08], jump: [0.3, 0.1], pick: [0.5, 0.08], die: [0.9, 0.03], swim: [0.4, 0.1], door: [0.7, 0.05], foe_hit: [0.8, 0.1], foe: [0.6, 0.12], foe_die: [0.85, 0.09], thunder: [1.5, 0.08], craft: [0.7, 0.05] };
 
 // An mp3 starts a little late, not the same in every browser: the start of each take is looked for near its place.
 export async function load(ctx) {
@@ -16,6 +16,21 @@ export async function load(ctx) {
     tape = b;
   } catch { /* the voices made in code stay */ }
 }
+
+// The atmospheres: loops without a seam, each a bed of its own whose loudness follows the place. Two takes of unlike
+// length run together, so that no one hears where they begin again. to(gain) wires a bed up.
+const beds = {};
+export async function atmosphere(ctx, to) {
+  if (!Object.keys(LOOPS).length) return;
+  try {
+    const r = await fetch("ambience.mp3"); if (!r.ok) return; const b = await ctx.decodeAudioData(await r.arrayBuffer()), R = b.sampleRate, d = b.getChannelData(0);
+    for (const [k, list] of Object.entries(LOOPS)) {
+      const v = ctx.createGain(); v.gain.value = 0; to(v); beds[k] = v;
+      list.forEach(([at, len], n) => { const part = ctx.createBuffer(1, len * R | 0, R), s = ctx.createBufferSource(), p = ctx.createStereoPanner(); part.copyToChannel(d.subarray(at * R | 0, (at * R | 0) + part.length), 0); s.buffer = part; s.loop = true; p.pan.value = list.length > 1 ? n ? 0.45 : -0.45 : 0; s.connect(p); p.connect(v); s.start(0, Math.random() * len); });
+    }
+  } catch { /* the beds made in code stay */ }
+}
+export const bedOf = k => beds[k];
 
 // Plays a take of key into the node that to(gain) wires up. False when there is none: then the voice made in code is used.
 export function take(ctx, key, matter, to) {

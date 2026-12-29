@@ -199,7 +199,7 @@ fn _move(s World, press int) {
 		w.hurt = 0
 		hurt_me(s, hurt, 0.0)
 	}
-	if b.fell > 0.9 { sound(s, "land") }
+	if b.fell > 0.9 { sound_foot(s, "land") }
 	w.x = b.x
 	w.y = b.y
 	w.vx = b.vx
@@ -212,7 +212,7 @@ fn _move(s World, press int) {
 			pose = 1
 			w.step += abs(b.vx)
 			if w.step > 9.0 { w.step = 0.0
-				sound(s, "step") }
+				sound_foot(s, "step") }
 		}
 	}
 	if w.low && pose < 2 { pose = 6 }
@@ -277,7 +277,7 @@ fn use_fixture(s World, f Fixture) {
 		sound(s, "open")
 	} else if f.kind == "porta" {
 		f.open = !f.open
-		sound(s, "open")
+		sound(s, "door")
 	} else if f.kind == "cama" {
 		w.home_x = f.x + f.w / 2
 		w.home_y = f.y

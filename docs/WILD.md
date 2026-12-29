@@ -178,3 +178,6 @@ Sounds: `creak`, `snap`.
   person for five seconds; a zombie calls the others to the place. A boss always knows.
 - `litBy` of `web/paint.js` gives a colour under the light of its place: whatever is painted on the canvas uses it, so it
   agrees with the ground and the trees of the shader, by night and in caves too.
+- Under the earth it is black without a light (`uTorch` in the shaders): only where the sky, a flame or lava reaches is
+  anything seen. In `Criação` a little light remains.
+- `sounds` of the state are "key" or "key:matter" (earth stone wood sand snow metal glass water), told by the material.

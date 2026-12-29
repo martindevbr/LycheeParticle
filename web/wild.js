@@ -63,11 +63,13 @@ export function marks() {
 // What lies at a cell, for its sound and the pieces that fly from it.
 function matterAt(x, y) { const f = frame, i = ((y | 0) * f.w + (x | 0)) * 4; if (x < 0 || y < 0 || x >= f.w || y >= f.h) return null; const c = f.pix[i + 3] >> 5; return c === 1 || c === 5 || c === 6 ? { c, extra: f.pix[i + 3] & 31, rgb: `rgb(${f.pix[i]},${f.pix[i + 1]},${f.pix[i + 2]})`, v: [f.pix[i], f.pix[i + 1], f.pix[i + 2]] } : null; }
 const voice = m => { if (!m) return "earth"; if (m.c === 5) return "wood"; if (m.c === 6) return "glass"; const [r, g, b] = m.v, lum = (r + g + b) / 3; return lum > 205 ? "snow" : r > 170 && g > 130 && b < r - 40 ? "sand" : Math.max(r, g, b) - Math.min(r, g, b) < 26 ? "stone" : r > g && r - b > 22 ? "earth" : "stone"; };
+let strokeAt = 0;
 function noises(w) {
   const { me } = w, far = w.layer > 1 ? 0.45 : 0.06, held = itemOf(w.bag[w.hand]?.[0]);
   const chips = w.chips || []; for (let k = 0; k < chips.length; k += 3) { const wood = chips[k + 2] === 217 || chips[k + 2] === 218; for (let n = 0; n < 2; n++) bit(chips[k] + (Math.random() - 0.5) * 3, chips[k + 1], ["#8a6238", "#5f4226", "#b98b55"][Math.random() * 3 | 0], 26, 0.9, wood ? 0.75 : 0.45, 0.8); }
-  for (const [key, x, y] of w.sounds) {
-    const at = /dig|break/.test(key) && w.aim ? [w.aim.x + 2, w.aim.y + 2] : [x, y + 1], m = matterAt(...at), matter = key === "place" && held ? voiceOf(held.key) : voice(m); play(key, { pan: pan(at[0]), far, matter });
+  if (me.pose === 4 && Math.hypot(me.vx, me.vy) > 0.15 && performance.now() > strokeAt) { strokeAt = performance.now() + 900 + Math.random() * 300; play("swim", { far }); }
+  for (const [whole, x, y] of w.sounds) { const [key, of] = whole.split(":");
+    const at = /dig|break/.test(key) && w.aim ? [w.aim.x + 2, w.aim.y + 2] : [x, y + 1], m = matterAt(...at), matter = of || (key === "place" && held ? voiceOf(held.key) : voice(m)); play(key, { pan: pan(at[0]), far, matter });
     if (/dig|break/.test(key) && m) for (let k = 0; k < (key === "dig" ? 4 : 14); k++) bit(at[0] + (Math.random() - 0.5) * 3, at[1] + (Math.random() - 0.5) * 3, m.rgb, key === "dig" ? 18 : 26, 0.7, 0.5); if (/land|jump/.test(key) && m) for (let k = 0; k < 6; k++) bit(me.x + (Math.random() - 0.5) * 4, me.y - 0.4, m.rgb, 14, 0.45, 0.36, 0.3); if (key === "hurt" || key === "fell") shakeUntil = performance.now() + 220;
   }
 }

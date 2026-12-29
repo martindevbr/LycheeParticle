@@ -46,6 +46,10 @@ const set = (e, v) => { if (e.textContent !== v) e.textContent = v; }, bar = (e,
 
 // What was picked up: a row for each kind, that counts on while more of it comes, newest first.
 let had = null; const rows = new Map(), STAY = 5200, MOST = 8;
+// A line of words among what was picked up.
+function tell(key, words) {
+  const n = numberOfKind(key), e = document.createElement("li"); e.innerHTML = `<i style="background-image:url(${url(n)})"></i><span>${esc(words)}</span>`; q(".loot").prepend(e); setTimeout(() => e.remove(), 5200);
+}
 function loot(bag) {
   const now = new Map(); for (const v of bag) if (v) now.set(v[0], (now.get(v[0]) || 0) + v[1]); const old = had; had = now; if (!old || isOpen()) return;
   for (const [n, c] of now) { const more = c - (old.get(n) || 0), item = itemOf(n); if (more <= 0 || !item) continue;
@@ -57,7 +61,7 @@ function leave(n) { const r = rows.get(n); if (!r) return; rows.delete(n); clear
 
 // For every new state of the engine.
 export function update(wild, world) {
-  info = wild; loot(wild.bag); const { me } = wild, life = clamp(me.hp / me.most, 0, 1), hp = q(".hp"); bar(hp, life); set($("span", hp), String(Math.max(0, Math.ceil(me.hp)))); hp.style.setProperty("--m", Math.min(1.7, 0.75 + me.most / 400)); hp.classList.toggle("low", life < 0.28);
+  const slept = info && wild.home && String(wild.home) !== String(info.home || ""); info = wild; loot(wild.bag); if (slept) tell("cama", "Você renasce aqui"); const { me } = wild, life = clamp(me.hp / me.most, 0, 1), hp = q(".hp"); bar(hp, life); set($("span", hp), String(Math.max(0, Math.ceil(me.hp)))); hp.style.setProperty("--m", Math.min(1.7, 0.75 + me.most / 400)); hp.classList.toggle("low", life < 0.28);
   const f = q(".fd"); bar(f, me.food / 100); f.classList.toggle("low", me.food < 18); const a = q(".ar"); a.hidden = me.air > 99; if (!a.hidden) { bar(a, me.air / 100); a.classList.toggle("low", me.air < 30); }
   const buffs = [me.armour > 0 && `<span title="Armadura">${glyph("shield")}${Math.round(me.armour)}</span>`, ...(me.buffs || []).map(([k, p]) => `<span class="buff" style="--v:${p.toFixed(1)};--c:${["", "#b8b0a4", "#8ae0d0", "#ffe88a", "#ff9a4a"][k]}" title="${["", "Pele de pedra", "Pernas leves", "Você brilha", "Protegido do calor"][k]}">${icon(["", "ball", "wind", "seed", "heat"][k])}</span>`), Math.abs(me.cold) > 0.45 && `<span class="${me.cold < 0 ? "ice" : "hot"}" title="${me.cold < 0 ? "Frio" : "Calor"}">${icon(me.cold < 0 ? "cool" : "heat")}</span>`].filter(Boolean).join(""), m = q(".marks"); if (m.dataset.v !== buffs) { m.dataset.v = buffs; m.innerHTML = buffs; }
   const u = ((world.time ?? 0.5) + 0.75) % 1, day = u < 0.5, w = (day ? u : u - 0.5) * 2, sky = q(".sky"), c = $("circle", sky), ang = Math.PI * (1 - w); c.setAttribute("cx", (22 + Math.cos(ang) * 18).toFixed(1)); c.setAttribute("cy", (23 - Math.sin(ang) * 18).toFixed(1)); sky.classList.toggle("night", !day); set($("b", sky), `Dia ${wild.day}`); const deep = Math.round(wild.depth * 0.65), biome = S.catalog.wild.biomes.find(b => b.key === wild.biome)?.name; set($("span", sky), wild.layer > 1 ? `${num(Math.max(1, deep))} m abaixo` : wild.layer === 0 && deep < -40 ? `${num(-deep)} m acima` : biome || "");

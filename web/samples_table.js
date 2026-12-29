@@ -1,1 +1,1 @@
-export const TAKES = {};
+export const TAKES = {}, LOOPS = {};

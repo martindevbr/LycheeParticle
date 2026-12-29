@@ -160,6 +160,38 @@ fn _lit(s World, c int, much float, green float, blue float) {
 	if len(s.lit) == s.ch { s.lit[c / s.cw] = GLOWS }
 }
 
+// What a material sounds like under feet and tools.
+fn voice_of(s World, m int) str {
+	k := s.mats.key[m]
+	g := s.mats.group[m]
+	if m == M_MADEIRA || m == M_TRONCO || k == "carvao" { return "wood" }
+	if k == "neve" || k == "gelo" || k == "gelo_seco" { return "snow" }
+	if k == "areia" || k == "cascalho" || k == "cinza" || k == "sal" { return "sand" }
+	if k == "vidro" || k == "quartzo" || k == "diamante" || k == "cristal" { return "glass" }
+	if g == "minerios" || g == "metais" || g == "transicao" { return "metal" }
+	if g == "vida" || k == "terra" || k == "argila" || k == "turfa" || k == "humus" || k == "lama" { return "earth" }
+	return "stone"
+}
+
+// A sound of a thing: "dig:stone".
+fn sound_of(s World, key str, m int) { sound(s, "${key}:${voice_of(s, m)}") }
+
+// A sound under the feet: water when they stand in it.
+fn sound_foot(s World, key str) {
+	if wet(s, s.wild.x, s.wild.y - 1.0) {
+		sound(s, "${key}:water")
+		return
+	}
+	for k in 0..5 { for x in [0.0, 1.5, -1.5] {
+		i := cell_at(s, s.wild.x + x, s.wild.y + float(k) - 0.5)
+		if solid(s, i) {
+			sound_of(s, key, s.m[i])
+			return
+		}
+	} }
+	sound(s, "${key}:wood")      // a raft or a thing put there
+}
+
 fn sound(s World, key str) { if len(s.wild.sounds) < 12 { append(s.wild.sounds, key) } }
 
 fn show_hit(s World, x float, y float, much float, sort int) {
@@ -193,7 +225,8 @@ fn hurt_foe(s World, f Monster, much float, push float) {
 	f.vx += push * light
 	if push != 0.0 && k.way != "dig" { f.vy = min(f.vy, -0.9 * light) }
 	show_hit(s, f.x, f.y - k.h, much, 0)
-	sound(s, "foe")
+	sound(s, "foe_hit")
+	if s.tick % 3 == 0 { sound(s, "foe") }
 }
 
 fn heal_me(s World, n float) {
