@@ -220,7 +220,7 @@ const GRACE = 150      // ticks before a boss that has just come can hurt
 
 fn _touch(s World, f Monster, o FoeKind) {
 	w := s.wild
-	if w.dead > 0 || f.fade > 0 || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - MY_HIGH || f.y - o.h > w.y { return }
+	if w.dead > 0 || f.fade > 0 || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - my_high(s) || f.y - o.h > w.y { return }
 	boss := o.way == "boss"
 	if boss && f.t < GRACE { return }
 	push := 1.5

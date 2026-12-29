@@ -56,6 +56,7 @@ fn _ready(s World) {
 	w.buff = make([]int, 5)
 	w.tile = [0, 0]
 	fly_ready(s)      // the rules ask how fast cells fall
+	beside_person(s.fauna, MY_HIGH)
 	s.run_time = false
 	s.said = make(map[str]int)
 }
@@ -63,8 +64,9 @@ fn _ready(s World) {
 // Out of what it stands in, then down to the ground.
 fn _settle_down(s World) {
 	w := s.wild
-	for k in 0..200 { if blocked(s, w.x, w.y, MY_HALF, MY_HIGH) && w.y > 30.0 { w.y -= 1.0 } }
-	for k in 0..200 { if !blocked(s, w.x, w.y + 1.0, MY_HALF, MY_HIGH) { w.y += 1.0 } }
+	w.low = blocked(s, w.x, w.y, MY_HALF, MY_HIGH) && !blocked(s, w.x, w.y, MY_HALF, MY_LOW)      // it was saved in a low place
+	for k in 0..200 { if blocked(s, w.x, w.y, MY_HALF, my_high(s)) && w.y > 30.0 { w.y -= 1.0 } }
+	for k in 0..200 { if !blocked(s, w.x, w.y + 1.0, MY_HALF, my_high(s)) { w.y += 1.0 } }
 	w.vx = 0.0
 	w.vy = 0.0
 }
@@ -120,7 +122,10 @@ fn _move(s World, press int) {
 	if w.keys & K_USE != 0 && abs(w.ax - w.x) > 2.0 { w.dir = 1 - 2 * int(w.ax < w.x) }
 	deep := wet(s, w.x, w.y - 5.0)
 	rope := w.keys & (K_UP | K_DOWN) != 0 && _rope(s) || w.pose == 5 && _rope(s) && !w.ground
-	b := Box{x: w.x, y: w.y, vx: w.vx, vy: w.vy, half: MY_HALF, high: MY_HIGH, step: 4, ground: w.ground}
+	if w.keys & K_DOWN != 0 && (w.ground || w.low) && !deep && !rope { w.low = true }
+	else if w.low && !blocked(s, w.x, w.y, MY_HALF, MY_HIGH) { w.low = false }      // it stands up where there is room
+	if w.low { fast *= 0.5 }
+	b := Box{x: w.x, y: w.y, vx: w.vx, vy: w.vy, half: MY_HALF, high: my_high(s), step: 4, ground: w.ground}
 	jump := press & (K_JUMP | K_UP) != 0
 	pose := 0
 	if len(w.hook) == 2 {
@@ -173,7 +178,7 @@ fn _move(s World, press int) {
 			sound(s, "jump")
 		}
 	}
-	if blocked(s, b.x, b.y, MY_HALF, MY_HIGH) { _dig_out(s, b) }
+	if blocked(s, b.x, b.y, MY_HALF, my_high(s)) { _dig_out(s, b) }
 	go(s, b)
 	if b.fell > 3.3 && !helped(s, "soft") && !deep {
 		hurt := (b.fell - 3.3) * 46.0
@@ -196,19 +201,20 @@ fn _move(s World, press int) {
 				sound(s, "step") }
 		}
 	}
+	if w.low && pose < 2 { pose = 6 }
 	w.pose = pose
 }
 
 // Something fell on it or grew into it: up, if there is room above; else it stays under it and must dig.
 fn _dig_out(s World, b Box) {
-	for q in 1..7 { if !blocked(s, b.x, b.y - float(q), MY_HALF, MY_HIGH) {
+	for q in 1..7 { if !blocked(s, b.x, b.y - float(q), MY_HALF, my_high(s)) {
 		b.y -= float(q)
 		return
 	} }
 	if b.vy > 0.0 { b.vy = 0.0 }
 	if s.tick % 6 != 0 { return }
 	// With its hands it makes a little room in loose earth.
-	for yy in int(b.y - MY_HIGH)..int(b.y) { for xx in int(b.x - MY_HALF)..int(b.x + MY_HALF) + 1 {
+	for yy in int(b.y - my_high(s))..int(b.y) { for xx in int(b.x - MY_HALF)..int(b.x + MY_HALF) + 1 {
 		i := cell_at(s, float(xx), float(yy))
 		if s.ph[i] == POWDER && dice(s, 5) == 0 { clear(s, i) }
 	} }
@@ -314,12 +320,12 @@ fn _senses(s World) {
 	sour := false
 	flame := false
 	crush := 0.0
-	for yy in int(w.y - MY_HIGH) - 1..int(w.y) + 1 { for xx in int(w.x) - 2..int(w.x) + 3 {
+	for yy in int(w.y - my_high(s)) - 1..int(w.y) + 1 { for xx in int(w.x) - 2..int(w.x) + 3 {
 		i := cell_at(s, float(xx), float(yy))
 		if s.t[i] > hot { hot = s.t[i] }
 		if s.m[i] == M_FOGO || s.m[i] == M_PLASMA { flame = true }
 		if s.ph[i] == LIQUID && s.mats.fl[s.m[i]] & (F_ACID | F_BASE) != 0 { sour = true }
-		if yy <= int(w.y - MY_HIGH) && s.ph[i] == RIGID && s.vel[i] > 260 && s.mv[i] >= s.tick - 1 { crush += float(s.vel[i]) / 256.0 * max(0.5, s.mats.dens[s.m[i]]) * 0.8 }
+		if yy <= int(w.y - my_high(s)) && s.ph[i] == RIGID && s.vel[i] > 260 && s.mv[i] >= s.tick - 1 { crush += float(s.vel[i]) / 256.0 * max(0.5, s.mats.dens[s.m[i]]) * 0.8 }
 	} }
 	safe := w.buff[4] > 0 || helped(s, "cool")
 	if hot > 400.0 && !safe { hurt_me(s, 34.0, 0.0)
@@ -413,6 +419,33 @@ fn _again(s World) {
 
 // ---- what lies about ----
 
+// Something closed round a piece that lies about: it goes to the nearest open cell, of two to the one near the person.
+fn _drop_out(s World, q Drop) {
+	w := s.wild
+	for r in 1..10 {
+		best := 1.0e9
+		x := q.x
+		y := q.y
+		for d in [[0, 1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, -1]] {
+			nx := q.x + float(d[0] * r)
+			ny := q.y + float(d[1] * r)
+			far := hypot(nx - w.x, ny - w.y + 5.0)
+			if far < best && !solid(s, cell_at(s, nx, ny)) {
+				best = far
+				x = nx
+				y = ny
+			}
+		}
+		if best < 1.0e8 {
+			q.x = x
+			q.y = y
+			q.vx = 0.0
+			q.vy = 0.0
+			return
+		}
+	}
+}
+
 fn _drops(s World) {
 	w := s.wild
 	near := 14.0
@@ -441,7 +474,9 @@ fn _drops(s World) {
 				if left > 0 { q.t = -120 }
 			}
 		} else {
+			if solid(s, cell_at(s, q.x, q.y)) { _drop_out(s, q) }
 			q.vy = min(2.4, q.vy + WEIGH * 0.7)
+			if q.vy < 0.0 && solid(s, cell_at(s, q.x, q.y + q.vy - 0.5)) { q.vy = 0.0 }      // no way up through a roof
 			if wet(s, q.x, q.y) { q.vy = min(q.vy, 0.3) }
 			if solid(s, cell_at(s, q.x + q.vx, q.y)) { q.vx = -q.vx * 0.4 } else { q.x += q.vx }
 			for step in 0..1 + int(abs(q.vy)) {
@@ -450,7 +485,6 @@ fn _drops(s World) {
 					q.vx *= 0.7
 				} else { q.y += q.vy / float(1 + int(abs(q.vy))) }
 			}
-			if solid(s, cell_at(s, q.x, q.y)) { q.y -= 0.6 }
 			if s.t[cell_at(s, q.x, q.y)] > 900.0 { taken = true }      // lava keeps it
 		}
 		if taken || q.t > 60 * 60 * 6 || q.x < 4.0 || q.y < 4.0 || q.x > float(s.w - 5) || q.y > float(s.h - 5) { remove(w.drops, k) } else { k += 1 }

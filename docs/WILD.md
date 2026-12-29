@@ -62,7 +62,7 @@ wild again                    after death, at the bed or the start
 
 ```
 { ox, oy, seed, slid: [dx, dy] since the last picture,
-  me: { x, y (middle of the feet, window cells), vx, vy, dir, ground, pose: 0 stands 1 runs 2 jumps 3 falls 4 swims 5 climbs, swing 0..1 (use of the hand),
+  me: { x, y (middle of the feet, window cells), vx, vy, dir, ground, pose: 0 stands 1 runs 2 jumps 3 falls 4 swims 5 climbs 6 crouches, swing 0..1 (use of the hand),
         hp, most, food, air (0..100), cold (-1 freezes .. 1 burns), hurt (ticks), dead, armour, wear: [item of head, body, legs or -1] },
   hand: 0..9, bag: [[item, count, wear 0..1] or null, ... 45],
   aim: { x, y (window cell of the tile corner), ok, does: "mine" "build" "hit" "open" "", part 0..1, need (power of pick it lacks) } or null,
@@ -122,3 +122,11 @@ In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w
 - A trunk is cut through its whole width. When most of the tree was above the cut, it all falls away from the person (`life/topple.lych`), breaks
   on the ground and leaves wood, fibre and fruit to pick up; stump and leaves go too. A bough that is cut falls alone.
 - Foes come and fight only at night, in caves too. By day they fade away in 90 ticks and leave nothing. The two bosses, who come only when called, fight at any hour.
+
+## Body, tools and size
+
+- Down (S, arrow, stick) on the ground crouches: the body is `MY_LOW` high instead of `MY_HIGH`, at half the pace. It stands
+  up by itself where there is room. All rules ask `my_high(s)`, never the constant.
+- Worked wood (`M_MADEIRA`) is for the axe: 1.7 times as fast; other tools take twice as long. Wooden fixtures too.
+- `beside_person` (life/species.lych) gives the animals their size next to a person of 170 cm. Other modes keep the larger sizes.
+- Air is never hard: who breaks a cell must not set its phase afterwards.

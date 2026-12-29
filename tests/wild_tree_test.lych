@@ -160,3 +160,103 @@ test "foes come at night, by day they fade and bite nobody" {
 		n = max(n, len(s.wild.foes)) }
 	assert n > 0
 }
+
+fn _no_hard_air(s World) bool {
+	for i in 0..s.n { if s.m[i] == M_AR && s.ph[i] != GAS { return false } }
+	return true
+}
+
+test "where a trunk lay the air is air again, in an old world too" {
+	s := _place()
+	k := _tree(s)
+	_run(s, 5)
+	up := make([]int, 0)
+	for i in s.plants[k].cells { if i / s.w < 70 && s.m[i] >= M_CAULE && s.m[i] <= M_CORAL { append(up, i) } }
+	assert len(up) > 100
+	come_down(s, up, 1.0)
+	_run(s, 700)
+	assert len(s.falls) == 0 && _no_hard_air(s)
+	for x in 60..90 { s.ph[50 * s.w + x] = RIGID }
+	_run(s, s.h + 4)
+	assert _no_hard_air(s)
+}
+
+test "what is broken inside thick wood stays near by" {
+	s := _place()
+	for y in 20..80 { for x in 130..170 { put(s, y * s.w + x, M_MADEIRA, 20.0) } }
+	for y in 72..76 { for x in 148..152 { clear(s, y * s.w + x) } }
+	drop_new(s, item_no(s, "madeira"), 1, 0.0, 150.0, 74.0)
+	for k in 0..90 {
+		_run(s, 1)
+		for d in s.wild.drops { assert d.y > 66.0 }
+	}
+}
+
+fn _blows(s World, tool str) int {
+	_hold(s, tool, 1)
+	w := s.wild
+	for y in 60..80 { for x in 126..134 { put(s, y * s.w + x, M_MADEIRA, 20.0) } }
+	w.x = 120.0
+	w.y = 79.0
+	w.ax = 128.0
+	w.ay = 74.0
+	w.keys = K_USE
+	n := 0
+	while s.m[74 * s.w + 128] == M_MADEIRA && n < 600 { _run(s, 1)
+		n += 1 }
+	w.keys = 0
+	return n
+}
+
+test "worked wood is for the axe" {
+	a := _blows(_place(), "machado_ferro")
+	p := _blows(_place(), "picareta_ferro")
+	println("axe ${a} pick ${p}")
+	assert a < 600 && a * 2 < p
+}
+
+test "it crouches, passes a low way and stands up behind it" {
+	s := _place()
+	for y in 60..72 { for x in 130..150 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	w := s.wild
+	_run(s, 20)
+	w.keys = K_RIGHT
+	_run(s, 60)
+	assert w.x < 130.0      // too tall
+	w.keys = K_RIGHT | K_DOWN
+	_run(s, 40)
+	assert w.pose == 6 && w.x > 131.0
+	w.keys = K_RIGHT
+	_run(s, 4)
+	assert w.low      // no room to stand up
+	_run(s, 90)
+	assert !w.low && w.x > 152.0 && w.pose != 6
+}
+
+test "beside a person the beings have their size" {
+	s := wild_new(5)
+	for f in s.fauna {
+		assert f.size <= MY_HIGH * 0.75 && f.size >= 0.69
+		if f.key == "tilapia" { assert f.size < 4.0 }
+	}
+}
+
+test "a block goes where a herb stands and pulls it out" {
+	s := _place()
+	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, M_TERRA, 20.0) } }
+	k := -1
+	for q, f in s.flora { if f.key == "grama" { k = grow_now(s, q, 132, 79, 1.0) } }
+	assert k >= 0 && s.plants[k].alive
+	put(s, 79 * s.w + 134, M_TERRA, 20.0)      // the ground is not even
+	_hold(s, "madeira", 5)
+	_run(s, 5)
+	s.wild.ax = 132.0
+	s.wild.ay = 78.0
+	s.wild.keys = K_USE
+	_run(s, 3)
+	s.wild.keys = 0
+	assert s.wild.bag[0].n == 4 && !s.plants[k].alive
+	assert s.m[78 * s.w + 132] == M_MADEIRA
+	_run(s, 200)
+	for c in s.plants[k].cells { assert s.m[c] < M_CAULE || s.m[c] > M_CORAL }
+}

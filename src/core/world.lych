@@ -603,6 +603,7 @@ struct Wild {
 	ay float
 	dir int
 	ground bool
+	low bool         // it crouches
 	late int
 	air_jumps int
 	pose int

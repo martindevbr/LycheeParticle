@@ -15,12 +15,12 @@ export function reach(ax, ay, tx, ty, l1, l2, side) { let dx = tx - ax, dy = ty 
 
 export const THIGH = 2.62, SHIN = 2.5, ARM = 1.72, FORE = 1.62, TORSO = 3.35;
 export function makePerson() {
-  const p = { ph: 0, v: 0, run: 0, air: 0, swim: 0, climb: 0, turn: 0, lean: 0, c: 0, cv: 0, dead: 0, hurt: 0, t: 0, hair: [], scarf: [], hand: [1, 2.6], tool: -0.6, off: [-0.4, 2.8], look: 0, face: 1, fallen: 0, hem: 0, hemV: 0, feet: [0, 0], blinkAt: 2, bend: 0, low: 0, shift: 0, twist: 0, heel: 0, step2: [0, 0], lift: [0, 0], trail: [], pair: 0, pour: 0, wet: 0, sweat: 0, dirt: 0, blood: 0 };
+  const p = { ph: 0, v: 0, run: 0, air: 0, swim: 0, climb: 0, turn: 0, lean: 0, c: 0, cv: 0, dead: 0, hurt: 0, t: 0, hair: [], scarf: [], hand: [1, 2.6], tool: -0.6, off: [-0.4, 2.8], look: 0, face: 1, fallen: 0, hem: 0, hemV: 0, feet: [0, 0], blinkAt: 2, bend: 0, low: 0, duck: 0, shift: 0, twist: 0, heel: 0, step2: [0, 0], lift: [0, 0], trail: [], pair: 0, pour: 0, wet: 0, sweat: 0, dirt: 0, blood: 0 };
   // me: of info.wild; dx, dy: the way made since the last picture; floor(d): how much deeper the ground lies d cells ahead
   p.step = (me, dx, dy, ms, aim, item, floor) => {
     const s = Math.max(0.001, ms / 1000), ease = t => 1 - Math.exp(-ms / t), dir = me.dir < 0 ? -1 : 1; if (dir !== p.face) { p.face = dir; p.ph = (p.ph + 0.5) % 1; p.trail = []; } p.t += s;
-    const way = dx * dir, speed = Math.abs(dx) / s, grounded = me.ground && me.pose !== 4 && me.pose !== 5; p.v = mix(p.v, speed, ease(70)); const stride = 5 + 8.5 * clamp(p.v / 48, 0, 1);
-    p.run = mix(p.run, grounded ? clamp(p.v / 7, 0, 1) : 0, ease(65)); p.air = mix(p.air, !grounded && me.pose !== 4 && me.pose !== 5 ? 1 : 0, ease(grounded ? 55 : 90)); p.swim = mix(p.swim, me.pose === 4 ? 1 : 0, ease(160)); p.climb = mix(p.climb, me.pose === 5 ? 1 : 0, ease(110));
+    const way = dx * dir, speed = Math.abs(dx) / s, grounded = me.ground && me.pose !== 4 && me.pose !== 5; p.v = mix(p.v, speed, ease(70)); const stride = (5 + 8.5 * clamp(p.v / 48, 0, 1)) * (1 - 0.35 * p.duck);
+    p.run = mix(p.run, grounded ? clamp(p.v / 7, 0, 1) : 0, ease(65)); p.air = mix(p.air, !grounded && me.pose !== 4 && me.pose !== 5 ? 1 : 0, ease(grounded ? 55 : 90)); p.swim = mix(p.swim, me.pose === 4 ? 1 : 0, ease(160)); p.duck = mix(p.duck, me.pose === 6 ? 1 : 0, ease(70)); p.climb = mix(p.climb, me.pose === 5 ? 1 : 0, ease(110));
     if (grounded) p.ph = (p.ph + way / stride + 10) % 1; else if (me.pose === 5) p.ph = (p.ph - dy / 7 + 10) % 1; else if (me.pose === 4) p.ph = (p.ph + s * (0.8 + Math.min(1.6, p.v * 0.05))) % 1;
     // The knees give way on landing and spring back.
     if (grounded && p.wasAir && p.fallen > 0.25) p.cv += Math.min(26, p.fallen * 9); p.wasAir = !grounded; p.fallen = grounded ? 0 : Math.max(0, me.vy || 0); for (let k = 0; k < 3; k++) { p.cv += (-p.c * 260 - p.cv * 21) * s / 3; p.c = clamp(p.c + p.cv * s / 3, -0.4, 2.1); }
@@ -107,6 +107,7 @@ export function drawTrail(g, p, item, o, at) {
 export function footAt(p, n) {
   const back = n ? 0.5 : 0, u = (p.ph + back) % 1, hold = 0.42, L = p.stride || 8, side = n ? -1 : 1; let run;
   if (u < hold) run = [(0.5 - u / hold) * hold * L, 0, u > hold * 0.75 ? (u / hold - 0.75) * 2.2 : 0]; else { const k = (u - hold) / (1 - hold); run = [(-0.5 + k) * hold * L * 1.06, -sin(k * PI) * (0.7 + 1.9 * p.run) - (1 - k) * 0.5 * sin(k * PI), 0.85 * (1 - k * 1.5)]; }
+  if (p.duck) run = [run[0], run[1] * (1 - 0.82 * p.duck), run[2] * (1 - 0.5 * p.duck)];      // crouching, the feet stay low
   const stand = [side * 0.82 + p.step2[n], -p.lift[n] - (n ? p.heel * 0.20 : 0), n ? p.heel * 0.50 : p.lift[0] * -0.4], up = clamp(-p.vy, 0, 1), air = n ? [-1.35, -1.1 - 0.5 * (1 - up), 0.7] : [1.25, -2.1 * up - 0.9, 0.25], kick = sin(p.ph * 2 * PI + back * 2 * PI), swim = [kick * 0.85, -0.35 + Math.abs(kick) * 0.3, 0.9], climb = [0.75, -0.9 + kick * 1.15, 0.1];
   const f = [0, 1, 2].map(k => mix(mix(mix(mix(stand[k], run[k], p.run), air[k], p.air), swim[k], p.swim), climb[k], p.climb)); f[1] += p.feet[n] * (1 - p.air) * (1 - p.swim) * (1 - p.climb); return f;
 }
@@ -124,8 +125,8 @@ export function figure(g, p, look, gear = {}) {
   const skin = rgb(SKINS[look.skin] || look.skin), hair = rgb(HAIRS[look.hair] || look.hair), [top, legs, accent] = (CLOTHES[look.clothes] || look.clothes).map(rgb), [helm, plate, greaves] = (gear.wear || []).map(i => i && { c: rgb(i.tint), soft: /couro/.test(i.key) }), leather = [92, 62, 42], far = c => dark(c, 0.30);
   g.save(); if (p.swim > 0.01) { g.translate(0, -5.5); g.rotate(p.turn * p.swim); g.translate(0, 5.5); }
   if (p.dead) { const k = p.dead ** 2; g.translate(0, -0.8 * k); g.rotate(-1.52 * k); }
-  const F = [footAt(p, 0), footAt(p, 1)], bob = p.run * (Math.abs(cos(p.ph * 2 * PI + 0.5)) * 0.5 - 0.3), hipY = Math.max(-5.55, -5.55 + p.c + p.low + p.run * 0.45 + (p.feet[0] + p.feet[1]) * 0.25) + bob * 0.8 + p.air * -0.1, hipX = -(p.lean + p.bend) * 0.6 - p.c * 0.12 + p.shift;
-  const lean = p.lean + p.bend + p.c * 0.2 + p.hurt * -0.16, neckX = hipX + sin(lean) * TORSO, neckY = hipY - cos(lean) * TORSO + sin(p.t * 1.7) * 0.035, sx = hipX + sin(lean) * (TORSO - 0.38), sy = hipY - cos(lean) * (TORSO - 0.38);
+  const F = [footAt(p, 0), footAt(p, 1)], bob = p.run * (Math.abs(cos(p.ph * 2 * PI + 0.5)) * 0.5 - 0.3), hipY = Math.max(-5.55, -5.55 + p.c + p.low + p.duck * 2.75 + p.run * 0.45 + (p.feet[0] + p.feet[1]) * 0.25) + bob * 0.8 + p.air * -0.1, hipX = -(p.lean + p.bend) * 0.6 - p.c * 0.12 + p.shift - p.duck * 0.55;
+  const lean = p.lean + p.bend + p.duck * 0.62 + p.c * 0.2 + p.hurt * -0.16, neckX = hipX + sin(lean) * TORSO, neckY = hipY - cos(lean) * TORSO + sin(p.t * 1.7) * 0.035, sx = hipX + sin(lean) * (TORSO - 0.38), sy = hipY - cos(lean) * (TORSO - 0.38);
   const leg = n => {
     const f = F[n], shade = n ? far : c => c, x0 = hipX + (n ? -0.22 : 0.22), ankle = [f[0] - sin(f[2]) * 0.2, f[1] - 0.55], [kx, ky, ax, ay] = reach(x0, hipY, ...ankle, THIGH, SHIN, -1), c = shade(legs), boot = shade(leather);
     bone(g, x0, hipY, kx, ky, 1.42, 1.04, c, 0.05); bone(g, kx, ky, ax, ay, 1.02, 0.7, c, 0.12);

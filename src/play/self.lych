@@ -11,6 +11,7 @@ const FASTEST = 4.6
 const VEIL = 31          // coarse cells across the widest glow
 const MY_HALF = 2.0
 const MY_HIGH = 10.6
+const MY_LOW = 7.0       // crouching
 
 struct Box {
 	x float          // middle of the feet
@@ -99,6 +100,11 @@ fn go(s World, b Box) {
 }
 
 fn wet(s World, x float, y float) bool { return s.ph[cell_at(s, x, y)] == LIQUID }
+
+fn my_high(s World) float {
+	if s.wild.low { return MY_LOW }
+	return MY_HIGH
+}
 
 fn my_place(s World) int { return cell_at(s, s.wild.x, s.wild.y - 7.0) }
 

@@ -46,6 +46,7 @@ struct Tile {
 	rock int         // cells of each sort
 	plant int
 	wood int
+	timber int       // of rock: cells of worked wood
 	free int
 	hard float
 	pow int
@@ -70,6 +71,7 @@ fn look_at(s World, x int, y int) Tile {
 			}
 		} else {
 			t.rock += 1
+			if m == M_MADEIRA { t.timber += 1 }
 			t.hard = max(t.hard, min(150.0, s.mats.hard[m]))
 			t.pow = max(t.pow, needs_pow(s, m))
 		}
@@ -116,13 +118,13 @@ fn dig_at(s World) Tile {
 			}
 		}
 		if best.rock > 0 { return best }
-	} else if abs(dx) > MY_HALF + 2.0 && dy < 2.0 && dy > -MY_HIGH - 3.0 {
+	} else if abs(dx) > MY_HALF + 2.0 && dy < 2.0 && dy > -my_high(s) - 3.0 {
 		// Sideways: what stands before the body from the head to the feet.
 		side := 1.0
 		if dx < 0.0 { side = -1.0 }
-		for q in 0..int(MY_HIGH) { for r in 1..4 {
+		for q in 0..int(my_high(s)) { for r in 1..4 {
 			px := int(x + side * (MY_HALF + float(r)))
-			py := int(w.y - MY_HIGH) + q
+			py := int(w.y - my_high(s)) + q
 			if !inside(s, px, py) || !solid(s, py * s.w + px) { continue }
 			u := _tile_at(s, px, py)
 			if u.rock > 0 { return u }
@@ -406,7 +408,9 @@ fn _mine(s World) {
 	}
 	if near { if f := f_ {
 		if f.loot > 0 || _full(f) { return }
-		w.part += 0.05
+		quick := 0.05
+		if axe && !one_of(f.kind, "fornalha bigorna caldeirao altar lampiao") { quick = 0.13 }
+		w.part += quick
 		if w.part >= 1.0 {
 			drop_new(s, item_no(s, f.kind), 1, 0.0, float(f.x - s.realm.ox + f.w / 2), float(f.y - s.realm.oy) - 3.0)
 			_remove(s, f)
@@ -425,7 +429,9 @@ fn _mine(s World) {
 		return
 	}
 	if t.wood > 0 && !axe { speed *= 0.6 }
-	if t.rock > 0 && axe && t.wood == 0 { speed = 0.6 }
+	if t.timber * 2 > t.rock {      // worked wood is for the axe
+		if axe { speed *= 1.7 } else { speed *= 0.5 }
+	} else if t.rock > 0 && axe && t.wood == 0 { speed = 0.6 }
 	if t.wood > 0 && axe { speed *= 1.6 }
 	need := 8.0 + t.hard * 0.9
 	thick := 0
@@ -457,14 +463,14 @@ fn _remove(s World, f Fixture) {
 
 fn _near_solid(s World, x int, y int, wide int, high int) bool {
 	for yy in y - 1..y + high + 1 { for xx in x - 1..x + wide + 1 {
-		if inside(s, xx, yy) && (s.ph[yy * s.w + xx] == RIGID || s.ph[yy * s.w + xx] == POWDER) { return true }
+		if inside(s, xx, yy) && (solid(s, yy * s.w + xx) || s.m[yy * s.w + xx] == M_TRONCO) { return true }      // a herb bears nothing
 	} }
 	return false
 }
 
 fn _on_somebody(s World, x int, y int) bool {
 	w := s.wild
-	if w.x + MY_HALF > float(x) && w.x - MY_HALF < float(x + TILE) && w.y > float(y) && w.y - MY_HIGH < float(y + TILE) { return true }
+	if w.x + MY_HALF > float(x) && w.x - MY_HALF < float(x + TILE) && w.y > float(y) && w.y - my_high(s) < float(y + TILE) { return true }
 	for f in w.foes {
 		k := w.craft.foes[f.kind]
 		if f.x + k.w / 2.0 > float(x) && f.x - k.w / 2.0 < float(x + TILE) && f.y > float(y) && f.y - k.h < float(y + TILE) { return true }
@@ -479,12 +485,40 @@ fn _loose(s World, m int) bool {
 	return !(k == "terra" || k == "argila" || k == "turfa" || k == "humus" || k == "gesso" || s.mats.group[m] == "minerios" || k == "carvao" || k == "ferrugem" || k == "magnetita" || k == "malaquita" || k == "bauxita")
 }
 
+// Does the trunk of a tree stand here? Herbs and leaves give way to what is built.
+fn _trunk_in(s World, x int, y int, wide int, high int) bool {
+	for yy in y..y + high { for xx in x..x + wide {
+		i := yy * s.w + xx
+		if s.m[i] == M_TRONCO { return true }
+	} }
+	return false
+}
+
+// Herbs that stand where something is put are pulled out whole; of a tree only the leaves in the way go.
+fn _uproot(s World, x int, y int, wide int, high int) {
+	for yy in y..y + high { for xx in x..x + wide {
+		i := yy * s.w + xx
+		if s.m[i] < M_RAIZ || s.m[i] > M_CORAL { continue }
+		k := s.ax[i] % 4096
+		if k >= len(s.plants) || !s.plants[k].alive || s.plants[k].sp != s.ax[i] / 4096 || is_wood(s.flora[s.plants[k].sp]) {
+			clear(s, i)
+			continue
+		}
+		id := s.ax[i]
+		cells := make([]int, 0)
+		for c in s.plants[k].cells { if s.ax[c] == id && s.m[c] >= M_RAIZ && s.m[c] <= M_CORAL { append(cells, c) } }
+		for c in cells { litter(s, c) }
+		plant_die(s, k)
+		if s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL { clear(s, i) }
+	} }
+}
+
 fn can_build(s World, i Item) bool {
 	w := s.wild
 	if !touches(s, w.ax, w.ay) { return false }
 	t := aimed(s)
 	if t.pow == 99 { return false }
-	if i.kind == "block" { return t.rock == 0 && t.free > 0 && !_on_somebody(s, t.x, t.y) && _near_solid(s, t.x, t.y, TILE, TILE) }
+	if i.kind == "block" { return t.rock * 2 <= TILE * TILE && !_trunk_in(s, t.x, t.y, TILE, TILE) && !_on_somebody(s, t.x, t.y) && _near_solid(s, t.x, t.y, TILE, TILE) }
 	return _place_for(s, i, t)[2] == 1
 }
 
@@ -548,9 +582,10 @@ fn _build(s World, i Item) {
 	if w.cool > 0 || !can_build(s, i) { return }
 	t := aimed(s)
 	if i.kind == "block" {
+		_uproot(s, t.x, t.y, TILE, TILE)
 		for yy in t.y..t.y + TILE { for xx in t.x..t.x + TILE {
 			c := yy * s.w + xx
-			if s.ph[c] == RIGID || s.ph[c] == POWDER { plant_hit(s, c) }
+			if (s.ph[c] == RIGID || s.ph[c] == POWDER) && needs_pow(s, s.m[c]) > 0 { continue }      // uneven ground is filled up, ore stays
 			put(s, c, i.mat, 20.0)
 			if !_loose(s, i.mat) {
 				s.ph[c] = RIGID
@@ -560,6 +595,7 @@ fn _build(s World, i Item) {
 		} }
 	} else {
 		at := _place_for(s, i, t)
+		_uproot(s, at[0], at[1] - int(opt(i, "h")) + 1, int(opt(i, "w")), int(opt(i, "h")))
 		for yy in at[1] - int(opt(i, "h")) + 1..at[1] + 1 { for xx in at[0]..at[0] + int(opt(i, "w")) {
 			c := yy * s.w + xx
 			if s.ph[c] == POWDER || s.m[c] >= M_RAIZ && s.m[c] <= M_CORAL {
@@ -881,7 +917,7 @@ fn _fly(s World, q Shot) bool {
 				return false
 			} }
 		}
-		if !q.mine && abs(w.x - q.x) < MY_HALF + 1.0 && q.y < w.y && q.y > w.y - MY_HIGH - 1.0 {
+		if !q.mine && abs(w.x - q.x) < MY_HALF + 1.0 && q.y < w.y && q.y > w.y - my_high(s) - 1.0 {
 			hurt_me(s, q.dmg, clampf(q.vx * 0.3, -0.9, 0.9))
 			_land(s, q)
 			return false
