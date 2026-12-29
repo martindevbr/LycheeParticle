@@ -3,6 +3,7 @@
 // makes them up from the size of the crown. A frond is a feather, a fan or a whole blade, by species. The picture
 // is kept until the palm has changed. strip() takes the leaf cells away.
 import { places } from "./slide.js";
+import { repainted, phases, outgrown, slidePictures } from "./grow.js";
 import { ownerOf, speciesOf, owned } from "./species.js";
 import { mk, css, chance } from "./paint.js";
 const { abs, min, max, round, sin, hypot } = Math, clamp = (v, a, b) => max(a, min(b, v)), mix = (a, b, f) => a + (b - a) * f;
@@ -10,6 +11,7 @@ const SCALES = [5, 9, 16, 26], ROOM = 20e6, NIGHT = [14, 34, 58];
 // Fronds, length of the leaflets, how much they hang: a date palm is dense and stiff, an açaí thin and loose.
 const STYLE = { tamareira: [15, 0.12, 0.15], acai: [8, 0.17, 0.8], jucara: [8, 0.17, 0.8] }, USUAL = [11, 0.15, 0.5], FORM = { bananeira: "blade", buriti: "fan", carnauba: "fan", mamoeiro: "hand" };
 
+const sizeOf = q => ({ x: q.x, foot: q.y, tall: max(1, q.up + q.low), wide: max(1, q.l + q.r) });
 export function makePalms() {
   let trees = new Map(), hide = [], far = 0, w = 0, tick = 0, room = 0, turn = 0, lines = null, heard = 0;
 
@@ -29,7 +31,7 @@ export function makePalms() {
       const own = lines?.get(id); if (lines && !own?.length) continue;      // no fronds: dead, or falling
       const x = own ? own[0][0] : o.wood % w + 0.5, y = own ? Math.floor(own[0][1]) : o.wood / w | 0; let l = 2, r = 2, up = 1, low = 1; for (const [X, Y] of own ? own.flatMap(a => a.reduce((s, v, k) => (k & 1 ? s[s.length - 1].push(v) : s.push([v]), s), [])) : o.cells.map(i => [i % w + 0.5, i / w | 0])) { const d = X - x, v = Y - y; l = max(l, -d); r = max(r, d); up = max(up, -v); low = max(low, v); }
       if (l + r > 90) continue; for (const i of o.cells) hide.push(i);
-      const t = trees.get(id) || { id, at: -999, pic: null }, color = o.c.map(v => round(v / o.cells.length / 10) * 10); t.want = { p: o.p, x, y, l, r, up, low, foot: max(o.foot, y + 1), color, own, print: [round(l / 2), round(r / 2), round(up / 2), round(low / 2), y, color, own ? own.map(a => a.length) : 0].join() }; next.set(id, t);
+      const t = trees.get(id) || { id, at: -999, pic: null, born: turn > 120 ? performance.now() : 0 }, color = o.c.map(v => round(v / o.cells.length / 10) * 10); t.want = { p: o.p, x, y, l, r, up, low, foot: max(o.foot, y + 1), color, own, print: [round(l / 2), round(r / 2), round(up / 2), round(low / 2), y, color, own ? own.map(a => a.length) : 0].join() }; next.set(id, t);
     }
     for (const [id, t] of trees) if (!next.has(id) && t.pic) room -= t.size; trees = next;
   }
@@ -73,24 +75,25 @@ export function makePalms() {
     for (const u of all.slice().sort(() => rnd() - 0.5).slice(0, many / 3 | 0)) frond(clamp(u * 0.92 + 0.05, -1, 1), 0.55, false);      // those behind, in the shade
     for (const u of all.sort((a, b) => abs(b) - abs(a))) frond(u, lit(u) * (0.9 + rnd() * 0.2), false);
     }
-    if (t.pic) room -= t.size; t.pic = c; t.dark = null; t.size = c.width * c.height * 1.25; room += t.size; t.box = [x0, y0, W, H]; t.print = o.print; t.sun = sun; t.at = turn;
+    if (t.pic) room -= t.size; t.pic = c; t.size = c.width * c.height * 1.25; room += t.size; t.box = [x0, y0, W, H]; const grew = t.print !== undefined && t.print !== o.print; t.print = o.print; t.sun = sun; t.at = turn; repainted(t, sizeOf(o), grew);
   }
 
   function draw(g, box, z, ratio, t, light, wind, hour) {
     turn++; const S = SCALES.find(s => s >= z * ratio * 0.8) || 26, sun = round(clamp((0.5 - hour) * 5, -1, 1)), from = performance.now(); let painted = 0;
     for (const o of trees.values()) {
       const q = o.want; o.seen = q.x + q.r > box.left - 4 && q.x - q.l < box.right + 4 && q.y - q.up < box.bottom + 4 && q.y + q.low > box.top - 4; if (!o.seen) continue;
-      const stale = o.print !== q.print && turn - o.at > 240 || o.sun !== sun && turn - o.at > 60; if (!o.pic ? performance.now() - from < 12 || !painted : !painted && (o.level !== S || stale)) { paint(o, S, sun); o.level = S; painted++; }
-      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(q.x, q.y - 2, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94) * l[3], 0, 0.96), lean = (sin(t * 0.9 + q.x * 0.1) * 0.5 + wind * 0.4) * 0.03;
-      g.save(); g.transform(1, lean * 0.4, -lean, 1, lean * q.y, -lean * 0.4 * q.x); g.drawImage(o.pic, x, y, W, H);      // it turns about the top of the trunk
-      if (shade > 0.03) { if (!o.dark) { const c = o.dark = mk(max(1, o.pic.width >> 1), max(1, o.pic.height >> 1)), k = c.getContext("2d"); k.drawImage(o.pic, 0, 0, c.width, c.height); k.globalCompositeOperation = "source-in"; k.fillStyle = css(NIGHT); k.fillRect(0, 0, c.width, c.height); } const old = g.globalAlpha; g.globalAlpha = shade; g.drawImage(o.dark, x, y, W, H); g.globalAlpha = old; }
+      const stale = o.print !== q.print && (turn - o.at > 240 || outgrown(o, sizeOf(q))) || o.sun !== sun && turn - o.at > 60; if (!o.pic ? performance.now() - from < 12 || !painted : !painted && (o.level !== S || stale)) { paint(o, S, sun); o.level = S; painted++; }
+      if (!o.pic) continue; const l = light(q.x, q.y - 2, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94) * l[3], 0, 0.96), lean = (sin(t * 0.9 + q.x * 0.1) * 0.5 + wind * 0.4) * 0.03;
+      g.save(); g.transform(1, lean * 0.4, -lean, 1, lean * q.y, -lean * 0.4 * q.x); const plain = g.globalAlpha;      // it turns about the top of the trunk and rises with it
+      for (const [p, [x, y, W, H], much] of phases(o, sizeOf(q))) { g.globalAlpha = plain * much; g.drawImage(p.pic, x, y, W, H);
+      if (shade > 0.03) { if (!p.dark) { const c = p.dark = mk(max(1, p.pic.width >> 1), max(1, p.pic.height >> 1)), k = c.getContext("2d"); k.drawImage(p.pic, 0, 0, c.width, c.height); k.globalCompositeOperation = "source-in"; k.fillStyle = css(NIGHT); k.fillRect(0, 0, c.width, c.height); } g.globalAlpha = plain * much * shade; g.drawImage(p.dark, x, y, W, H); } } g.globalAlpha = plain;
       g.restore();
     }
-    if (room > ROOM) for (const o of trees.values()) if (!o.seen && o.pic && room > ROOM * 0.6) { room -= o.size; o.pic = o.dark = null; }
+    if (room > ROOM) for (const o of trees.values()) if (!o.seen && o.pic && room > ROOM * 0.6) { room -= o.size; o.pic = o.shown = o.last = null; }
   }
   function strip(all, raw) { for (const i of hide) if (raw[i] >>> 29 === 5) all[i] = 0; }
   function slide(dx, dy, h) {
-    far += dx; hide = places(hide, w, h, dx, dy); for (const o of trees.values()) { const q = o.want; q.x += dx; q.y += dy; q.foot += dy; q.own = q.own?.map(l => l.map((v, k) => v + (k & 1 ? dy : dx))); if (o.box) { o.box[0] += dx; o.box[1] += dy; } } if (lines) for (const [id, all] of lines) lines.set(id, all.map(l => l.map((v, k) => v + (k & 1 ? dy : dx))));
+    far += dx; hide = places(hide, w, h, dx, dy); for (const o of trees.values()) { const q = o.want; q.x += dx; q.y += dy; q.foot += dy; q.own = q.own?.map(l => l.map((v, k) => v + (k & 1 ? dy : dx))); if (o.box) { o.box[0] += dx; o.box[1] += dy; } slidePictures(o, dx, dy); } if (lines) for (const [id, all] of lines) lines.set(id, all.map(l => l.map((v, k) => v + (k & 1 ? dy : dx))));
   }
   return { slide, hear, read, draw, strip, get size() { return trees.size; }, get room() { return room; } };
 }

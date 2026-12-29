@@ -11,6 +11,7 @@ import { TUBES } from "./bark.js";
 import { SIDE } from "./distance.js";
 import { orderLand } from "./studio.js";
 import { setOrigin } from "./slide.js";
+import { clock } from "./grow.js";
 import { wgsl } from "./wgsl.js";
 
 const ACROSS = 4, GRADES = [{ parts: 1, move: 1 }, { parts: 2, move: 0.8 }, { parts: 2, move: 0.65 }, { parts: 3, move: 0.5 }];      // as in gl.js
@@ -108,9 +109,9 @@ export async function makeStage(canvas, broken = () => { }) {
     const s = Math.max(2, W / 320); o.fw = Math.ceil(W / s / 16) * 16; o.fh = Math.ceil(H / s / 16) * 16; o.aw = Math.min(480, Math.max(1, canvas.width >> 2)); o.ah = Math.max(1, Math.round(o.aw * H / W)); o.steps = Array.from({ length: 6 }, (_, k) => [Math.max(1, W >> k + 1), Math.max(1, H >> k + 1)]);
     engine.send(`room ${W} ${H} ${o.fw} ${o.fh} ${o.aw} ${o.ah}`); trailAt = null; wood.W = 0;
   }
-  const about = (view, zoom, W, H, time) => ({ uView: [W, H], uCam: [view.x, view.y], uSize: [w, h], uZoom: zoom, uTime: time % 3600, uHour: lay.info.time, uDay: lay.info.day, ...lay.sky(view), uSpan: 1, uGo: 1, uFull: [view.W, view.H] });
+  const about = (view, zoom, W, H, time) => (clock.time = time % 3600, { uView: [W, H], uCam: [view.x, view.y], uSize: [w, h], uZoom: zoom, uTime: time % 3600, uHour: lay.info.time, uDay: lay.info.day, ...lay.sky(view), uSpan: 1, uGo: 1, uFull: [view.W, view.H] });
   function drawTubes(view, zoom, W, H) {
-    const m = trunks?.mesh, version = m ? m.version : -1; if (wood.x === view.x && wood.y === view.y && wood.zoom === zoom && wood.W === W && wood.H === H && wood.version === version) return;
+    trunks?.stretch?.(); const m = trunks?.mesh, version = m ? m.version : -1; if (wood.x === view.x && wood.y === view.y && wood.zoom === zoom && wood.W === W && wood.H === H && wood.version === version) return;
     Object.assign(wood, { x: view.x, y: view.y, zoom, W, H, version });
     if (version !== woodSeen) { woodSeen = version; mesh = m; engine.send("corners " + (m ? m.used : 0)); m?.palette.forEach((q, k) => bark.set([...q.color.map(v => v / 255), q.bark], k * 4)); }
     fill("tubes", { ...about(view, zoom, W, H, 0), uFit: [W / view.W, H / view.H] }); ask("tubes");

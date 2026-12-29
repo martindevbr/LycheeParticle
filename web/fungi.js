@@ -1,5 +1,6 @@
 // Mushrooms, and the cactus that is a globe, painted whole in the form of their kind. read() finds
 // the cells of each one by its owner; draw() fits the form to their height and width. All sizes are in cells.
+import { toward } from "./grow.js";
 import { blend, css, dark, litBy, pale, rgb, chance, sin, cos, TAU } from "./paint.js";
 import { origin, places, seedAt } from "./slide.js";
 import { ownerOf, owned, speciesOf } from "./species.js";
@@ -11,21 +12,22 @@ export const isFungus = p => p?.shape === "mushroom" || p?.key === "coroa_frade"
 
 export function makeFungi() {
   let list = [], hide = [], old = new Map(), w = 0, h = 0;
+  let reads = 0;
   function read(f) {
-    w = f.w; h = f.h; list = []; hide = []; if (!owned()) return; const of = new Map(), { pix } = f;
+    if (f.w !== w) reads = 0; reads++; w = f.w; h = f.h; list = []; hide = []; if (!owned()) return; const of = new Map(), { pix } = f;
     for (let i = 0, a = 3; i < w * h; i++, a += 4) if (pix[a] >> 5 === 5) { const o = ownerOf(i); if (!o) continue; let c = of.get(o); if (c === undefined) { const sp = speciesOf(i); of.set(o, c = isFungus(sp) ? { sp, cells: [], bloom: 0 } : null); } if (c) { hide.push(i); if (pix[a] === 191) c.bloom++; else c.cells.push(i); } }
     const next = new Map();
     for (const [o, c] of of) if (c?.cells.length) {
       const rows = new Map(); let top = h, low = 0; for (const i of c.cells) { const y = i / w | 0, x = i % w, r = rows.get(y); top = Math.min(top, y); low = Math.max(low, y); if (r) { r[0] = Math.min(r[0], x); r[1] = Math.max(r[1], x); } else rows.set(y, [x, x]); }
       let wide = [0, 0]; for (const r of rows.values()) if (r[1] - r[0] >= wide[1] - wide[0]) wide = r; const foot = rows.get(low), x = low - top < 2 ? (wide[0] + wide[1] + 1) / 2 : (foot[0] + foot[1] + 1) / 2, was = old.get(o), tall = low - top + 1.2, half = (wide[1] - wide[0] + 1) / 2;
-      const m = { sp: c.sp, x, y: low + 1.15, tall, half, lean: (wide[0] + wide[1] + 1) / 2 - x, seed: was ? was.seed : seedAt(low * w + foot[0], w), now: was ? was.now : [tall, half], bloom: c.bloom }; next.set(o, m); list.push(m);
+      const m = { sp: c.sp, x, y: low + 1.15, tall, half, lean: (wide[0] + wide[1] + 1) / 2 - x, seed: was ? was.seed : seedAt(low * w + foot[0], w), now: was ? was.now : reads > 6 ? [0.15, 0.1] : [tall, half], bloom: c.bloom }; next.set(o, m); list.push(m);
     }
     old = next;
   }
   function draw(g, z, box, t, light, still) {
     for (const m of list) {
       if (m.x + m.half + 3 < box.left || m.x - m.half - 3 > box.right || m.y - m.tall - 3 > box.bottom || m.y + 2 < box.top) continue;
-      const k = still ? 1 : 0.05; m.now[0] += (m.tall - m.now[0]) * k; m.now[1] += (m.half - m.now[1]) * k; const l = light(m.x, m.y - m.tall * 0.6, false), f = Math.min(1.05, (l[0] + l[1] + l[2]) / 3), day = (c, a) => css(litBy(l, c, [14, 30, 52]), a);
+      if (still) m.now = [m.tall, m.half]; else { m.now[0] = toward(m.now[0], m.tall, 0.022, 0.003); m.now[1] = toward(m.now[1], m.half, 0.022, 0.002); } const l = light(m.x, m.y - m.tall * 0.6, false), f = Math.min(1.05, (l[0] + l[1] + l[2]) / 3), day = (c, a) => css(litBy(l, c, [14, 30, 52]), a);
       g.save(); g.translate(m.x, m.y); g.lineCap = g.lineJoin = "round"; paint(g, m, z, day, sin(t * 1.1 + (m.x + origin.x) * 0.2) * 0.02); g.restore();
     }
   }

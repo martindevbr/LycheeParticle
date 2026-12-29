@@ -7,6 +7,7 @@ import { AIR, DOWN, UP, FINAL } from "./light.js";
 import { SEED, CASCADE, GATHER, TRAIL, CASCADES, grading } from "./glow.js";
 import { TUBES } from "./bark.js";
 import { FLOATS } from "./trunks.js";
+import { clock } from "./grow.js";
 import { SIDE } from "./distance.js";
 import { setOrigin } from "./slide.js";
 import { orderLand } from "./studio.js";
@@ -71,7 +72,7 @@ export async function makeRenderer(canvas) {
   gl.bindVertexArray(wood); gl.bindBuffer(gl.ARRAY_BUFFER, corners); for (const [name, size, from] of [["aAt", 2, 0], ["aTube", 4, 2], ["aSlot", 1, 6]]) { const at = gl.getAttribLocation(tubes.p, name); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, FLOATS * 4, from * 4); }
   const NOTHING = new Uint32Array(4), seenTubes = { x: 0, y: 0, zoom: 0, W: 0, H: 0, version: -2 };
   function drawTubes(cam, zoom, W, H) {      // W, H: how much of the picture is used
-    const s = seenTubes, m = trunks?.mesh, version = m ? m.version : -1; if (s.x === cam.x && s.y === cam.y && s.zoom === zoom && s.W === W && s.H === H && s.version === version) return;
+    trunks?.stretch?.(); const s = seenTubes, m = trunks?.mesh, version = m ? m.version : -1; if (s.x === cam.x && s.y === cam.y && s.zoom === zoom && s.W === W && s.H === H && s.version === version) return;
     s.x = cam.x; s.y = cam.y; s.zoom = zoom; s.W = W; s.H = H; s.version = version; gl.activeTexture(gl.TEXTURE0); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, woodTo);
     if (woodSize !== canvas.width + "x" + canvas.height) { woodSize = canvas.width + "x" + canvas.height; gl.bindTexture(gl.TEXTURE_2D, tex.uTubes); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16UI, canvas.width, canvas.height, 0, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex.uTubes, 0); }
     gl.viewport(0, 0, W, H); gl.clearBufferuiv(gl.COLOR, 0, NOTHING); if (!m || !m.used) return;
@@ -177,7 +178,7 @@ export async function makeRenderer(canvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, W, H); gl.useProgram(scene.p);
     for (let k = 0; k < names.length; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[names[k]]); gl.uniform1i(scene.at[names[k]], k); }
     const puffs = lay.glide(); gl.uniform4fv(scene.at["uCloud[0]"], puffs.far); gl.uniform4fv(scene.at["uCloud2[0]"], puffs.more); gl.uniform1i(scene.at.uClouds, puffs.n); one("uMoon", info.moon ?? 0.5);
-    one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", lay.wind); sky(scene, cam); one("uLevel", lay.level);
+    one("uZoom", zoom); one("uTime", clock.time = time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", lay.wind); sky(scene, cam); one("uLevel", lay.level);
     const weights = lay.press(cam); gl.uniform4fv(scene.at["uPush[0]"], weights.list); gl.uniform1i(scene.at.uPushes, weights.n);
     gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", lay.reef); one("uDark", lay.place === "abismo" ? 1 : 0); one("uTorch", lay.torch ? 1 : 0); one("uMoss", lay.moss); one("uWet", lay.wetness); one("uHeat", lay.heat); one("uFlash", flash); gl.uniform4fv(scene.at["uBoom[0]"], lay.rings(time)); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
