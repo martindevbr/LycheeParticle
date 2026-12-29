@@ -486,7 +486,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
       if (form > 9) { crusts += 1.0; if (form == 10) crust10 += 1.0; continue; }
       // Two leaves for each cell at every nearness: one before, one behind it in the shade of the others.
       for (int m = 0; m < uGo * 2; m++) {
-        vec2 K = k + uFrom, h = hash2(K + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.15; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; vec2 off5 = p - at; if (dot(off5, off5) > 2.1) continue; float back = float(m);
+        vec2 K = k + uFrom, h = hash2(K + float(m) * 31.7); vec2 at = k + 0.5 + (h - 0.5) * 1.15; at.x += sin(uTime * 2.3 + h.x * 40.0) * 0.06; vec2 off5 = p - at; float back = float(m); if (dot(off5, off5) > 2.1 || cover > 0.999 && h.y - back * 0.8 <= second) continue;      /* two whole leaves before it: it is not seen */
         float a = fir ? (way > 0.0 ? 0.55 : 2.6) + (h.x - 0.5) * 0.9 : (h.x - 0.5) * 2.4 + (h.y > 0.5 ? 0.6 : 2.5), r = (0.86 + 0.40 * h.y) * mix(0.30, 1.0, kin.a); vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * off5 / r;
         if (form == 4) { fans += 0.5;      // feathers in fans: those of a block of cells spread from one twig, and droop
           vec2 g3 = floor(K / 3.0), root = (g3 + 0.5) * 3.0 + (hash2(g3 + 7.0) - 0.5) * 1.6 + vec2(0.0, -0.8), d3 = K + 0.5 - root; a = atan(d3.y + 0.35, d3.x + 0.001) + (h.x - 0.5) * 0.7; q = mat2(cos(a), sin(a), -sin(a), cos(a)) * off5 / (r * 1.12);
