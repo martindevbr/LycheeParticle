@@ -597,7 +597,7 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
     for (int j = 0; j < uGo * 4; j++) for (int i = 0; i < uGo * 4; i++) {
       vec2 k = first + vec2(i, j), mid = p - k - 0.5; if (dot(mid, mid) > 4.4) continue; ivec2 at6 = clamp(ivec2(k), ivec2(0), last); vec4 t = texelFetch(uPix, at6, 0);
       int v = int(t.a * 255.0 + 0.5); if (v >> 5 != 5) continue;
-      sum += t.rgb; n += 1.0; vec4 kin = texelFetch(uForm, at6, 0); int form = int(kin.r * 255.0 + 0.5); float unfold = 1.0; if (kin.a < 0.998) { float age = mod(uTime * 8.0 - kin.a * 255.0 + 1.0, 250.0); unfold = age > 200.0 ? 0.0 : clamp(age / 20.8, 0.0, 1.0); unfold = unfold * unfold * (3.0 - 2.0 * unfold); if (unfold < 0.03) continue; }      /* the moment of its birth: it opens from nothing */
+      sum += t.rgb; n += 1.0; vec4 kin = texelFetch(uForm, at6, 0); int form = int(kin.r * 255.0 + 0.5); float unfold = 1.0; if (kin.a > 0.982 && kin.a < 0.988) continue; if (kin.a < 0.998 && kin.a > 0.002) { float age = mod(uTime * 8.0 - kin.a * 255.0 + 1.0, 250.0); unfold = age > 200.0 ? 0.0 : clamp(age / 20.8, 0.0, 1.0); unfold = unfold * unfold * (3.0 - 2.0 * unfold); if (unfold < 0.03) continue; }      /* the moment of its birth: it opens from nothing */
       if (form == 7 || form == 9) { stout += 1.0; continue; }
       if (form > 9) { crusts += 1.0; if (form == 10) crust10 += 1.0; continue; }
       // Two leaves for each cell at every nearness: one before, one behind it in the shade of the others.

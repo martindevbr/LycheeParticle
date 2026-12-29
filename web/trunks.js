@@ -18,7 +18,7 @@ function woods(pix, i, v) { let l = lists.get(v); if (l === undefined) { l = [];
 
 const BESIDE = [-1, 1, -2, 2, -4, 4, -7, 7];
 export function makeTrunks() {
-  let boughs = [], fill = [], cells = [], was = [], mark = 0, axes = [], columns = [], thorns = [], front = [], rear = [], tubes = [], known = new Uint8Array(0), knownAt = null, own = 0, sudden = true, still = true, last = 0, data = new Float32Array(0), used = 0, palette = [], version = 0;
+  let boughs = [], fill = [], cells = [], was = [], mark = 0, axes = [], columns = [], thorns = [], front = [], rear = [], tubes = [], known = new Uint8Array(0), knownAt = null, reach = [0, -1, 0, -1], own = 0, sudden = true, still = true, last = 0, data = new Float32Array(0), used = 0, palette = [], version = 0;
 
   // With the owners from the engine each plant is one group and nothing has to be guessed.
   function readOwned(f) {
@@ -133,7 +133,7 @@ export function makeTrunks() {
       }
       const n = P.length - 1, R = r[n]; if (ends && R > 0.7 && n > 0) { const l = Math.hypot(P[n][0] - P[n - 1][0], P[n][1] - P[n - 1][1]) || 1, u = (P[n][0] - P[n - 1][0]) / l, v = (P[n][1] - P[n - 1][1]) / l; for (const [far, wide] of [[0.5, 0.85], [0.85, 0.55], [1, 0.15]]) { P.push([P[n][0] + u * R * far, P[n][1] + v * R * far]); r.push(R * wide); } }      // a thick end is round
       const inner = fork ? fork.r > r[1] * 1.15 : trunk && line[0].deep >= r[0]; if (!root && !inner) { P.unshift([P[0][0] * 1.2 - P[1][0] * 0.2, P[0][1] * 1.2 - P[1][1] * 0.2]); r.unshift(r[0] * 0.3); }      // no thicker wood covers this end: it is round
-      (inner ? behind : strip)(P, r, slot, root && p.shape !== "cactus" ? 0.28 * Math.min(1, 2.2 / r[0]) : 0, feet); if (p.shape === "cactus") { thorns.push(mine([P, r, slot, 0, feet, true])); columns.push([P, r]); }      // its spines, behind all bodies
+      (inner ? behind : strip)(P, r, slot, root && p.shape !== "cactus" ? 0.28 * Math.min(1, 2.2 / r[0]) : 0, feet); if (p.shape === "cactus") { thorns.push(signed([P, r, slot, 0, feet, true])); columns.push([P, r]); }      // its spines, behind all bodies
       if (stout && stands([P[0][0], (feet[0] + feet[1]) / 2 - 1.1], r[0], pix, w, h)) buttress(P[0][0], r[0], land, slot, 1 + seedAt(group[0], w) * 977);
     }
   }
@@ -162,10 +162,10 @@ export function makeTrunks() {
       const pull = new Map(); calls = calls.filter(c => { let best = null, near = 196; for (const o of nodes) { const d = (o.x - c[0]) ** 2 + (o.y - c[1]) ** 2; if (d < near) { near = d; best = o; } } if (!best) return round < 6; if (near < 3.2) return false; const v = pull.get(best) || [0, 0], l = Math.sqrt(near); v[0] += (c[0] - best.x) / l; v[1] += (c[1] - best.y) / l; pull.set(best, v); return true; });
       if (!pull.size) break; for (const [o, v] of pull) { const l = Math.hypot(v[0], v[1]) || 1; if (l < 0.05 || o.kids > 2) continue; o.kids++; nodes.push({ x: o.x + v[0] / l * 1.5, y: o.y + v[1] / l * 1.5 - 0.06, r: Math.max(0.13, o.r * 0.94), up: o, kids: 0 }); }
     }
-    const done = new Set(); for (let k = nodes.length - 1; k >= old; k--) { let o = nodes[k]; if (done.has(o)) continue; const line = [], r = []; while (o) { line.unshift([o.x, o.y]); r.unshift(o.r); if (done.has(o) || !o.up) break; done.add(o); o = o.up; } if (line.length > 2) { r[r.length - 1] = 0.09; front.unshift(mine([line, r, slot, 0])); } }
+    const done = new Set(); for (let k = nodes.length - 1; k >= old; k--) { let o = nodes[k]; if (done.has(o)) continue; const line = [], r = []; while (o) { line.unshift([o.x, o.y]); r.unshift(o.r); if (done.has(o) || !o.up) break; done.add(o); o = o.up; } if (line.length > 2) { r[r.length - 1] = 0.09; front.unshift(signed([line, r, slot, 0])); } }
   }
   const from_ = line => Math.min(2, line.length - 1);
-  const mine = l => { l.own = own; return l; }, strip = (...line) => front.push(mine(line)), behind = (...line) => rear.unshift(mine(line));
+  const signed = l => { l.own = own; return l; }, strip = (...line) => front.push(signed(line)), behind = (...line) => rear.unshift(signed(line));
   // ---- growth: each line goes from where the wood was shown to where it is now ----
   const guess = new Map(), many = new Map(), CELL = 4; let heads = new Int32Array(0);
   function weave() {
@@ -231,8 +231,8 @@ export function makeTrunks() {
     if (!to && !soft) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && seedAt(i, w) < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
     // Wood that has come since the last reading is not shown as cells: the tube will stretch there. What
     // comes in a heap was built, and what has no owner after a while is no tree: both are shown.
-    if (known.length !== raw.length) known = new Uint8Array(raw.length); if (knownAt !== cells) { known.fill(0); for (const i of cells) known[i] = 1; knownAt = cells; for (const i of guess.keys()) if (known[i] || raw[i] >>> 24 !== WOOD) guess.delete(i); }
-    const fresh = []; for (let i = raw.length - w - 1; i >= w; i--) if (raw[i] >>> 24 === WOOD && known[i] !== 1 && (known[i + 1] || known[i - 1] || known[i + w] || known[i - w]) && !inSoil(raw, i)) { const c = guess.get(i) || 0; if (!c) fresh.push(i); guess.set(i, c + 1); if (c < (ownerOf(i) ? 90 : 26)) { known[i] = 2; all[i] = 0; } }
+    if (known.length !== raw.length) known = new Uint8Array(raw.length); if (knownAt !== cells) { known.fill(0); let l = w, r = 0, t = raw.length, b = 0; for (const i of cells) { known[i] = 1; const x = i % w; if (x < l) l = x; if (x > r) r = x; if (i < t) t = i; if (i > b) b = i; } reach = [Math.max(1, l - 16), Math.min(w - 2, r + 16), Math.max(1, (t / w | 0) - 24), Math.min(raw.length / w - 2, (b / w | 0) + 2)]; knownAt = cells; for (const i of guess.keys()) if (known[i] || raw[i] >>> 24 !== WOOD) guess.delete(i); }
+    const fresh = []; for (let y = reach[3]; y >= reach[2]; y--) for (let i = y * w + reach[1], end = y * w + reach[0]; i >= end; i--) if (raw[i] >>> 24 === WOOD && known[i] !== 1 && (known[i + 1] || known[i - 1] || known[i + w] || known[i - w]) && !inSoil(raw, i)) { const c = guess.get(i) || 0; if (!c) fresh.push(i); guess.set(i, c + 1); if (c < (ownerOf(i) ? 90 : 26)) { known[i] = 2; all[i] = 0; } }
     if (fresh.length > 9) for (const i of fresh) { guess.set(i, 999); known[i] = 0; all[i] = raw[i]; }
     for (let k = 0; k < fill.length; k += 2) { const c = raw[fill[k]] >>> 29; if ((c === 0 || c === 1 && all[fill[k]] === 0) && raw[fill[k + 1]] >>> 29 === 5) all[fill[k]] = raw[fill[k + 1]]; } }
   function slide(dx, dy, w, h) {
