@@ -5,7 +5,7 @@
 // they are, and fades them into the air. LANDS says what stands in each scene; add a line for a new one.
 import { chance, mk } from "./paint.js";
 
-const WIDE = 1024, TALL = 384, K = 2, PAD = 260;      // the picture repeats sideways; what stands over its edge comes in at the other
+const WIDE = 1024, TALL = 384, K = 2, PAD = 260, SLOW = { willReadFrequently: true };      // the picture repeats sideways; what stands over its edge comes in at the other
 const PLANES = 3, S = Math.sin, C = Math.cos, TAU = Math.PI * 2;
 // what stands on each plane (far, middle, near), ground under it, leaves, and the tint shaders.js mixes in
 const SEA = [["walls"], ["walls", "temple"], ["walls", "corals"]];
@@ -96,7 +96,7 @@ function temple(g, r, x, y, k) {
 // ---- leaves: stamps with many single leaves, dark ones for the depth of a crown and lit ones for its top
 const stamps = new Map();
 function stamp(leaf, light, seed, long) {
-  const key = leaf + "|" + light + seed + (long || ""); let c = stamps.get(key); if (c) return c; if (stamps.size > 120) stamps.clear(); c = mk(112, 112); const g = c.getContext("2d"), r = chance(key); g.translate(56, 56);
+  const key = leaf + "|" + light + seed + (long || ""); let c = stamps.get(key); if (c) return c; if (stamps.size > 120) stamps.clear(); c = mk(112, 112); const g = c.getContext("2d", SLOW), r = chance(key); g.translate(56, 56);
   for (let k = 0; k < 230; k++) { const a = r() * TAU, l = Math.sqrt(r()) * 46 * (0.72 + 0.28 * S(a * 3 + seed)), x = C(a) * l, y = S(a) * l, up = -(y + x * 0.45) / 60, v = light * (0.74 + up * 0.46 + (r() - 0.5) * 0.34), hue = r(); g.save(); g.translate(x, y); g.rotate(a + (r() - 0.5) * 1.7); g.fillStyle = css(tone(mix(leaf, hue < 0.2 ? [196, 180, 70] : [40, 104, 78], hue < 0.2 ? 0.22 : 0.16), v)); g.beginPath(); g.ellipse(0, 0, long ? 7.5 : 4.6, long ? 1.2 : 2.5, 0, 0, TAU); g.fill(); g.restore(); }
   stamps.set(key, c); return c;
 }
@@ -140,14 +140,14 @@ function ridge(seed, sharp) { const r = chance(seed), W = Array.from({ length: 2
 const GROUND = { hills: [0.9, 0.7], peaks: [2.4, 1], dunes: [0.5, 0.5], mesas: [0.7, 0.8], ice: [2.2, 0.6] };
 
 function plane(key, n, what, stone, leaf, high) {
-  const r = chance(key + "plane" + n), rock = hex(stone), green = hex(leaf), top = TALL * high * [1, 0.72, 0.42][n], foot = TALL - 34, bark = [104, 78, 58], sea = what.includes("walls"), lid = sea ? tone(rock, 1.35) : green, kind = what.find(k => GROUND[k]), out = mk(WIDE * K, TALL * K), o = out.getContext("2d");
-  const layer = f => { const c = mk((WIDE + PAD * 2) * K, TALL * K), g = c.getContext("2d"); g.scale(K, K); g.translate(PAD, 0); f(g); return c; };
-  const lay = (c, stone_) => { const m = mk(WIDE * K, TALL * K), g = m.getContext("2d", { willReadFrequently: !!stone_ }), P = PAD * K, W = WIDE * K; g.drawImage(c, W, 0, P + W, TALL * K, -P + 0, 0, P + W, TALL * K); g.drawImage(c, 0, 0, P, TALL * K, W - P, 0, P, TALL * K); g.drawImage(c, -P, 0); g.drawImage(c, W, 0, P * 2, TALL * K, -P, 0, P * 2, TALL * K); if (stone_) relief(m, rock, lid, stone_); o.drawImage(m, 0, 0); };
+  const r = chance(key + "plane" + n), rock = hex(stone), green = hex(leaf), top = TALL * high * [1, 0.72, 0.42][n], foot = TALL - 34, bark = [104, 78, 58], sea = what.includes("walls"), lid = sea ? tone(rock, 1.35) : green, kind = what.find(k => GROUND[k]), out = mk(WIDE * K, TALL * K), o = out.getContext("2d", SLOW);
+  const layer = f => { const c = mk((WIDE + PAD * 2) * K, TALL * K), g = c.getContext("2d", SLOW); g.scale(K, K); g.translate(PAD, 0); f(g); return c; };
+  const lay = (c, stone_) => { const m = mk(WIDE * K, TALL * K), g = m.getContext("2d", SLOW), P = PAD * K, W = WIDE * K; g.drawImage(c, W, 0, P + W, TALL * K, -P + 0, 0, P + W, TALL * K); g.drawImage(c, 0, 0, P, TALL * K, W - P, 0, P, TALL * K); g.drawImage(c, -P, 0); g.drawImage(c, W, 0, P * 2, TALL * K, -P, 0, P * 2, TALL * K); if (stone_) relief(m, rock, lid, stone_); o.drawImage(m, 0, 0); };
   // the ground
   const floor = new Float32Array(WIDE), [sharp, part] = GROUND[kind] || [0.6, 0.16], f = ridge(key + n, sharp);
   for (let x = 0; x < WIDE; x++) { let v = f(x); if (kind === "mesas") { const q = S(x / WIDE * TAU * 3 + n * 2) * 0.5 + S(x / WIDE * TAU * 7 + 1) * 0.3 + v * 0.5, s = (a, b) => { const t = Math.max(0, Math.min(1, (q - a) / (b - a))); return t * t * (3 - 2 * t); }; v = 0.12 + 0.24 * s(0.30, 0.38) + 0.26 * s(0.47, 0.51) + 0.33 * s(0.60, 0.64) + v * 0.05; } if (kind === "dunes") v = v * 0.5 + 0.5 * Math.abs(S(x / WIDE * TAU * (2 + n))) ** 1.3; floor[x] = foot + 6 - top * part * (0.12 + 0.88 * v); }
   const stony = kind === "peaks" || kind === "mesas" || kind === "ice", at = x => floor[Math.floor(wrap(x))];
-  { const c = mk(WIDE * K, TALL * K), g = c.getContext("2d", { willReadFrequently: true }); g.scale(K, K);
+  { const c = mk(WIDE * K, TALL * K), g = c.getContext("2d", SLOW); g.scale(K, K);
     for (let x = 0; x < WIDE; x += 0.5) { const y = at(x) + (at(x + 1) - at(x)) * (x % 1), rise = at(x + 6) - at(x - 6), v = Math.max(46, Math.min(196, 132 - rise * (stony ? 7 : 5))), s = g.createLinearGradient(0, y, 0, y + (stony ? 150 : 70)); s.addColorStop(0, stony ? grey(v) : css(tone(kind === "dunes" ? green : green, v / 140))); s.addColorStop(1, stony ? grey(v * 0.72) : css(tone(green, v / 215))); g.fillStyle = s; g.fillRect(x, y, 0.55, TALL - y); }
     if (stony) relief(c, kind === "ice" ? [176, 208, 224] : rock, green, { size: kind === "peaks" ? 2.4 : 1.6, deep: kind === "ice" ? 0.7 : 1.5, moss: kind === "peaks" && !/vulcao|polo/.test(key) ? 0.35 : 0, snow: ["montanha", "taiga", "polo", "tundra"].includes(key) ? 0.62 : kind === "ice" ? 0.9 : 0, layers: kind === "mesas" ? 1.4 : 0 }); o.drawImage(c, 0, 0);
     if (!stony && kind !== "dunes") lay(layer(g => { for (let k = 0; k < WIDE * 1.6; k++) { const x = r() * WIDE, deep = r() ** 1.6 * 120; tuft(g, r, x, at(x) + deep + 1, 3 + r() * 4 + deep * 0.05, sea ? tone(rock, 0.8) : green, 0.52 + r() * 0.42 - deep * 0.0016, 0.6); } })); }
@@ -165,8 +165,9 @@ function plane(key, n, what, stone, leaf, high) {
   if (what.includes("corals")) lay(layer(g => row(x => { r() < 0.3 ? weed(g, r, x, foot + 9, 40 + r() * 70, [58, 128, 96]) : coral(g, r, x, foot + 9, 16 + r() * 26, CORAL[r() * 6 | 0]); return 60 + r() * 120; })));
   return out;
 }
-export function paintLand(key) {
-  const [planes, stone, leaf, , , high] = LANDS[key] || ANY, c = mk(WIDE * K, TALL * PLANES * K), g = c.getContext("2d");
-  planes.forEach((what, n) => { const p = plane(LANDS[key] ? key : "campo", n, what, stone, leaf, high), W = WIDE * K, H = TALL * K; g.save(); g.beginPath(); g.rect(0, n * H, W, H); g.clip(); g.filter = `blur(${[2.6, 1.5, 0.7][n]}px)`; for (const x of [-W, 0, W]) g.drawImage(p, x, n * H); g.restore(); });
-  return c;
+// One plane, 0 far to 2 near, with soft edges that go round; WIDE x TALL dots.
+export const SIDE = { w: WIDE * K, h: TALL * K, planes: PLANES };
+export function paintLand(key, n) {
+  const [planes, stone, leaf, , , high] = LANDS[key] || ANY, p = plane(LANDS[key] ? key : "campo", n, planes[n], stone, leaf, high), c = mk(SIDE.w, SIDE.h), g = c.getContext("2d");
+  g.filter = `blur(${[2.6, 1.5, 0.7][n]}px)`; for (const x of [-SIDE.w, 0, SIDE.w]) g.drawImage(p, x, 0); return c;
 }

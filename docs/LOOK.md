@@ -11,7 +11,7 @@ When you add or change something, compare it with its line here, and look at it 
 | Moon, stars | craters, phase | cool light, the dark part covers stars | shaders.js |
 | Clouds | billows from noise, flat base | light is lost on its way through, bright rim before the sun, lightning inside | shaders.js, sky.lych |
 | Rain, snow, hail | streaks in three depths, flakes | thin veil below the cloud, rings and splashes, wet ground shines | ambient.js |
-| Far land | three planes: relief stone, crowns of leaf stamps, ruins | the farther, the softer and paler; moves slower than the front | distance.js, `plane8` |
+| Far land | three planes: relief stone, crowns of leaf stamps, ruins | the farther, the softer and paler; moves slower than the front | distance.js (painted by three workers), `plane8` |
 | Soil | humus, roots, veins, clay | relief from a normal, dark with depth, wet rim at water | shaders.js |
 | Rock | faces, layers and clefts, chipped edges | relief, pits stay dark, the side at a fire is lit | cliffs.lych, shaders.js |
 | Rock under the sea | the same | light from all the water around, darker with depth in the abyss | shaders.js (`uReef`) |
@@ -29,7 +29,7 @@ When you add or change something, compare it with its line here, and look at it 
 | Smoke, gas | carried by whirls | thick smoke hides, thin smoke shows shafts | shaders.js |
 | Explosion | flash, ring | bends the picture, shakes it, glow that fades | light.js |
 | Broad trees | trunk with bark, boughs, single leaves in tufts | leaf glows against the sun, dark heart, moss, seasons, char and embers | trunks.js, crowns.js, shaders.js |
-| Palms, firs, willows, cacti | painted whole | light of the place, sway | palms.js, firs.js, willows.js, cacti.js |
+| Palms, firs, willows, cacti | painted whole; cacti shaded by ribs and thorns | light of the place, sway | palms.js, firs.js, willows.js, shaders.js |
 | Grass, flowers, ferns, lilies | single blades and petals | bend under weight and wind, dew when near | plants.js |
 | Corals, kelp | round branches, fans, domes, ribbons | polyps when near, sway | corals.js, coralforms.js |
 | Fish | scales, fins, sheen by kind | light of the place, shimmer | fish.js, portrait.js |

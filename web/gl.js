@@ -9,7 +9,8 @@ import { SEED, CASCADE, GATHER, TRAIL, CASCADES, grading } from "./glow.js";
 import { TUBES } from "./bark.js";
 import { FLOATS } from "./trunks.js";
 import { leafForms } from "./crowns.js";
-import { land, paintLand } from "./distance.js";
+import { land, SIDE } from "./distance.js";
+import { orderLand } from "./studio.js";
 
 export async function makeRenderer(canvas) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" });
@@ -59,10 +60,12 @@ export async function makeRenderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, tex[name]); gl.generateMipmap(gl.TEXTURE_2D); gl.deleteFramebuffer(to);
   }
   tex.uLand = texture(L, M); repeats(false);
-  let place = null, tint = [0.3, 0.4, 0.4], reef = 0;
+  let place = null, tint = [0.3, 0.4, 0.4], reef = 0; const shows = new Float32Array(3);      // how far each plane of the land has come up out of the haze
   function setLand(key) {
     if (key === place) return; place = key; moved = true; const l = land(key); tint = [1, 3, 5].map(k => parseInt(l[4].slice(k, k + 2), 16) / 255); reef = l[3] === "reef" || key === "paredao" || key === "abismo" ? 1 : 0; moss = l[5] >= 0.8 ? 1 : 0.15;
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.uLand); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, paintLand(key)); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D);
+    const use = () => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.uLand); };
+    use(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SIDE.w, SIDE.h * SIDE.planes, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.generateMipmap(gl.TEXTURE_2D); shows.fill(0);
+    orderLand(key, SIDE.planes, (n, c) => { use(); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, n * SIDE.h, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); shows[n] = 0.01; c.close?.(); });
   }
   // the strips of the trunks and the picture they are drawn into
   const wood = gl.createVertexArray(), corners = gl.createBuffer(), woodTo = gl.createFramebuffer(), blank = gl.createVertexArray(); let woodSize = "", woodSeen = -1, trunks = null, moss = 0, wetness = 0, heat = 0; const bark = new Float32Array(128);
@@ -306,14 +309,14 @@ export async function makeRenderer(canvas) {
     }
     gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", reef); one("uDark", place === "abismo" ? 1 : 0); one("uMoss", moss); one("uWet", wetness); one("uHeat", heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
-    gl.uniform3fv(scene.at.uWater, water); gl.uniform3fv(scene.at.uTint, tint); gl.uniform4fv(scene.at["uBark[0]"], bark);
+    gl.uniform3fv(scene.at.uWater, water); gl.uniform3fv(scene.at.uTint, tint); gl.uniform3fv(scene.at.uShows, shows); gl.uniform4fv(scene.at["uBark[0]"], bark);
     if (parts === 1) { gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
     gl.enable(gl.SCISSOR_TEST); const n = parts * ACROSS; for (let k = part; k < n; k += parts) { const a = Math.round(W * k / n); gl.scissor(a, 0, Math.round(W * (k + 1) / n) - a, H); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.disable(gl.SCISSOR_TEST);
   }
   // view: x, y the cell in the middle, zoom dots for a cell, W and H the picture in dots, dot pixels of the canvas for
   // one of them, art the canvas with animals and things in the same dots.
   function draw(view, time, flash, indoor) {
-    if (!info) return; if (finished()) { done = 0; size = 0; } const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
+    if (!info) return; if (finished()) { done = 0; size = 0; } for (let n = 0; n < 3; n++) if (shows[n] > 0) shows[n] = Math.min(1, shows[n] + 0.03); const { W, H, zoom, dot } = view, { parts, move } = dot > 1 ? { parts: 1, move: 1 } : GRADES[grade], o = last, z = Math.round(zoom * 1e4);
     if (o.W !== W || o.H !== H) { room(W, H); done = 0; size = 0; } const cut = o.place !== place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== view.x || o.y !== view.y || o.z !== z;
     o.x = view.x; o.y = view.y; o.z = z; o.W = W; o.H = H; o.place = place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
     if (moves && !cut && move < 1) { done = 0; size = move; world(rough, view, zoom * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }

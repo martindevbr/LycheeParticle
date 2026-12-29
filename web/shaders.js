@@ -37,7 +37,7 @@ uniform sampler2D uPix, uLight, uAux, uMask, uSolid, uLiquid, uGlow, uSmoke, uDe
 uniform highp usampler2D uTubes;
 uniform vec4 uBark[32];
 uniform vec2 uView, uCam, uSize;
-uniform vec3 uWater, uTint;
+uniform vec3 uWater, uTint, uShows;
 uniform float uZoom, uTime, uHour, uDay, uSeason, uWeather, uWind, uHorizon, uFlash, uRaw, uIndoor, uLevel, uReef, uMoss, uWet, uHeat, uSpan, uDark, uMoon;
 uniform int uGo;      // always 1: a loop whose end the compiler does not know stays a loop, and compiles many times faster than when it is written out
 out vec4 color;      // light, which may be brighter than white; alpha: how much of it the place gives itself
@@ -99,7 +99,7 @@ vec2 skyAt(float side) { float a = (uHour - 0.25) * 6.28318; return vec2(uSize.x
 // A plane of the far land (distance.js): foot is the line on which it stands, wide the cells of two of its dots.
 vec4 plane8(int n, vec2 p, float slow, float foot, float wide) {
   vec2 d = vec2((p.x - uCam.x * slow) / wide * 2.0 + float(n) * 276.0, 350.0 - (foot - p.y) / wide * 2.0); if (d.y < 0.5) return vec4(0.0); d.y = min(d.y, 382.5);
-  float lod = max(0.0, log2(3.4 / uZoom / wide)), edge = 0.5 * exp2(ceil(lod)); d.y = clamp(d.y, edge, 384.0 - edge); vec4 t = textureLod(uLand, vec2(d.x / 1024.0, (d.y + float(n) * 384.0) / 1152.0), lod); return vec4(t.rgb / max(t.a, 0.004), t.a);
+  float lod = max(0.0, log2(3.4 / uZoom / wide)), edge = 0.5 * exp2(ceil(lod)); d.y = clamp(d.y, edge, 384.0 - edge); vec4 t = textureLod(uLand, vec2(d.x / 1024.0, (d.y + float(n) * 384.0) / 1152.0), lod); return vec4(t.rgb / max(t.a, 0.004), t.a * uShows[n]);
 }
 vec3 backdrop(vec2 p, vec2 px) {
   vec2 v = px / uView;
