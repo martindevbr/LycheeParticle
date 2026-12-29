@@ -91,7 +91,6 @@ feed N X Y                  throws N grains of what the animals near by eat; the
 hook X Y                    a hook on a line hangs there, sent again whenever the hand moves; a hungry fish bites and pulls
 hook off                    takes it in and lets go of what hangs on it
 wild ...                    the mode "Sobreviver", see docs/WILD.md
-play keys N                 what is held down: 1 left + 2 right + 4 up + 8 down + 16 jump + 32 change of body
 event NAME X Y              raio meteoro terremoto tornado vulcao tsunami eclipse praga
 set NAME VALUE              gravity temp wind weather season time clock(0/1) sealed(0/1) life(0/1)
 view NAME                   normal temp pressao o2 co2 nutrientes ph radiacao luz umidade eletrica toxinas
