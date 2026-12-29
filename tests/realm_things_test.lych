@@ -72,3 +72,20 @@ test "light, sky and warmth by depth" {
 	realm_go(s, 0, 3400)
 	assert s.realm.desk.air[s.bn / 2] > cool + 20.0
 }
+
+test "the start is dry and safe for many seeds" {
+	for seed in 1..25 {
+		s := realm_new(seed * 7717)
+		x := s.realm.start_x - s.realm.ox
+		y := s.realm.start_y - s.realm.oy
+		assert x > 200 && x < s.w - 200 && y > 130 && y < s.h - 130
+		for dx in -12..13 {
+			for up in 0..14 { assert s.ph[(y - 3 - up) * s.w + x + dx] == GAS || s.m[(y - 3 - up) * s.w + x + dx] >= M_RAIZ && s.m[(y - 3 - up) * s.w + x + dx] <= M_CORAL }
+			firm := false
+			for down in -3..12 { i := (y + down) * s.w + x + dx
+				assert s.ph[i] != LIQUID
+				if s.ph[i] == RIGID || s.ph[i] == POWDER { firm = true } }
+			assert firm
+		}
+	}
+}
