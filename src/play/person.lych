@@ -1,17 +1,598 @@
-// The person of the mode "Sobreviver" and the order of a tick of the mode (docs/WILD.md).
+// The person of the mode "Sobreviver": how it goes, lives and dies, and the order of a tick of the mode (docs/WILD.md).
+import "std/math"
+import "std/json"
 import "../core/world.lych"
+import "../life/body.lych"
+import "../phys/light.lych"
+import "../phys/meteor.lych"
+import "../phys/volcano.lych"
+import "../phys/weather.lych"
+import "craft.lych"
+import "self.lych"
+import "hand.lych"
+import "foes.lych"
 import "realm.lych"
+import "goals.lych"
+
+const K_LEFT = 1
+const K_RIGHT = 2
+const K_UP = 4
+const K_DOWN = 8
+const K_JUMP = 16
+const K_USE = 32
+const K_OTHER = 64
+
+const DAY_LONG = 6.0         // a day of this mode lasts so many usual ones: twelve minutes
+const RUN = 0.82
+const LEAP = 2.32            // about six tiles high
+const HUNGER = 0.0013
 
 fn wild_new(seed int) World {
 	s := realm_new(seed)
-	s.wild = Wild{on: true, x: float(s.realm.start_x - s.realm.ox), y: float(s.realm.start_y - s.realm.oy)}
+	s.wild = Wild{on: true, seen_booms: 0, rnd: seed & 0xffffff, dir: 1, hp: 100.0, most: 100.0, food: 80.0, air: 100.0}
+	w := s.wild
+	_ready(s)
+	w.x = float(s.realm.start_x - s.realm.ox)
+	w.y = float(s.realm.start_y - s.realm.oy)
+	_settle_down(s)
+	w.home_x = int(w.x) + s.realm.ox
+	w.home_y = int(w.y) + s.realm.oy
+	give(s, item_no(s, "picareta_madeira"), 1, 0.0)
+	give(s, item_no(s, "machado_madeira"), 1, 0.0)
+	give(s, item_no(s, "espada_madeira"), 1, 0.0)
+	give(s, item_no(s, "tocha"), 5, 0.0)
+	give(s, item_no(s, "pao"), 3, 0.0)
+	w.event = 60 * 60 * 5
+	s.time = 0.3
 	return s
 }
 
-fn wild_step(s World) { realm_step(s, s.wild.x, s.wild.y) }
+fn _ready(s World) {
+	w := s.wild
+	w.on = true
+	w.craft = craft_new(s.mats)
+	if len(w.bag) != WORN { w.bag = bag_new() }
+	w.buff = make([]int, 5)
+	w.tile = [0, 0]
+	s.run_time = false
+	s.said = make(map[str]int)
+}
 
-fn wild_command(s World, p []str) {}
+// Out of what it stands in, then down to the ground.
+fn _settle_down(s World) {
+	w := s.wild
+	for k in 0..200 { if blocked(s, w.x, w.y, MY_HALF, MY_HIGH) && w.y > 30.0 { w.y -= 1.0 } }
+	for k in 0..200 { if !blocked(s, w.x, w.y + 1.0, MY_HALF, MY_HIGH) { w.y += 1.0 } }
+	w.vx = 0.0
+	w.vy = 0.0
+}
 
-fn wild_save(s World) str { return realm_save(s) }
+fn wild_step(s World) {
+	w := s.wild
+	w.ticks += 1
+	was := s.time
+	s.time += 1.0 / (DAY_TICKS * DAY_LONG)
+	if s.time >= 1.0 { s.time -= 1.0 }
+	if was < 0.25 && s.time >= 0.25 {
+		w.day += 1
+		w.red = false
+		if w.dead == 0 { w.did["night"] = 1 }
+	}
+	if was < 0.78 && s.time >= 0.78 { w.red = w.day >= 3 && dice(s, 6) == 0 }
+	if w.hurt > 0 { w.hurt -= 1 }
+	for k in 0..5 { if w.buff[k] > 0 { w.buff[k] -= 1 } }
+	if w.dead > 0 { w.dead += 1 }
+	else {
+		press := w.keys & (w.keys ^ w.was)
+		let := w.was & (w.keys ^ w.was)
+		w.was = w.keys
+		_move(s, press)
+		hand_step(s, w.keys & K_USE != 0, press & K_USE != 0, let & K_USE != 0)
+		if press & K_OTHER != 0 { _other(s) }
+		_live(s)
+		if w.hp <= 0.0 { _die_me(s) }
+	}
+	_booms(s)
+	foes_step(s)
+	shots_step(s)
+	_drops(s)
+	fixtures_step(s)
+	if s.tick % 30 == 0 { _goal(s) }
+	if s.tick % 60 == 0 { _events(s) }
+	realm_step(s, w.x, w.y)
+}
 
-fn wild_load(text str) ?World { return realm_load(text) }
+// ---- moving ----
+
+fn _move(s World, press int) {
+	w := s.wild
+	side := 0.0
+	if w.keys & K_RIGHT != 0 { side += 1.0 }
+	if w.keys & K_LEFT != 0 { side -= 1.0 }
+	fast := RUN
+	if helped(s, "run") { fast *= 1.45 }
+	if w.buff[2] > 0 { fast *= 1.3 }
+	if w.food <= 0.0 { fast *= 0.7 }
+	if side != 0.0 { w.dir = int(side) }
+	if w.keys & K_USE != 0 && abs(w.ax - w.x) > 2.0 { w.dir = 1 - 2 * int(w.ax < w.x) }
+	deep := wet(s, w.x, w.y - 5.0)
+	rope := w.keys & (K_UP | K_DOWN) != 0 && _rope(s) || w.pose == 5 && _rope(s) && !w.ground
+	b := Box{x: w.x, y: w.y, vx: w.vx, vy: w.vy, half: MY_HALF, high: MY_HIGH, step: 4, ground: w.ground}
+	jump := press & (K_JUMP | K_UP) != 0
+	pose := 0
+	if len(w.hook) == 2 {
+		dx := w.hook[0] - w.x
+		dy := w.hook[1] - (w.y - 7.0)
+		d := max(0.1, hypot(dx, dy))
+		b.vx = dx / d * min(2.6, d * 0.4)
+		b.vy = dy / d * min(2.6, d * 0.4)
+		pose = 5
+		if press & K_JUMP != 0 || !solid(s, _beside(s, w.hook[0], w.hook[1])) {
+			w.hook = make([]float, 0)
+			b.vy = -LEAP * 0.8
+		}
+		if d < 3.0 { b.vx = 0.0
+			b.vy = 0.0 }
+	} else if rope {
+		b.vx = side * 0.4
+		b.vy = 0.0
+		if w.keys & K_UP != 0 { b.vy = -0.75 }
+		if w.keys & K_DOWN != 0 { b.vy = 1.0 }
+		if press & K_JUMP != 0 { b.vy = -LEAP * 0.8 }
+		pose = 5
+	} else if deep {
+		b.vx += (side * fast * 0.62 - b.vx) * 0.10
+		up := 0.16
+		if w.keys & (K_JUMP | K_UP) != 0 { up = -0.72 }
+		if w.keys & K_DOWN != 0 { up = 0.7 }
+		b.vy += (up - b.vy) * 0.10
+		if jump && !wet(s, w.x, w.y - 9.0) { b.vy = -LEAP * 0.75 }      // out over the edge
+		pose = 4
+		if w.vy > 1.6 { sound(s, "splash") }
+	} else {
+		grip := 0.07
+		if w.ground { grip = 0.22 }
+		b.vx += (side * fast - b.vx) * grip
+		b.vy = min(FASTEST, b.vy + WEIGH)
+		if w.vy < -0.5 && w.keys & (K_JUMP | K_UP) == 0 && w.pose == 2 { b.vy = max(b.vy, -0.9) }      // a short press is a short jump
+		if w.ground { w.late = 0
+			w.air_jumps = 0
+			if helped(s, "jump") { w.air_jumps = 1 }
+			if helped(s, "wing") { w.air_jumps = 2 } } else { w.late += 1 }
+		if jump && (w.ground || w.late < 6) {
+			b.vy = -LEAP
+			b.ground = false
+			w.late = 99
+			sound(s, "jump")
+		} else if jump && w.air_jumps > 0 {
+			w.air_jumps -= 1
+			b.vy = -LEAP * 0.92
+			sound(s, "jump")
+		}
+	}
+	if blocked(s, b.x, b.y, MY_HALF, MY_HIGH) { _dig_out(s, b) }
+	go(s, b)
+	if b.fell > 3.3 && !helped(s, "soft") && !deep {
+		hurt := (b.fell - 3.3) * 46.0
+		w.hurt = 0
+		hurt_me(s, hurt, 0.0)
+	}
+	if b.fell > 0.9 { sound(s, "land") }
+	w.x = b.x
+	w.y = b.y
+	w.vx = b.vx
+	w.vy = b.vy
+	w.ground = b.ground
+	if pose == 0 {
+		if !b.ground { pose = 3
+			if b.vy < 0.0 { pose = 2 } }
+		else if abs(b.vx) > 0.12 {
+			pose = 1
+			w.step += abs(b.vx)
+			if w.step > 9.0 { w.step = 0.0
+				sound(s, "step") }
+		}
+	}
+	w.pose = pose
+}
+
+// Something fell on it or grew into it: up, if there is room above; else it stays under it and must dig.
+fn _dig_out(s World, b Box) {
+	for q in 1..7 { if !blocked(s, b.x, b.y - float(q), MY_HALF, MY_HIGH) {
+		b.y -= float(q)
+		return
+	} }
+	if b.vy > 0.0 { b.vy = 0.0 }
+	if s.tick % 6 != 0 { return }
+	// With its hands it makes a little room in loose earth.
+	for yy in int(b.y - MY_HIGH)..int(b.y) { for xx in int(b.x - MY_HALF)..int(b.x + MY_HALF) + 1 {
+		i := cell_at(s, float(xx), float(yy))
+		if s.ph[i] == POWDER && dice(s, 5) == 0 { clear(s, i) }
+	} }
+}
+
+fn _beside(s World, x float, y float) int {
+	for d in [[0, 0], [1, 0], [-1, 0], [0, -1], [0, 1], [2, 0], [-2, 0], [0, -2]] {
+		i := cell_at(s, x + float(d[0]), y + float(d[1]))
+		if solid(s, i) { return i }
+	}
+	return cell_at(s, x, y)
+}
+
+fn _rope(s World) bool {
+	w := s.wild
+	for f in s.realm.fixtures {
+		if f.kind != "corda" { continue }
+		x := float(f.x - s.realm.ox)
+		y := float(f.y - s.realm.oy) + 1.0
+		if abs(x + 1.0 - w.x) < 3.0 && w.y > y - float(f.h) && w.y - 8.0 < y { return true }
+	}
+	return false
+}
+
+// ---- the right button: chests, doors, beds, altars ----
+
+fn _other(s World) {
+	w := s.wild
+	if !touches(s, w.ax, w.ay) { return }
+	f := fixture_under(s, w.ax, w.ay) or return
+	use_fixture(s, f)
+}
+
+fn use_fixture(s World, f Fixture) {
+	w := s.wild
+	if f.kind == "bau" || f.kind == "bau_ouro" {
+		if w.chest == f.id { close_chest(s)
+			return }
+		close_chest(s)
+		if f.loot == 3 { w.did["secret"] = 1 }
+		fill_chest(s, f)
+		f.secret = false
+		f.open = true
+		w.chest = f.id
+		sound(s, "open")
+	} else if f.kind == "porta" {
+		f.open = !f.open
+		sound(s, "open")
+	} else if f.kind == "cama" {
+		w.home_x = f.x + f.w / 2
+		w.home_y = f.y
+		w.did["bed"] = 1
+		if is_night(s) && len(w.foes) == 0 {      // it sleeps until the morning
+			s.time = 0.249
+			w.food = max(5.0, w.food - 18.0)
+			heal_me(s, 60.0)
+		}
+	} else if f.kind == "altar" && w.boss == 0 {
+		q := held_item(s) or return
+		if q.key == "ovo_real" { w.boss = foe_add(s, "rainha", w.x + 90.0 * float(w.dir), w.y - 60.0).id }
+		else if q.key == "isca_magma" { w.boss = foe_add(s, "serpente", w.x, min(float(s.h - 20), w.y + 120.0)).id }
+		else { return }
+		take_hand(s)
+		sound(s, "thunder")
+	}
+}
+
+fn close_chest(s World) {
+	if f := chest_open(s) {
+		f.open = false
+		sound(s, "close")
+	}
+	s.wild.chest = 0
+}
+
+// ---- living ----
+
+fn _live(s World) {
+	w := s.wild
+	w.food = max(0.0, w.food - HUNGER * (1.0 + min(1.0, abs(w.vx))))
+	if w.food <= 0.0 && s.tick % 60 == 0 { w.hp -= 1.0 }
+	if w.food > 25.0 && w.hurt == 0 && w.hp < w.most { w.hp = min(w.most, w.hp + 0.006 + 0.01 * w.food / 100.0) }
+	if w.fire > 0 {
+		w.fire -= 1
+		shine(s, w.x, w.y - 5.0, 0.8, 1.0)
+		if w.fire % 20 == 0 && w.buff[4] == 0 && !helped(s, "cool") { w.hp -= 2.0 }
+		if wet(s, w.x, w.y - 4.0) { w.fire = 0 }
+	}
+	lamp := 0.10
+	if w.buff[3] > 0 { lamp = 0.9 }
+	if helped(s, "lamp") { lamp = max(lamp, 0.8) }
+	if q := held_item(s) { if q.key == "tocha" { lamp = max(lamp, 0.95) } }
+	shine(s, w.x, w.y - 8.0, lamp, 0.7)
+	if s.tick % 4 == 0 { _senses(s) }
+	if f := chest_open(s) { if hypot(float(f.x - s.realm.ox) - w.x, float(f.y - s.realm.oy) - w.y) > 44.0 { close_chest(s) } }
+	if realm_layer(int(w.y) + s.realm.oy) >= 4 { w.did["deep"] = 1 }
+}
+
+// All that its body touches, each fourth tick.
+fn _senses(s World) {
+	w := s.wild
+	hot := -273.0
+	sour := false
+	flame := false
+	crush := 0.0
+	for yy in int(w.y - MY_HIGH) - 1..int(w.y) + 1 { for xx in int(w.x) - 2..int(w.x) + 3 {
+		i := cell_at(s, float(xx), float(yy))
+		if s.t[i] > hot { hot = s.t[i] }
+		if s.m[i] == M_FOGO || s.m[i] == M_PLASMA { flame = true }
+		if s.ph[i] == LIQUID && s.mats.fl[s.m[i]] & (F_ACID | F_BASE) != 0 { sour = true }
+		if yy <= int(w.y - MY_HIGH) && s.ph[i] == RIGID && s.vel[i] > 260 && s.mv[i] >= s.tick - 1 { crush += float(s.vel[i]) / 256.0 * max(0.5, s.mats.dens[s.m[i]]) * 0.8 }
+	} }
+	safe := w.buff[4] > 0 || helped(s, "cool")
+	if hot > 400.0 && !safe { hurt_me(s, 34.0, 0.0)
+		w.fire = max(w.fire, 150) }
+	else if (hot > 75.0 || flame) && !safe { hurt_me(s, 9.0, 0.0)
+		if flame || hot > 200.0 { w.fire = max(w.fire, 70) } }
+	if sour { hurt_me(s, 12.0, 0.0) }
+	if crush > 3.0 { hurt_me(s, min(80.0, crush * 2.2), 0.0) }
+	place := my_place(s)
+	c := chunk_of(s, place)
+	mild := s.t[place]
+	want := 0.0
+	if mild > 42.0 { want = min(1.0, (mild - 42.0) / 30.0) }
+	if mild < -2.0 { want = max(-1.0, (mild + 2.0) / 22.0) }
+	if w.bag[41].item >= 0 && want < 0.0 { want *= 0.45 }
+	if s.lr[c] > 0.45 && want < 0.0 { want = 0.0 }
+	w.cold += (want - w.cold) * 0.01
+	if abs(w.cold) > 0.75 && s.tick % 60 == 0 && !(w.cold > 0.0 && safe) { w.hp -= 2.0 }
+	head := cell_at(s, w.x, w.y - 9.0)
+	stifled := s.ph[head] == LIQUID || solid(s, head) || s.o2[chunk_of(s, head)] < 0.35 || s.ph[head] == GAS && s.m[head] != M_AR && s.mats.fl[s.m[head]] & F_TOXIC != 0
+	if stifled && !(helped(s, "lung") && !solid(s, head)) {
+		w.air = max(0.0, w.air - 0.55)
+		if w.air <= 0.0 && s.tick % 32 == 0 { w.hp -= 6.0
+			show_hit(s, w.x, w.y - 11.0, 6.0, 1) }
+	} else { w.air = min(100.0, w.air + 3.0) }
+	if s.rad[c] > 0.4 && !helped(s, "shield") { w.hp -= min(0.5, s.rad[c] * 0.02) }
+}
+
+// Explosions since the last tick hurt whoever is near.
+fn _booms(s World) {
+	w := s.wild
+	n := len(s.booms) / 3
+	if n < w.seen_booms { w.seen_booms = 0 }
+	for k in w.seen_booms..n {
+		x := float(s.booms[k * 3])
+		y := float(s.booms[k * 3 + 1])
+		p := float(s.booms[k * 3 + 2])
+		wide := 10.0 + p * 1.5
+		d := hypot(x - w.x, y - w.y + 5.0)
+		if d < wide && w.dead == 0 {
+			w.hurt = 0
+			push := (1.0 - d / wide) * 3.0
+			if x > w.x { push = -push }
+			hurt_me(s, (10.0 + p * 2.0) * (1.0 - d / wide), push)
+		}
+		for f in w.foes {
+			e := hypot(x - f.x, y - f.y + 4.0)
+			if e < wide { hurt_foe(s, f, (12.0 + p * 4.0) * (1.0 - e / wide), clampf((f.x - x) * 0.1, -2.0, 2.0)) }
+		}
+	}
+	w.seen_booms = n
+}
+
+fn _die_me(s World) {
+	w := s.wild
+	w.hp = 0.0
+	w.dead = 1
+	w.fire = 0
+	w.hook = make([]float, 0)
+	close_chest(s)
+	sound(s, "die")
+	// Half of what it carried stays where it fell; tools, armour and the bar are kept.
+	for k in 10..BAG {
+		q := w.bag[k]
+		if q.item < 0 || w.craft.items[q.item].stack == 1 { continue }
+		n := (q.n + 1) / 2
+		drop_new(s, q.item, n, 0.0, w.x, w.y - 5.0)
+		q.n -= n
+		if q.n <= 0 { q.item = -1 }
+	}
+}
+
+fn _again(s World) {
+	w := s.wild
+	if w.dead == 0 { return }
+	w.x = float(w.home_x - s.realm.ox)
+	w.y = float(w.home_y - s.realm.oy)
+	realm_go(s, w.home_x, w.home_y)
+	w.x = float(w.home_x - s.realm.ox)
+	w.y = float(w.home_y - s.realm.oy)
+	_settle_down(s)
+	w.dead = 0
+	w.hp = w.most * 0.6
+	w.food = max(45.0, w.food)
+	w.air = 100.0
+	w.cold = 0.0
+	w.hurt = 120
+	w.foes = make([]Monster, 0)
+	w.boss = 0
+}
+
+// ---- what lies about ----
+
+fn _drops(s World) {
+	w := s.wild
+	near := 14.0
+	if helped(s, "pull") { near = 46.0 }
+	k := 0
+	while k < len(w.drops) {
+		q := w.drops[k]
+		q.t += 1
+		dx := w.x - q.x
+		dy := w.y - 5.0 - q.y
+		d := max(0.1, hypot(dx, dy))
+		taken := false
+		if w.dead == 0 && q.t > 30 && d < near {
+			q.vx = dx / d * 1.7
+			q.vy = dy / d * 1.7
+			q.x += q.vx
+			q.y += q.vy
+			if d < 4.0 {
+				left := give(s, q.item, q.n, q.wear)
+				if left < q.n {
+					sound(s, "pick")
+					w.did[w.craft.items[q.item].key] = 1
+				}
+				q.n = left
+				taken = left == 0
+				if left > 0 { q.t = -120 }
+			}
+		} else {
+			q.vy = min(2.4, q.vy + WEIGH * 0.7)
+			if wet(s, q.x, q.y) { q.vy = min(q.vy, 0.3) }
+			if solid(s, cell_at(s, q.x + q.vx, q.y)) { q.vx = -q.vx * 0.4 } else { q.x += q.vx }
+			for step in 0..1 + int(abs(q.vy)) {
+				if solid(s, cell_at(s, q.x, q.y + 1.0)) && q.vy > 0.0 {
+					q.vy = 0.0
+					q.vx *= 0.7
+				} else { q.y += q.vy / float(1 + int(abs(q.vy))) }
+			}
+			if solid(s, cell_at(s, q.x, q.y)) { q.y -= 0.6 }
+			if s.t[cell_at(s, q.x, q.y)] > 900.0 { taken = true }      // lava keeps it
+		}
+		if taken || q.t > 60 * 60 * 6 || q.x < 4.0 || q.y < 4.0 || q.x > float(s.w - 5) || q.y > float(s.h - 5) { remove(w.drops, k) } else { k += 1 }
+	}
+}
+
+// ---- goals and the wild things ----
+
+fn _goal(s World) {
+	w := s.wild
+	g := goals()
+	while w.goal < len(g) && has(w.did, g[w.goal][0]) {
+		w.goal += 1
+		sound(s, "level")
+	}
+}
+
+// The world is never quiet for long, and wilder with each day.
+fn _events(s World) {
+	w := s.wild
+	if w.ticks < w.event { return }
+	w.event = w.ticks + 60 * (max(50, 190 - w.day * 9) + dice(s, 120))
+	open := realm_layer(int(w.y) + s.realm.oy) <= 1
+	x := clampi(int(w.x) + (1 - 2 * dice(s, 2)) * (45 + dice(s, 130)), 20, s.w - 21)
+	k := dice(s, 9)
+	if !open { k = [2, 2, 5][dice(s, 3)] }
+	if k == 0 || k == 1 { meteor_new(s, x) }
+	else if k == 2 { start_quake(s) }
+	else if k == 3 { if w.day >= 2 { start_tornado(s, x) } else { s.weather = 2 } }
+	else if k == 4 { s.weather = 4 }
+	else if k == 5 { if w.day >= 2 { rift_new(s, x) } else { start_quake(s) } }
+	else if k == 6 { s.eclipse = 1800 }
+	else if k == 7 { _strange_rain(s) }
+	else { for q in 0..4 + min(8, w.day) { foe_add(s, "gosma", clampf(w.x + float(dice(s, 240) - 120), 14.0, float(s.w - 15)), 30.0) } }
+	if s.weather > 0 && k != 3 && k != 4 { s.weather = 0 }
+}
+
+// Blocks of anything come down around the person.
+fn _strange_rain(s World) {
+	for q in 0..14 {
+		x := clampi(int(s.wild.x) + dice(s, 260) - 130, 12, s.w - 16)
+		b := s.wild.craft.block_of
+		m := 119 + dice(s, len(b) - 119)
+		if b[m] < 0 || s.mats.group[m] == "nuclear" || s.mats.group[m] == "dispositivos" { continue }
+		for yy in 0..5 { for xx in 0..5 {
+			i := (24 + q * 5 % 40 + yy) * s.w + x + xx
+			if s.ph[i] == GAS { put(s, i, m, 20.0) }
+		} }
+	}
+}
+
+// ---- commands ----
+
+fn wild_command(s World, p []str) {
+	w := s.wild
+	if !w.on || len(p) == 0 { return }
+	n := make([]int, 0)
+	for q in p[1..] { append(n, int(parse_float(q) or 0.0)) }
+	while len(n) < 4 { append(n, 0) }
+	c := p[0]
+	if c == "keys" {
+		w.keys = n[0]
+		if len(p) > 3 {
+			w.ax = clampf(parse_float(p[2]) or w.ax, 2.0, float(s.w - 3))
+			w.ay = clampf(parse_float(p[3]) or w.ay, 2.0, float(s.h - 3))
+		}
+	}
+	else if c == "slot" { w.hand = clampi(n[0], 0, 9)
+		w.charge = 0.0
+		w.part = 0.0 }
+	else if c == "move" { move_slot(s, n[0], n[1], n[2]) }
+	else if c == "sort" { sort_bag(s) }
+	else if c == "make" { make_it(s, n[0], clampi(n[1], 1, 99)) }
+	else if c == "open" {
+		if n[0] == 0 { close_chest(s) }
+		else { for f in s.realm.fixtures { if f.id == n[0] && touches(s, float(f.x - s.realm.ox + f.w / 2), float(f.y - s.realm.oy)) {
+			use_fixture(s, f)
+			return
+		} } }
+	}
+	else if c == "drop" {
+		k := n[0]
+		if k < 0 || k >= WORN || w.bag[k].item < 0 { return }
+		much := clampi(n[1], 1, w.bag[k].n)
+		drop_new(s, w.bag[k].item, much, w.bag[k].wear, w.x + float(w.dir) * 4.0, w.y - 8.0)
+		d := w.drops[len(w.drops) - 1]
+		d.vx = float(w.dir) * 1.4
+		d.t = -60
+		w.bag[k].n -= much
+		if w.bag[k].n <= 0 { w.bag[k].item = -1 }
+	}
+	else if c == "again" { _again(s) }
+}
+
+// ---- keeping it ----
+
+struct SavedWild {
+	v []float        // x y (absolute) hp most food air time cold
+	n []int          // home, day, ticks, hand, goal, event, rnd, next
+	bag [][]str      // key, count, wear
+	did map[str]int
+	crumbs map[str]int
+}
+
+fn wild_save(s World) str {
+	w := s.wild
+	q := SavedWild{v: [w.x + float(s.realm.ox), w.y + float(s.realm.oy), w.hp, w.most, w.food, w.air, s.time, w.cold], n: [w.home_x, w.home_y, w.day, w.ticks, w.hand, w.goal, w.event, w.rnd, w.next], did: w.did}
+	for b in w.bag { if b.item < 0 { append(q.bag, []) } else { append(q.bag, [w.craft.items[b.item].key, "${b.n}", "${b.wear}"]) } }
+	for k, c in w.crumbs { q.crumbs[w.craft.items[k].key] = c }
+	return json_encode(q) + "\t" + realm_save(s)
+}
+
+fn wild_load(text str) ?World {
+	cut := find(text, "\t")
+	if cut < 0 { return none }
+	q := json_decode[SavedWild](text[..cut]) catch e { return none }
+	if len(q.v) != 8 || len(q.n) != 9 || len(q.bag) != WORN { return none }
+	s := realm_load(text[cut + 1..]) or return none
+	s.wild = Wild{on: true, dir: 1}
+	w := s.wild
+	_ready(s)
+	w.x = q.v[0] - float(s.realm.ox)
+	w.y = q.v[1] - float(s.realm.oy)
+	if !(w.x > 3.0 && w.y > 14.0 && w.x < float(s.w - 4) && w.y < float(s.h - 3)) { return none }
+	w.most = clampf(q.v[3], 100.0, 400.0)
+	w.hp = clampf(q.v[2], 1.0, w.most)
+	w.food = clampf(q.v[4], 0.0, 100.0)
+	w.air = clampf(q.v[5], 0.0, 100.0)
+	s.time = clampf(q.v[6], 0.0, 0.9999)
+	w.cold = clampf(q.v[7], -1.0, 1.0)
+	w.home_x = q.n[0]
+	w.home_y = q.n[1]
+	w.day = max(0, q.n[2])
+	w.ticks = max(0, q.n[3])
+	w.hand = clampi(q.n[4], 0, 9)
+	w.goal = max(0, q.n[5])
+	w.event = q.n[6]
+	w.rnd = q.n[7] & 0x7fffffff
+	w.next = max(0, q.n[8])
+	w.did = q.did
+	for k, b in q.bag {
+		if len(b) != 3 || !has(w.craft.by_key, b[0]) { continue }
+		i := w.craft.by_key[b[0]]
+		w.bag[k] = Slot{item: i, n: clampi(parse_int(b[1]) or 1, 1, w.craft.items[i].stack), wear: clampf(parse_float(b[2]) or 0.0, 0.0, 0.999)}
+	}
+	for k, c in q.crumbs { if has(w.craft.by_key, k) { w.crumbs[w.craft.by_key[k]] = clampi(c, 0, CELLS - 1) } }
+	return s
+}

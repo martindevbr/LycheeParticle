@@ -1,7 +1,132 @@
 // The object `wild` of info and of the catalog as JSON (docs/WILD.md).
+import "std/json"
+import "std/math"
 import "../core/world.lych"
+import "craft.lych"
+import "self.lych"
+import "hand.lych"
+import "realm.lych"
+import "goals.lych"
+
+// Two decimals are enough for a picture.
+fn _r(v float) str { return "${float(int(round(v * 100.0))) / 100.0}" }
+
+fn _slot(q Slot) str {
+	if q.item < 0 { return "null" }
+	return "[${q.item},${q.n},${_r(q.wear)}]"
+}
+
+fn _flag(b bool) str {
+	if b { return "true" }
+	return "false"
+}
 
 fn wild_line(s World) str {
-	if !s.wild.on { return "null" }
-	return "{\"ox\":${s.realm.ox},\"oy\":${s.realm.oy},\"me\":{\"x\":${s.wild.x},\"y\":${s.wild.y}}}"
+	w := s.wild
+	if !w.on { return "null" }
+	slid := "[0,0]"
+	if len(w.slid) == 2 { slid = "[${w.slid[0]},${w.slid[1]}]" }
+	out := ["{\"ox\":${s.realm.ox},\"oy\":${s.realm.oy},\"seed\":${s.realm.seed},\"slid\":${slid}"]
+	wear := make([]str, 0)
+	for k in 40..43 { append(wear, "${w.bag[k].item}") }
+	buffs := make([]str, 0)
+	for k in 1..5 { if w.buff[k] > 0 { append(buffs, "[${k},${_r(float(w.buff[k]) / 10800.0)}]") } }
+	hook := "null"
+	if len(w.hook) == 2 { hook = "[${_r(w.hook[0])},${_r(w.hook[1])}]" }
+	append(out, ",\"me\":{\"x\":${_r(w.x)},\"y\":${_r(w.y)},\"vx\":${_r(w.vx)},\"vy\":${_r(w.vy)},\"dir\":${w.dir},\"ground\":${_flag(w.ground)},\"pose\":${w.pose},\"swing\":${_r(w.swing)}")
+	append(out, ",\"hp\":${_r(w.hp)},\"most\":${_r(w.most)},\"food\":${_r(w.food)},\"air\":${_r(w.air)},\"cold\":${_r(w.cold)},\"hurt\":${w.hurt},\"dead\":${w.dead},\"armour\":${_r(armour(s))}")
+	append(out, ",\"wear\":[${join(wear, ",")}],\"buffs\":[${join(buffs, ",")}],\"charge\":${_r(w.charge)},\"hook\":${hook},\"burning\":${_flag(w.fire > 0)}}")
+	bag := make([]str, 0)
+	for q in w.bag { append(bag, _slot(q)) }
+	append(out, ",\"hand\":${w.hand},\"bag\":[${join(bag, ",")}],\"aim\":${_aim(s)}")
+	chest := "null"
+	if f := chest_open(s) {
+		inside_ := make([]str, 0)
+		for k in 0..CHEST { append(inside_, _slot(chest_slot(f, k))) }
+		chest = "{\"id\":${f.id},\"kind\":${json_encode(f.kind)},\"items\":[${join(inside_, ",")}]}"
+	}
+	near := stations(s)
+	can := make([]str, 0)
+	for k, r in w.craft.recipes { if can_make(s, r, near) { append(can, "${k}") } }
+	append(out, ",\"chest\":${chest},\"can\":[${join(can, ",")}],\"near\":${json_encode(near)}")
+	fix := make([]str, 0)
+	for f in s.realm.fixtures {
+		x := f.x - s.realm.ox
+		y := f.y - s.realm.oy
+		if f.secret || x < -20 || y < -20 || x > s.w + 20 || y - f.h > s.h { continue }
+		i := w.craft.by_key[f.kind] or continue
+		row := "[${f.id},${i},${x},${y},${f.w},${f.h},${_flag(f.open)},${_r(opt(w.craft.items[i], "light"))}"
+		if f.text != "" { row += "," + json_encode(f.text) }
+		append(fix, row + "]")
+	}
+	drops := make([]str, 0)
+	for q in w.drops { append(drops, "[${q.id},${_r(q.x)},${_r(q.y)},${q.item},${q.n}]") }
+	foes := make([]str, 0)
+	for f in w.foes {
+		row := "[${f.id},${f.kind},${_r(f.x)},${_r(f.y)},${_r(f.vx)},${_r(f.vy)},${f.dir},${_r(max(0.0, f.hp / w.craft.foes[f.kind].life))},${f.state}"
+		if len(f.parts) > 1 {
+			parts := make([]str, 0)
+			for k in 0..len(f.parts) / 2 { append(parts, "[${_r(f.parts[k * 2])},${_r(f.parts[k * 2 + 1])}]") }
+			row += ",[${join(parts, ",")}]"
+		}
+		append(foes, row + "]")
+	}
+	shots := make([]str, 0)
+	for q in w.shots { append(shots, "[${q.kind},${_r(q.x)},${_r(q.y)},${_r(atan2(q.vy, q.vx))}]") }
+	append(out, ",\"fixtures\":[${join(fix, ",")}],\"drops\":[${join(drops, ",")}],\"foes\":[${join(foes, ",")}],\"shots\":[${join(shots, ",")}]")
+	hits := make([]str, 0)
+	for k in 0..len(w.hits) / 4 { append(hits, "[${_r(w.hits[k * 4])},${_r(w.hits[k * 4 + 1])},${_r(w.hits[k * 4 + 2])},${int(w.hits[k * 4 + 3])}]") }
+	sounds := make([]str, 0)
+	for q in w.sounds { append(sounds, "[${json_encode(q)},${_r(w.x)},${_r(w.y)}]") }
+	goal := "null"
+	g := goals()
+	if w.goal < len(g) { goal = "{\"text\":${json_encode(g[w.goal][1])},\"part\":${_r(float(w.goal) / float(len(g)))}}" }
+	y := int(w.y) + s.realm.oy
+	append(out, ",\"hits\":[${join(hits, ",")}],\"sounds\":[${join(sounds, ",")}],\"day\":${w.day + 1},\"biome\":${json_encode(realm_biome(s, int(w.x) + s.realm.ox))},\"layer\":${realm_layer(y)},\"depth\":${y / TILE},\"goal\":${goal}}")
+	return join(out, "")
+}
+
+fn _aim(s World) str {
+	w := s.wild
+	if w.dead > 0 { return "null" }
+	if f := fixture_under(s, w.ax, w.ay) {
+		q := held_item(s) or Item{}
+		opens := f.kind == "bau" || f.kind == "bau_ouro" || f.kind == "porta" || f.kind == "cama" || f.kind == "altar"
+		if opens && !(q.kind == "tool" && w.part > 0.0) {
+			return "{\"x\":${f.x - s.realm.ox},\"y\":${f.y - s.realm.oy - f.h + 1},\"ok\":${_flag(touches(s, w.ax, w.ay))},\"does\":\"open\",\"part\":0,\"w\":${f.w},\"h\":${f.h}}"
+		}
+	}
+	does := aim_does(s)
+	t := aimed(s)
+	ok := false
+	if does == "mine" { ok = can_mine(s, t) || t.pow == 0 && t.rock + t.plant > 0 || fixture_under(s, w.ax, w.ay) != none }
+	if does == "build" { if q := held_item(s) { ok = can_build(s, q) } }
+	return "{\"x\":${t.x},\"y\":${t.y},\"ok\":${_flag(ok)},\"does\":\"${does}\",\"part\":${_r(w.part)}}"
+}
+
+// The page has what happened: it is told once.
+fn wild_told(s World) {
+	w := s.wild
+	if !w.on { return }
+	w.hits = make([]float, 0)
+	w.sounds = make([]str, 0)
+	w.slid = [0, 0]
+}
+
+fn wild_catalog(s World) str {
+	c := craft_new(s.mats)      // sent once, before any mode starts
+	items := make([]str, 0)
+	for i in c.items {
+		row := "{\"key\":${json_encode(i.key)},\"name\":${json_encode(i.name)},\"kind\":\"${i.kind}\",\"tint\":${i.tint},\"about\":${json_encode(i.about)},\"stack\":${i.stack}"
+		if len(i.opt) > 0 { row += ",\"opt\":" + json_encode(i.opt) }
+		if len(i.word) > 0 { row += ",\"word\":" + json_encode(i.word) }
+		if i.kind == "any" { row += ",\"any\":" + json_encode(c.rocks) }
+		if i.kind == "block" { row += ",\"mat\":${i.mat}" }
+		append(items, row + "}")
+	}
+	recipes := make([]str, 0)
+	for r in c.recipes { append(recipes, "{\"out\":${r.out},\"n\":${r.n},\"at\":\"${r.at}\",\"needs\":${json_encode(r.needs)}}") }
+	foes := make([]str, 0)
+	for f in c.foes { append(foes, "{\"key\":\"${f.key}\",\"name\":${json_encode(f.name)},\"w\":${_r(f.w)},\"h\":${_r(f.h)},\"tint\":${f.tint},\"way\":\"${f.way}\"}") }
+	return "{\"items\":[${join(items, ",")}],\"recipes\":[${join(recipes, ",")}],\"foes\":[${join(foes, ",")}],\"biomes\":${realm_biomes()}}"
 }

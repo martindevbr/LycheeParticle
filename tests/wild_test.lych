@@ -1,0 +1,175 @@
+// The mode "Sobreviver": tables, bag, mining, building, foes, death and keeping (docs/WILD.md).
+import "std/math"
+import "std/json"
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/craft.lych"
+import "../src/play/self.lych"
+import "../src/play/hand.lych"
+import "../src/play/foes.lych"
+import "../src/play/person.lych"
+import "../src/play/wild_state.lych"
+
+// A small flat place: granite floor from row 80, the person on it.
+fn _place() World {
+	s := world_new(256, 128, 7)
+	s.wild = Wild{on: true, rnd: 5, dir: 1, hp: 100.0, most: 100.0, food: 80.0, air: 100.0, event: 1000000}
+	w := s.wild
+	w.craft = craft_new(s.mats)
+	w.bag = bag_new()
+	w.buff = make([]int, 5)
+	w.tile = [0, 0]
+	s.run_time = false
+	s.time = 0.4
+	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	w.x = 120.0
+	w.y = 79.0
+	w.home_x = 120
+	w.home_y = 79
+	return s
+}
+
+fn _run(s World, ticks int) { for k in 0..ticks { sim_step(s)
+	wild_like(s) } }
+
+// Outside of a realm sim_step does not run the mode.
+fn wild_like(s World) { wild_step(s) }
+
+fn _count(s World, key str) int { return owned(s, item_no(s, key)) }
+
+// A name with a slip would give -1 and pass in silence.
+fn _hold(s World, key str, n int) {
+	assert item_no(s, key) >= 0
+	s.wild.bag[0] = Slot{item: item_no(s, key), n: n}
+	s.wild.hand = 0
+}
+
+test "every name in the tables is a thing" {
+	s := _place()
+	c := s.wild.craft
+	assert len(c.items) > 150
+	for k, i in c.items { assert c.by_key[i.key] == k }      // no two share a key
+	for r in c.recipes {
+		assert r.out >= 0 && r.n > 0
+		for q in r.needs { assert q[0] >= 0 && q[1] > 0 }
+	}
+	for f in c.foes { assert f.life > 0.0 && f.w > 0.0 }
+	for k in ["1", "2", "3", "4", "rare"] { for n in 0..60 {
+		f := Fixture{kind: "bau", loot: 1}
+		q := _any(s, k)
+		assert q >= 0
+	} }
+}
+
+fn _any(s World, k str) int {
+	f := Fixture{kind: "bau", loot: 3}
+	if n := parse_int_or_none(k) { f.loot = n }
+	fill_chest(s, f)
+	assert f.loot == 0 && len(f.items) >= 6
+	return f.items[0]
+}
+
+fn parse_int_or_none(t str) ?int {
+	if t == "rare" { return none }
+	return parse_int(t) or 1
+}
+
+test "the bag stacks, takes and refuses" {
+	s := _place()
+	t := item_no(s, "tocha")
+	assert give(s, t, 30, 0.0) == 0 && owned(s, t) == 30
+	assert give(s, item_no(s, "granito"), 40, 0.0) == 0
+	assert owned(s, item_no(s, "pedra")) == 40
+	take(s, item_no(s, "pedra"), 15)
+	assert _count(s, "granito") == 25
+	move_slot(s, 0, 20, 10)
+	assert s.wild.bag[20].n == 10 && s.wild.bag[0].n == 20
+	move_slot(s, 0, 40, 0)
+	assert s.wild.bag[40].item < 0      // a torch is no hat
+	sort_bag(s)
+	assert owned(s, t) == 30
+}
+
+test "it stands, runs, jumps and lands" {
+	s := _place()
+	_run(s, 30)
+	assert s.wild.ground && abs(s.wild.y - 80.0) < 1.1
+	s.wild.keys = K_RIGHT
+	_run(s, 40)
+	assert s.wild.x > 135.0 && s.wild.pose == 1
+	s.wild.keys = K_JUMP
+	high := s.wild.y
+	for k in 0..60 { _run(s, 1)
+		high = min(high, s.wild.y) }
+	assert high < 63.0 && high > 45.0
+	assert s.wild.ground && s.wild.hp > 99.0
+}
+
+test "a fall from high up hurts" {
+	s := _place()
+	s.wild.y = 16.0
+	_run(s, 120)
+	assert s.wild.ground && s.wild.hp < 100.0 && s.wild.hp > 0.0
+}
+
+test "a pick opens granite, bare hands do not" {
+	s := _place()
+	_run(s, 10)
+	s.wild.ax = 126.0
+	s.wild.ay = 82.0
+	s.wild.keys = K_USE
+	_run(s, 200)
+	i := 82 * s.w + 126
+	assert s.ph[i] == RIGID
+	_hold(s, "picareta_pedra", 1)
+	_run(s, 400)
+	assert s.ph[i] == GAS
+	s.wild.keys = 0
+	_run(s, 120)
+	assert _count(s, "granito") >= 1
+	assert s.wild.bag[0].wear > 0.0
+}
+
+test "a block stands where it is put and leaves the bag" {
+	s := _place()
+	_run(s, 10)
+	_hold(s, "granito", 5)
+	s.wild.ax = 130.0
+	s.wild.ay = 78.0
+	s.wild.keys = K_USE
+	_run(s, 5)
+	s.wild.keys = 0
+	assert s.wild.bag[0].n == 4
+	_run(s, 200)
+	assert s.ph[78 * s.w + 130] == RIGID
+	// Not in the air, and not in itself.
+	s.wild.ax = 130.0
+	s.wild.ay = 62.0
+	assert !can_build(s, s.wild.craft.items[item_no(s, "granito")])
+	s.wild.ax = 120.0
+	s.wild.ay = 76.0
+	assert !can_build(s, s.wild.craft.items[item_no(s, "granito")])
+}
+
+test "a bench by hand, a better pick at the bench" {
+	s := _place()
+	_run(s, 10)
+	give(s, item_no(s, "madeira"), 60, 0.0)
+	give(s, item_no(s, "granito"), 60, 0.0)
+	make_ := fn(key str) int {
+		for k, r in s.wild.craft.recipes { if r.out == item_no(s, key) { return make_it(s, k, 1) } }
+		return -1
+	}
+	assert make_("picareta_pedra") == 0
+	assert make_("bancada") == 1
+	for k in 0..BAG { if s.wild.bag[k].item == item_no(s, "bancada") { move_slot(s, k, 5, 0) } }
+	s.wild.hand = 5
+	s.wild.ax = 134.0
+	s.wild.ay = 78.0
+	s.wild.keys = K_USE
+	_run(s, 3)
+	s.wild.keys = 0
+	assert len(s.realm.fixtures) == 1
+	assert len(stations(s)) == 1
+	assert make_("picareta_pedra") == 1
+}

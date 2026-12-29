@@ -26,3 +26,9 @@ fn fixture_add(s World, kind str, x int, y int, items []int) Fixture {
 	append(s.realm.fixtures, f)
 	return f
 }
+
+// Brings the window to a far place at once (after death, or a loaded world).
+fn realm_go(s World, x int, y int) {}
+
+// Key and name of each biome, as JSON for the catalog.
+fn realm_biomes() str { return "[]" }

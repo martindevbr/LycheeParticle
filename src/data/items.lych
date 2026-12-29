@@ -1,0 +1,109 @@
+// What a person can carry in the mode "Sobreviver", one thing per line. After these come all solid materials
+// of the world by themselves: a block of each (src/play/craft.lych).
+//   key | name | kind | colour | options | description
+// kind: tool weapon armour food fixture stuff charm bomb any
+// options: pick axe (what it breaks), pow (which rocks: 0 earth, 1 stone, 2 iron ore, 3 gold, 4 titanium, 5 hard metal, 6 diamond),
+//   spd speed, dmg damage, reach cells, push, wear uses until it breaks, shot what flies, bow, def armour, at place 0 head 1 body 2 legs,
+//   eat food, heal, size WxH cells of a fixture, light, stack.
+fn data_items() str {
+	return "pedra|Pedra|any|8a8780||Qualquer rocha serve.
+picareta_madeira|Picareta de madeira|tool|a97b4a|pick pow=1 spd=1 dmg=4 wear=160|Quebra terra e pedra comum.
+picareta_pedra|Picareta de pedra|tool|8a8780|pick pow=2 spd=1.35 dmg=5 wear=260|Já alcança o ferro.
+picareta_cobre|Picareta de cobre|tool|c9733f|pick pow=2 spd=1.7 dmg=6 wear=420|Leve e rápida.
+picareta_bronze|Picareta de bronze|tool|b98a45|pick pow=3 spd=1.9 dmg=7 wear=640|Quebra prata e ouro.
+picareta_ferro|Picareta de ferro|tool|b9bcc2|pick pow=3 spd=2.2 dmg=8 wear=900|A companheira de toda mina.
+picareta_aco|Picareta de aço|tool|8fa2b4|pick pow=4 spd=2.8 dmg=11 wear=1800|Abre rocha funda e titânio.
+picareta_titanio|Picareta de titânio|tool|d3dbe4|pick pow=5 spd=3.6 dmg=14 wear=4200|Quase nada resiste a ela.
+picareta_diamante|Picareta de diamante|tool|9fe6f2|pick pow=6 spd=5 dmg=18 wear=9000|Atravessa qualquer coisa deste mundo.
+machado_madeira|Machado de madeira|tool|a97b4a|axe pow=1 spd=1 dmg=6 wear=160|Derruba árvores finas.
+machado_pedra|Machado de pedra|tool|8a8780|axe pow=1 spd=1.5 dmg=8 wear=260|A árvore cai para o lado do corte.
+machado_cobre|Machado de cobre|tool|c9733f|axe pow=2 spd=2 dmg=10 wear=420|Corte limpo.
+machado_ferro|Machado de ferro|tool|b9bcc2|axe pow=3 spd=2.8 dmg=14 wear=900|Um tronco grosso em segundos.
+machado_aco|Machado de aço|tool|8fa2b4|axe pow=4 spd=3.8 dmg=19 wear=2000|Serve também numa briga.
+espada_madeira|Espada de madeira|weapon|a97b4a|dmg=8 spd=1.2 reach=16 push=1 wear=140|Melhor que as mãos.
+espada_pedra|Espada de pedra|weapon|8a8780|dmg=11 spd=1.1 reach=16 push=1.1 wear=220|Pesada e sem fio.
+espada_cobre|Espada de cobre|weapon|c9733f|dmg=14 spd=1.4 reach=17 push=1.1 wear=380|O primeiro metal na mão.
+espada_bronze|Espada de bronze|weapon|b98a45|dmg=18 spd=1.4 reach=18 push=1.2 wear=600|Segura bem o fio.
+espada_ferro|Espada de ferro|weapon|c4c8ce|dmg=23 spd=1.5 reach=18 push=1.3 wear=900|Confiável.
+espada_aco|Espada de aço|weapon|9fb4c8|dmg=32 spd=1.6 reach=20 push=1.4 wear=1800|Longa e equilibrada.
+espada_titanio|Espada de titânio|weapon|dfe6ee|dmg=46 spd=1.9 reach=21 push=1.5 wear=4000|Rápida como um chicote.
+espada_magma|Lâmina de magma|weapon|ff7a2a|dmg=60 spd=1.5 reach=22 push=1.7 fire wear=5000|Incendeia o que corta. Cuidado com a floresta.
+lanca_osso|Lança de osso|weapon|e4dcc6|dmg=16 spd=1 reach=27 push=1.6 wear=300|Mantém os bichos longe.
+arco|Arco|weapon|a97b4a|bow dmg=9 spd=1 wear=300|Gasta flechas.
+arco_aco|Arco de aço|weapon|8fa2b4|bow dmg=20 spd=1.5 wear=1200|Flechas que atravessam a noite.
+besta|Besta|weapon|6a5a4a|bow dmg=34 spd=.9 wear=1600|Lenta e certeira.
+flecha|Flecha|stuff|d8c8a0|arrow dmg=5 stack=999|Para arcos e bestas.
+flecha_fogo|Flecha de fogo|stuff|ff9a3a|arrow dmg=8 fire stack=999|Acende o que acerta.
+flecha_bomba|Flecha explosiva|stuff|d84a3a|arrow dmg=12 boom=9 stack=999|Atire de longe.
+bomba|Bomba|bomb|4a4e58|throw boom=20 stack=99|Abre um buraco. Afaste-se.
+dinamite|Dinamite|bomb|c8443a|throw boom=42 stack=99|Abre uma caverna inteira.
+cajado_fogo|Cajado de fogo|weapon|ff8a3a|staff=fogo dmg=14 spd=1.6 wear=400|Cospe chamas.
+cajado_gelo|Cajado de gelo|weapon|a8dcf4|staff=gelo dmg=12 spd=1.6 wear=400|Congela água e inimigos.
+cajado_raio|Cajado do trovão|weapon|c8b4ff|staff=raio dmg=40 spd=.6 wear=160|Chama um raio do céu.
+cajado_caos|Cajado do caos|weapon|e86ad8|staff=caos dmg=20 spd=1.2 wear=300|Lança qualquer coisa do mundo. Qualquer coisa mesmo.
+gancho|Gancho|tool|9aa4b0|hook reach=90 wear=9000|Prende numa parede e puxa você.
+balde|Balde|tool|9aa4b0|bucket stack=20|Pega água, lava ou petróleo.
+balde_agua|Balde de água|tool|3f9fd0|pour=agua stack=20|Apaga fogo e esfria lava.
+balde_lava|Balde de lava|tool|ff6a20|pour=lava stack=20|Quente demais para brincar.
+balde_petroleo|Balde de petróleo|tool|2a2420|pour=petroleo stack=20|Queima muito bem.
+capacete_couro|Capuz de couro|armour|8a5a34|def=2 at=0|Macio.
+peito_couro|Colete de couro|armour|8a5a34|def=3 at=1|Protege do frio também.
+pernas_couro|Calça de couro|armour|8a5a34|def=2 at=2|Boa para andar no mato.
+capacete_cobre|Elmo de cobre|armour|c9733f|def=3 at=0|Brilha no sol.
+peito_cobre|Peitoral de cobre|armour|c9733f|def=5 at=1|O primeiro metal no corpo.
+pernas_cobre|Perneiras de cobre|armour|c9733f|def=3 at=2|Tilintam um pouco.
+capacete_ferro|Elmo de ferro|armour|b9bcc2|def=5 at=0|Firme.
+peito_ferro|Peitoral de ferro|armour|b9bcc2|def=8 at=1|Aguenta mordida.
+pernas_ferro|Perneiras de ferro|armour|b9bcc2|def=5 at=2|Pesadas, mas seguras.
+capacete_aco|Elmo de aço|armour|8fa2b4|def=8 at=0|Fecha o rosto todo.
+peito_aco|Peitoral de aço|armour|8fa2b4|def=12 at=1|Quase uma fortaleza.
+pernas_aco|Perneiras de aço|armour|8fa2b4|def=8 at=2|Forjadas para durar.
+capacete_titanio|Elmo de titânio|armour|d3dbe4|def=11 at=0|Leve e muito duro.
+peito_titanio|Peitoral de titânio|armour|d3dbe4|def=17 at=1|Para ir ao fundo do mundo.
+pernas_titanio|Perneiras de titânio|armour|d3dbe4|def=11 at=2|Nem parecem de metal.
+fruta|Fruta|food|e8543a|eat=14 heal=2 stack=99|Colha antes que caia.
+cogumelo_c|Cogumelo|food|c8a078|eat=9 stack=99|Comestível, desta vez.
+carne_crua|Carne crua|food|c84a4a|eat=8 sick stack=99|Melhor assada.
+carne_assada|Carne assada|food|8a4a24|eat=34 heal=8 stack=99|Cheira bem.
+sopa|Sopa de cogumelo|food|b88a4a|eat=42 heal=14 stack=99|Esquenta por dentro.
+pao|Pão|food|d8a454|eat=26 heal=4 stack=99|Farinha e fogo.
+torta|Torta de fruta|food|e0884a|eat=55 heal=20 stack=99|Um almoço inteiro.
+pocao_vida|Poção de vida|food|f0465a|heal=60 cure stack=30|Cura na hora.
+pocao_pele|Poção de pedra|food|a8a098|buff=1 stack=30|Pele dura por um tempo.
+pocao_vento|Poção do vento|food|9ae8d8|buff=2 stack=30|Pernas leves por um tempo.
+pocao_luz|Poção de luz|food|ffe88a|buff=3 stack=30|Você brilha no escuro.
+pocao_fogo|Poção de amianto|food|ff9a4a|buff=4 stack=30|O calor não queima por um tempo.
+coracao|Coração de cristal|food|ff5a7a|more=20 stack=20|Aumenta a vida para sempre.
+tocha|Tocha|fixture|ffb84a|size=2x7 light=1 stack=999|Luz para a mina e para a casa.
+lampiao|Lampião|fixture|ffe0a0|size=4x7 light=1.5 stack=99|Ilumina uma sala.
+bancada|Bancada|fixture|a97b4a|size=12x7 stack=20|Aqui se faz quase tudo.
+fornalha|Fornalha|fixture|8a8780|size=11x11 light=.6 stack=20|Funde minério e assa comida.
+bigorna|Bigorna|fixture|5a626c|size=9x6 stack=20|Para armas e armaduras de metal.
+caldeirao|Caldeirão|fixture|4a4e58|size=9x8 stack=20|Para sopas e poções.
+bau|Baú|fixture|a97b4a|size=9x7 stack=20|Guarda trinta coisas.
+bau_ouro|Baú dourado|fixture|e0b040|size=9x7 stack=20|Alguém escondeu bem.
+porta|Porta|fixture|8a5a34|size=4x13 stack=20|Fecha a noite do lado de fora.
+cama|Cama|fixture|c84a5a|size=17x7 stack=5|Você volta aqui. Também pula a noite.
+placa|Placa|fixture|a97b4a|size=8x8 stack=20|Tem algo escrito.
+altar|Altar antigo|fixture|6a5a8a|size=16x9 stack=1|Espera uma oferenda.
+corda|Corda|fixture|c8a878|size=2x8 climb stack=999|Suba e desça por ela.
+gel|Gel|stuff|6ad88a|stack=999|Gruda em tudo e queima bem.
+fibra|Fibra|stuff|8ab05a|stack=999|Folha torcida vira corda.
+pele|Couro cru|stuff|9a6a44|stack=999|De um bicho grande.
+olho_vidro|Lente|stuff|d8e8f0|stack=99|Ainda parece olhar para você.
+fio_teia|Fio de teia|stuff|eef0f0|stack=999|Fino e forte.
+essencia|Essência|stuff|a88aff|stack=999|Fria ao toque.
+nucleo|Núcleo de golem|stuff|7ad0ff|stack=99|Ainda pulsa.
+ovo_real|Ovo real|stuff|f0d890|stack=9|A oferenda que acorda a rainha.
+isca_magma|Isca de magma|stuff|ff7a2a|stack=9|A oferenda que acorda a serpente.
+coroa|Coroa da rainha|charm|f0c040|wing|As formigas respeitam. Você pula de novo no ar, duas vezes.
+escama|Escama de magma|charm|ff6a20|cool|Lava não queima mais.
+nuvem|Nuvem na garrafa|charm|dff0ff|jump|Pula de novo no ar.
+botas|Botas do vento|charm|8ae0c0|run|Corre muito mais.
+lanterna|Lanterna de cabeça|charm|fff0b0|lamp|Luz onde você olha.
+respirador|Respirador|charm|7aa0b0|lung|Ar para gás e água funda.
+ima_bolso|Ímã de bolso|charm|e05a5a|pull|Puxa o que está no chão.
+pena_leve|Pena leve|charm|f4f4f0|soft|Nenhuma queda machuca.
+bussola|Bússola estranha|charm|e8c860|sense|Treme perto do que está escondido.
+amuleto_chumbo|Amuleto de chumbo|charm|7a8088|shield|Segura a radiação."
+}

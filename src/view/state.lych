@@ -94,6 +94,7 @@ fn info(s World, stats bool, probe_text str) str {
 	s.grown = make([]int, 0)
 	s.labels = make([]Label, 0)
 	s.bolts = make([]int, 0)
+	wild_told(s)
 	s.booms = make([]int, 0)
 	s.blows = make([]float, 0)
 	s.news = make([]str, 0)
@@ -282,5 +283,6 @@ fn catalog(s World) str {
 		p := split(line, "|")
 		append(c.scenes, CatScene{key: p[0], name: p[1], desc: p[3]})
 	}
-	return json_encode(c)
+	all := json_encode(c)
+	return all[..len(all) - 1] + ",\"wild\":" + wild_catalog(s) + "}"
 }
