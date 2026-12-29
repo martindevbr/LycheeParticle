@@ -8,6 +8,7 @@ import "../src/play/self.lych"
 import "../src/play/hand.lych"
 import "../src/play/foes.lych"
 import "../src/play/person.lych"
+import "../src/play/realm.lych"
 import "../src/play/wild_state.lych"
 
 // A small flat place: granite floor from row 80, the person on it.
@@ -207,4 +208,18 @@ test "all that has a recipe can be reached from what the ground and its beings g
 	for k in lost { println("cannot be made: ${k}") }
 	assert len(lost) == 0
 	assert pow == 6
+}
+
+test "a chest of an older version keeps its things though the table changed" {
+	s := wild_new(7)
+	f := fixture_add(s, "bau", int(s.wild.x) + s.realm.ox + 6, int(s.wild.y) + s.realm.oy, [item_no(s, "tocha"), 9, 0, item_no(s, "Cu"), 4, 0])
+	text := wild_save(s)
+	// As if two things had changed places in the table and one had gone.
+	text = replace(replace(text, "\"tocha\",\"lampiao\"", "\"lampiao\",\"tocha\""), "\"Cu\"", "\"gone\"")
+	assert wild_load(text) != none
+	d := wild_load(text) or return
+	for g in d.realm.fixtures { if g.id == f.id {
+		assert g.items[0] == item_no(d, "lampiao") && g.items[1] == 9
+		assert g.items[3] == -1 && g.items[4] == 0
+	} }
 }
