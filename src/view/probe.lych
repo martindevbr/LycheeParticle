@@ -88,6 +88,28 @@ fn _microbe(s World, x int, y int) str {
 	return "Micróbios aqui: ${n} (${join(names, ", ")}). ${first.name}: ${first.desc}"
 }
 
+// All that hangs together with this cell and is of its stuff; 0 when it is land without an end.
+fn _piece_mass(s World, i int) float {
+	seen := make(map[int]int)
+	seen[i] = 1
+	way := [i]
+	at := 0
+	while at < len(way) {
+		if len(way) > 5000 { return 0.0 }
+		c := way[at]
+		at += 1
+		if c < s.w || c >= s.n - s.w { return 0.0 }
+		for q in 0..4 {
+			j := near4(s, c, q)
+			if s.ph[j] == RIGID && s.m[j] == s.m[i] && !has(seen, j) {
+				seen[j] = 1
+				append(way, j)
+			}
+		}
+	}
+	return float(len(way)) * s.mats.dens[s.m[i]]
+}
+
 fn _cell(s World, i int, near str) str {
 	id := s.m[i]
 	q := s.mats
@@ -107,6 +129,11 @@ fn _cell(s World, i int, near str) str {
 		if s.ph[i] == GAS { color = q.c_gas[id] }
 		append(lines, "Estado: " + ["pó ou grãos", "líquido", "gás", "sólido"][s.ph[i]])
 		append(lines, "Densidade: ${num(q.dens[id])} g/cm³")
+		if s.ph[i] == RIGID {
+			mass := _piece_mass(s, i)
+			if mass >= 1000.0 { append(lines, "Peso da peça: ${num(mass / 1000.0)} kg por centímetro de espessura") }
+			else if mass > 0.0 { append(lines, "Peso da peça: ${num(mass)} g por centímetro de espessura") }
+		}
 		if s.ph[i] == RIGID || s.ph[i] == POWDER {
 			breaks := "aguenta pancada"
 			if q.brit[id] { breaks = "quebra na queda" }
