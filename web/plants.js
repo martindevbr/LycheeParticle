@@ -173,13 +173,13 @@ export function makePlants() {
   // Want of water, 0..1: a thirsty stem hangs over, and it rises again when it has drunk.
   const thirst = p => { let v = 0; if (dry.length && !p.wet) for (const [x, y, much] of dry) if (Math.abs(x + 0.5 - p.x) < 4 && Math.abs(y - p.y) < 5) v = Math.max(v, much / 100); return v; };
   const ambient = makeAmbient();
-  function strip(f, on, blades = true) {
+  function strip(f, on) {
     hour = f.info?.time ?? hour; if (f.info?.wilt) { dry = f.info.wilt; for (const p of list) p.thirst = thirst(p); }
     lastPix = f.pix; if (!on) { work = null; trunks.clear(); corals.read({ pix: [], w: 0, h: 0 }); list = []; turf = []; air = []; blossoms = []; leafy = []; dust = []; litter = []; surface = new Float32Array(0); return f.pix; }
     if ((f.info?.tick ?? 0) < tick) { near = null; w = 0; count = 0; trunks.clear(); } tick = f.info?.tick ?? 0;      // another world
-    if (f.w !== w || f.h !== h || blades !== near) {
-      near = blades; if (blades) readNow(f); else { work = null; list = []; turf = []; hide = []; blossoms = []; leafy = []; dust = []; litter = []; w = f.w; h = f.h; } readAt = count + 10;
-    } else if (work) { if (go(2)) readAt = count + 10; } else if (blades && count >= readAt) begin(f);
+    if (f.w !== w || f.h !== h || !near) {
+      near = true; readNow(f); readAt = count + 10;
+    } else if (work) { if (go(2)) readAt = count + 10; } else if (count >= readAt) begin(f);
     count++;
     palms.hear(f); if (count % 10 === 1) corals.read(f); if (trunks.step(f, count % 24 === 3 || count < 3)) { firs.read(f, trunks.axes); palms.read(f); willows.read(f); }
     if (!out || out.length !== f.pix.length) out = new Uint8Array(f.pix.length); out.set(f.pix);
@@ -349,11 +349,11 @@ export function makePlants() {
   }
   // A clump of grass: many thin blades of different height that bend outwards, in three tones.
   function clump(g, p, l, tone, tone2, t, wind, z) {
-    const n = Math.min(26, (z < 6 ? 5 : 8) + p.girth * 3 + (l > 8 ? 3 : 0)), half = p.girth / 2 + 0.35;
+    const n = Math.min(48, 9 + p.girth * 4 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06), thin = 0.55 / z;      // as many blades from far as from near
     for (let layer = 0; layer < 3; layer++) {
       const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone; f.addColorStop(0, c[0]); f.addColorStop(0.55, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
       for (let k = layer; k < n; k += 3) {
-        const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = Math.max(0.075, 0.10 + l * 0.004) * (0.8 + d * 0.5);
+        const e = Math.abs(sin((p.seed * 97 + k) * 12.9898) * 43758.5) % 1, d = Math.abs(sin((p.seed * 31 + k) * 78.233) * 12543.1) % 1, u = k / (n - 1) * 2 - 1, long = l * (0.42 + e * 0.62) * (1 - Math.abs(u) * 0.22), x = p.x + u * half, w = Math.max(thin, (0.13 + l * 0.007) * (0.8 + d * 0.6));
         const s = (u * 0.30 + (d - 0.5) * 0.42) * long + (sin(t * 1.3 + p.x * 0.12 + k * 0.4) * 0.05 + sin(t * 3.1 + k + p.seed * 50) * 0.012 + wind * 0.07) * long, X = x + s, Y = p.y - long * (1 - Math.abs(s) / long * 0.22), mx = x + s * 0.22, my = p.y - long * 0.58;
         g.moveTo(x - w, p.y); g.quadraticCurveTo(mx - w, my, X, Y); g.quadraticCurveTo(mx + w, my, x + w, p.y);
       }
@@ -364,7 +364,7 @@ export function makePlants() {
   function lawn(g, z, left, right, t, light, breeze) {
     const rows = [["#2c4a1c", 1.5, 0], ["#4a7a2c", 1.25, 1], ["#7aa845", 0.95, 2]];
     for (const [c, long, row] of rows) {
-      let q = null; g.lineWidth = Math.max(0.16, 1 / z);
+      let q = null; g.lineWidth = Math.max(0.22, 1.2 / z);
       for (let k = 0; k < turf.length; k++) {
         const [x, y, thick] = turf[k]; if (x < left - 3 || x > right + 3) continue; const wind = breeze + (t ? gust(x, t, breeze) : 0);
         if (k % 8 === 0 || !q) { if (q) g.stroke(); const l = light(x, y - 2, false), f = Math.min(1, 0.45 + (l[0] + l[1] + l[2]) / 3 * 0.62); g.strokeStyle = g.fillStyle = css(blend([14, 34, 58], c, f)); g.beginPath(); q = true; }

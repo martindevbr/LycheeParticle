@@ -24,11 +24,11 @@ function fail(title, text) {
 
 try { renderer = await makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
 if (!renderer && !failed) fail("Este navegador não tem WebGL2", "Atualize o navegador ou ligue a aceleração gráfica nas configurações.");
-const plants = makePlants(); let slender = true, heavy = 0, light_ = 0, tries = 8, mean = 16.7, risen = false;      // near enough to see blades
+const plants = makePlants(); let heavy = 0, light_ = 0, tries = 8, mean = 16.7, risen = false;
 const low = document.createElement("canvas"); overlay = makeOverlay(over, plants, cells, low); S.paintBodies = overlay.paintBodies;
 cells.addEventListener("webglcontextlost", e => { e.preventDefault(); fail("A placa de vídeo reiniciou", "O contexto gráfico foi perdido."); });
 
-const dress = f => { setOwners(f.owners, f.w, f.h); plants.ambient.indoor = indoors(); const pix = plants.strip(f, S.view === "normal", slender); return { ...f, pix, surface: plants.surface, trunks: plants.trunks, ambient: plants.ambient }; };
+const dress = f => { setOwners(f.owners, f.w, f.h); plants.ambient.indoor = indoors(); const pix = plants.strip(f, S.view === "normal"); return { ...f, pix, surface: plants.surface, trunks: plants.trunks, ambient: plants.ambient }; };
 const ratio = () => Math.min(2, devicePixelRatio || 1);
 function resize() {
   const r = ratio(), { w: W, h: H } = S.box = { w: $("#world").clientWidth, h: $("#world").clientHeight };
@@ -126,7 +126,6 @@ on("photo", () => {
 // ---- the loop ----
 
 function paint(now) {
-  if (slender !== S.cam.z > 3.4) { slender = !slender; renderer.upload(dress(S.frame)); }
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens", "rod"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
   const high = plants.step(t), view = inDots(), tool = { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, ghost: showsGhost() ? [pointer.cx, pointer.cy] : null, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null };
   overlay.draw(view, view.ratio, clock, t, tool, link.paused);
