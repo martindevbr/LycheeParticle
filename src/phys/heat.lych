@@ -42,7 +42,7 @@ fn heat_step(s World) {
 		for bx in 0..s.bw {
 			b := by * s.bw + bx
 			if wild {
-				if s.realm.desk.lava[b] == 1 && s.awake[b] == 0 { continue }      // lava at home stays as it is until something stirs it
+				if s.realm.desk.lava[b] == 1 { continue }      // lava at home stays as it is until something stirs it
 				amb = _wild_air(s, s.realm.desk.air[b], by * 16 + 8, near)
 			}
 			ease := 0.004

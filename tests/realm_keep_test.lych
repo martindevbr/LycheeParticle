@@ -5,6 +5,7 @@ import "../src/play/realm.lych"
 import "../src/play/realm_land.lych"
 import "../src/play/realm_life.lych"
 import "../src/play/person.lych"
+import "../src/play/craft.lych"
 
 fn _leafy(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
 
@@ -87,4 +88,59 @@ test "nothing falls apart by itself" {
 		}
 		println("${place[0]},${place[1]} ${realm_biome(s, place[0])}: land ${land}, water ${water} ${kinds}")
 	}
+}
+
+// Carries the person to an absolute column on the row where it is.
+fn _carry(s World, x int) {
+	w := s.wild
+	at := w.x + float(s.realm.ox)
+	while abs(at - float(x)) > 2.0 {
+		at += clampf(float(x) - at, -2.0, 2.0)
+		w.x = at - float(s.realm.ox)
+		w.y = float(s.realm.start_y - 30 - s.realm.oy)
+		w.vy = 0.0
+		w.hp = 100.0
+		w.event = 100000000
+		w.foes = make([]Monster, 0)
+		sim_step(s)
+	}
+}
+
+test "a walk away and back, kept and loaded with the person" {
+	s := wild_new(23)
+	w := s.wild
+	x := s.realm.start_x + 30
+	y := s.realm.start_y + 12
+	// A cellar with a wall of marble, a chest that was opened and one that was not.
+	for yy in y - 6..y + 6 { for xx in x..x + 30 { put(s, (yy - s.realm.oy) * s.w + xx - s.realm.ox, M_AR, 20.0) } }
+	for yy in y - 6..y + 6 { i := (yy - s.realm.oy) * s.w + x - s.realm.ox
+		put(s, i, M_MARMORE, 20.0)
+		s.held[i] = 1 }
+	a := fixture_add(s, "bau", x + 4, y + 5, make([]int, 0))
+	a.loot = 2
+	fill_chest(s, a)
+	what := map(a.items, q => q)
+	assert len(what) > 0 && a.loot == 0
+	b := fixture_add(s, "bau_ouro", x + 16, y + 5, make([]int, 0))
+	b.loot = 3
+	b.secret = true
+	_carry(s, 1100)
+	assert !any(s.realm.fixtures, f => f.id == a.id)
+	text := wild_save(s)
+	c := wild_load(text) or world_new(64, 48, 1)
+	assert c.wild.on && abs(c.wild.x - w.x) < 2.0
+	for q in [s, c] {
+		_carry(q, 0)
+		n := 0
+		for yy in y - 5..y + 5 { for xx in x..x + 28 {
+			i := (yy - q.realm.oy) * q.w + xx - q.realm.ox
+			if xx == x && q.m[i] == M_MARMORE || xx > x && q.ph[i] == GAS { n += 1 }
+		} }
+		println("the cellar: ${n} of 280 cells")
+		assert n > 260
+		f := filter(q.realm.fixtures, f => f.id == a.id || f.id == b.id)
+		assert len(f) == 2
+		for g in f { if g.id == a.id { assert g.items == what && g.loot == 0 } else { assert g.loot == 3 && g.secret } }
+	}
+	println("text of ${len(text)} letters after ${s.realm.desk.slides} slides, ${len(s.realm.desk.ready)} regions kept whole, ${len(s.realm.far)} as text")
 }

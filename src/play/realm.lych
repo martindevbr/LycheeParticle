@@ -32,7 +32,22 @@ fn realm_new(seed int) World {
 	s.realm.start_y = ground_at(d, x) - 1
 	_window_to(s, x, s.realm.start_y)
 	_fill(s)
+	_warm_up(s)
 	return s
+}
+
+// The browser makes a function fast only after it has run: the first slide would be felt.
+fn _warm_up(s World) {
+	d := s.realm.desk
+	was := make(map[str]int)
+	for key, p in d.here { if p.seen { was[key] = 1 } }
+	_slide(s, 1, 0)
+	_slide(s, -1, 0)
+	while len(d.queue) > 0 { _plant_some(s, d, 100000) }
+	for key, p in d.here { p.seen = has(was, key) }
+	for key, p in d.ready { p.seen = has(s.realm.far, key) }
+	s.realm.slid = [0, 0]
+	d.slides = 0
 }
 
 fn _empty(seed int) World {
@@ -120,9 +135,17 @@ fn _blit(s World, d Desk, p Patch) {
 		b := by * s.bw + bx
 		s.awake[b] = 0
 		s.warm[b] = 0
-		if p.seen { s.awake[b] = AWAKE
+		if p.seen && !_as_made(s, d, b) { s.awake[b] = AWAKE
 			s.warm[b] = 8 }
 	} }
+}
+
+// Is all in this block where the generator put it? Then it rests.
+fn _as_made(s World, d Desk, b int) bool {
+	for y in b / s.bw * 16..b / s.bw * 16 + 16 { for i in y * s.w + b % s.bw * 16..y * s.w + b % s.bw * 16 + 16 {
+		if s.m[i] * 4 + s.ph[i] != d.base[i] && !(s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL) && s.m[i] != M_PAREDE { return false }
+	} }
+	return true
 }
 
 fn _unblit(s World, p Patch) {
@@ -411,13 +434,14 @@ fn _slide(s World, mx int, my int) {
 	for y in ry..ry + REG_H { for x in rx..rx + REG_W {
 		if x < rx + REG_W - mx && x >= rx - mx && y < ry + REG_H - my && y >= ry - my { continue }
 		things_in(s, d, d.here[key_of(x, y)])
-		chunks_in(s, (x - rx) * 4 - 1, (y - ry) * 4 - 1, (x - rx) * 4 + 5, (y - ry) * 4 + 5)
 	} }
+	if mx > 0 { chunks_in(s, s.bw - 5, 0, s.bw, s.bh) } else if mx < 0 { chunks_in(s, 0, 0, 5, s.bh) }
+	if my > 0 { chunks_in(s, 0, s.bh - 5, s.bw, s.bh) } else if my < 0 { chunks_in(s, 0, 0, s.bw, 5) }
 	// What was the still rim begins to move.
 	for by in 0..s.bh { for bx in 0..s.bw {
 		ox := bx - dx / 16
 		oy := by - dy / 16
-		if ox == 0 || oy == 0 || ox == s.bw - 1 || oy == s.bh - 1 { s.awake[by * s.bw + bx] = AWAKE }
+		if ox == 0 || oy == 0 || ox == s.bw - 1 || oy == s.bh - 1 { if !_as_made(s, d, by * s.bw + bx) { s.awake[by * s.bw + bx] = AWAKE } }
 	} }
 	_still_rim(s)
 	cover_first(s)
@@ -663,7 +687,9 @@ fn _fold(s World, d Desk) {
 		b := d.fold
 		x0 := b % s.bw * 16
 		y0 := b / s.bw * 16
-		if d.lava[b] == 1 {
+		if d.lava[b] > 0 {
+			d.lava[b] = 2
+			if _as_made(s, d, b) { d.lava[b] = 1 }
 			for y in y0..y0 + 16 { for i in y * s.w + x0..y * s.w + x0 + 16 {
 				if s.m[i] == M_BASALTO && s.ph[i] == LIQUID { if s.t[i] < LAVA_HOT - 15.0 { s.t[i] = LAVA_HOT } }
 				else if s.ph[i] == RIGID && s.t[i] > 650.0 && d.base[i] == s.m[i] * 4 + RIGID { s.t[i] = 600.0 }
@@ -860,6 +886,7 @@ fn realm_load(text str) ?World {
 	}
 	_fill(s)
 	_still_rim(s)
+	_warm_up(s)
 	x := s.realm.ox + s.w / 2
 	s.base_temp = land_heat(s.realm.desk, x)
 	return s
