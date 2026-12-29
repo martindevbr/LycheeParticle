@@ -125,5 +125,8 @@ export async function makeStage(canvas) {
     finish(view, time, indoor);
   }
 
+  // A first plan with any size: the card begins with the shaders now, and not when the world is there.
+  engine.send("cells 8 8 4 4"); room(Math.max(64, canvas.width), Math.max(64, canvas.height)); engine.frame(performance.now());
+
   return { boom: lay.boom, get booms() { return lay.booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done_ = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand, upload, ripple, draw, hollow: lay.hollow, bedAt: lay.bedAt, get raw() { return lay.raw; }, get horizon() { return lay.horizon; }, get peak() { return lay.peak; } };
 }
