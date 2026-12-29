@@ -1,0 +1,162 @@
+// The mode "Sobreviver": trees that come down, steady digging, foes only at night (docs/WILD.md).
+import "std/math"
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/craft.lych"
+import "../src/play/self.lych"
+import "../src/play/hand.lych"
+import "../src/play/foes.lych"
+import "../src/play/person.lych"
+import "../src/life/grow.lych"
+
+// A small flat place: granite floor from row 80, the person on it.
+fn _place() World {
+	s := world_new(256, 128, 7)
+	s.wild = Wild{on: true, rnd: 5, dir: 1, hp: 100.0, most: 100.0, food: 80.0, air: 100.0, event: 1000000}
+	w := s.wild
+	w.craft = craft_new(s.mats)
+	w.bag = bag_new()
+	w.buff = make([]int, 5)
+	w.tile = [0, 0]
+	s.run_time = false
+	s.time = 0.4
+	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	w.x = 120.0
+	w.y = 79.0
+	w.home_x = 120
+	w.home_y = 79
+	return s
+}
+
+fn _run(s World, ticks int) { for k in 0..ticks { sim_step(s)
+	wild_like(s) } }
+
+// Outside of a realm sim_step does not run the mode.
+fn wild_like(s World) { wild_step(s) }
+
+fn _count(s World, key str) int { return owned(s, item_no(s, key)) }
+
+// A name with a slip would give -1 and pass in silence.
+fn _hold(s World, key str, n int) {
+	assert item_no(s, key) >= 0
+	s.wild.bag[0] = Slot{item: item_no(s, key), n: n}
+	s.wild.hand = 0
+}
+
+fn _tree(s World) int {
+	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["terra"], 20.0) } }
+	for k, f in s.flora { if f.key == "carvalho" { return grow_now(s, k, 140, 79, 1.0) } }
+	return -1
+}
+
+fn _living(s World) int {
+	n := 0
+	for i in 0..80 * s.w { if s.m[i] >= M_CAULE && s.m[i] <= M_ALGA || s.m[i] == M_ORGANICO || s.m[i] == M_MADEIRA { n += 1 } }
+	return n
+}
+
+test "a tree that is cut comes down whole, breaks and leaves wood" {
+	s := _place()
+	k := _tree(s)
+	assert k >= 0
+	_run(s, 20)
+	before := _living(s)
+	assert before > 200
+	_hold(s, "machado_ferro", 1)
+	s.wild.x = 126.0
+	s.wild.keys = K_USE
+	ticks := 0
+	while s.plants[k].alive && ticks < 900 {
+		// aims at the trunk near the ground
+		for x in 126..154 { if s.m[74 * s.w + x] == M_TRONCO { s.wild.ax = float(x)
+			s.wild.ay = 74.0 } }
+		s.wild.x = 126.0
+		_run(s, 1)
+		ticks += 1
+	}
+	assert !s.plants[k].alive && ticks > 8
+	assert len(s.falls) == 1 && s.falls[0].a > 0.0      // away from the person
+	s.wild.keys = 0
+	_run(s, 700)
+	println("ticks ${ticks} before ${before} after ${_living(s)} wood ${_wood(s)} drops ${len(s.wild.drops)}")
+	assert len(s.falls) == 0
+	assert _living(s) < before / 30
+	assert _wood(s) >= 8 && _wood(s) <= 120
+}
+
+fn _wood(s World) int {
+	n := _count(s, "madeira")
+	for d in s.wild.drops { if d.item == item_no(s, "madeira") { n += d.n } }
+	return n
+}
+
+test "what was begun stays begun when the pointer slips off" {
+	s := _place()
+	_hold(s, "picareta_pedra", 1)
+	_run(s, 10)
+	s.wild.keys = K_USE
+	i := 82 * s.w + 126
+	n := 0
+	while s.ph[i] == RIGID && n < 900 {
+		// one tile and the next by turns, a few ticks each
+		s.wild.ax = 126.0 + 4.0 * float(n / 5 % 2)
+		s.wild.ay = 82.0
+		_run(s, 1)
+		n += 1
+	}
+	assert n < 900
+}
+
+test "a tunnel is as high as the body" {
+	s := _place()
+	for y in 40..80 { for x in 128..250 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	_hold(s, "picareta_ferro", 1)
+	_run(s, 10)
+	s.wild.keys = K_USE | K_RIGHT
+	for k in 0..1500 {
+		s.wild.ax = s.wild.x + 20.0
+		s.wild.ay = 73.0
+		_run(s, 1)
+	}
+	println("tunnel to ${s.wild.x}")
+	assert s.wild.x > 150.0
+}
+
+test "a shaft opens under the feet" {
+	s := _place()
+	_hold(s, "picareta_pedra", 1)
+	_run(s, 10)
+	s.wild.keys = K_USE
+	s.wild.ax = 121.0
+	s.wild.ay = 125.0      // far too deep
+	_run(s, 1200)
+	assert s.wild.y > 100.0      // the shaft is as wide as the body
+}
+
+test "a worn pick gives its place to another one" {
+	s := _place()
+	_hold(s, "picareta_madeira", 1)
+	s.wild.bag[0].wear = 0.9999
+	s.wild.bag[7] = Slot{item: item_no(s, "picareta_pedra"), n: 1}
+	_run(s, 10)
+	s.wild.ax = 126.0
+	s.wild.ay = 82.0
+	s.wild.keys = K_USE
+	_run(s, 500)
+	assert s.wild.bag[0].item == item_no(s, "picareta_pedra") && s.wild.bag[7].item < 0
+}
+
+test "foes come at night, by day they fade and bite nobody" {
+	s := _place()
+	f := foe_add(s, "zumbi", 124.0, 80.0)
+	s.wild.day = 5
+	_run(s, 60)
+	assert s.wild.hp > 99.9 && f.fade > 0
+	_run(s, 2400)
+	assert len(s.wild.foes) == 0 && s.wild.hp > 99.0
+	s.time = 0.0
+	n := 0
+	for k in 0..40 { _run(s, 60)
+		n = max(n, len(s.wild.foes)) }
+	assert n > 0
+}

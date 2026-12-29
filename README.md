@@ -8,7 +8,7 @@ O motor é escrito em [Lychee](https://github.com/martindevbr/lychee) e compilad
 
 ## Modos
 
-- **Sobreviver**: você acorda com uma picareta num mundo sem fim e nunca igual. Cave, junte, construa, forje, ache baús escondidos e aguente as noites, os meteoros e dois chefes. Teclado e mouse, toque ou controle; o mundo fica guardado no navegador.
+- **Sobreviver**: você acorda com uma picareta num mundo sem fim e nunca igual. Cave, junte, construa, forje, ache baús escondidos e aguente as noites (é só nelas que os monstros atacam), os meteoros e dois chefes. Teclado e mouse, toque ou controle; o mundo fica guardado no navegador.
 - **Criação**: o mundo inteiro nas suas mãos.
 - **Laboratório**: vulcão, reator, circuitos, aquários e lâminas de microscópio prontos.
 

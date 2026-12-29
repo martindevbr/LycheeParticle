@@ -90,10 +90,10 @@ const GLOWS = { gosma_lava: 0.75, espectro: 0.7, serpente: 0.9, golem: 0.35 };  
 const kept = new Map();
 // One foe between two pictures of the engine. way: cells made since the last picture.
 export function stepFoe(id, kind, way, dy, ms, foe) {
-  const s = ms / 1000; let q = kept.get(id); if (!q) kept.set(id, q = { seed: id % 97, ph: id * 0.37 % 1, go: 0, land: 0, strike: 0, t: id * 1.3 % 9, vx: 0, vy: 0, hit: 0, hp: 1 }); q.t += s; const [, , , , vx, vy, dir, hp, state] = foe, still = 1 - Math.exp(-ms / 90), v = Math.abs(way) / Math.max(0.001, s);
-  q.vx = mix(q.vx, vx, still); q.vy = mix(q.vy, vy, still); q.go = mix(q.go, clamp(v / 9, 0, 1), still); q.ph = (q.ph + way * (dir < 0 ? -1 : 1) / (kind.key === "golem" ? 9 : kind.w * 0.85 + 2) + 10) % 1; const air = Math.abs(vy) > 0.12; if (q.air && !air) q.land = 1; q.air = air; q.land *= Math.exp(-ms / 170); if (hp < q.hp - 0.001) q.hit = 1; q.hp = hp; q.hit *= Math.exp(-ms / 110); q.strike = mix(q.strike, state === 2 ? 1 : 0, 1 - Math.exp(-ms / 70)); q.state = state; q.seen = 60; q.face = dir < 0 ? -1 : 1;
+  const s = ms / 1000; let q = kept.get(id); if (!q) kept.set(id, q = { seed: id % 97, ph: id * 0.37 % 1, go: 0, land: 0, strike: 0, t: id * 1.3 % 9, vx: 0, vy: 0, hit: 0, hp: 1 }); q.t += s; const [, , , , vx, vy, dir, hp, told] = foe, state = told % 10, still = 1 - Math.exp(-ms / 90), v = Math.abs(way) / Math.max(0.001, s);
+  q.vx = mix(q.vx, vx, still); q.vy = mix(q.vy, vy, still); q.go = mix(q.go, clamp(v / 9, 0, 1), still); q.ph = (q.ph + way * (dir < 0 ? -1 : 1) / (kind.key === "golem" ? 9 : kind.w * 0.85 + 2) + 10) % 1; const air = Math.abs(vy) > 0.12; if (q.air && !air) q.land = 1; q.air = air; q.land *= Math.exp(-ms / 170); if (hp < q.hp - 0.001) q.hit = 1; q.hp = hp; q.hit *= Math.exp(-ms / 110); q.strike = mix(q.strike, state === 2 ? 1 : 0, 1 - Math.exp(-ms / 70)); q.state = state; q.gone = told > 9 ? Math.min(1, (q.gone || 0) + s / 1.4) : 0; q.seen = 60; q.face = dir < 0 ? -1 : 1;
   if (/zumbi|esqueleto/.test(kind.key)) { q.d ||= makePerson(); q.d.step({ dir, ground: !air, pose: air ? (vy < 0 ? 2 : 3) : v > 1 ? 1 : 0, vx, vy, hurt: 0 }, way, dy, ms, 0, null, () => 0); } return q;
 }
-export const paintFoe = (g, kind, q) => (PAINT[kind.key] || anyone)(g, kind.w, kind.h, rgb(kind.tint), q);
+export const paintFoe = (g, kind, q) => { if (q.gone) g.globalAlpha *= 1 - q.gone; (PAINT[kind.key] || anyone)(g, kind.w, kind.h, rgb(kind.tint), q); };      // the day takes it
 export const ownLight = kind => GLOWS[kind.key] || 0;
 export function forgetFoes() { for (const [id, q] of kept) if (--q.seen < 0) kept.delete(id); }

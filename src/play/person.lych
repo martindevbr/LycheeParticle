@@ -94,6 +94,7 @@ fn wild_step(s World) {
 		_live(s)
 		if w.hp <= 0.0 { _die_me(s) }
 	}
+	spill_step(s)
 	_booms(s)
 	foes_step(s)
 	shots_step(s)
@@ -483,6 +484,7 @@ fn _events(s World) {
 	else if k == 5 { if w.day >= 2 { rift_new(s, x) } else { start_quake(s) } }
 	else if k == 6 { s.eclipse = 1800 }
 	else if k == 7 { _strange_rain(s) }
+	else if !is_night(s) { _strange_rain(s) }      // by day no foe comes
 	else { for q in 0..4 + min(8, w.day) { foe_add(s, "gosma", clampf(w.x + float(dice(s, 240) - 120), 14.0, float(s.w - 15)), 30.0) } }
 	if s.weather > 0 && k != 3 && k != 4 { s.weather = 0 }
 }

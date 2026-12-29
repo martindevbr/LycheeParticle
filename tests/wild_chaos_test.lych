@@ -20,7 +20,7 @@ fn _place() World {
 	w.buff = make([]int, 5)
 	w.tile = [0, 0]
 	s.run_time = false
-	s.time = 0.4
+	s.time = 0.0      // night: by day no foe fights
 	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
 	w.x = 120.0
 	w.y = 79.0

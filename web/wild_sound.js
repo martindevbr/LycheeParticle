@@ -42,6 +42,7 @@ export function play(key, { pan = 0, far = 0, matter = "stone" } = {}) {
     case "step": m(t, vary(0.24, 0.3), pan, far); break;
     case "dig": m(t, vary(0.75, 0.2), pan, far); break;
     case "break": m(t, 1, pan, far); m(t + 0.05, 0.6, pan, far); hiss(t, 0.2, 900, 260, 0.35, { ...o, type: "lowpass" }); break;
+    case "fell": hiss(t, 0.5, 260, 60, 0.9, { ...o, type: "lowpass" }); for (let k = 0; k < 5; k++) MATTER.wood(t + k * 0.06, 1 - k * 0.15, pan, far); hiss(t + 0.05, 0.9, 3200, 1400, 0.22, { ...o, soft: 0.1 }); break;
     case "place": m(t, 0.8, pan, far); tone(t, 0.07, 150, 90, 0.35, o); break;
     case "hit": hiss(t, 0.09, 900, 220, 0.6, { ...o, type: "lowpass" }); tone(t, 0.1, vary(150), 60, 0.5, o); break;
     case "swing": hiss(t, 0.17, 700, 2200, 0.16, { ...o, q: 1.1, soft: 0.06 }); break;

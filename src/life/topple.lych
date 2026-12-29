@@ -23,7 +23,7 @@ fn come_down(s World, cells []int, push float) {
 		return
 	}
 	side := float(mean / len(cells) - stem % s.w) + push * 20.0 + float(rnd(s) % 3 - 1) * 0.5
-	f := Fell{x: float(stem % s.w), y: float(stem / s.w), a: 0.02, turn: 0.004}
+	f := Fell{x: float(stem % s.w), y: float(stem / s.w), a: 0.02, turn: 0.004, key: s.tick * 32 + len(s.falls)}
 	if side < 0.0 { f.a = -0.02 }
 	for i in cells {
 		s.ax[i] = s.ax[i] / 4096 * 4096 + NOBODY
@@ -37,10 +37,28 @@ fn come_down(s World, cells []int, push float) {
 	append(s.falls, f)
 }
 
+// In the mode "Sobreviver" nothing stays as a heap: what comes down breaks into pieces to pick up.
+fn _breaks_up(s World, i int, id int) {
+	w := s.wild
+	x := float(i % s.w)
+	y := float(i / s.w)
+	if id == M_FOLHA && len(s.flakes) < FLAKES * 2 / 3 && rnd(s) & 3 == 0 {
+		f := s.flora[min(s.ax[i] / 4096, len(s.flora) - 1)]
+		let_go(s, i, K_LEAF, color_of(s, i, mix_color(f.c_leaf, f.c_leaf2, float(s.v[i] & 255) / 255.0)))
+		return
+	}
+	if id != M_FOLHA && abs(x - w.x) < 200.0 && abs(y - w.y) < 160.0 { append(w.spill, [x, y, float(id)]...) }
+	clear(s, i)
+}
+
 // One cell loses its hold.
 fn litter(s World, i int) {
 	id := s.m[i]
 	ax := 0
+	if s.wild.on && id != M_RAIZ && id != M_CORAL {
+		_breaks_up(s, i, id)
+		return
+	}
 	if id == M_FOLHA {
 		// Leaves sail off one by one as long as there is room in the air.
 		f := s.flora[min(s.ax[i] / 4096, len(s.flora) - 1)]

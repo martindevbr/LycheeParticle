@@ -54,6 +54,8 @@ falling  [[x, y, kind, colour, number], ...]   what has just let go, sent for it
 rays     [[kind, x, y, vx, vy], ...]    0 neutron 1 gamma 2 alpha 3 beta 4 light
 labels   [[x, y, text], ...]            new formulas to float over the place; the page animates and drops them
 clouds   [[x, y, wide, grey, seed, rains, soot, sour, brown, stir], ...]  stir: how hard it reacts, 0..1;  grey 0 white .. 1.4 storm; they shade the light and rain
+falls    [[key, x, y, angle, species, [dx, dy, kind, ...]], ...]   trees that fall: foot, turn (right positive); species and cells only in
+         the first three pictures; kind 0 wood 1 leaf 2 flower or fruit. Their cells look like air in `pix`
 booms    [x, y, power, ...]             explosions since the last picture
 blows    [x, y, speed, mass, metal, ...]   what struck hard since the last picture; metal 0 or 1: sound, dust and shake
 press    [x, y, half, give, ...]        what presses on plants now: middle, half its width, give 0..1; the page bends them aside

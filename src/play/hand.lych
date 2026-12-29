@@ -77,6 +77,64 @@ fn look_at(s World, x int, y int) Tile {
 	return t
 }
 
+// The tile a tool works on. The one under the pointer when nothing lies before it; behind rock, or too far, the
+// way there is opened first, wide enough for the body.
+fn dig_at(s World) Tile {
+	w := s.wild
+	near := touches(s, w.ax, w.ay)
+	t := aimed(s)
+	none_ := Tile{x: t.x, y: t.y}
+	if near && t.rock == 0 && t.plant > 0 { return t }
+	x := w.x
+	y := w.y - 7.0
+	d := hypot(w.ax - x, w.ay - y)
+	if d < 1.0 { return none_ }
+	far := REACH
+	if near { far = min(REACH, d + float(TILE)) }
+	first := none_
+	for k in 2..int(far) {
+		px := int(x + (w.ax - x) / d * float(k))
+		py := int(y + (w.ay - y) / d * float(k))
+		if !inside(s, px, py) { break }
+		if !solid(s, py * s.w + px) { continue }
+		first = _tile_at(s, px, py)
+		if first.rock > 0 { break }
+	}
+	if near && t.rock > 0 && (first.rock == 0 || first.x == t.x && first.y == t.y) { return t }
+	dx := w.ax - x
+	dy := w.ay - w.y
+	if dy > 2.0 && abs(dx) < MY_HALF + 7.0 {
+		// Down: all that carries the feet, what is nearest to the pointer first.
+		best := none_
+		for q in 0..int(MY_HALF * 2.0) + 1 {
+			px := int(x - MY_HALF + float(q))
+			for py in int(w.y)..int(w.y) + 3 {
+				if !inside(s, px, py) || !solid(s, py * s.w + px) { continue }
+				u := _tile_at(s, px, py)
+				if u.rock > 0 && (best.rock == 0 || abs(float(u.x) + 2.0 - w.ax) < abs(float(best.x) + 2.0 - w.ax)) { best = u }
+				break
+			}
+		}
+		if best.rock > 0 { return best }
+	} else if abs(dx) > MY_HALF + 2.0 && dy < 2.0 && dy > -MY_HIGH - 3.0 {
+		// Sideways: what stands before the body from the head to the feet.
+		side := 1.0
+		if dx < 0.0 { side = -1.0 }
+		for q in 0..int(MY_HIGH) { for r in 1..4 {
+			px := int(x + side * (MY_HALF + float(r)))
+			py := int(w.y - MY_HIGH) + q
+			if !inside(s, px, py) || !solid(s, py * s.w + px) { continue }
+			u := _tile_at(s, px, py)
+			if u.rock > 0 { return u }
+		} }
+	}
+	if first.rock > 0 { return first }
+	if near { return t }
+	return none_
+}
+
+fn _tile_at(s World, x int, y int) Tile { return look_at(s, tile_of(x + s.realm.ox) - s.realm.ox, tile_of(y + s.realm.oy) - s.realm.oy) }
+
 fn aimed(s World) Tile {
 	w := s.wild
 	return look_at(s, tile_of(int(w.ax) + s.realm.ox) - s.realm.ox, tile_of(int(w.ay) + s.realm.oy) - s.realm.oy)
@@ -142,6 +200,112 @@ fn _gather(s World, i int, x int, y int) {
 	clear(s, i)
 }
 
+// ---- trees ----
+
+fn _is_trunk(s World, i int, k int) bool { return s.ph[i] == RIGID && (s.m[i] == M_TRONCO || s.m[i] == M_CAULE) && s.ax[i] % 4096 == k }
+
+// The cells of the trunk at the rows of this tile, from bark to bark.
+fn _trunk(s World, t Tile) []int {
+	out := make([]int, 0)
+	for yy in t.y..t.y + TILE {
+		from := -1
+		for xx in t.x..t.x + TILE { if inside(s, xx, yy) && _is_trunk(s, yy * s.w + xx, s.ax[yy * s.w + xx] % 4096) { from = xx } }
+		if from < 0 { continue }
+		k := s.ax[yy * s.w + from] % 4096
+		x := from
+		while x > 1 && from - x < 24 && _is_trunk(s, yy * s.w + x, k) {
+			append(out, yy * s.w + x)
+			x -= 1
+		}
+		x = from + 1
+		while x < s.w - 1 && x - from < 24 && _is_trunk(s, yy * s.w + x, k) {
+			append(out, yy * s.w + x)
+			x += 1
+		}
+	}
+	return out
+}
+
+// A trunk is cut through. When most of the tree was above, all of it comes down away from the person, and it breaks.
+fn _fell(s World, t Tile) {
+	cut := _trunk(s, t)
+	if len(cut) == 0 { return }
+	k := s.ax[cut[0]] % 4096
+	if k >= len(s.plants) || !s.plants[k].alive { return }
+	p := s.plants[k]
+	for i in cut { _gather(s, i, t.x, t.y) }
+	cells := make(map[int]int)      // 1 owned, 2 still joined to the foot
+	for i in p.cells { if s.ph[i] == RIGID && s.ax[i] % 4096 == k && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL && s.m[i] != M_RAIZ { cells[i] = 1 } }
+	at := make([]int, 0)
+	for i, n in cells { if i / s.w >= p.y - 1 && i / s.w >= t.y + TILE {
+		cells[i] = 2
+		append(at, i)
+	} }
+	q := 0
+	while q < len(at) {
+		for dy in -1..2 { for dx in -1..2 {
+			j := at[q] + dy * s.w + dx
+			if (cells[j] or 0) == 1 {
+				cells[j] = 2
+				append(at, j)
+			}
+		} }
+		q += 1
+	}
+	lost := 0
+	kept := 0
+	for i, n in cells { if s.m[i] == M_TRONCO || s.m[i] == M_CAULE { if n == 2 { kept += 1 } else { lost += 1 } } }
+	if lost < kept { return }      // a bough: life/hold.lych lets it fall
+	up := make([]int, 0)
+	for i in p.cells { if (cells[i] or 0) == 1 {
+		append(up, i)
+		cells[i] = 0
+	} }
+	away := 1.0
+	if s.wild.x > float(p.x) { away = -1.0 }
+	come_down(s, up, away)
+	for i in at { litter(s, i) }
+	plant_die(s, k)
+}
+
+// What came down lies there as pieces to pick up.
+fn spill_step(s World) {
+	w := s.wild
+	if len(w.spill) == 0 { return }
+	n := len(w.spill) / 3
+	wood := item_no(s, "madeira")
+	sum := make(map[int]int)
+	for k in 0..n {
+		id := int(w.spill[k * 3 + 2])
+		item := item_no(s, "fibra")
+		much := 1
+		if id == M_TRONCO { item = wood
+			much = 2 }
+		if id == M_FRUTO { item = item_no(s, "fruta")
+			much = 8 }
+		sum[item] = (sum[item] or 0) + much
+		if len(w.chips) < 150 && rnd(s) % max(1, n / 40) == 0 { append(w.chips, w.spill[k * 3..k * 3 + 3]...) }
+	}
+	for item, much in sum {
+		all := (w.crumbs[item] or 0) + much
+		w.crumbs[item] = all % CELLS
+		left := min(60, all / CELLS)
+		pieces := min(12, left)
+		for q in 0..pieces {
+			c := (q * n + n / 2) / pieces
+			one := left / (pieces - q)
+			left -= one
+			drop_new(s, item, one, 0.0, w.spill[c * 3], w.spill[c * 3 + 1] - 1.0)
+			d := w.drops[len(w.drops) - 1]
+			d.vx = luck(s) * 1.6 - 0.8
+			d.vy = -0.9 - luck(s) * 0.8
+		}
+		w.did[w.craft.items[item].key] = 1
+	}
+	if n > 40 { sound(s, "fell") }
+	w.spill = make([]float, 0)
+}
+
 fn break_tile(s World, t Tile, woody bool) {
 	w := s.wild
 	r := 0
@@ -172,23 +336,40 @@ fn _worn(s World, k int, uses float) {
 	if most <= 0.0 { return }
 	q.wear += uses / most
 	if q.wear >= 1.0 {
+		old := s.wild.craft.items[q.item]
 		q.item = -1
 		q.n = 0
 		q.wear = 0.0
 		sound(s, "break")
+		// Another one of its sort takes its place, the best there is.
+		best := -1
+		for j, b in s.wild.bag {
+			if j >= 40 || b.item < 0 { continue }
+			i := s.wild.craft.items[b.item]
+			if i.kind != old.kind || is_a(i, "pick") != is_a(old, "pick") || is_a(i, "axe") != is_a(old, "axe") || is_a(i, "bow") != is_a(old, "bow") || opt(i, "dmg") <= 0.0 { continue }
+			if best < 0 || opt(i, "dmg") > opt(s.wild.craft.items[s.wild.bag[best].item], "dmg") { best = j }
+		}
+		if best >= 0 {
+			s.wild.bag[k] = s.wild.bag[best]
+			s.wild.bag[best] = Slot{item: -1}
+		}
 	}
 }
 
 // What a stroke at the aimed tile would do, and whether it can.
 fn aim_does(s World) str {
 	w := s.wild
-	if w.dead > 0 || !touches(s, w.ax, w.ay) { return "" }
+	if w.dead > 0 { return "" }
+	near := touches(s, w.ax, w.ay)
 	if q := held_item(s) {
-		if q.kind == "block" || q.kind == "fixture" { return "build" }
+		if q.kind == "block" || q.kind == "fixture" {
+			if near { return "build" }
+			return ""
+		}
 		if q.kind != "tool" || is_a(q, "hook") || is_a(q, "bucket") || has(q.word, "pour") { return "" }
 	}
-	if f := fixture_under(s, w.ax, w.ay) { return "mine" }
-	t := aimed(s)
+	if near { if f := fixture_under(s, w.ax, w.ay) { return "mine" } }
+	t := dig_at(s)
 	if t.rock + t.plant > 0 { return "mine" }
 	return ""
 }
@@ -199,9 +380,10 @@ fn can_mine(s World, t Tile) bool {
 	return t.pow <= pow && t.rock + t.plant > 0
 }
 
+fn _dent(at []int) int { return at[1] * 0x400000 + at[0] }
+
 fn _mine(s World) {
 	w := s.wild
-	if !touches(s, w.ax, w.ay) { return }
 	speed := 0.5
 	pick := false
 	axe := false
@@ -210,12 +392,19 @@ fn _mine(s World) {
 		axe = is_a(q, "axe")
 		if pick || axe { speed = opt(q, "spd") }
 	} }
-	at := [tile_of(int(w.ax) + s.realm.ox), tile_of(int(w.ay) + s.realm.oy)]
+	f_ := fixture_under(s, w.ax, w.ay)
+	near := touches(s, w.ax, w.ay)
+	t := dig_at(s)
+	at := [t.x + s.realm.ox, t.y + s.realm.oy]
 	if at[0] != w.tile[0] || at[1] != w.tile[1] {
+		// What was begun stays begun: the pointer slips off a tile as one walks.
+		if len(w.dents) > 60 { w.dents = make(map[int]float) }
+		if w.part > 0.0 { w.dents[_dent(w.tile)] = w.part }
 		w.tile = at
-		w.part = 0.0
+		w.part = w.dents[_dent(at)] or 0.0
+		delete(w.dents, _dent(at))
 	}
-	if f := fixture_under(s, w.ax, w.ay) {
+	if near { if f := f_ {
 		if f.loot > 0 || _full(f) { return }
 		w.part += 0.05
 		if w.part >= 1.0 {
@@ -225,8 +414,7 @@ fn _mine(s World) {
 			sound(s, "break")
 		}
 		return
-	}
-	t := aimed(s)
+	} }
 	if t.rock + t.plant == 0 {
 		w.part = 0.0
 		return
@@ -236,13 +424,18 @@ fn _mine(s World) {
 		if s.tick % 14 == 0 { sound(s, "hit") }
 		return
 	}
-	if t.wood > 0 && !axe { speed *= 0.35 }
+	if t.wood > 0 && !axe { speed *= 0.6 }
 	if t.rock > 0 && axe && t.wood == 0 { speed = 0.6 }
 	if t.wood > 0 && axe { speed *= 1.6 }
-	w.part += speed / (8.0 + t.hard * 0.9)
+	need := 8.0 + t.hard * 0.9
+	thick := 0
+	if t.wood > 0 { thick = len(_trunk(s, t)) }
+	if thick > 7 { need *= 3.0 + float(thick) / 8.0 }      // a trunk is cut through its whole width
+	w.part += speed / need
 	if s.tick % 9 == 0 { sound(s, "dig") }
 	if w.part >= 1.0 {
 		w.part = 0.0
+		if t.wood > 0 { _fell(s, t) }
 		break_tile(s, t, axe)
 		if pick || axe { _worn(s, w.hand, 1.0) }
 	}
@@ -486,7 +679,7 @@ fn hand_step(s World, down bool, press bool, let bool) {
 	if w.cool > 0 { w.cool -= 1 }
 	w.swing = max(0.0, w.swing - 0.055)
 	if !down && !let {
-		w.part = max(0.0, w.part - 0.02)
+		w.part = max(0.0, w.part - 0.002)      // strokes one by one count too
 		w.charge = 0.0
 		return
 	}

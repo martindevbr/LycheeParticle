@@ -7,9 +7,9 @@
 //   eat food, heal, size WxH cells of a fixture, light, stack.
 fn data_items() str {
 	return "pedra|Pedra|any|8a8780||Qualquer rocha serve.
-picareta_madeira|Picareta de madeira|tool|a97b4a|pick pow=1 spd=1 dmg=4 wear=240|Quebra terra e pedra comum.
-picareta_pedra|Picareta de pedra|tool|8a8780|pick pow=2 spd=1.35 dmg=5 wear=260|Já alcança o ferro.
-picareta_cobre|Picareta de cobre|tool|c9733f|pick pow=2 spd=1.7 dmg=6 wear=420|Leve e rápida.
+picareta_madeira|Picareta de madeira|tool|a97b4a|pick pow=1 spd=1 dmg=4 wear=400|Quebra terra e pedra comum.
+picareta_pedra|Picareta de pedra|tool|8a8780|pick pow=2 spd=1.35 dmg=5 wear=480|Já alcança o ferro.
+picareta_cobre|Picareta de cobre|tool|c9733f|pick pow=2 spd=1.7 dmg=6 wear=560|Leve e rápida.
 picareta_bronze|Picareta de bronze|tool|b98a45|pick pow=3 spd=1.9 dmg=7 wear=640|Quebra prata e ouro.
 picareta_ferro|Picareta de ferro|tool|b9bcc2|pick pow=3 spd=2.2 dmg=8 wear=900|A companheira de toda mina.
 picareta_aco|Picareta de aço|tool|8fa2b4|pick pow=4 spd=2.8 dmg=11 wear=1800|Abre rocha funda e titânio.

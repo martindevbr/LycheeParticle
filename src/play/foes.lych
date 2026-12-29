@@ -13,18 +13,23 @@ const FAR = 300.0
 
 fn is_night(s World) bool { return daylight(s) < 0.18 }
 
+// They are the dread of the night. By day only a boss that was called fights, and those it brings.
+fn hostile(s World) bool { return is_night(s) || s.wild.boss != 0 }
+
 fn foes_step(s World) {
 	w := s.wild
+	angry := hostile(s)
 	if w.dead == 0 && s.tick % 60 == 0 { _come(s) }
 	k := 0
 	while k < len(w.foes) {
 		f := w.foes[k]
 		o := w.craft.foes[f.kind]
 		boss := o.way == "boss"
+		if angry { f.fade = 0 } else { f.fade += 1 }      // the day takes it: it fades and leaves nothing
 		_one(s, f, o)
 		gone := abs(f.x - w.x) > FAR || abs(f.y - w.y) > FAR
 		if boss && w.dead > 240 { gone = true }
-		if o.way == "walk" && f.t > 900 && !is_night(s) && _is_in(o.places, "night") && !_is_in(o.places, "cave") && s.sun[chunk_of(s, cell_at(s, f.x, f.y - 5.0))] > 0.5 { f.hp -= 0.4 }      // the day burns it
+		if f.fade > 90 { gone = true }
 		if f.hp <= 0.0 {
 			_die(s, f, o)
 			gone = true
@@ -66,7 +71,7 @@ fn _fierce(day int) float { return min(0.8 + 0.07 * float(day), 1.0 + 0.04 * flo
 
 fn _come(s World) {
 	w := s.wild
-	if w.boss != 0 { return }
+	if w.boss != 0 || !is_night(s) { return }
 	layer := realm_layer(int(w.y) + s.realm.oy)
 	night := is_night(s)
 	want := 1 + min(3, w.day / 2)
@@ -122,7 +127,7 @@ fn _one(s World, f Monster, o FoeKind) {
 	dx := w.x - f.x
 	dy := w.y - 5.0 - (f.y - o.h * 0.5)
 	d := max(0.5, hypot(dx, dy))
-	sees := w.dead == 0 && (d < SIGHT || o.way == "boss")
+	sees := w.dead == 0 && f.fade == 0 && (d < SIGHT || o.way == "boss")
 	if f.state != 3 {
 		f.state = int(sees)
 		near := abs(dx) < o.w * 0.5 + MY_HALF + 5.0 && abs(dy) < o.h * 0.5 + 8.0
@@ -215,7 +220,7 @@ const GRACE = 150      // ticks before a boss that has just come can hurt
 
 fn _touch(s World, f Monster, o FoeKind) {
 	w := s.wild
-	if w.dead > 0 || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - MY_HIGH || f.y - o.h > w.y { return }
+	if w.dead > 0 || f.fade > 0 || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - MY_HIGH || f.y - o.h > w.y { return }
 	boss := o.way == "boss"
 	if boss && f.t < GRACE { return }
 	push := 1.5

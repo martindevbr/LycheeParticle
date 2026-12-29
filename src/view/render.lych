@@ -5,6 +5,7 @@ import "../phys/fly.lych"
 import "../phys/gadgets.lych"
 import "../phys/move.lych"
 import "../life/microbes.lych"
+import "../life/topple.lych"
 
 const CLASS_SOLID = 1
 const CLASS_LIQUID = 2
@@ -215,7 +216,11 @@ fn _draw(s World, f Frame, i0 int, i1 int) {
 		class := CLASS_SOLID
 		extra := 0
 		rubble := false
-		if p == GAS {
+		// A falling tree is drawn whole by the page (`falls`), not by its cells.
+		if p == RIGID && t < 250.0 && id >= M_RAIZ && id <= M_CORAL && s.ax[i] % 4096 == NOBODY { class = CLASS_GAS
+			c = q.c_gas[M_AR]
+			extra = 9 }
+		else if p == GAS {
 			class = CLASS_GAS
 			c = q.c_gas[id]
 			extra = 9

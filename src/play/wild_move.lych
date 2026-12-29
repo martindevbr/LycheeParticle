@@ -33,6 +33,10 @@ fn wild_moved(s World, dx int, dy int) {
 		q.x += x
 		q.y += y
 	}
+	for q in [w.spill, w.chips] { for k in 0..len(q) / 3 {
+		q[k * 3] += x
+		q[k * 3 + 1] += y
+	} }
 	for k in 0..len(w.hits) / 4 {
 		w.hits[k * 4] += x
 		w.hits[k * 4 + 1] += y

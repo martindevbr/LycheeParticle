@@ -65,7 +65,7 @@ wild again                    after death, at the bed or the start
   me: { x, y (middle of the feet, window cells), vx, vy, dir, ground, pose: 0 stands 1 runs 2 jumps 3 falls 4 swims 5 climbs, swing 0..1 (use of the hand),
         hp, most, food, air (0..100), cold (-1 freezes .. 1 burns), hurt (ticks), dead, armour, wear: [item of head, body, legs or -1] },
   hand: 0..9, bag: [[item, count, wear 0..1] or null, ... 45],
-  aim: { x, y (window cell of the tile corner), ok, does: "mine" "build" "hit" "open" "", part 0..1 } or null,
+  aim: { x, y (window cell of the tile corner), ok, does: "mine" "build" "hit" "open" "", part 0..1, need (power of pick it lacks) } or null,
   chest: null or { id, kind, items: [as bag, 30] },
   can: [numbers of recipes that can be made here and now], near: [keys of the stations in reach],
   fixtures: [[id, kind item number, x, y (window), w, h, open, light], ...] only those in the window,
@@ -78,7 +78,8 @@ wild again                    after death, at the bed or the start
 `foes: [{ key, name, w, h, tint, way }]`, `biomes: [{ key, name }]`.
 kind: block wall-less stuff `block`, `tool`, `weapon`, `armour`, `food`, `fixture`, `stuff`, `charm`, `bomb`.
 
-More fields: me.buffs [[number 1-4, part left]], me.charge, me.hook null or [x, y], me.burning; aim.w and aim.h when it does "open";
+More fields: chips [x, y, material, ...] pieces that fly from a plant that broke up; the state of a foe is 10 more while the day takes it;
+me.buffs [[number 1-4, part left]], me.charge, me.hook null or [x, y], me.burning; aim.w and aim.h when it does "open";
 a fixture row has the text of a sign as 9th field, the row of the serpent its parts [[x, y], ...] as 10th.
 slid adds up all slides since the last picture; owners are sent again in the frame that slid. The catalog comes once, at the start.
 In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w, h, light, ...), words in `word`, and an item of kind
@@ -104,3 +105,11 @@ In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w
 - The origin begins anew every 16384 cells, so patterns change once there.
 
 ## Wishes
+
+## Rules of the hand and of the night
+
+- `dig_at` says which tile a tool works on: the one under the pointer when nothing lies before it, or else the way there, as wide as the body
+  (a shaft under the feet, a tunnel before it). Work begun on a tile is kept in `dents`. A tool that wears out gives its place to the best other one of its sort.
+- A trunk is cut through its whole width. When most of the tree was above the cut, it all falls away from the person (`life/topple.lych`), breaks
+  on the ground and leaves wood, fibre and fruit to pick up; stump and leaves go too. A bough that is cut falls alone.
+- Foes come and fight only at night, in caves too. By day they fade away in 90 ticks and leave nothing. The two bosses, who come only when called, fight at any hour.

@@ -403,6 +403,8 @@ struct Fell {
 	ax []int
 	v []int
 	at []int         // where the cells are now, -1 when there was no room
+	key int          // for the page
+	told int         // pictures that carried its cells
 }
 
 // A lake of lava that is fed from below; wide is 0 when there is none.
@@ -561,6 +563,7 @@ struct Monster {
 	cool int
 	ground bool
 	t int            // ticks it lives
+	fade int         // ticks since the day found it
 	parts []float    // of the serpent: x, y of each
 }
 
@@ -621,6 +624,9 @@ struct Wild {
 	hook []float     // where the rope holds, empty for none
 	part float       // of the tile that is being mined
 	tile []int       // absolute corner of that tile
+	dents map[int]float      // work already done on other tiles
+	spill []float    // x, y, material of what a plant that came down leaves: hand.lych makes pieces of it
+	chips []float    // x, y, material of pieces that fly off, since the last picture
 	crumbs map[int]int      // item: cells mined that do not make a block yet
 	chest int        // id of the open one
 	home_x int       // absolute

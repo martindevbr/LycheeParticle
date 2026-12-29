@@ -1,6 +1,7 @@
 // What stands and flies in the world of "Sobreviver": furniture, drops, shots, the marks of mining and building.
 // Sizes are cells; 0,0 is the lower left corner and up is negative.
 import { css, dark, pale, blend, chance, ball, oval, mk } from "./paint.js";
+import { S } from "./state.js";
 import { iconOf, itemOf, flame, halo } from "./wild_items.js";
 
 export const SIZES = { tocha: [2, 7], lampiao: [4, 7], bancada: [12, 7], fornalha: [11, 11], bigorna: [9, 6], caldeirao: [9, 8], bau: [9, 7], bau_ouro: [9, 7], porta: [4, 13], cama: [17, 7], placa: [8, 8], altar: [16, 9], corda: [2, 8] };
@@ -110,8 +111,11 @@ export function drawAim(g, aim, item, t, z, { at, touch }) {
     const y = SIZES[item.key] && !set ? 4 : 0; g.globalAlpha = aim.ok ? 0.62 + 0.12 * Math.sin(t * 5) : 0.3; if (item.kind === "fixture") { g.save(); g.translate(0, y); paintFixture(g, item.key, w, h, { icon: true, t }); g.restore(); } else g.drawImage(tileOf(item), 0, 0, 4, 4); g.globalAlpha = 1;
     g.strokeStyle = aim.ok ? "rgba(234,246,244,.75)" : "rgba(255,110,84,.9)"; g.lineWidth = 1.4 / z; g.beginPath(); g.roundRect(0, y - (SIZES[item.key] ? h : 0), SIZES[item.key] ? w : 4, SIZES[item.key] ? h : 4, 0.5); g.stroke(); return;
   }
-  if (aim.does !== "mine" && aim.does !== "hit" || !aim.ok && !touch) return;
+  if (aim.does !== "mine" && aim.does !== "hit" || !aim.ok && !touch && aim.need == null) return;
   g.strokeStyle = aim.ok ? "rgba(234,246,244,.55)" : "rgba(255,110,84,.7)"; g.lineWidth = 1.4 / z; g.beginPath(); g.roundRect(0, 0, 4, 4, 0.5); g.stroke();
+  if (aim.need != null) { const g2 = pickFor(aim.need); if (g2) { g.save(); g.translate(2, -1.6); g.scale(1 / z, 1 / z); g.font = "600 12px system-ui, sans-serif"; g.textAlign = "center"; g.lineWidth = 3.5; g.lineJoin = "round"; g.strokeStyle = "rgba(10,14,16,.8)"; g.strokeText(g2, 0, 0); g.fillStyle = "#ffb09a"; g.fillText(g2, 0, 0); g.restore(); } }
   if (aim.part > 0.01) { const all = splits[Math.abs((aim.x >> 2) * 3 + (aim.y >> 2)) % 4]; g.lineCap = "round"; g.lineJoin = "round"; g.save(); g.beginPath(); g.rect(0, 0, 4, 4); g.clip(); for (const [w, c, o] of [[0.34, "rgba(8,6,6,.75)", 0], [0.1, "rgba(255,250,236,.4)", 0.13]]) { g.strokeStyle = c; g.lineWidth = w; for (const d of all) { const n = Math.max(2, Math.ceil(d.length / 2 * Math.min(1, aim.part * 1.15))); g.beginPath(); for (let k = 0; k < n && k * 2 < d.length; k++) g.lineTo(d[k * 2] + o, d[k * 2 + 1] + o); g.stroke(); } } g.restore(); }
 }
+// The first pick that breaks this rock.
+const pickFor = need => S.catalog?.wild?.items.filter(i => i.kind === "tool" && (i.word || []).includes("pick") && i.opt?.pow >= need).sort((a, b) => a.opt.pow - b.opt.pow)[0]?.name;
 const tiles = new Map(); function tileOf(item) { let c = tiles.get(item.key); if (!c) { c = mk(32, 32); const g = c.getContext("2d"), r = chance(item.key); g.fillStyle = item.tint; g.fillRect(0, 0, 32, 32); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = r() < 0.5 ? `rgba(255,255,255,${r() * 0.16})` : `rgba(0,0,0,${r() * 0.18})`; g.fillRect(x * 4, y * 4, 4, 4); } g.fillStyle = "rgba(255,255,255,.2)"; g.fillRect(0, 0, 32, 3); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, 29, 32, 3); tiles.set(item.key, c); } return c; }

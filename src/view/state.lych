@@ -89,6 +89,7 @@ fn info(s World, stats bool, probe_text str) str {
 	xs = make([]str, 0)
 	for l in s.labels { append(xs, "[${l.x},${l.y},${json_quote(l.text)}]") }
 	append(out, ",\"labels\":[${join(xs, ",")}]")
+	append(out, ",\"falls\":[${_falls(s)}]")
 	append(out, ",\"bolts\":${json_encode(s.bolts)},\"booms\":${json_encode(s.booms)},\"clouds\":[${_clouds(s)}],\"blows\":[${_blows(s)}],\"press\":[${_press(s)}],\"news\":${json_encode(s.news)}")
 	if len(s.grown) == 2 { append(out, ",\"grown\":${json_encode(s.grown)}") }
 	s.grown = make([]int, 0)
@@ -285,4 +286,28 @@ fn catalog(s World) str {
 	}
 	all := json_encode(c)
 	return all[..len(all) - 1] + ",\"wild\":" + wild_catalog(s) + "}"
+}
+
+// Trees on their way down. The first pictures also carry the cells: x and y from the foot, 0 wood 1 leaf 2 flower or fruit.
+fn _falls(s World) str {
+	out := make([]str, 0)
+	for f in s.falls {
+		row := "[${f.key},${f.x},${f.y},${f.a}"
+		if f.told < 3 {
+			f.told += 1
+			sp := 0
+			xs := make([]str, 0)
+			for q in 0..len(f.dx) {
+				if f.id[q] == 0 { continue }
+				sp = f.ax[q] / 4096
+				k := 0
+				if f.id[q] == M_FOLHA { k = 1 }
+				if f.id[q] == M_FLOR || f.id[q] == M_FRUTO { k = 2 }
+				append(xs, "${f.dx[q]},${f.dy[q]},${k}")
+			}
+			row += ",${sp},[${join(xs, ",")}]"
+		}
+		append(out, row + "]")
+	}
+	return join(out, ",")
 }

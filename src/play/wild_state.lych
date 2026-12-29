@@ -64,7 +64,7 @@ fn wild_line(s World) str {
 	for q in w.drops { append(drops, "[${q.id},${_r(q.x)},${_r(q.y)},${q.item},${q.n}]") }
 	foes := make([]str, 0)
 	for f in w.foes {
-		row := "[${f.id},${f.kind},${_r(f.x)},${_r(f.y)},${_r(f.vx)},${_r(f.vy)},${f.dir},${_r(max(0.0, f.hp / w.craft.foes[f.kind].life))},${f.state}"
+		row := "[${f.id},${f.kind},${_r(f.x)},${_r(f.y)},${_r(f.vx)},${_r(f.vy)},${f.dir},${_r(max(0.0, f.hp / w.craft.foes[f.kind].life))},${f.state + 10 * int(f.fade > 0)}"
 		if len(f.parts) > 1 {
 			parts := make([]str, 0)
 			for k in 0..len(f.parts) / 2 { append(parts, "[${_r(f.parts[k * 2])},${_r(f.parts[k * 2 + 1])}]") }
@@ -93,6 +93,9 @@ fn wild_line(s World) str {
 	y := int(w.y) + s.realm.oy
 	biome := ""
 	if s.realm.on { biome = realm_biome(s, int(w.x) + s.realm.ox) }
+	chips := make([]str, 0)
+	for q in w.chips { append(chips, _r(q)) }
+	if len(chips) > 0 { append(out, ",\"chips\":[${join(chips, ",")}]") }
 	append(out, ",\"hits\":[${join(hits, ",")}],\"sounds\":[${join(sounds, ",")}],\"day\":${w.day + 1},\"biome\":${json_encode(biome)},\"layer\":${realm_layer(y)},\"depth\":${y / TILE},\"goal\":${goal},\"home\":${home},\"land\":${land}}")
 	return join(out, "")
 }
@@ -108,9 +111,14 @@ fn _aim(s World) str {
 		}
 	}
 	does := aim_does(s)
-	t := aimed(s)
+	t := dig_at(s)
+	if does == "build" { t = aimed(s) }
 	ok := false
 	if does == "mine" { ok = can_mine(s, t) || t.pow == 0 && t.rock + t.plant > 0 || fixture_under(s, w.ax, w.ay) != none }
+	part := 0.0      // of this tile, also when nobody works on it now
+	if t.x + s.realm.ox == w.tile[0] && t.y + s.realm.oy == w.tile[1] { part = w.part }
+	need := ""
+	if does == "mine" && !ok { need = ",\"need\":${t.pow}" }
 	at := ""
 	if does == "build" { if q := held_item(s) {
 		ok = can_build(s, q)
@@ -119,7 +127,7 @@ fn _aim(s World) str {
 			at = ",\"at\":[${p[0]},${p[1]}]"
 		}
 	} }
-	return "{\"x\":${t.x},\"y\":${t.y},\"ok\":${_flag(ok)},\"does\":\"${does}\",\"part\":${_r(w.part)}${at}}"
+	return "{\"x\":${t.x},\"y\":${t.y},\"ok\":${_flag(ok)},\"does\":\"${does}\",\"part\":${_r(part)}${need}${at}}"
 }
 
 // The page has what happened: it is told once.
@@ -127,6 +135,7 @@ fn wild_told(s World) {
 	w := s.wild
 	if !w.on { return }
 	w.hits = make([]float, 0)
+	w.chips = make([]float, 0)
 	w.sounds = make([]str, 0)
 	w.slid = [0, 0]
 }
