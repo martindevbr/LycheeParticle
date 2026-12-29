@@ -28,6 +28,12 @@ fn chunks_all(s World) {
 	for y in 0..s.ch { for bx in 0..s.bw { _look(s, y, bx) } }
 }
 
+// Some blocks only: x and y in blocks.
+fn chunks_in(s World, x0 int, y0 int, x1 int, y1 int) {
+	_rest_ready(s)
+	for y in max(0, y0 * 4)..min(s.ch, y1 * 4) { for bx in max(0, x0)..min(s.bw, x1) { _look(s, y, bx) } }
+}
+
 fn _rest_ready(s World) {
 	if len(s.quiet) != s.ch * s.bw || len(s.sour) != s.cn {
 		s.quiet = make([]int, s.ch * s.bw)

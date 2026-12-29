@@ -7,7 +7,7 @@ import "body.lych"
 const VISIT_EVERY = 500
 
 fn visit_step(s World) {
-	if s.sealed || len(s.pop) != len(s.fauna) { return }
+	if s.realm.on || s.sealed || len(s.pop) != len(s.fauna) { return }
 	if len(s.native) == 0 {
 		s.native = make([]int, len(s.pop))
 		for i, n in s.pop { s.native[i] = n }

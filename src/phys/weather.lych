@@ -106,7 +106,7 @@ fn _well_up(s World) {
 
 // Rain where a high chunk holds more vapour than cold air can.
 fn _clouds(s World) {
-	if s.weather == 1 { return }
+	if s.weather == 1 || s.realm.on && !s.realm.desk.sky { return }
 	if has_sky(s) {
 		for k in 0..s.w / 200 + 1 { if rnd(s) % 5 == 0 {
 			x := rain_place(s)
@@ -128,6 +128,7 @@ fn _clouds(s World) {
 
 // Rain and lightning come out of the clouds. -1: there is none above the world now. In a tank it is anywhere.
 fn _under_cloud(s World) int {
+	if s.realm.on && !has_sky(s) { return -1 }
 	if has_sky(s) {
 		if len(s.clouds) == 0 { return -1 }
 		c := s.clouds[rnd(s) % len(s.clouds)]

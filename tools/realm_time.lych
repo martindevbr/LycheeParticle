@@ -1,0 +1,75 @@
+// How long a tick of the endless world takes: slides, quiet ticks, by land and depth (node tools/profile.js).
+// lychee build --target wasm tools/realm_time.lych -o dist/t.wasm && node tools/profile.js dist/t.wasm
+import "../src/sim.lych"
+import "../src/play/realm.lych"
+import "../src/play/person.lych"
+
+extern "clock" "micros" fn page_micros() int
+
+fn main() {
+	t := page_micros()
+	s := wild_new(7)
+	println("wild_new ${(page_micros() - t) / 1000} ms")
+	for place in [[0, 0], [600, 0], [1500, 40], [1800, 300], [1800, 900], [-700, 1500], [-700, 2700], [300, 3560]] {
+		t = page_micros()
+		realm_go(s, place[0], place[1])
+		println("${place[0]},${place[1]} ${realm_biome(s, place[0])}: go ${(page_micros() - t) / 1000} ms, animals ${len(s.animals)}")
+		x := float(place[0] - s.realm.ox)
+		y := float(place[1] - s.realm.oy)
+		for k in 0..200 { _tick(s, x, y) }
+		sum := 0
+		most := 0
+		for k in 0..200 {
+			t = page_micros()
+			_tick(s, x, y)
+			t = page_micros() - t
+			sum += t
+			most = max(most, t)
+		}
+		awake := 0
+		for b in s.awake { if b > 0 { awake += 1 } }
+		warm := 0
+		for b in s.warm { if b > 0 { warm += 1 } }
+		println("   quiet: mean ${sum / 200} us, worst ${most}; blocks awake ${awake}, warm ${warm}")
+		// Now one walks and falls from here.
+		sum = 0
+		most = 0
+		slow := 0
+		slide := 0
+		slides := s.realm.desk.slides
+		for k in 0..600 {
+			wx := 0.8
+			wy := 0.0
+			if k >= 300 { wx = 0.3
+				wy = 1.0 }
+			was := s.realm.desk.slides
+			ox := s.realm.ox
+			oy := s.realm.oy
+			x += wx
+			y += wy
+			t = page_micros()
+			_tick(s, x, y)
+			t = page_micros() - t
+			x += float(ox - s.realm.ox)
+			y += float(oy - s.realm.oy)
+			sum += t
+			if t > 12000 { slow += 1 }
+			if s.realm.desk.slides > was { slide = max(slide, t) } else { most = max(most, t) }
+		}
+		println("   walking: mean ${sum / 600} us, worst ${most}, ${s.realm.desk.slides - slides} slides, worst ${slide}; ${slow} ticks over 12 ms")
+	}
+}
+
+// The person is carried along and comes to no harm.
+fn _tick(s World, x float, y float) {
+	w := s.wild
+	w.x = x
+	w.y = y
+	w.vx = 0.0
+	w.vy = 0.0
+	w.from = 0.0
+	w.hp = 100.0
+	w.air = 100.0
+	w.event = 1000000000
+	sim_step(s)
+}
