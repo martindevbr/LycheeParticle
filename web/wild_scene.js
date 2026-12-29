@@ -76,6 +76,6 @@ const near = (list, o) => { let best = o, d = 14; for (const p of list) if (p[0]
 
 // The person alone, large, for the choice of a look.
 const model = makePerson(); model.t = 1;
-export function portrait(canvas, look, ms = 16) {
-  const g = canvas.getContext("2d"), s = canvas.height / 12.6; model.step({ dir: 1, ground: true, pose: 0, vx: 0, vy: 0, hurt: 0 }, 0, 0, ms, 0, null, () => 0); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(s, 0, 0, s, canvas.width / 2, canvas.height - s * 0.75); g.fillStyle = "rgba(2,14,18,.45)"; g.beginPath(); g.ellipse(0, 0.35, 2.6, 0.34, 0, 0, 7); g.fill(); figure(g, model, look);
+export function portrait(canvas, look, ms = 16, gear = {}) {
+  const g = canvas.getContext("2d"), s = canvas.height / 12.6; model.step({ dir: 1, ground: true, pose: 0, vx: 0, vy: 0, hurt: 0 }, 0, 0, ms, 0, gear.item, () => 0); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(s, 0, 0, s, canvas.width / 2, canvas.height - s * 0.75); g.fillStyle = "rgba(2,14,18,.45)"; g.beginPath(); g.ellipse(0, 0.35, 2.6, 0.34, 0, 0, 7); g.fill(); figure(g, model, look, { ...gear, sprite: heldSprite(6 * s) });
 }

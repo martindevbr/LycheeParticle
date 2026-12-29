@@ -3,8 +3,8 @@
 import { S, $, all, clamp, store, tell, toast } from "./state.js";
 import { link, send, tick } from "./link.js";
 import { pause as halt } from "./panels.js";
-import { scene, guest, pushScene, slideScene, clearScene, whereNow, bit } from "./wild_scene.js";
-import { root, buildHud, update, toggle, toggleMap, isOpen, mapOpen, cardOpen, busy, closeAll, card, closeCard, cardKey, compass, refreshMap, typing, volumes, warm } from "./wild_hud.js";
+import { scene, guest, pushScene, slideScene, clearScene, whereNow, bit, portrait } from "./wild_scene.js";
+import { root, buildHud, update, toggle, toggleMap, isOpen, mapOpen, cardOpen, busy, closeAll, card, closeCard, cardKey, compass, refreshMap, typing, volumes, warm, mirror } from "./wild_hud.js";
 import { explore, mapBlob, readMap, clearMap, panMap, zoomMap } from "./wild_map.js";
 import { keep, textOf, mapOf, newId } from "./wild_store.js";
 import { itemOf } from "./wild_items.js";
@@ -115,6 +115,7 @@ export function wildView(clock, ms) {
   const left = shakeUntil - performance.now(); if (left > 0) cam.x += Math.sin(left * 0.09) * left / 220 * 2.4 / cam.z;
   if (aim.mode === "touch") { aim.x = at.x + aim.dx; aim.y = at.y + aim.dy; } else if (aim.px != null) { aim.x = cam.x + (aim.px - box.w / 2) / cam.z; aim.y = cam.y + (aim.py - box.h / 2) / cam.z; } else { aim.x = at.x + 8; aim.y = at.y - 5; }
   const dir = me.dir < 0 ? -1 : 1; scene.aim = Math.atan2(aim.y - (at.y - 8.3), (aim.x - at.x) * dir); if (Math.abs(scene.aim) > Math.PI / 2) scene.aim = Math.sign(scene.aim) * (Math.PI - Math.abs(scene.aim)); scene.busy = busy();
+  const glass = mirror(); if (glass && counts % 2 === 0) portrait(glass, scene.look, 33, { item: itemOf(info.bag[info.hand]?.[0]), wear: me.wear.map(n => n >= 0 ? itemOf(n) : null) });
   if (counts % 3 === 0) { compass(marks(), { x: info.ox + me.x, y: info.oy + me.y }); if (counts % 12 === 0) refreshMap(); } if (!stopped) place({ layer: info.layer, day: frame.info.day, wet: me.pose === 4, danger: info.foes.length > 2, rain: frame.info.weather > 1 && frame.info.weather < 4 ? 1 : 0 });
 }
 export const wildInfo = () => ({ info, world, aim, scene });

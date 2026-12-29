@@ -42,4 +42,4 @@ export function toast(text, ms = 4200) {
 
 // Scenes under a roof have a quiet backdrop instead of sky and hills.
 const INDOORS = new Set(["aquario", "laboratorio", "reator", "petri", "circuito", "siderurgica", "playground", "sopa", "vazio", ""]);
-export const indoors = () => INDOORS.has(S.scene);
+export const indoors = () => S.mode !== "wild" && INDOORS.has(S.scene);
