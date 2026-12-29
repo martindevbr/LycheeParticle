@@ -8,7 +8,7 @@ import "craft.lych"
 
 const WEIGH = 0.11        // cells for each tick and tick
 const FASTEST = 4.6
-const VEIL = 25          // coarse cells across the widest glow
+const VEIL = 31          // coarse cells across the widest glow
 const MY_HALF = 2.0
 const MY_HIGH = 10.6
 
@@ -111,7 +111,7 @@ fn shine(s World, x float, y float, much float, warm float) {
 	c := chunk_of(s, cell_at(s, x, y))
 	cx := c % s.cw
 	cy := c / s.cw
-	wide := 4.0 + 7.0 * min(1.0, much)
+	wide := 4.0 + 10.5 * min(1.0, much)
 	r := min(VEIL / 2, int(wide))
 	green := 1.0 - 0.24 * warm
 	blue := 1.0 - 0.62 * warm
@@ -141,7 +141,7 @@ fn shine(s World, x float, y float, much float, warm float) {
 			v := w.veil[mid + py * VEIL + px] * (0.60 + 0.40 * s.trans[o])
 			w.veil[at] = v
 			d := 1.0 - hypot(float(dx), float(dy)) / (wide + 0.5)
-			if d > 0.0 && v > 0.01 { _lit(s, o, much * v * d * d, green, blue) }
+			if d > 0.0 && v > 0.01 { _lit(s, o, much * v * d * (0.3 + 0.7 * d), green, blue) }
 		}
 	}
 }
