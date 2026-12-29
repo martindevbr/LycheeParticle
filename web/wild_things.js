@@ -74,7 +74,7 @@ export function drawFixtures(g, list, { at, light, z, ratio, t, ms, seen }) {
   const S = [4, 8, 12, 18, 26, 40].find(s => s >= z * ratio * 0.9) || 40;
   for (const [id, kind, x, y, w, h, open] of list) {
     if (!seen(x + w / 2, y - h / 2, Math.max(w, h))) continue; const key = itemOf(kind)?.key || ""; let lid = lids.get(id) ?? (open ? 1 : 0); lid += Math.sign((open ? 1 : 0) - lid) * Math.min(Math.abs((open ? 1 : 0) - lid), ms / 220); lids.set(id, lid);
-    const p = body(key, w, h, key === "porta" ? +(lid > 0.5) : /^bau/.test(key) ? Math.round(lid * 6) / 6 : 0, S), l = light(x + w / 2, y - h / 2), lit = (l[0] + l[1] + l[2]) / 3; at(x, y); g.drawImage(p.c, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); const shade = Math.max(0, Math.min(0.9, 1 - lit * 1.05)); if (shade > 0.03) { g.globalAlpha = shade; g.drawImage(p.d, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); g.globalAlpha = 1; }
+    const p = body(key, w, h, key === "porta" ? +(lid > 0.5) : /^bau/.test(key) ? Math.round(lid * 6) / 6 : 0, S), lit = Math.max(...[[w / 2, h / 2], [w / 2, h + 2], [-2, h / 2], [w + 2, h / 2]].map(([a, b]) => light(x + a, y - b)).map(l => (l[0] + l[1] + l[2]) / 3)); at(x, y); g.drawImage(p.c, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); const shade = Math.max(0, Math.min(0.86, 1 - lit * 1.12)); if (shade > 0.03) { g.globalAlpha = shade; g.drawImage(p.d, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); g.globalAlpha = 1; }
     LIVE[key]?.(g, w, h, t + id * 1.7, z);
   }
   if (lids.size > 400) lids.clear();
