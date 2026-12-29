@@ -11,6 +11,8 @@ import "../phys/fly.lych"
 import "craft.lych"
 import "self.lych"
 import "hand.lych"
+import "strain.lych"
+import "tidy.lych"
 import "foes.lych"
 import "realm.lych"
 import "goals.lych"
@@ -24,7 +26,7 @@ const K_USE = 32
 const K_OTHER = 64
 
 const DAY_LONG = 6.0         // a day of this mode lasts so many usual ones: twelve minutes
-const RUN = 0.82
+const RUN = 0.58            // some 5.5 metres in a second
 const LEAP = 2.32            // about six tiles high
 const HUNGER = 0.001
 
@@ -92,7 +94,7 @@ fn wild_step(s World) {
 		w.was = w.keys
 		_move(s, press)
 		hand_step(s, w.keys & K_USE != 0, press & K_USE != 0, let & K_USE != 0)
-		if press & K_OTHER != 0 { _other(s) }
+		if w.keys & K_OTHER != 0 { if !take_back(s) && press & K_OTHER != 0 { _other(s) } }
 		_live(s)
 		if w.hp <= 0.0 { _die_me(s) }
 	}
@@ -102,6 +104,8 @@ fn wild_step(s World) {
 	shots_step(s)
 	_drops(s)
 	fixtures_step(s)
+	strain_step(s)
+	tidy_step(s)
 	if s.tick % 30 == 0 { _goal(s) }
 	if s.tick % 60 == 0 { _events(s) }
 	realm_step(s, w.x, w.y)
@@ -120,7 +124,13 @@ fn _move(s World, press int) {
 	if w.food <= 0.0 { fast *= 0.7 }
 	if side != 0.0 { w.dir = int(side) }
 	if w.keys & K_USE != 0 && abs(w.ax - w.x) > 2.0 { w.dir = 1 - 2 * int(w.ax < w.x) }
-	deep := wet(s, w.x, w.y - 5.0)
+	// It swims when the water stands at its chest; what is lower it wades through, the deeper the slower.
+	deep := wet(s, w.x, w.y - 7.5) || w.pose == 4 && !w.ground && wet(s, w.x, w.y - 6.0)
+	if !deep {
+		stands := 0
+		for k in 1..7 { if wet(s, w.x, w.y - float(k)) { stands += 1 } }
+		fast *= 1.0 - 0.075 * float(stands)
+	}
 	rope := w.keys & (K_UP | K_DOWN) != 0 && _rope(s) || w.pose == 5 && _rope(s) && !w.ground
 	if w.keys & K_DOWN != 0 && (w.ground || w.low) && !deep && !rope { w.low = true }
 	else if w.low && !blocked(s, w.x, w.y, MY_HALF, MY_HIGH) { w.low = false }      // it stands up where there is room
@@ -158,8 +168,11 @@ fn _move(s World, press int) {
 		pose = 4
 		if w.vy > 1.6 { sound(s, "splash") }
 	} else {
-		grip := 0.07
-		if w.ground { grip = 0.22 }
+		grip := 0.035
+		if w.ground {      // a body has mass: it gathers speed in steps, stops sooner than it starts
+			grip = 0.075
+			if side == 0.0 || side * b.vx < 0.0 { grip = 0.13 }
+		}
 		b.vx += (side * fast - b.vx) * grip
 		b.vy = min(FASTEST, b.vy + WEIGH)
 		if w.vy < -0.5 && w.keys & (K_JUMP | K_UP) == 0 && w.pose == 2 { b.vy = max(b.vy, -0.9) }      // a short press is a short jump
@@ -180,7 +193,7 @@ fn _move(s World, press int) {
 	}
 	if blocked(s, b.x, b.y, MY_HALF, my_high(s)) { _dig_out(s, b) }
 	go(s, b)
-	if b.fell > 3.3 && !helped(s, "soft") && !deep {
+	if b.fell > 3.3 && !helped(s, "soft") && !deep && !wet(s, w.x, w.y - 4.0) {
 		hurt := (b.fell - 3.3) * 46.0
 		w.hurt = 0
 		hurt_me(s, hurt, 0.0)
@@ -519,7 +532,7 @@ fn _events(s World) {
 	else if k == 6 { s.eclipse = 1800 }
 	else if k == 7 { _strange_rain(s) }
 	else if !is_night(s) { _strange_rain(s) }      // by day no foe comes
-	else { for q in 0..4 + min(8, w.day) { foe_add(s, "gosma", clampf(w.x + float(dice(s, 240) - 120), 14.0, float(s.w - 15)), 30.0) } }
+	else { for q in 0..4 + min(8, w.day) { foe_add(s, ["zumbi", "zumbi", "zumbi_corredor"][q % 3], clampf(w.x + float(dice(s, 240) - 120), 14.0, float(s.w - 15)), 30.0) } }
 	if s.weather > 0 && k != 3 && k != 4 { s.weather = 0 }
 }
 
@@ -557,6 +570,7 @@ fn wild_command(s World, p []str) {
 		w.charge = 0.0
 		w.part = 0.0 }
 	else if c == "move" { move_slot(s, n[0], n[1], n[2]) }
+	else if c == "quick" { quick_slot(s, n[0]) }
 	else if c == "sort" { sort_bag(s) }
 	else if c == "make" { make_it(s, n[0], clampi(n[1], 1, 99)) }
 	else if c == "open" {
@@ -595,6 +609,7 @@ struct SavedWild {
 	did map[str]int
 	crumbs map[str]int
 	names []str      // keys of the items at that time: chests keep numbers
+	built ?[]int     // tiles that were put
 }
 
 fn wild_save(s World) str {
@@ -603,7 +618,17 @@ fn wild_save(s World) str {
 	for b in w.bag { if b.item < 0 { append(q.bag, []) } else { append(q.bag, [w.craft.items[b.item].key, "${b.n}", "${b.wear}"]) } }
 	if len(s.realm.names) > 0 { q.names = s.realm.names } else { for i in w.craft.items { append(q.names, i.key) } }
 	for k, c in w.crumbs { q.crumbs[w.craft.items[k].key] = c }
+	built := make([]int, 0)
+	for k, n in w.built { append(built, k) }
+	q.built = built
 	return json_encode(q) + "\t" + realm_save(s)
+}
+
+// Worlds of an older version did not say what was built: beams of wood in sight count as such.
+fn _old_beams(s World) {
+	for y in 8..s.h - 8 { for x in 8..s.w - 8 { if s.m[y * s.w + x] == M_MADEIRA && s.ph[y * s.w + x] == RIGID {
+		s.wild.built[tile_key(tile_of(x + s.realm.ox) / TILE, tile_of(y + s.realm.oy) / TILE)] = 1
+	} } }
 }
 
 fn wild_load(text str) ?World {
@@ -639,6 +664,9 @@ fn wild_load(text str) ?World {
 		i := w.craft.by_key[b[0]]
 		w.bag[k] = Slot{item: i, n: clampi(parse_int(b[1]) or 1, 1, w.craft.items[i].stack), wear: clampf(parse_float(b[2]) or 0.0, 0.0, 0.999)}
 	}
+	if built := q.built { for k in built { w.built[k] = 1 } }
+	else { _old_beams(s) }
+	for k, n in w.built { append(w.touched, k) }
 	for k, c in q.crumbs { if has(w.craft.by_key, k) { w.crumbs[w.craft.by_key[k]] = clampi(c, 0, CELLS - 1) } }
 	return s
 }

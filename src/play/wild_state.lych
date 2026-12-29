@@ -5,6 +5,7 @@ import "../core/world.lych"
 import "craft.lych"
 import "self.lych"
 import "hand.lych"
+import "strain.lych"
 import "realm.lych"
 import "realm_land.lych"
 import "goals.lych"
@@ -95,6 +96,9 @@ fn wild_line(s World) str {
 	if s.realm.on { biome = realm_biome(s, int(w.x) + s.realm.ox) }
 	chips := make([]str, 0)
 	for q in w.chips { append(chips, _r(q)) }
+	bent := make([]str, 0)
+	for q in w.strains { if q.side != 9 { append(bent, "[${q.x - s.realm.ox},${q.y - s.realm.oy},${q.side},${_r(q.over)},${_r(q.d)}]") } }
+	if len(bent) > 0 { append(out, ",\"strains\":[${join(bent, ",")}]") }
 	if len(chips) > 0 { append(out, ",\"chips\":[${join(chips, ",")}]") }
 	append(out, ",\"hits\":[${join(hits, ",")}],\"sounds\":[${join(sounds, ",")}],\"day\":${w.day + 1},\"biome\":${json_encode(biome)},\"layer\":${realm_layer(y)},\"depth\":${y / TILE},\"goal\":${goal},\"home\":${home},\"land\":${land}}")
 	return join(out, "")
@@ -110,6 +114,14 @@ fn _aim(s World) str {
 			return "{\"x\":${f.x - s.realm.ox},\"y\":${f.y - s.realm.oy - f.h + 1},\"ok\":${_flag(touches(s, w.ax, w.ay))},\"does\":\"open\",\"part\":0,\"w\":${f.w},\"h\":${f.h}}"
 		}
 	}
+	if q := held_item(s) {
+		kind := can_take(s, q)
+		if kind == 1 { if f := same_there(s, q) { return "{\"x\":${f.x - s.realm.ox},\"y\":${f.y - s.realm.oy - f.h + 1},\"ok\":true,\"does\":\"take\",\"part\":0,\"w\":${f.w},\"h\":${f.h}}" } }
+		if kind == 2 {
+			o := aimed(s)
+			return "{\"x\":${o.x},\"y\":${o.y},\"ok\":true,\"does\":\"take\",\"part\":0,\"w\":4,\"h\":4}"
+		}
+	}
 	does := aim_does(s)
 	t := dig_at(s)
 	if does == "build" { t = aimed(s) }
@@ -122,6 +134,10 @@ fn _aim(s World) str {
 	at := ""
 	if does == "build" { if q := held_item(s) {
 		ok = can_build(s, q)
+		if q.kind == "block" {
+			at = ",\"kg\":${int(tile_kg(s, q.mat))}"
+			if ok { at += ",\"strain\":${_r(strain_with(s, t.x, t.y, q.mat))}" }
+		}
 		if q.kind == "fixture" {
 			p := build_at(s, q)
 			at = ",\"at\":[${p[0]},${p[1]}]"

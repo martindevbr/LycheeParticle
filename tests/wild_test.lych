@@ -190,7 +190,7 @@ test "all that has a recipe can be reached from what the ground and its beings g
 	s := _place()
 	c := s.wild.craft
 	have := make([]bool, len(c.items))
-	for k in ["madeira", "fibra", "fruta", "cogumelo_c", "carne_crua", "pele", "balde_agua"] { have[item_no(s, k)] = true }
+	for k in ["madeira", "gel", "fibra", "fruta", "cogumelo_c", "carne_crua", "pele", "balde_agua"] { have[item_no(s, k)] = true }
 	for f in c.foes { for q in f.leaves { have[int(q[0])] = true } }
 	pow := 0
 	for round in 0..6 {

@@ -260,3 +260,24 @@ test "a block goes where a herb stands and pulls it out" {
 	_run(s, 200)
 	for c in s.plants[k].cells { assert s.m[c] < M_CAULE || s.m[c] > M_CORAL }
 }
+
+test "in water to the knee it walks, in deep water it swims" {
+	pool := fn(high int) World {
+		s := _place()
+		for y in 80 - high..80 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["agua"], 20.0) } }
+		_run(s, 30)
+		return s
+	}
+	s := pool(4)
+	s.wild.keys = K_RIGHT
+	x := s.wild.x
+	_run(s, 40)
+	assert s.wild.pose == 1 && s.wild.ground
+	slow := s.wild.x - x
+	dry := _place()
+	dry.wild.keys = K_RIGHT
+	_run(dry, 40)
+	assert slow > 4.0 && slow < dry.wild.x - 120.0
+	s = pool(30)
+	assert s.wild.pose == 4
+}

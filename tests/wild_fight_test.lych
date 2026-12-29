@@ -61,10 +61,10 @@ test "a chest fills once and keeps what is put in" {
 	assert chest_slot(f, 29).n == 12 && n > 0
 }
 
-test "a sword kills a slime and it leaves something" {
+test "a sword kills a zombie and it leaves something" {
 	s := _place()
 	_run(s, 10)
-	f := foe_add(s, "gosma", 130.0, 80.0)
+	f := foe_add(s, "zumbi", 130.0, 80.0)
 	_hold(s, "espada_ferro", 1)
 	s.wild.ax = 130.0
 	s.wild.ay = 76.0
@@ -75,7 +75,7 @@ test "a sword kills a slime and it leaves something" {
 		_run(s, 1)
 	} }
 	assert len(s.wild.foes) == 0
-	assert (s.wild.did["gosma"] or 0) == 1
+	assert (s.wild.did["zumbi"] or 0) == 1
 }
 
 test "a zombie comes and bites; death keeps the tools and it wakes at home" {
@@ -161,4 +161,34 @@ fn _reads(text str) bool {
 		return false
 	}
 	return true
+}
+
+test "a zombie that finds the person calls those around, and one that rises does not bite yet" {
+	s := _place()
+	_run(s, 10)
+	near := foe_add(s, "zumbi", 160.0, 80.0)
+	s.wild.x = 60.0
+	far := foe_add(s, "zumbi", 235.0, 80.0)
+	near.t = 70
+	_run(s, 10)
+	assert far.heard > 0 && far.state == 1 && far.vx < 0.0
+	up := foe_add(s, "zumbi", s.wild.x, 80.0)
+	up.state = 3
+	up.cool = 70
+	s.wild.hurt = 0
+	hp := s.wild.hp
+	_run(s, 30)
+	assert s.wild.hp >= hp - 0.5
+	_run(s, 80)
+	assert s.wild.hp < hp - 5.0
+}
+
+test "every kind of zombie is known and there are no slimes" {
+	s := _place()
+	dead := 0
+	for o in s.wild.craft.foes {
+		assert !starts_with(o.key, "gosma") && o.way != "hop"
+		if is_zombie(o) { dead += 1 }
+	}
+	assert dead == 6
 }

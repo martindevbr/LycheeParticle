@@ -551,6 +551,7 @@ struct Slot {
 }
 
 struct Monster {
+	heard int        // ticks it still follows the groan of another
 	id int
 	kind int
 	x float          // middle of the feet, window cells
@@ -591,6 +592,19 @@ struct Drop {
 }
 
 // The person of the mode "Sobreviver" and all that has to do with it.
+// A joint of what was built that bears too much (play/strain.lych). Places are absolute cells.
+struct Strain {
+	x int
+	y int
+	side int         // to which side the load hangs out, 0 up or down, 9: nobody carries it
+	over float       // load over what it bears
+	d float          // 0 whole to 1 broken
+	t int
+	far int
+	cells []int      // x, y of all that it carries
+	sunk []int       // cells each column has sagged
+}
+
 struct Wild {
 	on bool
 	x float          // middle of the feet, window cells
@@ -628,6 +642,12 @@ struct Wild {
 	dents map[int]float      // work already done on other tiles
 	spill []float    // x, y, material of what a plant that came down leaves: hand.lych makes pieces of it
 	chips []float    // x, y, material of pieces that fly off, since the last picture
+	built map[int]int       // tiles a person put, by their key (play/strain.lych)
+	touched []int           // those to look at again
+	strains []Strain
+	tried int               // tile, tick and strain of the last look ahead
+	tried_at int
+	tried_over float
 	crumbs map[int]int      // item: cells mined that do not make a block yet
 	chest int        // id of the open one
 	home_x int       // absolute

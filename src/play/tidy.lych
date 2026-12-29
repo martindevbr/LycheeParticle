@@ -1,0 +1,101 @@
+// What piles up in a world that goes on for hours, cleared a little at each tick, so that no moment pays for it:
+// things that lie about, splinters of what broke, and notes of the engine on what is long gone.
+import "std/math"
+import "../core/world.lych"
+import "../phys/slab.lych"
+import "self.lych"
+
+const FRESH = 90          // ticks a thing lies by itself before it joins others
+const CLOSE = 13.0
+const ROUND = 900         // ticks to look once at every cell
+const UNSEEN = 150.0      // cells from the person: nobody sees what goes there
+
+fn tidy_step(s World) {
+	if s.tick % 20 == 0 { _join(s) }
+	_splinters(s)
+	if s.tick % 1200 == 600 && len(s.rested) > 2000 { s.rested = make(map[int]int) }      // pieces are only looked at once more
+}
+
+// Things of a kind that lie side by side become one heap.
+fn _join(s World) {
+	d := s.wild.drops
+	k := 0
+	while k < len(d) {
+		a := d[k]
+		most := s.wild.craft.items[a.item].stack
+		gone := false
+		if a.t > FRESH && a.wear == 0.0 && most > 1 && abs(a.vy) < 0.2 {
+			for q in 0..len(d) {
+				b := d[q]
+				if q == k || b.item != a.item || b.t <= FRESH || b.wear != 0.0 || b.n < a.n || a.n + b.n > most { continue }
+				if abs(a.x - b.x) > CLOSE || abs(a.y - b.y) > CLOSE * 0.6 { continue }
+				b.n += a.n
+				b.t = min(a.t, b.t)
+				gone = true
+				break
+			}
+		}
+		if gone { remove(d, k) } else { k += 1 }
+	}
+}
+
+// Bits of worked wood of three cells or less, out of sight, are eaten by the soil.
+fn _splinters(s World) {
+	k := s.tick % ROUND
+	for i in max(s.w * 2, s.n * k / ROUND)..min(s.n - s.w * 2, s.n * (k + 1) / ROUND) {
+		if s.m[i] != M_MADEIRA || s.ph[i] != RIGID { continue }
+		x := i % s.w
+		if hypot(float(x) - s.wild.x, float(i / s.w) - s.wild.y) < UNSEEN || in_slab(s, i) { continue }
+		bit := [i]
+		at := 0
+		while at < len(bit) && len(bit) < 5 {
+			for q in 0..4 {
+				j := near4(s, bit[at], q)
+				if s.ph[j] == RIGID && s.m[j] == M_MADEIRA && !contains_int(bit, j) { append(bit, j) }
+			}
+			at += 1
+		}
+		if len(bit) > 3 { continue }
+		for c in bit { clear(s, c) }
+		s.org[chunk_of(s, i)] += 0.03
+	}
+}
+
+fn contains_int(a []int, v int) bool {
+	for q in a { if q == v { return true } }
+	return false
+}
+
+test "things of a kind join, gear and other kinds stay, the least missed goes when there are too many" {
+	s := world_new(160, 96, 1)
+	w := s.wild
+	w.craft.items = [Item{key: "a", stack: 99, mat: M_TERRA}, Item{key: "b", stack: 1, kind: "tool"}]
+	w.x = 80.0
+	w.y = 60.0
+	for k in 0..5 { append(w.drops, Drop{id: k, item: 0, n: 3, x: 80.0 + float(k), y: 50.0, t: 200}) }
+	for k in 0..2 { append(w.drops, Drop{id: 9, item: 1, n: 1, x: 80.0, y: 50.0, t: 200}) }
+	_join(s)
+	assert len(w.drops) == 3
+	n := 0
+	for q in w.drops { if q.item == 0 { n = q.n } }
+	assert n == 15
+	for k in 0..400 { drop_new(s, 0, 1, 0.0, float(k % 40) * 4.0, 50.0) }
+	assert len(w.drops) <= 160
+	gear := 0
+	for q in w.drops { if q.item == 1 { gear += 1 } }
+	assert gear == 2
+}
+
+test "splinters out of sight go, a tile and what is in sight stays" {
+	s := world_new(480, 96, 1)
+	s.wild.x = 40.0
+	s.wild.y = 40.0
+	for x in 0..2 { put(s, 50 * s.w + 400 + x, M_MADEIRA, 20.0)
+		put(s, 50 * s.w + 60 + x, M_MADEIRA, 20.0) }
+	for y in 60..64 { for x in 400..404 { put(s, y * s.w + x, M_MADEIRA, 20.0) } }
+	for k in 0..ROUND { s.tick += 1
+		_splinters(s) }
+	assert s.m[50 * s.w + 400] == M_AR
+	assert s.m[50 * s.w + 60] == M_MADEIRA
+	assert s.m[62 * s.w + 402] == M_MADEIRA
+}

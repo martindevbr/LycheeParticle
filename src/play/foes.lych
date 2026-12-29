@@ -41,6 +41,16 @@ fn foes_step(s World) {
 	}
 }
 
+const RISE = 70
+
+fn is_zombie(o FoeKind) bool { return starts_with(o.key, "zumbi") }
+
+// One that has found the person groans, and the dead around come along.
+fn _call(s World, f Monster) {
+	for q in s.wild.foes { if q.id != f.id && is_zombie(s.wild.craft.foes[q.kind]) && abs(q.x - f.x) < 110.0 && abs(q.y - f.y) < 60.0 { q.heard = 260 } }
+	if dice(s, 2) == 0 { sound(s, "foe") }
+}
+
 fn _is_in(xs []str, x str) bool {
 	for v in xs { if v == x { return true } }
 	return false
@@ -50,6 +60,8 @@ fn _die(s World, f Monster, o FoeKind) {
 	for q in o.leaves { if luck(s) < q[1] { drop_new(s, int(q[0]), 1 + dice(s, int(q[2])), 0.0, f.x, f.y - 4.0) } }
 	s.wild.did[o.key] = (s.wild.did[o.key] or 0) + 1
 	sound(s, "foe_die")
+	// What swelled for so long bursts.
+	if o.key == "zumbi_inchado" && hypot(f.x - s.wild.x, f.y - s.wild.y) < 15.0 { hurt_me(s, o.hit * 0.6, 1.6 - 3.2 * float(int(s.wild.x < f.x))) }
 }
 
 fn foe_add(s World, key str, x float, y float) Monster {
@@ -100,7 +112,6 @@ fn _come(s World) {
 		pick := make([]int, 0)
 		for k, o in w.craft.foes {
 			if o.way == "boss" || w.day < o.from { continue }
-			if o.key == "gosma" && at <= 1 && !night && dice(s, 3) > 0 { continue }
 			for h in here { if _is_in(o.places, h) { append(pick, k)
 				break } }
 		}
@@ -112,7 +123,11 @@ fn _come(s World) {
 			if wet(s, float(x), fy - 2.0) { continue }
 		}
 		if o.way != "dig" && blocked(s, float(x), fy, o.w * 0.5, o.h) { continue }
-		foe_add(s, o.key, float(x), fy)
+		f := foe_add(s, o.key, float(x), fy)
+		if is_zombie(o) {      // it digs itself out of the ground
+			f.state = 3
+			f.cool = RISE
+		}
 		return
 	}
 }
@@ -127,7 +142,10 @@ fn _one(s World, f Monster, o FoeKind) {
 	dx := w.x - f.x
 	dy := w.y - 5.0 - (f.y - o.h * 0.5)
 	d := max(0.5, hypot(dx, dy))
-	sees := w.dead == 0 && f.fade == 0 && (d < SIGHT || o.way == "boss")
+	dead := is_zombie(o)
+	if f.heard > 0 { f.heard -= 1 }
+	sees := w.dead == 0 && f.fade == 0 && (d < SIGHT || o.way == "boss" || f.heard > 0)
+	if dead && sees && d < SIGHT && f.t % 150 == 75 { _call(s, f) }
 	if f.state != 3 {
 		f.state = int(sees)
 		near := abs(dx) < o.w * 0.5 + MY_HALF + 5.0 && abs(dy) < o.h * 0.5 + 8.0
@@ -184,7 +202,9 @@ fn _one(s World, f Monster, o FoeKind) {
 				}
 			}
 		} else if f.state != 3 {
-			b.vx += (face * o.speed * (0.4 + 0.6 * float(min(f.state, 1))) - b.vx) * 0.12
+			pace := o.speed * (0.4 + 0.6 * float(min(f.state, 1)))
+			if dead && o.key != "zumbi_corredor" { pace *= 0.65 + 0.7 * abs(fast_sin(float(f.t + f.id * 31) * 0.045)) }      // it drags one leg
+			b.vx += (face * pace - b.vx) * 0.12
 			if o.key == "aranha" && b.wall || f.vx == 0.0 && b.ground && abs(dx) > 4.0 && f.t % 24 == 0 { b.vy = -1.95 }
 			if o.key == "aranha" && _on_wall(s, f, o) && f.state == 1 && dy < 0.0 { b.vy = -o.speed }
 		}
@@ -213,14 +233,14 @@ fn _throws(s World, f Monster, o FoeKind, d float) {
 	y := f.y - o.h * 0.7
 	if o.key == "esqueleto" && f.t % 170 == 0 { shoot(s, 10, f.x, y, w.x, w.y - 8.0 - d * 0.12, 1.9, o.hit * 0.8, false) }
 	if o.key == "aranha" && f.t % 210 == 0 { shoot(s, 9, f.x, y, w.x, w.y - 8.0, 1.8, 5.0, false) }
-	if o.key == "gosma_lava" && f.t % 200 == 0 { shoot(s, 11, f.x, y, w.x, w.y - 12.0, 1.7, o.hit * 0.7, false) }
+	if o.key == "zumbi_brasa" && f.t % 260 == 0 { shoot(s, 11, f.x, y, w.x, w.y - 12.0, 1.7, o.hit * 0.7, false) }
 }
 
 const GRACE = 150      // ticks before a boss that has just come can hurt
 
 fn _touch(s World, f Monster, o FoeKind) {
 	w := s.wild
-	if w.dead > 0 || f.fade > 0 || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - my_high(s) || f.y - o.h > w.y { return }
+	if w.dead > 0 || f.fade > 0 || f.state == 3 && f.t < RISE || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - my_high(s) || f.y - o.h > w.y { return }
 	boss := o.way == "boss"
 	if boss && f.t < GRACE { return }
 	push := 1.5
@@ -229,7 +249,7 @@ fn _touch(s World, f Monster, o FoeKind) {
 		if boss { hurt_me(s, o.hit, push)
 			w.hurt = 90 }      // time to get away
 		else { hurt_me(s, o.hit * _fierce(w.day), push) }
-		if o.key == "gosma_lava" { w.fire = max(w.fire, 90) }
+		if o.key == "zumbi_brasa" { w.fire = max(w.fire, 90) }
 	}
 }
 
@@ -237,7 +257,7 @@ fn _touch(s World, f Monster, o FoeKind) {
 fn _suffers(s World, f Monster, o FoeKind) {
 	i := cell_at(s, f.x, f.y - o.h * 0.4)
 	t := s.t[i]
-	hot := o.key == "gosma_lava" || o.key == "serpente"
+	hot := o.key == "zumbi_brasa" || o.key == "serpente"
 	if t > 90.0 && !hot { hurt_foe(s, f, min(40.0, t * 0.03), 0.0) }
 	if s.ph[i] == LIQUID && s.mats.fl[s.m[i]] & F_ACID != 0 { hurt_foe(s, f, 6.0, 0.0) }
 	over := cell_at(s, f.x, f.y - o.h - 1.0)

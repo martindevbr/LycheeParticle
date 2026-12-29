@@ -1,0 +1,422 @@
+// What a person builds carries its own weight. Each tile hands its load on to the tile that leads to the ground on the
+// easiest way; where a load hangs far out, its lever bends the joint. A joint that bears too much bends, creaks and
+// throws splinters, and after a while it breaks: what it carried falls as one piece (phys/slab.lych).
+import "std/math"
+import "../core/world.lych"
+import "../phys/slab.lych"
+import "self.lych"
+import "craft.lych"
+import "hand.lych"
+
+const MOST = 900          // tiles that are followed; what is larger stands as firm as the land
+const LOOSE_AFTER = 24    // ticks until a piece that nothing carries falls
+
+struct Tie {
+	tx int           // absolute, in tiles
+	ty int
+	mass float       // in tiles of water
+	bears float      // the moment one tile of it can take
+	cost int
+	up int           // the one that carries it, -1 the ground, -2 nobody
+	load float
+	mx float
+	my float
+}
+
+struct Rig {
+	ties []Tie
+	at map[int]int
+	whole bool       // all of it is known
+	worst int        // the joint that suffers most, -1
+	over float       // its load over what it bears
+}
+
+fn _key_x(k int) int { return k / 1048576 - 1048576 }
+fn _key_y(k int) int { return k % 1048576 - 524288 }
+
+// The part of the window a tile covers: its corner, or -1 outside.
+fn _corner(s World, tx int, ty int) int {
+	x := tx * TILE - s.realm.ox
+	y := ty * TILE - s.realm.oy
+	if x < 6 || y < 6 || x + TILE > s.w - 6 || y + TILE > s.h - 6 { return -1 }
+	return y * s.w + x
+}
+
+fn _hard_cell(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] != M_AR && !(s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL) }
+
+fn is_built(s World, tx int, ty int) bool {
+	c := _corner(s, tx, ty)
+	if c < 0 { return false }
+	n := 0
+	timber := 0
+	for yy in 0..TILE { for xx in 0..TILE {
+		i := c + yy * s.w + xx
+		if !_hard_cell(s, i) || in_slab(s, i) { continue }
+		n += 1
+		if s.m[i] == M_MADEIRA { timber += 1 }
+	} }
+	if n < TILE * TILE / 2 { return false }
+	return timber * 2 >= TILE * TILE || has(s.wild.built, tile_key(tx, ty))
+}
+
+// Land under it or beside it, or the trunk of a tree: enough cells that do not belong to what was built.
+fn _on_land(s World, tx int, ty int, dx int, dy int) bool {
+	if is_built(s, tx + dx, ty + dy) { return false }
+	c := _corner(s, tx, ty)
+	if c < 0 { return true }
+	n := 0
+	grains := 0       // a petal that falls by carries nothing
+	for k in 0..TILE {
+		i := c
+		if dy > 0 { i += TILE * s.w + k } else if dy < 0 { i += k - s.w } else if dx > 0 { i += k * s.w + TILE } else { i += k * s.w - 1 }
+		if dy > 0 { for deep in 0..3 { if s.ph[i] == RIGID && s.m[i] >= M_CAULE && s.m[i] <= M_CORAL && s.m[i] != M_TRONCO { i += s.w } } }      // through the grass it stands on
+		if in_slab(s, i) { continue }
+		if s.ph[i] == RIGID && s.m[i] != M_AR && !(s.m[i] >= M_CAULE && s.m[i] <= M_CORAL && s.m[i] != M_TRONCO) { n += 1 }
+		else if dy > 0 && s.ph[i] == POWDER && s.ph[i + s.w] != GAS && s.ph[i + s.w] != LIQUID { grains += 1 }
+	}
+	return n >= 2 || dy > 0 && n + grains >= 3
+}
+
+fn _bears(s World, m int, mass float) float {
+	k := 32.0       // wood and the like: a beam of eight tiles
+	if m == M_TERRA || m == M_HUMUS || m == M_AREIA || m == M_ARGILA { k = 6.0 }
+	else if s.mats.brit[m] { k = 13.0 }
+	else if s.mats.kin[m] & 2 != 0 { k = 72.0 }
+	return mass * k
+}
+
+fn _tie(s World, tx int, ty int) Tie {
+	c := _corner(s, tx, ty)
+	t := Tie{tx: tx, ty: ty, cost: 1000000, up: -2, bears: 1.0e9}
+	if c < 0 { return t }
+	for yy in 0..TILE { for xx in 0..TILE {
+		i := c + yy * s.w + xx
+		if !_hard_cell(s, i) { continue }
+		t.mass += s.mats.dens[s.m[i]] / float(TILE * TILE)
+		t.bears = min(t.bears, _bears(s, s.m[i], s.mats.dens[s.m[i]]))
+	} }
+	return t
+}
+
+// All that hangs together with the tile `from`, and who carries whom. `mat`: as if a tile of it lay there already.
+fn frame_of(s World, from int, mat int) Rig {
+	f := Rig{at: make(map[int]int), whole: true, worst: -1}
+	tx := _key_x(from)
+	ty := _key_y(from)
+	if mat < 0 { if !is_built(s, tx, ty) { return f }
+		append(f.ties, _tie(s, tx, ty)) }
+	else { append(f.ties, Tie{tx: tx, ty: ty, cost: 1000000, up: -2, mass: s.mats.dens[mat], bears: _bears(s, mat, s.mats.dens[mat])}) }
+	f.at[from] = 0
+	way := make([]int, 0)
+	q := 0
+	while q < len(f.ties) {
+		t := f.ties[q]
+		for d in 0..4 {
+			dx := [0, 1, -1, 0][d]
+			dy := [1, 0, 0, -1][d]
+			k := tile_key(t.tx + dx, t.ty + dy)
+			if has(f.at, k) { continue }
+			if is_built(s, t.tx + dx, t.ty + dy) {
+				if len(f.ties) >= MOST {
+					f.whole = false
+					return f
+				}
+				f.at[k] = len(f.ties)
+				append(f.ties, _tie(s, t.tx + dx, t.ty + dy))
+			} else if t.up != -1 && _on_land(s, t.tx, t.ty, dx, dy) {
+				t.up = -1
+				t.cost = 0
+				append(way, q)
+			}
+		}
+		q += 1
+	}
+	// The easiest way down: straight posts first, then hanging, and sideways only where nothing else is.
+	q = 0
+	while q < len(way) {
+		n := way[q]
+		t := f.ties[n]
+		q += 1
+		for d in 0..4 {
+			k := f.at[tile_key(t.tx + [0, 1, -1, 0][d], t.ty + [-1, 0, 0, 1][d])] or continue
+			o := f.ties[k]
+			c := t.cost + [1, 10, 10, 3][d]
+			if c < o.cost {
+				o.cost = c
+				o.up = n
+				append(way, k)
+			}
+		}
+	}
+	list := make([]int, len(f.ties))
+	for k, t in f.ties {
+		list[k] = k
+		t.load = t.mass
+		t.mx = t.mass * float(t.tx)
+		t.my = t.mass * float(t.ty)
+	}
+	sort(list, (a, b) => f.ties[a].cost > f.ties[b].cost)
+	for k in list {
+		t := f.ties[k]
+		if t.up < 0 { continue }
+		p := f.ties[t.up]
+		thick := float(_run_of(f, t, p))
+		x := t.mx / t.load
+		pull := 0.0
+		bears := min(t.bears, p.bears)
+		if t.ty == p.ty { pull = t.load * abs(x - float(t.tx + p.tx) * 0.5) / (bears * thick) }
+		else { pull = t.load * max(0.0, abs(x - float(t.tx)) - 0.5 * thick) / (bears * 1.7 * thick * thick) + t.load / (bears * 12.0 * thick) }
+		if pull > f.over {
+			f.over = pull
+			f.worst = k
+		}
+		p.load += t.load
+		p.mx += t.mx
+		p.my += t.my
+	}
+	return f
+}
+
+// How many tiles lie side by side across the way of the load.
+fn _run_of(f Rig, t Tie, p Tie) int {
+	n := 1
+	for side in [-1, 1] { for k in 1..6 {
+		q := tile_key(t.tx, t.ty + side * k)
+		o := tile_key(p.tx, p.ty + side * k)
+		if t.ty != p.ty {
+			q = tile_key(t.tx + side * k, t.ty)
+			o = tile_key(p.tx + side * k, p.ty)
+		}
+		if !has(f.at, q) || !has(f.at, o) { break }
+		n += 1
+	} }
+	return n
+}
+
+// The cells beyond a joint, all tiles across it taken together.
+fn _beyond(s World, f Rig) []int {
+	t := f.ties[f.worst]
+	p := f.ties[t.up]
+	cut := make(map[int]int)
+	cut[f.worst] = 1
+	for side in [-1, 1] { for k in 1..6 {
+		q := tile_key(t.tx, t.ty + side * k)
+		if t.ty != p.ty { q = tile_key(t.tx + side * k, t.ty) }
+		n := f.at[q] or break
+		o := f.ties[n]
+		if o.up < 0 { break }
+		u := f.ties[o.up]
+		if u.tx - o.tx != p.tx - t.tx || u.ty - o.ty != p.ty - t.ty { break }
+		cut[n] = 1
+	} }
+	out := make([]int, 0)
+	for k, o in f.ties {
+		n := k
+		for step in 0..MOST {
+			if has(cut, n) {
+				append(out, k)
+				break
+			}
+			n = f.ties[n].up
+			if n < 0 { break }
+		}
+	}
+	return out
+}
+
+fn _cells_of(s World, f Rig, ties []int) []int {
+	out := make([]int, 0)
+	for k in ties {
+		c := _corner(s, f.ties[k].tx, f.ties[k].ty)
+		if c < 0 { continue }
+		for yy in 0..TILE { for xx in 0..TILE { if _hard_cell(s, c + yy * s.w + xx) && !in_slab(s, c + yy * s.w + xx) { append(out, c + yy * s.w + xx) } } }
+	}
+	return out
+}
+
+// What a tile of this stuff would do to the joints if it were put here: 1 is all they bear.
+fn strain_with(s World, x int, y int, mat int) float {
+	w := s.wild
+	k := tile_key(tile_of(x + s.realm.ox) / TILE, tile_of(y + s.realm.oy) / TILE)
+	if k != w.tried || s.tick - w.tried_at > 20 || s.tick < w.tried_at {
+		w.tried = k
+		w.tried_at = s.tick
+		w.tried_over = 0.0
+		f := frame_of(s, k, mat)
+		if f.whole { w.tried_over = f.over }
+	}
+	return w.tried_over
+}
+
+fn tile_kg(s World, mat int) float { return s.mats.dens[mat] * 262.0 }      // a cube of 64 cm
+
+fn strain_step(s World) {
+	w := s.wild
+	if s.tick % 6 == 0 && len(w.touched) > 0 { _look(s) }
+	else if s.tick % 150 == 0 && len(w.strains) == 0 {      // what mines, floods and blasts did meanwhile
+		gone := make([]int, 0)
+		for k, n in w.built {
+			if _corner(s, _key_x(k), _key_y(k)) < 0 { continue }
+			if is_built(s, _key_x(k), _key_y(k)) { append(w.touched, k) } else { append(gone, k) }
+		}
+		for k in gone { delete(w.built, k) }
+	}
+	n := 0
+	while n < len(w.strains) { if _suffer(s, w.strains[n]) { n += 1 } else { remove(w.strains, n) } }
+}
+
+fn _look(s World) {
+	w := s.wild
+	seen := make(map[int]int)
+	old := w.strains
+	w.strains = make([]Strain, 0)
+	for k in w.touched {
+		if has(seen, k) { continue }
+		f := frame_of(s, k, -1)
+		for q, n in f.at { seen[q] = 1 }
+		if len(f.ties) == 0 || !f.whole { continue }
+		loose := make([]int, 0)
+		for q, t in f.ties { if t.up == -2 { append(loose, q) } }
+		if len(loose) == len(f.ties) {      // nobody carries it
+			edge := false
+			for t in f.ties { for d in [-1, 1] { if _corner(s, t.tx + d, t.ty) < 0 || _corner(s, t.tx, t.ty + d) < 0 { edge = true } } }
+			if !edge { append(w.strains, Strain{x: f.ties[0].tx * TILE, y: f.ties[0].ty * TILE, side: 9, over: 9.0, cells: _absolute(s, _cells_of(s, f, loose))}) }
+			continue
+		}
+		if f.worst < 0 || f.over < 0.72 { continue }
+		t := f.ties[f.worst]
+		p := f.ties[t.up]
+		q := Strain{side: t.tx - p.tx, over: f.over, cells: _absolute(s, _cells_of(s, f, _beyond(s, f)))}
+		q.x = t.tx * TILE
+		q.y = t.ty * TILE
+		if q.side < 0 { q.x += TILE }
+		if q.side == 0 && t.ty < p.ty { q.y += TILE }
+		for k_ in 0..len(q.cells) / 2 { q.far = max(q.far, abs(q.cells[k_ * 2] - q.x)) }
+		append(w.strains, q)
+	}
+	for o in old { for q in w.strains { if o.side == q.side && abs(o.x - q.x) < 9 && abs(o.y - q.y) < 9 { q.d = max(q.d, o.d) } } }
+	w.touched = make([]int, 0)
+	// Those that nobody touched go on as they were.
+	for o in old {
+		k := tile_key(tile_of(o.x) / TILE, tile_of(o.y) / TILE)
+		if o.side != 9 && !has(seen, k) && !has(seen, k - 1048576) && !has(seen, k - 1) { append(w.strains, o) }
+	}
+}
+
+fn _absolute(s World, cells []int) []int {
+	out := make([]int, 0, len(cells) * 2)
+	for i in cells {
+		append(out, i % s.w + s.realm.ox)
+		append(out, i / s.w + s.realm.oy)
+	}
+	return out
+}
+
+// Window cells of a strain that are still there; empty when the window has left it.
+fn _still_there(s World, q Strain) []int {
+	out := make([]int, 0)
+	for k in 0..len(q.cells) / 2 {
+		x := q.cells[k * 2] - s.realm.ox
+		y := q.cells[k * 2 + 1] - s.realm.oy
+		if x < 4 || y < 4 || x > s.w - 5 || y > s.h - 5 { return make([]int, 0) }
+		if _hard_cell(s, y * s.w + x) && !in_slab(s, y * s.w + x) { append(out, y * s.w + x) }
+	}
+	return out
+}
+
+fn _splinter(s World, q Strain) {
+	w := s.wild
+	x := q.x - s.realm.ox
+	y := q.y - s.realm.oy + int(rnd(s) % 4)
+	if len(w.chips) < 150 && inside(s, x, y) { append(w.chips, [float(x) + between(s, -1.0, 1.0), float(y), float(M_MADEIRA)]...) }
+}
+
+// One tick of a joint under load. False when it is over.
+fn _suffer(s World, q Strain) bool {
+	q.t += 1
+	if q.side == 9 {
+		if q.t < LOOSE_AFTER { return true }
+		_let_fall(s, q, _still_there(s, q), 0.0)
+		return false
+	}
+	if q.over < 1.0 {      // it only complains
+		if q.t % 200 == 40 {
+			sound(s, "creak")
+			_splinter(s, q)
+		}
+		_sag(s, q, 0.12 * (q.over - 0.7) / 0.3)
+		return true
+	}
+	q.d += min(0.004, 0.0009 + 0.0007 * (q.over - 1.0))
+	if rndf(s) < 0.02 + 0.25 * q.d * q.d { _splinter(s, q) }
+	if q.t % max(24, int(130.0 - 100.0 * q.d)) == 12 { sound(s, "creak") }
+	_sag(s, q, q.d)
+	if q.d < 1.0 { return true }
+	cells := _still_there(s, q)
+	for k in 0..14 { _splinter(s, q) }
+	sound(s, "snap")
+	// The joint itself goes to splinters: the first cells beyond it.
+	x := q.x - s.realm.ox
+	y := q.y - s.realm.oy
+	rest := make([]int, 0)
+	for i in cells {
+		gone := i % s.w == x && q.side > 0 || i % s.w == x - 1 && q.side < 0 || q.side == 0 && (i / s.w == y || i / s.w == y - 1) && rnd(s) & 1 == 0
+		if gone { clear(s, i) } else { append(rest, i) }
+	}
+	_let_fall(s, q, rest, 0.012 * float(q.side))
+	return false
+}
+
+fn _let_fall(s World, q Strain, cells []int, spin float) {
+	for i in cells { delete(s.wild.built, tile_key(tile_of(i % s.w + s.realm.ox) / TILE, tile_of(i / s.w + s.realm.oy) / TILE)) }
+	if len(cells) == 0 { return }
+	if slab_start(s, cells, 0.0) { s.slabs[len(s.slabs) - 1].w = spin }
+	else { for i in cells {
+		if len(s.held) == s.n { s.held[i] = 0 }
+		wake(s, i)
+	} }
+	append(s.wild.touched, tile_key(tile_of(q.x - 1) / TILE, tile_of(q.y) / TILE))
+}
+
+// The beam bends: its columns sink cell by cell, the end most. Where something lies under it, it finds rest.
+fn _sag(s World, q Strain, part float) {
+	if q.side == 0 || q.far < 6 || s.tick % 3 != 0 { return }
+	deep := min(8.0, float(q.far) * 0.16) * pow(clampf(part, 0.0, 1.0), 0.8)
+	if len(q.sunk) != q.far + 1 { q.sunk = make([]int, q.far + 1) }
+	fresh := false
+	for u in 0..q.far + 1 { if int(deep * pow(float(u) / float(q.far), 1.6) + 0.4) > q.sunk[u] { fresh = true } }
+	if !fresh { return }
+	cols := make([][]int, 0)
+	for u in 0..q.far + 1 { append(cols, make([]int, 0)) }
+	for k in 0..len(q.cells) / 2 { append(cols[min(q.far, abs(q.cells[k * 2] - q.x))], k) }
+	for u in 0..q.far + 1 {
+		if int(deep * pow(float(u) / float(q.far), 1.6) + 0.4) <= q.sunk[u] || len(cols[u]) == 0 { continue }
+		sort(cols[u], (a, b) => q.cells[a * 2 + 1] > q.cells[b * 2 + 1])
+		free := true
+		for n, k in cols[u] {
+			i := (q.cells[k * 2 + 1] - s.realm.oy + 1) * s.w + q.cells[k * 2] - s.realm.ox
+			if i < 0 || i >= s.n - s.w || q.cells[k * 2] - s.realm.ox < 2 || q.cells[k * 2] - s.realm.ox > s.w - 3 { return }
+			if n > 0 && q.cells[cols[u][n - 1] * 2 + 1] == q.cells[k * 2 + 1] + 1 { continue }
+			if s.ph[i] == RIGID && s.m[i] != M_AR || s.ph[i] == POWDER { free = false }
+		}
+		if !free {
+			touch_built(s, q.cells[cols[u][0] * 2] - s.realm.ox, q.cells[cols[u][0] * 2 + 1] - s.realm.oy, true)
+			q.over = min(q.over, 0.9)
+			return
+		}
+		for k in cols[u] {
+			i := (q.cells[k * 2 + 1] - s.realm.oy) * s.w + q.cells[k * 2] - s.realm.ox
+			q.cells[k * 2 + 1] += 1
+			if !_hard_cell(s, i) { continue }
+			swap_cells(s, i, i + s.w)
+			if len(s.held) == s.n {
+				s.held[i] = 0
+				s.held[i + s.w] = 1
+			}
+			wake(s, i)
+			wake(s, i + s.w)
+			s.wild.built[tile_key(tile_of(q.cells[k * 2]) / TILE, tile_of(q.cells[k * 2 + 1]) / TILE)] = 1
+		}
+		q.sunk[u] += 1
+	}
+}

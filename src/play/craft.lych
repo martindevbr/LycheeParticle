@@ -1,4 +1,5 @@
 // Things: the tables of the mode "Sobreviver", the bag and what can be made.
+import "std/math"
 import "../core/world.lych"
 import "../data/items.lych"
 import "../data/recipes.lych"
@@ -191,10 +192,29 @@ fn make_it(s World, k int, n int) int {
 	return done
 }
 
+const MOST = 160          // things that may lie about
+
+// Too many: the one that is missed least goes. Gear is never plain; what is old, far and little goes first.
+fn _make_room(s World) {
+	w := s.wild
+	if len(w.drops) < MOST { return }
+	worst := 0
+	most := -1.0e9
+	for k, q in w.drops {
+		i := w.craft.items[q.item]
+		v := float(q.t) * 0.02 + hypot(q.x - w.x, q.y - w.y) - float(min(q.n, 60)) * 2.0
+		if i.stack == 1 || q.wear > 0.0 { v -= 5000.0 }
+		else if i.mat == 0 { v -= 200.0 }
+		if v > most { most = v
+			worst = k }
+	}
+	remove(w.drops, worst)
+}
+
 fn drop_new(s World, item int, n int, wear float, x float, y float) {
 	w := s.wild
 	if item < 0 || n < 1 { return }
-	if len(w.drops) > 160 { remove(w.drops, 0) }
+	_make_room(s)
 	w.next += 1
 	append(w.drops, Drop{id: w.next, item: item, n: n, wear: wear, x: x, y: y, vx: luck(s) * 0.8 - 0.4, vy: -0.6 - luck(s) * 0.4})
 }
@@ -292,6 +312,18 @@ fn move_slot(s World, a int, b int, n0 int) {
 		_set(s, b, Slot{item: from.item, n: from.n, wear: from.wear})
 		_set(s, a, Slot{item: to.item, n: to.n, wear: to.wear})
 	}
+}
+
+// All of a slot to the other side: what lies in the open chest to the bag, what is in the bag to the chest.
+fn quick_slot(s World, a int) {
+	if s.wild.chest == 0 || a < 0 || a >= BAG && a < 100 || a >= 100 + CHEST { return }
+	places := make([]int, 0)
+	if a >= 100 { for k in 0..BAG { append(places, (k + 10) % BAG) } } else { for k in 100..100 + CHEST { append(places, k) } }
+	item := _get(s, a).item
+	for empty in 0..2 { for b in places {
+		if item < 0 || _get(s, a).item != item { return }
+		if _get(s, b).item == [item, -1][empty] { move_slot(s, a, b, 0) }
+	} }
 }
 
 // The bag without the bar: equal things together, sorts beside each other.

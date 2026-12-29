@@ -51,6 +51,7 @@ wild load TEXT                a saved world; wild save answers with a "save" mes
 wild keys N X Y               at each picture: 1 left 2 right 4 up 8 down 16 jump 32 use (left button) 64 other (right button); aim in window cells
 wild slot N                   what is in the hand, 0 to 9
 wild move FROM TO N           N of a stack, or all with 0. 0-39 bag (0-9 the bar), 40-42 head body legs, 43-44 charms, 100-129 the open chest
+wild quick FROM               all of a slot to the other side: open chest to bag, bag to open chest
 wild sort                     the bag in order
 wild make R N                 recipe number R, N times
 wild open ID | wild open 0    a chest, or closes it
@@ -130,3 +131,36 @@ In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w
 - Worked wood (`M_MADEIRA`) is for the axe: 1.7 times as fast; other tools take twice as long. Wooden fixtures too.
 - `beside_person` (life/species.lych) gives the animals their size next to a person of 170 cm. Other modes keep the larger sizes.
 - Air is never hard: who breaks a cell must not set its phase afterwards.
+
+## What is built carries its weight (src/play/strain.lych)
+
+Tiles a person put (`wild.built`, kept with the world) and all worked wood hang together as a frame. Each tile hands its
+load to the one that leads to the ground on the easiest way. Load times lever over what the joint bears gives its strain:
+wood carries a beam of some eight tiles out from one post, stone less, metal more, two posts twice as far.
+Over 0.72 a joint creaks and bends a little. Over 1 it sags, cracks and throws splinters, and breaks after 4 to 18
+seconds: what it carried falls as one piece (phys/slab.lych). What nothing carries falls at once. A post in time saves it.
+Grains that drift by carry nothing; a post stands on the ground through grass.
+
+`info.wild.strains`: [[x, y, side, load over what it bears, 0 whole to 1 broken]], left out when there is none.
+`aim.kg`: weight of the block in the hand (a cube of 64 cm); `aim.strain`: what the worst joint would bear with it there.
+`aim.does` = "take": the other button takes back the thing of the same kind that lies there.
+Sounds: `creak`, `snap`.
+
+## The dead, the forest and what piles up
+
+- Foes with a key that starts with `zumbi` are the dead (src/play/foes.lych): they rise from the ground (state 3 for 70 ticks,
+  they bite nobody yet), and one that has found the person groans and brings those around. `zumbi_inchado` bursts when it falls,
+  `zumbi_brasa` sets on fire. There are no slimes; resin (item `gel`) comes from felled trunks.
+- A night lasts six usual ones. In the dark a plant burns a sixth of its usual energy, a rooted tree that nothing harms
+  never starves (src/life/plants.lych), and wood stands more wind than in a made world (src/life/hold.lych).
+- src/play/tidy.lych clears a little at each tick: equal things that lie side by side join, splinters out of sight go,
+  and when more than 160 things lie about, the old, far and plain ones go first, never the gear.
+- The person walks through water up to the chest, slower the deeper it is, and swims only from there on.
+- Sky, sun, moon and stars keep their place on the screen here, whatever the view does.
+
+## Water on the page
+
+- `web/plants.js` (`level`) gives each column the line of its water, evened out over its neighbours and eased in time.
+  `surface[x * 2] = -50` marks thin or running water without a line; the second number is then its top row.
+- `web/shaders.js` draws running water that is taller than wide as one sheet with threads that slide down, over short breaks too.
+- Dye (src/chem/stain.lych) wins over the blue of clean water: what is dissolved shows, and takes light away.

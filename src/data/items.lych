@@ -87,7 +87,7 @@ cama|Cama|fixture|c84a5a|size=17x7 stack=5|Você volta aqui. Também pula a noit
 placa|Placa|fixture|a97b4a|size=8x8 stack=20|Tem algo escrito.
 altar|Altar antigo|fixture|6a5a8a|size=16x9 stack=1|Espera uma oferenda.
 corda|Corda|fixture|c8a878|size=2x8 climb stack=999|Suba e desça por ela.
-gel|Gel|stuff|6ad88a|stack=999|Gruda em tudo e queima bem.
+gel|Resina|stuff|e0a03c|stack=999|Escorre das árvores derrubadas. Gruda em tudo e queima bem.
 fibra|Fibra|stuff|8ab05a|stack=999|Folha torcida vira corda.
 pele|Couro cru|stuff|9a6a44|stack=999|De um bicho grande.
 olho_vidro|Lente|stuff|d8e8f0|stack=99|Ainda parece olhar para você.

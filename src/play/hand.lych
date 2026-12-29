@@ -16,6 +16,18 @@ fn tile_of(v int) int {
 	return -((-v + TILE - 1) / TILE) * TILE
 }
 
+// A tile of the world as one number.
+fn tile_key(tx int, ty int) int { return (tx + 1048576) * 1048576 + ty + 524288 }
+
+// Something was built or taken away here (window cell of the tile).
+fn touch_built(s World, x int, y int, new_ bool) {
+	w := s.wild
+	k := tile_key(tile_of(x + s.realm.ox) / TILE, tile_of(y + s.realm.oy) / TILE)
+	if new_ { w.built[k] = 1 }
+	append(w.touched, k)
+	if !new_ { for d in [1048576, -1048576, 1, -1] { append(w.touched, k + d) } }
+}
+
 fn held_item(s World) ?Item {
 	q := s.wild.bag[s.wild.hand]
 	if q.item < 0 { return none }
@@ -276,13 +288,15 @@ fn spill_step(s World) {
 	if len(w.spill) == 0 { return }
 	n := len(w.spill) / 3
 	wood := item_no(s, "madeira")
+	resin := item_no(s, "gel")
 	sum := make(map[int]int)
 	for k in 0..n {
 		id := int(w.spill[k * 3 + 2])
 		item := item_no(s, "fibra")
 		much := 1
 		if id == M_TRONCO { item = wood
-			much = 2 }
+			much = 2
+			if rnd(s) % 3 == 0 { sum[resin] = (sum[resin] or 0) + 1 } }
 		if id == M_FRUTO { item = item_no(s, "fruta")
 			much = 8 }
 		sum[item] = (sum[item] or 0) + much
@@ -310,6 +324,7 @@ fn spill_step(s World) {
 
 fn break_tile(s World, t Tile, woody bool) {
 	w := s.wild
+	touch_built(s, t.x, t.y, false)
 	r := 0
 	if woody { r = 3 }       // an axe gathers the pieces around it too
 	for yy in t.y - r..t.y + TILE + r { for xx in t.x - r..t.x + TILE + r {
@@ -577,6 +592,61 @@ fn _floor(s World, x int, y int, wide int) bool {
 	return n * 2 >= wide
 }
 
+// What lies under the pointer and is of the kind one holds: 1 a fixture, 2 a block somebody put, 0 nothing.
+fn same_there(s World, i Item) ?Fixture {
+	if f := fixture_under(s, s.wild.ax, s.wild.ay) {
+		if f.kind == i.key { return f }
+		return none
+	}
+	p := build_at(s, i)
+	z := size_of(i.key)
+	x := p[0] + s.realm.ox
+	y := p[1] + s.realm.oy
+	for f in s.realm.fixtures { if f.kind == i.key && x < f.x + f.w && f.x < x + z[0] && y > f.y - f.h && f.y > y - z[1] { return f } }
+	return none
+}
+
+fn can_take(s World, i Item) int {
+	w := s.wild
+	if !touches(s, w.ax, w.ay) { return 0 }
+	if i.kind == "fixture" { if f := same_there(s, i) { if f.loot == 0 && !_full(f) { return 1 } } }
+	if i.kind != "block" { return 0 }
+	t := aimed(s)
+	n := 0
+	for yy in t.y..t.y + TILE { for xx in t.x..t.x + TILE { if inside(s, xx, yy) && s.m[yy * s.w + xx] == i.mat && s.ph[yy * s.w + xx] == RIGID { n += 1 } } }
+	k := tile_key(tile_of(t.x + s.realm.ox) / TILE, tile_of(t.y + s.realm.oy) / TILE)
+	if n * 2 >= TILE * TILE && (has(w.built, k) || i.mat == M_MADEIRA) { return 2 }
+	return 0
+}
+
+// The other button with the same thing in the hand takes back what was put.
+fn take_back(s World) bool {
+	w := s.wild
+	i := held_item(s) or return false
+	sort := can_take(s, i)
+	if sort == 0 { return false }
+	if w.cool > 0 { return true }
+	x := w.ax
+	y := w.ay
+	if sort == 1 { if f := same_there(s, i) {
+		x = float(f.x - s.realm.ox + f.w / 2)
+		y = float(f.y - s.realm.oy) - 2.0
+		_remove(s, f)
+	} }
+	else {
+		t := aimed(s)
+		touch_built(s, t.x, t.y, false)
+		x = float(t.x + 2)
+		y = float(t.y + 2)
+		for yy in t.y..t.y + TILE { for xx in t.x..t.x + TILE { if s.m[yy * s.w + xx] == i.mat { clear(s, yy * s.w + xx) } } }
+	}
+	drop_new(s, item_no(s, i.key), 1, 0.0, x, y)
+	w.cool = 9
+	w.swing = 1.0
+	sound(s, "break")
+	return true
+}
+
 fn _build(s World, i Item) {
 	w := s.wild
 	if w.cool > 0 || !can_build(s, i) { return }
@@ -593,6 +663,7 @@ fn _build(s World, i Item) {
 			}
 			if i.mat == M_TERRA { s.ax[c] = 30 }
 		} }
+		if !_loose(s, i.mat) { touch_built(s, t.x, t.y, true) }
 	} else {
 		at := _place_for(s, i, t)
 		_uproot(s, at[0], at[1] - int(opt(i, "h")) + 1, int(opt(i, "w")), int(opt(i, "h")))

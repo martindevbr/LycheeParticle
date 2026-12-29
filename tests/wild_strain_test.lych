@@ -1,0 +1,237 @@
+// The mode "Sobreviver": what is built carries its weight (docs/WILD.md).
+import "std/math"
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/craft.lych"
+import "../src/play/self.lych"
+import "../src/play/hand.lych"
+import "../src/play/foes.lych"
+import "../src/play/person.lych"
+import "../src/play/strain.lych"
+
+// A small flat place: granite floor from row 80, the person on it.
+fn _place() World {
+	s := world_new(256, 128, 7)
+	s.wild = Wild{on: true, rnd: 5, dir: 1, hp: 100.0, most: 100.0, food: 80.0, air: 100.0, event: 1000000}
+	w := s.wild
+	w.craft = craft_new(s.mats)
+	w.bag = bag_new()
+	w.buff = make([]int, 5)
+	w.tile = [0, 0]
+	s.run_time = false
+	s.time = 0.4
+	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	w.x = 120.0
+	w.y = 79.0
+	w.home_x = 120
+	w.home_y = 79
+	return s
+}
+
+fn _run(s World, ticks int) { for k in 0..ticks { sim_step(s)
+	wild_like(s) } }
+
+// Outside of a realm sim_step does not run the mode.
+fn wild_like(s World) { wild_step(s) }
+
+fn _count(s World, key str) int { return owned(s, item_no(s, key)) }
+
+// A name with a slip would give -1 and pass in silence.
+fn _hold(s World, key str, n int) {
+	assert item_no(s, key) >= 0
+	s.wild.bag[0] = Slot{item: item_no(s, key), n: n}
+	s.wild.hand = 0
+}
+
+
+// Tiles of a stuff, as a person puts them: from tile x0 to x1, y0 to y1 of the grid.
+fn _put(s World, key str, x0 int, y0 int, x1 int, y1 int) {
+	for ty in y0..y1 + 1 { for tx in x0..x1 + 1 {
+		for yy in 0..4 { for xx in 0..4 {
+			i := (ty * 4 + yy) * s.w + tx * 4 + xx
+			put(s, i, s.mats.by_key[key], 20.0)
+			s.ph[i] = RIGID
+			s.held[i] = 1
+		} }
+		touch_built(s, tx * 4, ty * 4, true)
+	} }
+}
+
+fn _hard_at(s World, tx int, ty int) bool { return s.ph[(ty * 4 + 1) * s.w + tx * 4 + 1] == RIGID && s.m[(ty * 4 + 1) * s.w + tx * 4 + 1] != M_AR }
+
+fn _yard() World {
+	s := _place()
+	s.held = make([]int, s.n)
+	for i in 0..s.n { if s.ph[i] == RIGID { s.held[i] = 1 } }
+	s.wild.x = 20.0
+	return s
+}
+
+test "a beam that hangs far out bends, creaks and breaks; a short one stays" {
+	for long in [5, 13] {
+		s := _yard()
+		_put(s, "madeira", 20, 10, 20, 19)
+		_put(s, "madeira", 21, 10, 20 + long, 10)
+		_run(s, 60)
+		assert len(s.slabs) == 0      // it does not go at once
+		creaks := 0
+		sunk := false
+		for k in 0..700 {
+			s.wild.sounds = make([]str, 0)
+			_run(s, 1)
+			for q in s.wild.sounds { if q == "creak" { creaks += 1 } }
+			if len(s.slabs) == 0 && len(s.wild.strains) > 0 && s.m[(40 * s.w) + (20 + long) * 4 + 2] == M_AR { sunk = true }
+		}
+		println("long ${long}: creaks ${creaks} sunk ${sunk} slabs ${len(s.slabs)}")
+		assert _hard_at(s, 20, 15)
+		assert _hard_at(s, 20 + long, 10) == (long == 5)
+		assert (creaks > 2 && sunk) == (long == 13)
+	}
+}
+
+test "a bridge with two posts carries what one post does not" {
+	s := _yard()
+	_put(s, "madeira", 20, 10, 20, 19)
+	_put(s, "madeira", 33, 10, 33, 19)
+	_put(s, "madeira", 21, 10, 32, 10)
+	_run(s, 900)
+	assert _hard_at(s, 26, 10) && len(s.wild.strains) == 0
+	// one post is taken away
+	for y in 11..20 { for yy in 0..4 { for xx in 0..4 { clear(s, (y * 4 + yy) * s.w + 33 * 4 + xx) } }
+		touch_built(s, 33 * 4, y * 4, false) }
+	_run(s, 900)
+	assert !_hard_at(s, 30, 10)
+}
+
+test "a post in time saves the beam" {
+	s := _yard()
+	_put(s, "madeira", 20, 10, 20, 19)
+	_put(s, "madeira", 21, 10, 31, 10)
+	_run(s, 120)
+	assert len(s.wild.strains) == 1 && s.wild.strains[0].d > 0.1
+	_put(s, "madeira", 31, 12, 31, 19)
+	for y in 44..48 { for x in 124..128 { if s.m[y * s.w + x] == M_AR { put(s, y * s.w + x, M_MADEIRA, 20.0)
+		s.ph[y * s.w + x] = RIGID
+		s.held[y * s.w + x] = 1 } } }
+	touch_built(s, 124, 44, true)
+	_run(s, 1200)
+	assert _hard_at(s, 25, 10)
+}
+
+test "stone carries less far than wood, iron further" {
+	s := _yard()
+	over := make([]float, 0)
+	for key in ["calcario", "madeira", "Fe"] {
+		s = _yard()
+		id := material_of(s, key)
+		for ty in 10..20 { for yy in 0..4 { for xx in 0..4 { put(s, (ty * 4 + yy) * s.w + 80 + xx, id, 20.0)
+				s.ph[(ty * 4 + yy) * s.w + 80 + xx] = RIGID } }
+			touch_built(s, 80, ty * 4, true) }
+		for tx in 21..27 { for yy in 0..4 { for xx in 0..4 { put(s, (40 + yy) * s.w + tx * 4 + xx, id, 20.0)
+				s.ph[(40 + yy) * s.w + tx * 4 + xx] = RIGID } }
+			touch_built(s, tx * 4, 40, true) }
+		append(over, frame_of(s, tile_key(22, 10), -1).over)
+	}
+	println("${over}")
+	assert over[0] > over[1] && over[1] > over[2] && over[2] > 0.0 && over[1] < 1.0 && over[0] > 1.0
+}
+
+test "what nothing carries falls" {
+	s := _yard()
+	_put(s, "madeira", 20, 10, 23, 11)
+	_run(s, 200)
+	assert !_hard_at(s, 21, 10) && _hard_at(s, 21, 19)
+}
+
+test "the other button takes back a torch and a block of the same kind" {
+	s := _yard()
+	w := s.wild
+	w.x = 106.0
+	_put(s, "madeira", 27, 19, 27, 19)
+	_hold(s, "madeira", 3)
+	w.ax = 110.0
+	w.ay = 78.0
+	w.keys = K_OTHER
+	_run(s, 2)
+	w.keys = 0
+	assert !_hard_at(s, 27, 19)
+	_run(s, 90)
+	assert _count(s, "madeira") == 4
+	_hold(s, "tocha", 2)
+	w.keys = K_USE
+	w.ay = 77.0
+	_run(s, 2)
+	w.keys = 0
+	_run(s, 20)
+	assert len(s.realm.fixtures) == 1 && _count(s, "tocha") == 1
+	w.keys = K_OTHER
+	f := s.realm.fixtures[0]
+	w.ax = float(f.x - s.realm.ox) + 1.0
+	w.ay = float(f.y - s.realm.oy) - 2.0
+	_run(s, 2)
+	w.keys = 0
+	assert len(s.realm.fixtures) == 0
+	_run(s, 90)
+	assert _count(s, "tocha") == 2
+}
+
+test "the houses of the world stand" {
+	most := 0.0
+	n := 0
+	air := 0
+	for seed in 1..9 {
+		s := wild_new(seed)
+		seen := make(map[int]int)
+		for y in 8..s.h - 8 { for x in 8..s.w - 8 {
+			if s.m[y * s.w + x] != M_MADEIRA || s.ph[y * s.w + x] != RIGID { continue }
+			k := tile_key(tile_of(x + s.realm.ox) / 4, tile_of(y + s.realm.oy) / 4)
+			if has(seen, k) { continue }
+			f := frame_of(s, k, -1)
+			seen[k] = 1
+			for q, t in f.at { seen[q] = 1 }
+			if len(f.ties) == 0 { continue }
+			for q in f.ties { if q.up == -2 { air += 1 } }
+			n += 1
+			if f.whole && f.over > most { println("seed ${seed} at ${x},${y}: ${len(f.ties)} tiles, ${f.over}")
+				most = f.over }
+		} }
+	}
+	println("wooden things ${n}, most ${most}, in the air ${air}")
+	assert most < 1.0
+}
+
+test "a chest takes and gives a whole slot at once" {
+	s := _yard()
+	w := s.wild
+	f := fixture_add(s, "bau", 100, 79, make([]int, 0))
+	f.id = 5
+	w.chest = 5
+	_hold(s, "madeira", 30)
+	w.bag[12] = Slot{item: item_no(s, "madeira"), n: 7}
+	w.bag[13] = Slot{item: item_no(s, "tocha"), n: 5}
+	for k in [0, 12, 13] { quick_slot(s, k) }
+	assert _count(s, "madeira") == 0 && _count(s, "tocha") == 0
+	assert chest_slot(f, 0).n == 37 && chest_slot(f, 1).n == 5
+	quick_slot(s, 100)
+	quick_slot(s, 101)
+	assert _count(s, "madeira") == 37 && _count(s, "tocha") == 5 && chest_slot(f, 0).item < 0
+}
+
+test "what was built is kept with the world" {
+	s := wild_new(5)
+	s.wild.built[tile_key(4, 9)] = 1
+	o := wild_load(wild_save(s)) or s
+	assert o.h == s.h && len(o.wild.touched) > 0
+	assert has(o.wild.built, tile_key(4, 9))
+}
+
+test "a petal that falls by holds nothing up" {
+	s := _yard()
+	_put(s, "madeira", 20, 10, 24, 10)
+	for k in 0..200 {
+		for x in 84..86 { if s.m[44 * s.w + x] == M_AR { put(s, 44 * s.w + x, M_ORGANICO, 20.0)
+			s.ph[44 * s.w + x] = POWDER } }
+		_run(s, 1)
+	}
+	assert !_hard_at(s, 22, 10)
+}
