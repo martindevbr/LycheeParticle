@@ -6,8 +6,8 @@ import { link } from "./link.js";
 import { openScene, openScenes, openHelp, sceneStyle, pause, load } from "./panels.js";
 import { setTool } from "./input.js";
 import { newWorld, openWorld } from "./wild.js";
-import { volumes } from "./wild_hud.js";
-import { setVolume, wake } from "./wild_sound.js";
+import { settings, setting, apply, volumes, onInput, GRAPHICS } from "./settings.js";
+export { settings };
 import { portrait } from "./wild_scene.js";
 import { SKINS, HAIRS, CUTS, CLOTHES, LOOK } from "./wild_person.js";
 import { worlds, forget, pack, unpack } from "./wild_store.js";
@@ -32,8 +32,6 @@ const MODES = {
   },
   set: { name: "Ajustes", line: "" },
 };
-const GRAPHICS = [["auto", "Automático"], ["high", "Alto"], ["low", "Leve"]];
-export const settings = Object.assign({ graphics: "auto", shake: true, speed: 0.25 }, store.get("settings", {}));
 
 let mode = "wild", chosen = {}, before = null, wait = 0;
 // The world behind the menu is the place that was chosen, alive.
@@ -86,7 +84,6 @@ function drawSettings(box) {
   const pick = (id, list) => `<div class="pick" data-set="${id}">${list.map(([v, n]) => `<button data-v="${v}" aria-pressed="${String(settings[id]) === String(v)}">${n}</button>`).join("")}</div>`;
   box.innerHTML = `<div class="settings"><h2>Gráficos</h2>${pick("graphics", GRAPHICS)}<h2>Velocidade ao abrir</h2>${pick("speed", [[0.25, "0,25×"], [0.5, "0,5×"], [1, "1×"]])}<label class="switch"><input type="checkbox" data-shake ${settings.shake ? "checked" : ""}><span>Tremer a tela em impactos</span></label><h2>Volume</h2>${volumes()}</div><footer><button data-help>${icon("help")}Controles da criação</button></footer>`;
 }
-function setting(id, v) { settings[id] = v; store.set("settings", settings); tell("settings", settings); }
 
 function go() { clearTimeout(wait); const m = MODES[mode], key = chosen[mode]; close(); if (mode === "create" || mode === "lab") enter("create"); m.start(key); }
 // Leaves the menu for a mode; its own module sets the rest up.
@@ -119,7 +116,7 @@ root.onclick = e => {
   else if (d.v) { const id = b.parentNode.dataset.set; setting(id, id === "speed" ? +d.v : d.v); all("button", b.parentNode).forEach(x => x.setAttribute("aria-pressed", x === b)); }
   else if (b.classList.contains("go")) go();
 };
-root.oninput = e => { if (e.target.dataset.vol) { wake(); setVolume(e.target.dataset.vol, +e.target.value); } };
+root.oninput = e => { if (e.target.dataset.vol) onInput(e.target); };
 root.onchange = e => { if (e.target.dataset.shake != null) setting("shake", e.target.checked); };
 
 // One step of the arrows: up and down in the list of modes, all ways among the places.
@@ -160,6 +157,6 @@ export function buildMenu() {
   document.body.append(root, file);
   const b = document.createElement("button"); b.id = "home"; b.title = "Menu inicial"; b.setAttribute("aria-label", "Menu inicial"); b.innerHTML = icon("home"); b.onclick = () => openMenu(true); $("#head").prepend(b);
   on("menu", () => { mode = "wild"; openMenu(); });
-  tell("settings", settings);
+  apply(); tell("settings", settings);
 }
 export const quietView = t => { S.cam.x += Math.sin(t * 0.05) * 0.012; };      // the world behind the menu drifts slowly

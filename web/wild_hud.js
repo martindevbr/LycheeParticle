@@ -5,7 +5,8 @@ import { icon } from "./icons.js";
 import { send } from "./link.js";
 import { iconOf, itemOf } from "./wild_items.js";
 import { buildMap, openMap, drawMap, mark, markColor } from "./wild_map.js";
-import { play, volume, setVolume, wake } from "./wild_sound.js";
+import { play, wake } from "./wild_sound.js";
+import { onClick, onInput, forget } from "./settings.js";
 
 export const root = document.createElement("section"); root.id = "wild"; root.hidden = true; root.setAttribute("aria-label", "Sobreviver");
 const coarse = matchMedia("(pointer: coarse)"), GLYPH = {
@@ -29,7 +30,7 @@ root.innerHTML = `
     <div class="craft"><header><label>${icon("search")}<input type="search" placeholder="Criar" aria-label="Buscar o que criar" autocomplete="off"></label><div class="at"></div></header><div class="list"></div></div>
   </div>
   <div class="atlas" hidden><canvas aria-label="Mapa do que foi explorado"></canvas><button data-do="map" aria-label="Fechar mapa">${icon("close")}</button></div>
-  <div class="card" hidden></div><div class="tip" hidden></div><canvas class="carry" width="96" height="96" hidden></canvas>`;
+  <p class="rate" hidden></p><div class="card" hidden></div><div class="tip" hidden></div><canvas class="carry" width="96" height="96" hidden></canvas>`;
 
 let info = null, act = {}, tab = "bag", at = "", carry = null, list = "", drag = null, repeat = 0, heldTimer = 0, lastHand = "", goal = "";
 const q = s => $(s, root);
@@ -63,7 +64,7 @@ function leave(n) { const r = rows.get(n); if (!r) return; rows.delete(n); clear
 export function update(wild, world) {
   const slept = info && wild.home && String(wild.home) !== String(info.home || ""); info = wild; loot(wild.bag); if (slept) tell("cama", "Você renasce aqui"); const { me } = wild, life = clamp(me.hp / me.most, 0, 1), hp = q(".hp"); bar(hp, life); set($("span", hp), String(Math.max(0, Math.ceil(me.hp)))); hp.style.setProperty("--m", Math.min(1.7, 0.75 + me.most / 400)); hp.classList.toggle("low", life < 0.28);
   const f = q(".fd"); bar(f, me.food / 100); f.classList.toggle("low", me.food < 18); const a = q(".ar"); a.hidden = me.air > 99; if (!a.hidden) { bar(a, me.air / 100); a.classList.toggle("low", me.air < 30); }
-  const buffs = [me.armour > 0 && `<span title="Armadura">${glyph("shield")}${Math.round(me.armour)}</span>`, ...(me.buffs || []).map(([k, p]) => `<span class="buff" style="--v:${p.toFixed(1)};--c:${["", "#b8b0a4", "#8ae0d0", "#ffe88a", "#ff9a4a"][k]}" title="${["", "Pele de pedra", "Pernas leves", "Você brilha", "Protegido do calor"][k]}">${icon(["", "ball", "wind", "seed", "heat"][k])}</span>`), Math.abs(me.cold) > 0.45 && `<span class="${me.cold < 0 ? "ice" : "hot"}" title="${me.cold < 0 ? "Frio" : "Calor"}">${icon(me.cold < 0 ? "cool" : "heat")}</span>`].filter(Boolean).join(""), m = q(".marks"); if (m.dataset.v !== buffs) { m.dataset.v = buffs; m.innerHTML = buffs; }
+  const buffs = [me.armour > 0 && `<span title="Armadura">${glyph("shield")}${Math.round(me.armour)}</span>`, ...(me.buffs || []).map(([k, p]) => `<span class="buff" style="--v:${p.toFixed(1)};--c:${["", "#b8b0a4", "#8ae0d0", "#ffe88a", "#ff9a4a"][k]}" title="${["", "Pele de pedra", "Pernas leves", "Você brilha", "Protegido do calor"][k]}">${icon(["", "ball", "wind", "seed", "heat"][k])}</span>`), me.soak > 0.3 && `<span class="buff" style="--v:${me.soak.toFixed(1)};--c:#7cc8f4" title="${me.soak > 0.7 ? "Encharcado: seque perto do fogo" : "Roupa molhada"}">${icon("water")}</span>`, me.sick > 0 && `<span class="sick" title="Fogo e roupa seca ajudam. Sopa cura.">${icon("cool")}Resfriado</span>`, Math.abs(me.cold) > 0.45 && `<span class="${me.cold < 0 ? "ice" : "hot"}" title="${me.cold < 0 ? "Frio" : "Calor"}">${icon(me.cold < 0 ? "cool" : "heat")}</span>`].filter(Boolean).join(""), m = q(".marks"); if (m.dataset.v !== buffs) { m.dataset.v = buffs; m.innerHTML = buffs; }
   const u = ((world.time ?? 0.5) + 0.75) % 1, day = u < 0.5, w = (day ? u : u - 0.5) * 2, sky = q(".sky"), c = $("circle", sky), ang = Math.PI * (1 - w); c.setAttribute("cx", (22 + Math.cos(ang) * 18).toFixed(1)); c.setAttribute("cy", (23 - Math.sin(ang) * 18).toFixed(1)); sky.classList.toggle("night", !day); set($("b", sky), `Dia ${wild.day}`); const deep = Math.round(wild.depth * 0.65), biome = S.catalog.wild.biomes.find(b => b.key === wild.biome)?.name; set($("span", sky), wild.layer > 1 ? `${num(Math.max(1, deep))} m abaixo` : wild.layer === 0 && deep < -40 ? `${num(-deep)} m acima` : biome || "");
   for (const b of all(".bar .slot", root)) { paintSlot(b); const is = +b.dataset.s === wild.hand; if (b.classList.contains("on") !== is) { b.classList.toggle("on", is); b.setAttribute("aria-pressed", is); } }
   const h = at_(wild.hand), name = h ? itemOf(h[0])?.name : "", id = wild.hand + name; if (id !== lastHand) { lastHand = id; const e = q(".held"); e.textContent = name || ""; e.classList.add("on"); clearTimeout(heldTimer); heldTimer = setTimeout(() => e.classList.remove("on"), 1500); }
@@ -122,18 +123,17 @@ export function buildHud(on) {
   addEventListener("pointermove", e => { if (root.hidden) return; if (sweep) { if (!(e.buttons & 1) || !e.shiftKey || !info?.chest) sweep = null; else { sweepOver(e); return; } } if (carry) { if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 9) { drag.moved = true; q(".carry").hidden = false; } follow(e); return; } if (!isOpen()) return; const b = e.target.closest?.(".slot, [data-make]"); tip(b ? b.dataset.make ? [S.catalog.wild.recipes[+b.dataset.make].out] : at_(+b.dataset.s) : null, e.clientX, e.clientY); });
   addEventListener("pointerup", e => { sweep = null; clearTimeout(repeat); clearTimeout(long); if (!drag) return; const d = drag; if (!coarse.matches) drag = null; if (!d.moved || !carry) return; drag = null; const over = document.elementFromPoint(e.clientX, e.clientY), b = over?.closest?.(".slot"); if (b) put(+b.dataset.s); else { if (!over?.closest?.(".mine, .craft, .bar") && carry.from < 100) send(`wild drop ${carry.from} ${carry.n}`); drop(); } });
   root.addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if (d.make != null) { if (e.detail === 0 || coarse.matches) make(+d.make); return; } if (d.at != null) { at = d.at; list = ""; recipes(); return; } if (d.tab) { tab = d.tab; tabs(); return; } if (b.closest(".card")) { act.card(d.do); return; }
+    const b = e.target.closest("button"); if (!b || onClick(b)) return; const d = b.dataset; if (d.make != null) { if (e.detail === 0 || coarse.matches) make(+d.make); return; } if (d.at != null) { at = d.at; list = ""; recipes(); return; } if (d.tab) { tab = d.tab; tabs(); return; } if (b.closest(".card")) { act.card(d.do); return; }
     if (d.do === "bag") toggle(); else if (d.do === "map") toggleMap(); else if (d.do === "pause") act.pause(); else if (d.do === "sort") { send("wild sort"); play("click"); } else if (d.do === "all") { let free = Array.from({ length: 40 }, (_, k) => (k + 10) % 40).filter(k => !info.bag[k]); info.chest?.items.forEach((v, k) => { if (!v) return; const same = info.bag.findIndex((o, n) => n < 40 && o && o[0] === v[0] && o[1] + v[1] <= itemOf(v[0]).stack), to = same >= 0 ? same : free.shift(); if (to != null) send(`wild move ${100 + k} ${to} 0`); }); play("pick"); }
   });
   q(".craft input").oninput = () => { list = ""; recipes(); }; q(".craft input").onkeydown = e => { e.stopPropagation(); if (e.key === "Escape") { if (e.target.value) { e.target.value = ""; list = ""; recipes(); } else e.target.blur(); } if (e.key === "Enter") q(".list button.can")?.click(); };
-  root.addEventListener("input", e => { if (e.target.dataset.vol) { setVolume(e.target.dataset.vol, +e.target.value); } });
+  root.addEventListener("input", e => { if (e.target.closest(".sets")) onInput(e.target); });
 }
-export const volumes = () => [["effects", "Sons"], ["music", "Música"]].map(([k, n]) => `<label class="vol"><span>${n}</span><input type="range" min="0" max="1" step="0.05" value="${volume[k]}" data-vol="${k}"></label>`).join("");
 export const typing = () => document.activeElement === q(".craft input");
 export const mirror = () => isOpen() ? q(".me") : null;
 
-export function card(title, text, buttons, extra = "") { const c = q(".card"); c.innerHTML = `<div><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}${extra}<nav>${buttons.map(([k, n]) => `<button data-do="${k}">${n}</button>`).join("")}</nav></div>`; c.hidden = false; root.classList.add("busy"); $("button", c).focus({ preventScroll: true }); }
-export function closeCard() { q(".card").hidden = true; root.classList.toggle("busy", busy()); }
+export function card(title, text, buttons, extra = "") { const c = q(".card"); c.innerHTML = `<div><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}${extra}<nav>${buttons.map(([k, n]) => `<button data-do="${k}">${n}</button>`).join("")}</nav></div>`; c.hidden = false; root.classList.add("busy"); $("nav button", c).focus({ preventScroll: true }); }
+export function closeCard() { forget(); q(".card").hidden = true; root.classList.toggle("busy", busy()); }
 export function cardKey(d) { const l = all(".card button", root), n = l.indexOf(document.activeElement); l[(n + d + l.length) % l.length]?.focus(); }
 
 // The compass: where home, the place of death and a boss are, left and right, with a small arrow for the height.

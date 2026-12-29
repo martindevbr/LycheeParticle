@@ -194,6 +194,7 @@ function loop(now) {
   if (now - counted > 700) {
     fps = pictures / (now - counted) * 1000; pictures = 0; counted = now;
     if (S.mode === "create") paintMap();
+    const r = $("#wild .rate"); if (r) { r.hidden = !settings.rate; r.textContent = `${num(fps)} qps`; }
     $("#rate").textContent = `${num(fps)} quadros por segundo, ${num(link.stepMs, 1)} ms por passo` + "."; reach();
   } else if (S.mode === "create" && pictures % 6 === 0) paintMap();
 }

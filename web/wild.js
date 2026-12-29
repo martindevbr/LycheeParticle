@@ -4,13 +4,14 @@ import { S, $, all, clamp, store, tell, toast } from "./state.js";
 import { link, send, tick } from "./link.js";
 import { pause as halt } from "./panels.js";
 import { scene, guest, pushScene, slideScene, clearScene, whereNow, bit, portrait } from "./wild_scene.js";
-import { root, buildHud, update, toggle, toggleMap, isOpen, mapOpen, cardOpen, busy, closeAll, card, closeCard, cardKey, compass, refreshMap, typing, volumes, warm, mirror } from "./wild_hud.js";
+import { root, buildHud, update, toggle, toggleMap, isOpen, mapOpen, cardOpen, busy, closeAll, card, closeCard, cardKey, compass, refreshMap, typing, warm, mirror } from "./wild_hud.js";
 import { explore, mapBlob, readMap, clearMap, panMap, zoomMap } from "./wild_map.js";
 import { keep, textOf, mapOf, newId, worlds } from "./wild_store.js";
 import { itemOf } from "./wild_items.js";
 import { wake, play, place, hush, voiceOf } from "./wild_sound.js";
+import { panel, actionOf, bindKey, waits } from "./settings.js";
 
-const LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8, JUMP = 16, USE = 32, OTHER = 64, KEYS = { a: LEFT, arrowleft: LEFT, d: RIGHT, arrowright: RIGHT, w: UP, arrowup: UP, s: DOWN, arrowdown: DOWN, " ": JUMP, f: OTHER };
+const LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8, JUMP = 16, USE = 32, OTHER = 64, ACTS = { left: LEFT, right: RIGHT, up: UP, down: DOWN, jump: JUMP, other: OTHER }, ARROWS = { arrowleft: LEFT, arrowright: RIGHT, arrowup: UP, arrowdown: DOWN }, bitOf = k => ACTS[actionOf(k)] || !actionOf(k) && ARROWS[k] || 0;
 const HALF = 5.5, SIDE = 196, HIGH = 126;      // the engine keeps this much of the window around the person
 let page = null, world = null, info = null, frame = null, down = 0, mouse = 0, touch = 0, pad = 0, stopped = false, played = 0, saving = null, wanted = false, near_ = store.get("nearness", 1), first = true, ahead = 0, lift = 0, aim = { x: 0, y: 0, dx: 9, dy: -5, mode: "mouse" }, dead = false, started = 0, slotOwed = 0, counts = 0, shakeUntil = 0;
 export const useWorld = p => { page = p; };
@@ -95,20 +96,20 @@ function buildOnce() {
   for (const b of all(".pads button", root)) { const k = +b.dataset.k; b.onpointerdown = e => { wake(); b.setPointerCapture(e.pointerId); touch |= k; }; b.onpointerup = b.onpointercancel = () => { touch &= ~k; }; }
 }
 addEventListener("keydown", e => {
-  if (!on() || !info || $("#sheet").open || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (e.ctrlKey) { scene.placing = !busy(); if ("=+-0".includes(k)) { e.preventDefault(); near(k === "-" ? 0.87 : k === "0" ? 1 / near_ : 1.15); return; } if (!KEYS[k] || busy()) return; } if (typing() || e.target.matches?.("input")) return; wake();
-  if (cardOpen()) { const d = { arrowup: -1, arrowleft: -1, arrowdown: 1, arrowright: 1 }[k]; if (d) { e.preventDefault(); cardKey(d); } else if (k === "escape" && stopped) stop(false); return; }
-  if (k === "escape") { if (isOpen()) toggle(false); else if (mapOpen()) toggleMap(false); else stop(true); return; } if (k === "e" || k === "i" || k === "tab") { e.preventDefault(); if (!e.repeat) toggle(); return; } if (k === "m") { if (!e.repeat) toggleMap(); return; }
+  if (!on() || !info || $("#sheet").open || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (e.ctrlKey) { scene.placing = !busy(); if ("=+-0".includes(k)) { e.preventDefault(); near(k === "-" ? 0.87 : k === "0" ? 1 / near_ : 1.15); return; } if (!bitOf(k) || busy()) return; } if (typing() || e.target.matches?.("input") && !(cardOpen() && k === "escape")) return; wake();
+  if (cardOpen()) { if (bindKey(e)) return; const d = { arrowup: -1, arrowleft: -1, arrowdown: 1, arrowright: 1 }[k]; if (d) { e.preventDefault(); cardKey(d); } else if (k === "escape" && stopped) stop(false); return; }
+  if (k === "escape") { if (isOpen()) toggle(false); else if (mapOpen()) toggleMap(false); else stop(true); return; } const does = actionOf(k); if (does === "bag" || k === "i" && !does || k === "tab" && !does) { e.preventDefault(); if (!e.repeat) toggle(); return; } if (does === "map") { if (!e.repeat) toggleMap(); return; }
   if (mapOpen()) { const v = { arrowleft: [-60, 0], arrowright: [60, 0], arrowup: [0, -60], arrowdown: [0, 60], a: [-60, 0], d: [60, 0], w: [0, -60], s: [0, 60] }[k]; if (v) { e.preventDefault(); panMap(...v); } else if (k === "+" || k === "=") zoomMap(1.3); else if (k === "-") zoomMap(1 / 1.3); return; }
-  if (/^\d$/.test(k)) { send(`wild slot ${(+k + 9) % 10}`); return; } if (k === "r" && !e.repeat) { send("wild swap"); play("pick"); return; } if (k === "q" && !e.repeat) { send(`wild drop ${info.hand} 1`); return; } if (KEYS[k]) { down |= KEYS[k]; e.preventDefault(); if (document.activeElement?.closest?.("#wild")) document.activeElement.blur(); }
+  if (/^\d$/.test(k)) { send(`wild slot ${(+k + 9) % 10}`); return; } if (does === "swap") { if (e.repeat) return; send("wild swap"); play("pick"); return; } if (does === "leave") { if (e.repeat) return; send(`wild drop ${info.hand} 1`); return; } if (bitOf(k)) { down |= bitOf(k); e.preventDefault(); if (document.activeElement?.closest?.("#wild")) document.activeElement.blur(); }
 });
 // Ctrl shows where things go. Ctrl and W would close the page while one climbs: the browser asks first.
 addEventListener("beforeunload", e => { if (on() && scene.placing && info) e.preventDefault(); });
-addEventListener("keyup", e => { if (!e.ctrlKey) scene.placing = false; down &= ~(KEYS[e.key.toLowerCase()] || 0); }); addEventListener("blur", () => { scene.placing = false; down = mouse = touch = 0; });
+addEventListener("keyup", e => { if (!e.ctrlKey) scene.placing = false; down &= ~bitOf(e.key.toLowerCase()); }); addEventListener("blur", () => { scene.placing = false; down = mouse = touch = 0; });
 
 let was = [], again = 0; const COARSE = matchMedia("(pointer: coarse)");
 export function wildPad(p, now) {
   if (!on() || !info) return; if (!p) { pad = 0; return; } const b = n => p.buttons[n]?.pressed, hit = n => b(n) && !was[n], [x, y, u = 0, v = 0] = p.axes, step = b(15) || x > 0.6 ? 1 : b(14) || x < -0.6 ? -1 : 0, tall = b(13) || y > 0.6 ? 1 : b(12) || y < -0.6 ? -1 : 0;
-  if (hit(9)) { if (stopped) stop(false); else if (busy()) closePanels(); else stop(true); } else if (cardOpen()) { if ((step || tall) && now > again) { cardKey(step || tall); again = now + 260; } if (hit(0)) document.activeElement?.click?.(); } else if (hit(3)) toggle(); else if (hit(8)) toggleMap(); else if (hit(1) && busy()) closePanels(); else if (mapOpen()) { panMap(x * 9 * (Math.abs(x) > 0.2), y * 9 * (Math.abs(y) > 0.2)); if (Math.abs(v) > 0.3) zoomMap(1 - v * 0.03); }
+  if (waits()) { was = p.buttons.map(q => q.pressed); return; } if (hit(9)) { if (stopped) stop(false); else if (busy()) closePanels(); else stop(true); } else if (cardOpen()) { if ((step || tall) && now > again) { cardKey(step || tall); again = now + 260; } if (hit(0)) document.activeElement?.click?.(); } else if (hit(3)) toggle(); else if (hit(8)) toggleMap(); else if (hit(1) && busy()) closePanels(); else if (mapOpen()) { panMap(x * 9 * (Math.abs(x) > 0.2), y * 9 * (Math.abs(y) > 0.2)); if (Math.abs(v) > 0.3) zoomMap(1 - v * 0.03); }
   else if (isOpen()) { if ((step || tall) && now > again) { again = now + 170; roam(step, tall); } if (hit(0)) press(document.activeElement); }
   if (hit(4)) slotOwed--; if (hit(5)) slotOwed++; pad = busy() ? 0 : (x < -0.35 || b(14) ? LEFT : 0) | (x > 0.35 || b(15) ? RIGHT : 0) | (y < -0.6 || b(12) ? UP : 0) | (y > 0.6 || b(13) ? DOWN : 0) | (b(0) ? JUMP : 0) | (b(7) || b(2) ? USE : 0) | (b(6) || b(1) ? OTHER : 0); if (pad) wake();
   if (Math.hypot(u, v) > 0.3) { aim.mode = "touch"; aim.dx = u * 13; aim.dy = -7 + v * 13; } else if (aim.mode === "touch" && !COARSE.matches && pad & 3) { aim.dx = pad & 1 ? -8 : 8; } was = p.buttons.map(q => q.pressed);
@@ -118,9 +119,16 @@ function roam(dx, dy) { const list = all(".open button, .bar .slot", root).filte
 
 // ---- pause and death ----
 
-const TEACH = [["A D", "Andar"], ["Espaço", "Pular"], ["S", "Abaixar"], ["Botão esquerdo", "Usar, quebrar, colocar"], ["Botão direito", "Abrir, retirar, pôr a tocha"], ["Ctrl", "Ver onde vai ficar"], ["R", "Tocha na outra mão"], ["Q", "Largar"], ["E", "Mochila"], ["M", "Mapa"]];
-function stop(v) { if (dead || !info) return; stopped = v; down = mouse = touch = 0; halt(v); if (v) { closePanels(); card("Pausa", world.name, [["on", "Continuar"], ["menu", "Salvar e sair"]], volumes() + (matchMedia("(pointer: coarse)").matches ? "" : `<dl class="keys">${TEACH.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join("")}</dl>`)); save(); hush(); } else closeCard(); }
+function stop(v) { if (dead || !info) return; stopped = v; down = mouse = touch = 0; halt(v); if (v) { closePanels(); card("Pausa", world.name, [["on", "Continuar"], ["menu", "Salvar e sair"]], panel()); save(); hush(); } else closeCard(); }
 function chosen(what) { if (what === "on") stop(false); else if (what === "again") { send("wild again"); closeCard(); } else if (what === "menu") { closeCard(); stopped = false; halt(false); if (dead) { send("wild again"); } leave(); } }
+
+// Fire and open water near the person, 0 to 1, for the sounds of the place. Water is sought twice a second.
+let shore = 0;
+function nearby(me) {
+  let fire = 0; for (const f of info.fixtures) { const k = itemOf(f[1]).key, d = Math.hypot(f[2] - me.x, f[3] - me.y); if (k === "fogueira" || k === "fornalha") fire = Math.max(fire, 1 - d / 70); else if (k === "tocha") fire = Math.max(fire, 0.4 * (1 - d / 36)); }
+  if (counts % 30 === 0) { const W = frame.w, H = frame.h; shore = 0; for (let dx = -80; dx <= 80; dx += 8) for (let dy = -24; dy <= 24; dy += 6) { const x = me.x + dx | 0, y = me.y + dy | 0; if (x > 0 && y > 0 && x < W && y < H && frame.pix[(y * W + x) * 4 + 3] >> 5 === 2) shore = Math.max(shore, 1 - Math.hypot(dx, dy) / 90); } }
+  return { fire: Math.max(0, fire), water: shore };
+}
 
 // ---- the camera, for every picture ----
 
@@ -133,7 +141,7 @@ export function wildView(clock, ms) {
   if (aim.mode === "touch") { aim.x = at.x + aim.dx; aim.y = at.y + aim.dy; } else if (aim.px != null) { aim.x = cam.x + (aim.px - box.w / 2) / cam.z; aim.y = cam.y + (aim.py - box.h / 2) / cam.z; } else { aim.x = at.x + 8; aim.y = at.y - 5; }
   scene.over = [aim.x, aim.y]; const dir = me.dir < 0 ? -1 : 1; scene.aim = Math.atan2(aim.y - (at.y - 8.3), (aim.x - at.x) * dir); if (Math.abs(scene.aim) > Math.PI / 2) scene.aim = Math.sign(scene.aim) * (Math.PI - Math.abs(scene.aim)); scene.busy = busy();
   const glass = mirror(); if (glass && counts % 2 === 0) portrait(glass, scene.look, 33, { item: itemOf(info.bag[info.hand]?.[0]), wear: me.wear.map(n => n >= 0 ? itemOf(n) : null) });
-  if (counts % 3 === 0) { compass(marks(), { x: info.ox + me.x, y: info.oy + me.y }); if (counts % 12 === 0) refreshMap(); } if (!stopped) place({ layer: info.layer, day: frame.info.day, wet: me.pose === 4, danger: info.foes.length > 2, rain: frame.info.weather > 1 && frame.info.weather < 4 ? 1 : 0 });
+  if (counts % 3 === 0) { compass(marks(), { x: info.ox + me.x, y: info.oy + me.y }); if (counts % 12 === 0) refreshMap(); } if (!stopped) place({ layer: info.layer, day: frame.info.day, wet: me.pose === 4, danger: info.foes.length > 2, rain: frame.info.weather === 2 || frame.info.weather === 4 ? 1 : 0, wind: Math.min(1, Math.abs(frame.info.wind || 0) / 6), ...nearby(me) });
 }
 // The far land (distance.js) of the biome a person has been in for a while, so that borders do not flicker.
 const FAR = { gelo: "polo", mar: "restinga", cratera: "vulcao", vidro: "deserto", queimada: "vulcao", cristais: "montanha", ermo: "cerrado", fungos: "pantano" };
