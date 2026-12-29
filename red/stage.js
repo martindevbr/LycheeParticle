@@ -36,12 +36,26 @@ export const sources = () => ({
 const wide = new Float32Array(1), bits = new Uint32Array(wide.buffer);
 const half = v => { wide[0] = v; const b = bits[0], e = (b >> 23 & 255) - 112, s = b >> 16 & 0x8000; return e <= 0 ? s : e > 30 ? s | 0x7bff : s | e << 10 | b >> 13 & 1023; };
 
+// A card that WebGPU can use: one of silicon, and it answers soon. Painted by the processor WebGL2 is the better one.
+async function anyCard() {
+  const a = await Promise.race([navigator.gpu?.requestAdapter(), new Promise(q => setTimeout(q, 5000))]);
+  return !!a && !(a.info?.isFallbackAdapter ?? a.isFallbackAdapter);
+}
+// True when a canvas shows one colour only: some drivers give such a picture and no error.
+let look = null;
+function empty(canvas) {
+  if (!look) { const tiny = document.createElement("canvas"); tiny.width = tiny.height = 24; look = tiny.getContext("2d", { willReadFrequently: true }); }
+  look.drawImage(canvas, 0, 0, 24, 24); const d = look.getImageData(0, 0, 24, 24).data, low = [255, 255, 255], high = [0, 0, 0];
+  for (let k = 0; k < d.length; k++) if (k % 4 < 3) { low[k % 4] = Math.min(low[k % 4], d[k]); high[k % 4] = Math.max(high[k % 4], d[k]); }
+  return high.every((v, k) => v - low[k] < 3);
+}
+
 export async function makeStage(canvas, broken = () => { }) {
-  if (!navigator.gpu) return null;
+  if (!await anyCard()) return null;
   const code = {}, blocks = new Map(); let total = 0;
   for (const [n, s] of Object.entries(sources())) code[n] = wgsl(s);
   const utf8 = new TextEncoder(), read8 = new TextDecoder(), lay = makeLay(), pictures = {}, closing = [];
-  let making = true, dead = false, begun = false, engine = null, numbers = null, mesh = null;
+  let making = true, simple = false, dead = false, begun = false, engine = null, numbers = null, mesh = null;
   const block = (name, shader = name) => { const { at, bytes } = code[shader]; blocks.set(name, { at, from: total, bytes }); total += Math.ceil(bytes / 256) * 256; };
   for (const n of ["tubes", "plain", "scene", "grow", "trail", "seed", "gather", "soften"]) block(n); block("rough", "scene"); block("fog", "air");
   for (const k of [0, 1]) { block("bake" + k, "bake"); block("prep" + k, "prep"); block("final" + k, "final"); }
@@ -54,13 +68,14 @@ export async function makeStage(canvas, broken = () => { }) {
 
   const stop = text => { if (dead) return; dead = true; making = false; engine?.stop(); if (begun) broken(text); };
   const began = await new Promise(done => {
-    setTimeout(() => done(false), 15000);
+    setTimeout(() => done(false), 10000); addEventListener("unhandledrejection", e => { if (!begun && String(e.reason?.stack).includes("/red/")) done(false); });      // its files did not come whole
     self.redlychee = {
       canvas, folder: "red/", input: false, loop: false, strict: true, pictures, started: () => done(true), missing: () => done(false), failed: text => { if (!begun) console.warn("WebGPU: " + text); stop(text); done(false); },
       imports: { stage: {
         shader(n, len, to) { const t = utf8.encode(code[read8.decode(self.redlychee.bytes(n, len).slice())].code); self.redlychee.bytes(to, t.length).set(t); return BigInt(t.length); },
         numbers(to, n) { self.redlychee.bytes(to, n).set(new Uint8Array(numbers, 0, Number(n))); },
         corners(to, n) { if (n) self.redlychee.bytes(to, n).set(new Uint8Array(mesh.data.buffer, mesh.data.byteOffset, Number(n))); },
+        simple() { simple = true; },
         full() { making = false; done_ = 0; size = 0; },
       } },
     };
@@ -117,7 +132,17 @@ export async function makeStage(canvas, broken = () => { }) {
     }
     pic("uArt", view.art); if (zoom * 0.24 > 4) ask("near");
     fill("final" + sea, { ...all, uFull: [W * view.dot, H * view.dot], uAirSize: [o.aw, o.ah], uBoom: lay.rings(time), uDot: view.dot, uIndoor: indoor ? 1 : 0, uSea: sea, uRaw: raw ? 1 : 0, uFx: fx ? 1 : 0, uWind: lay.wind }); ask("final" + sea);
-    engine.frame(performance.now()); for (const c of closing.splice(0)) c.close?.();
+    engine.frame(performance.now()); for (const c of closing.splice(0)) c.close?.(); if (!raw) check();
+  }
+
+  // The first pictures are looked at, and so are the first full ones: when five in a row are empty WebGL2 draws.
+  // Before the simple picture has its shaders nothing can be seen; for eight seconds in view that is allowed.
+  let watch = 0, blank = 0, wasMaking = true, dark = 0, before = 0;
+  function check() {
+    if (!simple) { const now = performance.now(); dark += Math.min(100, now - before); before = now; if (dark > 8000) throw Error("no picture after eight seconds"); return; }
+    if (wasMaking !== making) { wasMaking = making; watch = blank = 0; }
+    if (watch > 40 || ++watch % 8) return; if (!empty(canvas)) { blank = 0; return; }
+    watch = Math.min(watch, 32); if (++blank === 5) throw Error("the picture stays empty");
   }
 
   // As in gl.js: while the view rests strips of it are painted in turn, while it moves the whole with fewer points.

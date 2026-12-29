@@ -12,6 +12,7 @@ import "github.com/martindevbr/redlychee/gpu/graph"
 extern "stage" "shader" fn stage_shader(name ptr, len int, to ptr) int
 extern "stage" "numbers" fn stage_numbers(to ptr, n int)
 extern "stage" "corners" fn stage_corners(to ptr, n int)
+extern "stage" "simple" fn stage_simple()
 extern "stage" "full" fn stage_full()
 
 const SHADERS = ["bake", "prep", "tubes", "plain", "scene", "grow", "air", "down", "up", "trail", "seed", "cascade", "gather", "soften", "final"]
@@ -23,7 +24,7 @@ struct Stage {
 	blocks []Block                                    // the numbers of each pass, one after the other in what the page gives
 	total int
 	cells, room, land []int
-	planned, baked, full bool
+	planned, baked, simple, full bool
 }
 
 fn main() {
@@ -79,6 +80,10 @@ fn _frame(s Stage, news []str) ! {
 	if !s.baked && graph_ready(r, "bake") {
 		s.baked = true
 		graph_ask(r, "bake")
+	}
+	if !s.simple && graph_ready(r, "plain") && graph_ready(r, "final0") && graph_ready(r, "final1") {
+		s.simple = true
+		stage_simple()
 	}
 	if !s.full && s.baked && graph_ready(r, "scene") && graph_ready(r, "cells") {
 		s.full = true
