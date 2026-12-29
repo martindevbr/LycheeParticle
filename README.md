@@ -6,6 +6,13 @@ Um mundo de partículas que roda no navegador: química, física, clima e ecossi
 
 O motor é escrito em [Lychee](https://github.com/martindevbr/lychee) e compilado para WebAssembly. A página é JavaScript puro com WebGL, sem dependências.
 
+## Modos
+
+- **Metamorfose**: você é uma pequena luz que não constrói nada. Entre no corpo dos bichos para nadar, voar, cavar e escalar, ache sete sementes e volte antes que as sombras alcancem você. Teclado, toque ou controle.
+- **Criação**: o mundo inteiro nas suas mãos.
+- **Laboratório**: vulcão, reator, circuitos, aquários e lâminas de microscópio prontos.
+- **Safári**: passeie e fotografe; cada espécie nova entra no álbum.
+
 ## O que há no mundo
 
 - **250 materiais** e os **118 elementos** da tabela periódica. O composto de dois elementos quaisquer é calculado pelas valências e eletronegatividades, e mais de duzentas reações têm regra própria.
