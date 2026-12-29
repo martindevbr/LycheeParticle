@@ -303,6 +303,22 @@ fn _rest(q Sheet) {
 	} }
 }
 
+// What lies against lava is of a kind that bears it.
+fn _bed_of_fire(s World, q Sheet) {
+	dark := mix_color(s.mats.c_solid[M_GRANITO], 0x1c1014, 0.62) + 1
+	for i in WIDE..WIDE * WIDE - WIDE {
+		if q.m[i] != M_BASALTO || q.ph[i] != LIQUID { continue }
+		for o in [i - 1, i + 1, i - 2, i + 2, i - WIDE, i + WIDE, i - WIDE * 2, i + WIDE * 2, i - WIDE - 1, i - WIDE + 1, i + WIDE - 1, i + WIDE + 1] {
+			if o < 0 || o >= WIDE * WIDE || q.ph[o] != RIGID && q.ph[o] != POWDER || q.m[o] == M_PAREDE || s.mats.mp[q.m[o]] > 1230.0 && s.mats.ign[q.m[o]] > 1300.0 && q.ph[o] == RIGID { continue }
+			q.m[o] = M_GRANITO
+			q.ph[o] = RIGID
+			q.ax[o] = 0
+			q.v[o] = dark
+			q.hot[o] = 0
+		}
+	}
+}
+
 fn sheet_make(s World, d Desk, rx int, ry int) Sheet {
 	z := WIDE * WIDE
 	q := Sheet{x0: rx * SIDE - RIM, y0: ry * SIDE - RIM, m: make([]int, z), ph: make([]int, z, GAS), ax: make([]int, z), v: make([]int, z), hot: make([]int, z)}
@@ -320,6 +336,7 @@ fn sheet_make(s World, d Desk, rx int, ry int) Sheet {
 	draw_slots(s, d, q)
 	draw_isles(s, d, q)
 	_rest(q)
+	if q.y0 > 300 { _bed_of_fire(s, q) }
 	return q
 }
 
@@ -340,7 +357,7 @@ fn patch_make(s World, d Desk, rx int, ry int) Patch {
 			p.v[i] = hash3(a, b, 5) & 255 | q.v[k] << 8
 			p.base[i] = q.m[k] * 4 + q.ph[k]
 			p.t[i] = air
-			if q.hot[k] == 1 { p.t[i] = 1290.0 }
+			if q.hot[k] == 1 { p.t[i] = LAVA_HOT }
 			else if q.hot[k] == 2 { p.t[i] = min(-8.0, air) }
 			else if q.m[k] == M_AGUA && q.ph[k] == LIQUID { p.t[i] = clampf(air, 3.0, 40.0) }
 		}

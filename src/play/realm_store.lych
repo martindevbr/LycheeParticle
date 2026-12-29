@@ -97,7 +97,7 @@ fn _now(c Cells, i int, air float) int {
 	if ph == GAS && base & 3 == GAS && (m == M_AR && base >> 2 == M_AR || m != M_AR && m != base >> 2) { return 0 }      // smoke has gone meanwhile
 	if m == M_FOGO || m == M_PLASMA { if base & 3 == GAS { return 0 } }
 	was := air
-	if base >> 2 == M_BASALTO && base & 3 == LIQUID { was = 1290.0 }
+	if base >> 2 == M_BASALTO && base & 3 == LIQUID { was = LAVA_HOT }
 	hot := 0
 	if abs(c.t[i] - was) > 60.0 && ph != GAS { hot = int(c.t[i] / 20.0) + 20 }      // 20 degrees are near enough
 	if m * 4 + ph == base && hot == 0 { return 0 }

@@ -665,7 +665,7 @@ fn _fold(s World, d Desk) {
 		y0 := b / s.bw * 16
 		if d.lava[b] == 1 {
 			for y in y0..y0 + 16 { for i in y * s.w + x0..y * s.w + x0 + 16 {
-				if s.m[i] == M_BASALTO && s.ph[i] == LIQUID { if s.t[i] < 1270.0 { s.t[i] = 1290.0 } }
+				if s.m[i] == M_BASALTO && s.ph[i] == LIQUID { if s.t[i] < LAVA_HOT - 15.0 { s.t[i] = LAVA_HOT } }
 				else if s.ph[i] == RIGID && s.t[i] > 650.0 && d.base[i] == s.m[i] * 4 + RIGID { s.t[i] = 600.0 }
 			} }
 		}

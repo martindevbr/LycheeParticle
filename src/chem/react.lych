@@ -364,6 +364,7 @@ fn _spread(s World, i int, j int, r int) {
 	s.ax[to] = id
 	s.ax[a] = 0
 	s.t[to] = (s.t[to] + s.t[a]) * 0.5
+	if s.realm.on && id == M_SAL { return }      // a sea with its salt is at rest
 	wake(s, to)
 	wake(s, a)
 }

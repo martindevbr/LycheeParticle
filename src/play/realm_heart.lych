@@ -173,7 +173,7 @@ fn heart_at(d Desk, i int, j int) Heart {
 	if y > 420 { kinds = [HALL, HALL, POOL, POOL, MINE, MINE, GAS_BAG, OIL_BAG, TOMB, VAULT, FUNGUS, TEMPLE, GEODE, LAB, MAZE, ICE, SHAFT, 0, 0, 0, 0] }
 	if y > 1400 { kinds = [HALL, HALL, POOL, FIRE, FIRE, GAS_BAG, OIL_BAG, TOMB, VAULT, FUNGUS, TEMPLE, GEODE, GEODE, LAB, LAB, MAZE, ICE, SHAFT, 0, 0, 0] }
 	if y > 2560 { kinds = [HALL, FIRE, FIRE, FIRE, TEMPLE, GEODE, VAULT, TOMB, LAB, MAZE, 0, 0, 0] }
-	if y > FIRE_SEA - FIELD { kinds = [VAULT, TEMPLE, 0, 0, 0] }
+	if y > FIRE_SEA - FIELD { kinds = [VAULT, VAULT, 0, 0, 0] }
 	h.kind = kinds[int(r * float(len(kinds)))]
 	h.x = i * FIELD + FIELD / 2 + (hash3(i, j, n + 2) % 25 - 12)
 	h.y = y + FIELD / 2 + (hash3(i, j, n + 3) % 25 - 12)
