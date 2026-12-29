@@ -1,5 +1,5 @@
 // The small life of the air: falling leaves, petals, winged seeds and tufts, dust, mist, steam, pollen, dew,
-// shafts of light, the glow of fireflies, rain on the ground. All of it follows what the frame says (season,
+// the glow of fireflies, rain on the ground. All of it follows what the frame says (season,
 // hour, weather, wind, cells); push() reads a frame, draw() paints over the plants. `gust` is the wave of wind
 // that the grass here and the crowns in shaders.js share; `wet` and `heat` go to the shader too.
 import { makeSpray } from "./spray.js";
@@ -14,16 +14,15 @@ const puff = rgb => sprite(64, 64, g => { const f = g.createRadialGradient(32, 3
 
 export function makeAmbient() {
   const white = puff("236,244,244"), lamp = puff("214,255,96"), gold = puff("255,240,176");
-  const beam = sprite(32, 128, (g, w, h) => { const d = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4, a = sin((x + 0.5) / w * PI) ** 2 * ramp(0, 0.12, y / h) * (1 - y / h) ** 0.8; d.data[o] = 255; d.data[o + 1] = 246; d.data[o + 2] = 206; d.data[o + 3] = a * 255; } g.putImageData(d, 0, 0); });
   const star = sprite(48, 48, g => { g.fillStyle = "#fff"; g.translate(24, 24); for (const [l, w] of [[23, 1.6], [12, 1.2]]) { for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -w, l, 0); g.quadraticCurveTo(0, w, -l, 0); g.fill(); g.rotate(PI / 2); } g.rotate(PI / 4); } g.beginPath(); g.arc(0, 0, 3.4, 0, 7); g.fill(); });
   const spray = makeSpray();
-  let f = null, pix = null, w = 0, h = 0, flying = [], puffs = [], taps = [], shafts = [], steam = [], embers = [], flies = new Map(), told = new Map(), lampOf = -1, drops = [], last = 0, owed = 0, frames = 0, rain = 0, wet = 0, view = null, api;
+  let f = null, pix = null, w = 0, h = 0, flying = [], puffs = [], taps = [], steam = [], embers = [], flies = new Map(), told = new Map(), lampOf = -1, drops = [], last = 0, owed = 0, frames = 0, rain = 0, wet = 0, view = null, api;
   const at = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 1 : pix[((y | 0) * w + (x | 0)) * 4 + 3] >> 5, cell = i => [pix[i * 4], pix[i * 4 + 1], pix[i * 4 + 2]];
   const face = (s, x) => { const k = (x | 0) * 2; return s[k] > 0 ? s[k] + s[k + 1] : null; }, floor = (x, y) => { x |= 0; for (let j = max(0, y | 0); j < h; j++) { const c = at(x, j); if (c === 1 || c === 6) return j; if (c === 2) return -1; } return -1; };
   const add = (kind, x, y, c, seed) => { if (flying.length < MOST) flying.push({ kind, x, y, c, seed, age: 0, rest: 0, on: 0, long: (kind === LEAF ? 0.95 : kind === PETAL ? 0.58 : 0.75) * (0.8 + hash(seed + 5) * 0.5) }); };
 
   function push(frame, out, s, drops_) { drops = drops_; spray.push(drops, frame.steps ?? 1, frame.w);
-    if (frame.w !== w || frame.h !== h) { flying = []; puffs = []; taps = []; shafts = []; steam = []; embers = []; told.clear(); }
+    if (frame.w !== w || frame.h !== h) { flying = []; puffs = []; taps = []; steam = []; embers = []; told.clear(); }
     f = frame.info; pix = out; w = frame.w; h = frame.h; frames++; if (!view) return;
     // what the engine lets fall; without that field the crowns in view are asked in draw()
     if (f.falling) { for (const [x, y, kind, c, seed] of f.falling) { const known = told.has(seed); told.set(seed, frames); if (!known && x > view.left - 30 && x < view.right + 30 && y < view.bottom + 5) add(kind, x, y, typeof c === "number" ? [c >> 16 & 255, c >> 8 & 255, c & 255] : c || [150, 120, 50], seed); } if (frames % 200 === 0) for (const [k, n] of told) if (frames - n > 300) told.delete(k); }      // each is told in several frames; far ones are never seen
@@ -33,16 +32,8 @@ export function makeAmbient() {
     rain += ((f.weather === 3 || wide < 7 ? 0 : min(1, drops.length / w * 6)) - rain) * 0.03; const pours = f.clouds ? f.clouds.filter(c => c[5]) : []; if (pours.length) rain = max(rain, min(1, 0.45 + 0.4 * max(...pours.map(c => c[3])))); if (f.weather === 2 || f.weather === 4) rain = max(rain, f.weather === 4 ? 1 : 0.6); wet += ((rain > 0.12 ? 1 : 0) - wet) * (rain > 0.12 ? 0.02 : 0.0007);
     // steam: gas that stands just over the face of the water
     if (frames % 12 === 0) { steam = []; for (let x = max(2, view.left | 0); x < min(w - 2, view.right); x += 3) { const y = face(s, x); if (y == null) continue; let n = 0; for (let k = 1; k < 6; k++) if (at(x, y - k) === 3) n++; if (n > 1) steam.push(x); } }
-    if (frames % 40 === 1) crowns();
   }
 
-  // Where light can come through: columns with a crown above and room beneath.
-  function crowns() {
-    shafts = []; for (let x = max(3, Math.ceil(view.left / 6) * 6); x < min(w - 3, view.right) && shafts.length < 16; x += 6) {
-      if (hash(x) < 0.4) continue; let low = -1, y = max(1, view.top - 30 | 0); for (; y < h; y++) { const c = at(x, y); if (c === 5 && (pix[(y * w + x) * 4 + 3] & 31) > 9) low = y; else if (c === 1 || c === 2) break; }
-      if (low > 0 && y - low > 11 && y - low < 90) shafts.push([x, low - 3, y]);
-    }
-  }
   // A leaf cell of a crown in view with air beneath sets something free.
   function shed(wind, leaves) {
     for (let k = 0; k < 14; k++) {
@@ -81,8 +72,6 @@ export function makeAmbient() {
     const hour = f.time, day = f.day, wind = clamp(abs(f.wind || 0) / 4) * 4 * Math.sign(f.wind || 0), dry = 1 - rain, sky = !api.indoor, inside = (x, y, r = 2) => x > left - r && x < right + r && y > top - r && y < bottom + r, stamp = (pic, x, y, rx, ry, a) => { if (a > 0.01) { g.globalAlpha = min(1, a); g.drawImage(pic, x - rx, y - ry, rx * 2, ry * 2); } };
     if (z < 2.2) return;
     if (sky) {
-      // light through the crowns, slanted by the hour
-      const high = ramp(0.55, 0.9, day) * dry; if (high > 0.05) for (const [x, a, b] of shafts) { if (!inside(x, (a + b) / 2, 50)) continue; const k = hash(x * 1.7), glow = 0.34 * high * (0.65 + 0.35 * sin(t * 0.35 + k * 40)), lean = (0.5 - hour) * 2.2; g.save(); g.transform(1, 0, lean, 1, x, a); g.globalAlpha = glow; g.drawImage(beam, -1.2 - k * 1.6, 0, 2.4 + k * 3.2, (b - a) * 1.02); g.restore(); }
       // mist lies on ponds around dawn
       const fog = max(bell(hour, 0.255, 0.085), bell(hour, 0.80, 0.05) * 0.4) * (0.6 + 0.4 * dry); if (fog > 0.03) for (let k = Math.floor(left / 8) - 2; k < right / 8 + 2; k++) { const e = hash(k), x = k * 8 + sin(t * 0.09 + e * 30) * 5 + e * 4, y = face(s, x); if (y == null || !inside(x, y, 18)) continue; const l = light(x, y - 3, false), m = clamp(0.35 + (l[0] + l[1] + l[2]) / 3); stamp(white, x, y - 1.2 - e * 2.6, 11 + e * 8, 1.8 + e * 2.4, fog * 0.55 * m * (0.75 + 0.25 * sin(t * 0.2 + e * 50))); }
       // pollen shines in the low sun
@@ -119,5 +108,5 @@ export function makeAmbient() {
     if (!still || flying.length) for (const o of flying) if (inside(o.x, o.y)) one(g, o, t, z, light(o.x, o.y - 1, false));
     g.globalAlpha = 1;
   }
-  return api = { push, draw, get landed() { return spray.landed; }, indoor: false, learn(c) { lampOf = c.animals.findIndex(a => a.shape === "firefly"); }, get wet() { return api.indoor ? 0 : wet; }, get heat() { return !f || api.indoor ? 0 : ramp(29, 38, f.temp || 0) * f.day * (1 - rain); }, get count() { return { flying: flying.length, puffs: puffs.length, taps: taps.length, shafts: shafts.length, steam: steam.length, rain, wet }; }, get flying() { return flying; }, add };
+  return api = { push, draw, get landed() { return spray.landed; }, indoor: false, learn(c) { lampOf = c.animals.findIndex(a => a.shape === "firefly"); }, get wet() { return api.indoor ? 0 : wet; }, get heat() { return !f || api.indoor ? 0 : ramp(29, 38, f.temp || 0) * f.day * (1 - rain); }, get count() { return { flying: flying.length, puffs: puffs.length, taps: taps.length, steam: steam.length, rain, wet }; }, get flying() { return flying; }, add };
 }
