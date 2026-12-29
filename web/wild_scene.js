@@ -1,0 +1,81 @@
+// Draws what the engine tells about "Sobreviver" among the animals of overlay.js: furniture behind, then drops,
+// foes, the person and shots; above the finished picture the marks of the hand, numbers and bars.
+import { S, clamp } from "./state.js";
+import { mk, css, pale, rgb } from "./paint.js";
+import { makePerson, figure, heldSprite } from "./wild_person.js";
+import { stepFoe, paintFoe, ownLight, forgetFoes } from "./wild_foes.js";
+import { drawFixtures, drawDrop, drawShot, drawAim } from "./wild_things.js";
+import { itemOf, halo } from "./wild_items.js";
+
+const mix = (a, b, f) => a + (b - a) * f, calm = matchMedia("(prefers-reduced-motion: reduce)"), coarse = matchMedia("(pointer: coarse)");
+export const scene = { look: null, aim: 0, who: null };      // look: of the person; aim: angle of the hand, forward 0
+let old = null, now = null, person = makePerson(), last = 0, shown = null, bits = [], numbers = [], dead = 0, foeAt = new Map();
+
+export function pushScene(wild) { old = now; now = wild; const t = performance.now(); for (const [x, y, n, kind] of wild.hits || []) { numbers.push({ x: x + (Math.random() - 0.5) * 3, y, n, kind, t, v: (Math.random() - 0.5) * 6 }); if (kind < 2) for (let k = 0; k < 7; k++) bit(x, y, kind ? "#b8262e" : "#e6d2b0", 26, 0.5); } if (numbers.length > 40) numbers = numbers.slice(-40); }
+export function clearScene() { old = now = shown = null; person = makePerson(); bits = []; numbers = []; dead = 0; foeAt.clear(); }
+export function slideScene(dx, dy) {
+  const all = (l, k = 1) => l?.map(r => { const c = r.slice(); c[k] += dx; c[k + 1] += dy; return c; }); for (const o of [bits, numbers, foeAt.values()]) for (const b of o) { b.x += dx; b.y += dy; } if (shown) { shown.x += dx; shown.y += dy; }
+  if (now) now = { ...now, me: { ...now.me, x: now.me.x + dx, y: now.me.y + dy, hook: now.me.hook && [now.me.hook[0] + dx, now.me.hook[1] + dy] }, foes: all(now.foes, 2), drops: all(now.drops), shots: all(now.shots) };      // it is about to become the old one
+}
+// Where the person is between two pictures of the engine.
+export function whereNow(f) { if (!now?.me) return null; const a = old?.me, b = now.me; return a && Math.hypot(a.x - b.x, a.y - b.y) < 30 ? { x: mix(a.x, b.x, f), y: mix(a.y, b.y, f) } : { x: b.x, y: b.y }; }
+// Small pieces that fly from what is hit, dug or trodden.
+export function bit(x, y, color, speed = 20, life = 0.6, size = 0.34, up = 0.6) { if (bits.length > 220) bits.shift(); const a = Math.random() * 6.28; bits.push({ x, y, vx: Math.cos(a) * speed * Math.random(), vy: (Math.sin(a) - up) * speed * Math.random(), color, t: 0, life: life * (0.6 + Math.random() * 0.8), size: size * (0.6 + Math.random() * 0.8) }); }
+
+// Light glides between the places where the engine measures it, or a walking person would flicker.
+let look_ = null; const soft = (x, y, wet) => { const u = x / 4 - 0.5, v = y / 4 - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, l = (p, q) => look_(p * 4 + 2, q * 4 + 2, wet), [p, q, r, s] = [l(i, j), l(i + 1, j), l(i, j + 1), l(i + 1, j + 1)]; return [0, 1, 2].map(k => mix(mix(p[k], q[k], a), mix(r[k], s[k], a), b)); };
+
+// Who moves is painted on a small canvas of its own, darkened there by the light of its place, then laid into the picture.
+const pad = mk(8, 8), ink = pad.getContext("2d");
+function stage(g, k, x, y, w, h, below, paint, { flip = 1, glow = 0, wet = false, wash = null, turn = 0 } = {}) {
+  const s = k.z * k.ratio, big = Math.min(1, 900 / (Math.max(w, h) * s)), q = s * big, W = Math.ceil(w * q), H = Math.ceil(h * q); if (W < 2 || H < 2) return;
+  if (pad.width < W || pad.height < H) { pad.width = Math.max(pad.width, W); pad.height = Math.max(pad.height, H); } ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalCompositeOperation = "source-over"; ink.globalAlpha = 1; ink.clearRect(0, 0, W + 1, H + 1);
+  ink.setTransform(q * flip, 0, 0, q, W / 2, H - below * q); if (turn) ink.rotate(turn); paint(ink); ink.setTransform(1, 0, 0, 1, 0, 0); ink.globalAlpha = 1; ink.globalCompositeOperation = "source-atop";
+  const l = soft(x - 3, y - h * 0.35, wet), r = soft(x + 3, y - h * 0.35, wet), dim = c => clamp(1 - (c[0] + c[1] + c[2]) / 3 * 1.04, 0, 0.93) * (1 - glow), a = dim(l), b = dim(r); if (a > 0.03 || b > 0.03) { const n = ink.createLinearGradient(W * 0.3, 0, W * 0.7, 0); n.addColorStop(0, `rgba(9,20,38,${a})`); n.addColorStop(1, `rgba(9,20,38,${b})`); ink.fillStyle = n; ink.fillRect(0, 0, W, H); }
+  const warm = c => Math.max(0, c[0] - (c[1] + c[2]) / 2); if (warm(l) + warm(r) > 0.08) { ink.fillStyle = `rgba(255,140,50,${Math.min(0.2, (warm(l) + warm(r)) * 0.22)})`; ink.fillRect(0, 0, W, H); }
+  if (wash) { ink.fillStyle = wash; ink.fillRect(0, 0, W, H); } ink.globalCompositeOperation = "source-over";
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(pad, 0, 0, W, H, Math.round(k.X(x) * k.ratio - W / 2 / big), Math.round(k.Y(y) * k.ratio - (H - below * q) / big), W / big, H / big);
+}
+let blot = null; function shadow(g, k, x, y, wide, a) { if (!blot) { blot = mk(128, 32); const q = blot.getContext("2d"); q.scale(1, 0.25); const r = q.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, "rgba(4,10,14,.8)"); r.addColorStop(0.5, "rgba(4,10,14,.38)"); r.addColorStop(1, "rgba(4,10,14,0)"); q.fillStyle = r; q.fillRect(0, 0, 128, 128); } k.at(x, y); g.globalAlpha = a; g.drawImage(blot, -wide / 2, -wide * 0.07, wide, wide * 0.16); g.globalAlpha = 1; }
+const firm = c => c === 1 || c === 6;
+
+export const guest = {
+  back(g, k) { if (!now) return; look_ = k.light; const t = k.t, ms = clamp((t - last) * 1000, 0, 60); this.ms = ms; last = t; drawFixtures(g, now.fixtures || [], { ...k, ms }); },
+  front(g, k) {
+    if (!now) return; look_ = k.light; const { f } = k, ms = this.ms || 16, s = ms / 1000, t = k.t;
+    const was = (list, id) => (old?.[list] || []).find(o => o[0] === id), glide = (o, n, a) => o && Math.hypot(o[a] - n[a], o[a + 1] - n[a + 1]) < 30 ? [mix(o[a], n[a], f), mix(o[a + 1], n[a + 1], f)] : [n[a], n[a + 1]];
+    for (const d of now.drops || []) { const [x, y] = glide(was("drops", d[0]), d, 1); if (k.seen(x, y, 4)) drawDrop(g, d[3], x, y, d[4], t, d[0], k); }
+    for (const o of now.foes || []) {
+      const kind = S.catalog.wild.foes[o[1]]; if (!kind) continue; const [x, y] = glide(was("foes", o[0]), o, 2), b = foeAt.get(o[0]) || { x, y }, q = stepFoe(o[0], kind, x - b.x, y - b.y, ms, o); foeAt.set(o[0], { x, y, t }); const boss = kind.way === "boss", r = Math.max(kind.w, kind.h) * (boss ? 1.6 : 1.2); if (!k.seen(x, y - kind.h / 2, r * 2)) continue;
+      if (o[9]?.length) q.parts = o[9].map(p => [(p[0] - x) * q.face, p[1] - y]); const far = o[9]?.length ? Math.max(...q.parts.map(p => Math.hypot(...p))) + kind.w : 0, W = Math.max(kind.w * 2.6, far * 2, 12), H = Math.max(kind.h * 2.1, far * 2, 12), wash = q.hit > 0.06 ? `rgba(255,240,226,${q.hit * 0.7})` : null;
+      if (!/fly|boss/.test(kind.way)) { let d = 0; while (d < 9 && !firm(k.cell(x, y + d))) d++; if (d < 9) shadow(g, k, x, y + d + 0.2, kind.w * 1.25, 0.5 * (1 - d / 9)); } stage(g, k, x, y, W, H, far ? H / 2 - kind.h / 2 : Math.max(2, H * 0.12), i => paintFoe(i, kind, q), { flip: q.face, glow: ownLight(kind), wet: k.cell(x, y - 2) === 2, wash });
+    }
+    if (foeAt.size > 60) for (const [id, b] of foeAt) if (b.t !== t) foeAt.delete(id); forgetFoes();
+    // the rope of the hook, then the person
+    const me = now.me, at = whereNow(f); if (at && me) {
+      const dx = shown ? at.x - shown.x : 0, dy = shown ? at.y - shown.y : 0, jump = Math.hypot(dx, dy) > 24, item = itemOf(now.bag?.[now.hand]?.[0]), floor = d => { for (let e = -2; e <= 2; e++) if (firm(k.cell(at.x + d, at.y + e + 0.5))) return e; return 1.6; }; if (ms > 0) person.step(me, jump ? 0 : dx, jump ? 0 : dy, ms, scene.aim, item, floor); shown = { ...at };
+      if (me.hook) { const h = me.hook, x0 = k.X(at.x), y0 = k.Y(at.y - 7.5), x1 = k.X(h[0]), y1 = k.Y(h[1]); g.setTransform(k.ratio, 0, 0, k.ratio, 0, 0); for (const [w, c] of [[0.5, "#4a3826"], [0.26, "#c8a878"]]) { g.strokeStyle = c; g.lineWidth = Math.max(1, w * k.z); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } drawShot(g, 8, h[0], h[1], Math.atan2(y1 - y0, x1 - x0), t, k.at); }
+      let d = 0; while (d < 14 && !firm(k.cell(at.x, at.y + d))) d++; if (d < 14 && me.pose !== 4) shadow(g, k, at.x, at.y + d + 0.15, 7.2 + d * 0.3, 0.55 * (1 - d / 14)); const buffs = me.buffs || [], lamp = buffs.some(b => b[0] === 3); if (lamp) { k.at(at.x, at.y - 6); halo(g, 0, 0, 17, [255, 232, 138], 0.34); }
+      const gear = { item, wear: (me.wear || []).map(n => n >= 0 ? itemOf(n) : null), sprite: heldSprite(6 * k.z * k.ratio) }, wash = me.burning ? `rgba(255,110,30,${0.25 + 0.12 * Math.sin(t * 21)})` : person.hurt > 0.08 ? `rgba(220,30,30,${person.hurt * 0.38})` : buffs.some(b => b[0] === 1) ? "rgba(150,150,146,.32)" : me.cold < -0.4 ? `rgba(130,190,240,${(-me.cold - 0.4) * 0.45})` : null;
+      stage(g, k, at.x, at.y, 30, 27, 7, i => figure(i, person, scene.look, gear), { flip: person.face, wash, glow: (lamp ? 0.7 : 0) + (item && /tocha|lampiao/.test(item.key) ? 0.25 : 0), wet: k.cell(at.x, at.y - 8) === 2 });
+      if (item && /^(tocha|lampiao)$/.test(item.key) && !me.dead) { const h = 1.9 + 3.9 * 0.2; k.at(at.x + person.face * h, at.y - 8.6); halo(g, 0, -3, 9, [255, 160, 70], 0.42); }
+      if (me.burning) for (let n = 0; n < 2; n++) bit(at.x + (Math.random() - 0.5) * 4, at.y - Math.random() * 9, Math.random() < 0.5 ? "#ffb040" : "#ff6a20", 9, 0.5, 0.5, 2.4); scene.person = person; scene.at = at;
+    }
+    for (const o of now.shots || []) if (k.seen(o[1], o[2], 8)) drawShot(g, o[0], o[1] - (old?.shots?.length === now.shots.length ? (o[1] - near(old.shots, o)[1]) * (1 - f) : 0), o[2] - (old?.shots?.length === now.shots.length ? (o[2] - near(old.shots, o)[2]) * (1 - f) : 0), o[3], t, k.at);
+    bits = bits.filter(b => (b.t += s) < b.life); for (const b of bits) { b.vy += 62 * s; const nx = b.x + b.vx * s, ny = b.y + b.vy * s; if (firm(k.cell(nx, ny))) { b.vx *= 0.4; b.vy *= -0.25; } else { b.x = nx; b.y = ny; } k.at(b.x, b.y); const l = k.light(b.x, b.y), v = Math.min(1, (l[0] + l[1] + l[2]) / 3 + 0.1); g.globalAlpha = Math.min(1, (1 - b.t / b.life) * 2) * v; g.fillStyle = b.color; g.fillRect(-b.size / 2, -b.size / 2, b.size, b.size); } g.globalAlpha = 1;
+  },
+  above(g, k) {
+    if (!now) return; const { z, ratio } = k, t = performance.now(), me = now.me; if (!me?.dead && !scene.busy) drawAim(g, now.aim, itemOf(now.bag?.[now.hand]?.[0]), t / 1000, z, { at: k.at, touch: coarse.matches });
+    for (const o of now.foes || []) { const kind = S.catalog.wild.foes[o[1]], b = foeAt.get(o[0]); if (!kind || kind.way === "boss" || !b || o[8] >= 0.999) continue; g.setTransform(ratio, 0, 0, ratio, 0, 0); const w = Math.max(26, kind.w * z * 0.8), x = k.X(b.x) - w / 2, y = k.Y(b.y - kind.h * 1.12) - 9; g.fillStyle = "rgba(5,20,24,.7)"; g.beginPath(); g.roundRect(x - 1.5, y - 1.5, w + 3, 7, 3.5); g.fill(); g.fillStyle = "#ff7a59"; g.beginPath(); g.roundRect(x, y, Math.max(4, w * o[8]), 4, 2); g.fill(); }
+    // what stands under the hand and can be opened, a quiet ring
+    if (now.aim?.does === "open" && !scene.busy) { const o = (now.fixtures || []).find(q => q[2] === now.aim.x && Math.abs(q[3] - q[5] + 1 - now.aim.y) < 2); if (o) { k.at(o[2], o[3]); g.strokeStyle = "rgba(255,226,150,.85)"; g.lineWidth = 1.8 / z; g.beginPath(); g.roundRect(-0.6, -o[5] - 0.6, o[4] + 1.2, o[5] + 1.2, 0.9); g.stroke(); } }
+    g.setTransform(ratio, 0, 0, ratio, 0, 0); numbers = numbers.filter(n => t - n.t < 900); g.textAlign = "center"; g.lineJoin = "round"; for (const n of numbers) { const u = (t - n.t) / 900, big = clamp(13 + Math.sqrt(n.n) * 1.1, 13, 28) * (u < 0.12 ? 0.6 + u * 5 : 1.2 - Math.min(1, (u - 0.12) * 5) * 0.2); g.font = `700 ${big}px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`; g.globalAlpha = 1 - u ** 3; const x = k.X(n.x + n.v * u), y = k.Y(n.y) - 26 - 34 * (1 - (1 - u) ** 2); g.strokeStyle = "rgba(6,20,24,.8)"; g.lineWidth = 4; const text = (n.kind === 2 ? "+" : "") + Math.max(1, Math.round(n.n)); g.strokeText(text, x, y); g.fillStyle = ["#fff3d6", "#ff8b7a", "#9be58a"][n.kind] || "#fff"; g.fillText(text, x, y); } g.globalAlpha = 1; g.textAlign = "start";
+  },
+};
+const near = (list, o) => { let best = o, d = 14; for (const p of list) if (p[0] === o[0]) { const e = Math.hypot(p[1] - o[1], p[2] - o[2]); if (e < d) { d = e; best = p; } } return best; };
+
+// The person alone, large, for the choice of a look.
+const model = makePerson(); model.t = 1;
+export function portrait(canvas, look, ms = 16, gear = {}) {
+  const g = canvas.getContext("2d"), s = canvas.height / 12.6; model.step({ dir: 1, ground: true, pose: 0, vx: 0, vy: 0, hurt: 0 }, 0, 0, ms, 0, gear.item, () => 0); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(s, 0, 0, s, canvas.width / 2, canvas.height - s * 0.75); g.fillStyle = "rgba(2,14,18,.45)"; g.beginPath(); g.ellipse(0, 0.35, 2.6, 0.34, 0, 0, 7); g.fill(); figure(g, model, look, { ...gear, sprite: heldSprite(6 * s) });
+}

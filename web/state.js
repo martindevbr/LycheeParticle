@@ -3,7 +3,7 @@
 
 export const S = {
   catalog: null,
-  mode: "create",         // menu, create, play, safari: see menu.js
+  mode: "create",         // menu, create, wild: see menu.js
   tool: "brush",          // see TOOLS in input.js
   item: null,             // what the brush holds: { kind, key, name, color, ... } of palette.js
   age: 1,                 // of the next animal: 0 young, 1 grown, 2 old
@@ -42,4 +42,4 @@ export function toast(text, ms = 4200) {
 
 // Scenes under a roof have a quiet backdrop instead of sky and hills.
 const INDOORS = new Set(["aquario", "laboratorio", "reator", "petri", "circuito", "siderurgica", "playground", "sopa", "vazio", ""]);
-export const indoors = () => INDOORS.has(S.scene);
+export const indoors = () => S.mode !== "wild" && INDOORS.has(S.scene);

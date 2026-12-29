@@ -53,5 +53,6 @@ export function makeSpray() {
       g.restore();
     }
   }
-  return { push, draw, get landed() { return landed; } };
+  function slide(dx, dy) { for (const l of [list, landed]) for (const o of l) { o.x += dx; o.sx += dx; o.y += dy; o.sy += dy; } }
+  return { push, draw, slide, get landed() { return landed; } };
 }

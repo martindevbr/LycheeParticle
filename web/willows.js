@@ -2,13 +2,14 @@
 // takes the line of its crown from above and from below; paint() hangs long twigs with narrow leaves from that line,
 // in layers from the shaded inside to the lit outside. The picture is kept until the tree has changed. strip() takes
 // the cells away, draw() lets the curtain sway, most at its low ends.
+import { places } from "./slide.js";
 import { ownerOf, speciesOf, owned } from "./species.js";
 import { mk, css, chance } from "./paint.js";
 const { abs, min, max, round, sin } = Math, clamp = (v, a, b) => max(a, min(b, v)), mix = (a, b, f) => a + (b - a) * f;
 const SCALES = [5, 9, 16, 26], ROOM = 30e6, NIGHT = [14, 34, 58], STRIPS = 14;
 
 export function makeWillows() {
-  let trees = new Map(), hide = [], w = 0, tick = 0, room = 0, turn = 0;
+  let trees = new Map(), hide = [], far = 0, w = 0, tick = 0, room = 0, turn = 0;
 
   function read(f) {
     if (f.w !== w || f.info.tick < tick) { trees.clear(); room = 0; w = f.w; } tick = f.info.tick; hide = []; if (!owned()) { trees.clear(); room = 0; return; }
@@ -68,12 +69,15 @@ export function makeWillows() {
       const stale = o.print !== q.print && turn - o.at > 240 || o.sun !== sun && turn - o.at > 60; if (!o.pic ? performance.now() - from < 12 || !painted : !painted && (o.level !== S || stale)) { paint(o, S, sun); o.level = S; painted++; }
       if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(q.x, high + H * 0.4, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94), 0, 0.86);
       const m = g.getTransform(), on = v => (round((y + v * H) * m.d + m.f) - m.f) / m.d;      // strips meet on whole points of the screen, or a seam shows
-      const hang = pic => { const h = pic.height / STRIPS; for (let k = 0; k < STRIPS; k++) { const d = (k + 0.5) / STRIPS, a = round(k * h), b = round((k + 1) * h), sway = d * d * (sin(t * 0.8 + q.x * 0.1 - d * 1.6) * (0.5 + abs(wind) * 0.8) + wind * 1.6); const from = on(a / pic.height), to = on(b / pic.height); if (to > from) g.drawImage(pic, 0, a, pic.width, b - a, x + sway, from, W, to - from); } };
+      const hang = pic => { const h = pic.height / STRIPS; for (let k = 0; k < STRIPS; k++) { const d = (k + 0.5) / STRIPS, a = round(k * h), b = round((k + 1) * h), sway = d * d * (sin(t * 0.8 + (q.x - far) * 0.1 - d * 1.6) * (0.5 + abs(wind) * 0.8) + wind * 1.6); const from = on(a / pic.height), to = on(b / pic.height); if (to > from) g.drawImage(pic, 0, a, pic.width, b - a, x + sway, from, W, to - from); } };
       hang(o.pic);
       if (shade > 0.03) { if (!o.dark) { const c = o.dark = mk(max(1, o.pic.width >> 1), max(1, o.pic.height >> 1)), k = c.getContext("2d"); k.drawImage(o.pic, 0, 0, c.width, c.height); k.globalCompositeOperation = "source-in"; k.fillStyle = css(NIGHT); k.fillRect(0, 0, c.width, c.height); } const old = g.globalAlpha; g.globalAlpha = shade; hang(o.dark); g.globalAlpha = old; }
     }
     if (room > ROOM) for (const o of trees.values()) if (!o.seen && o.pic && room > ROOM * 0.6) { room -= o.size; o.pic = o.dark = null; }
   }
   function strip(all, raw) { for (const i of hide) if (raw[i] >>> 29 === 5) all[i] = 0; }
-  return { read, draw, strip, get size() { return trees.size; }, get room() { return room; } };
+  function slide(dx, dy, h) {
+    far += dx; hide = places(hide, w, h, dx, dy); for (const o of trees.values()) { const q = o.want; q.l += dx; q.x += dx; q.foot += dy; q.T = q.T.map(v => v + dy); q.B = q.B.map(v => v + dy); if (o.box) { o.box[0] += dx; o.box[1] += dy; } }
+  }
+  return { slide, read, draw, strip, get size() { return trees.size; }, get room() { return room; } };
 }

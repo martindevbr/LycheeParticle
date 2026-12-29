@@ -1,6 +1,7 @@
 // Conifers as painted pictures. read() gathers the leaf cells of each one (the frame must name the owners) and
 // takes the outline of its crown; a picture of tiers of drooping boughs with needles is painted from it once and
 // kept until the tree has changed. strip() takes the cells away, draw() shows the pictures before the trunks.
+import { places } from "./slide.js";
 import { ownerOf, owned } from "./species.js";
 import { mk, blend, css, chance } from "./paint.js";
 const { abs, min, max, round, sin } = Math, clamp = (v, a, b) => max(a, min(b, v)), mix = (a, b, f) => a + (b - a) * f;
@@ -9,7 +10,7 @@ const SCALES = [5, 9, 16, 26], ROOM = 42e6, NIGHT = [14, 34, 58];
 const STYLE = { pinheiro: [0.16, 1.15, 0.9, 0.22], larico: [0.24, 1.25, 0.6, 0.16], cipreste: [-1.1, 0.7, 1.1, 0], sequoia: [0.34, 1.1, 1, 0.1], abeto: [0.42, 1, 1, 0.16] };
 
 export function makeFirs() {
-  let trees = new Map(), hide = [], w = 0, room = 0, turn = 0, tick = 0;
+  let trees = new Map(), hide = [], far = 0, w = 0, room = 0, turn = 0, tick = 0;
 
   function read(f, axes) {
     if (f.w !== w || f.info.tick < tick) { trees.clear(); room = 0; w = f.w; } tick = f.info.tick; hide = []; if (!owned()) { trees.clear(); room = 0; return; }
@@ -59,7 +60,7 @@ export function makeFirs() {
     for (const o of trees.values()) {
       const q = o.want, a = q.axis[q.n >> 1]; o.seen = a > box.left - 30 && a < box.right + 30 && q.top < box.bottom + 4 && q.top + q.n > box.top - 4; if (!o.seen) continue;
       const other = o.level !== S, stale = o.print !== q.print && turn - o.at > 240 || o.sun !== sun && turn - o.at > 60; if (!o.pic ? performance.now() - from < 16 || !painted : !painted && (other || stale)) { paint(o, S, sun); o.level = S; painted++; }
-      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(a, q.top + q.n * 0.35, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94), 0, 0.86), lean = (sin(t * 0.8 + a * 0.1) * 0.35 + wind * 0.25) * 0.006;
+      if (!o.pic) continue; const [x, y, W, H] = o.box, l = light(a, q.top + q.n * 0.35, false), shade = clamp(1 - (0.15 + (l[0] + l[1] + l[2]) / 3 * 0.94), 0, 0.86), lean = (sin(t * 0.8 + (a - far) * 0.1) * 0.35 + wind * 0.25) * 0.006;
       g.save(); g.transform(1, 0, -lean, 1, lean * q.foot, 0); g.drawImage(o.pic, x, y, W, H);
       if (shade > 0.03) { if (!o.dark) { const c = o.dark = mk(max(1, o.pic.width >> 1), max(1, o.pic.height >> 1)), k = c.getContext("2d"); k.drawImage(o.pic, 0, 0, c.width, c.height); k.globalCompositeOperation = "source-in"; k.fillStyle = css(NIGHT); k.fillRect(0, 0, c.width, c.height); } const old = g.globalAlpha; g.globalAlpha = shade; g.drawImage(o.dark, x, y, W, H); g.globalAlpha = old; }
       g.restore();
@@ -68,5 +69,8 @@ export function makeFirs() {
   }
   // Behind the needles is the air, or the leaves of a broad tree beside them.
   function strip(all, raw) { for (const i of hide) if (raw[i] >>> 29 === 5) all[i] = 0; }
-  return { read, draw, strip, get size() { return trees.size; }, get room() { return room; } };
+  function slide(dx, dy, h) {
+    far += dx; hide = places(hide, w, h, dx, dy); for (const o of trees.values()) { const q = o.want; q.top += dy; q.foot += dy; q.x += dx; q.axis = q.axis.map(v => v + dx); if (o.box) { o.box[0] += dx; o.box[1] += dy; } }
+  }
+  return { slide, read, draw, strip, get size() { return trees.size; }, get room() { return room; } };
 }
