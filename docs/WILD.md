@@ -101,6 +101,12 @@ From the page, for the engine:
 - `wild trash SLOT N`: what is thrown away for good.
 - A foe that is close to a hit could have state 2 for some ticks before it: the page swings its arm or opens its mouth then.
 
-From the page, for the picture (agent zoom): `renderer.slide(dx, dy)`, `renderer.setOrigin(ox, oy)` with the uniform `uFrom` added to every
-pattern that is made from cells, and `plants.slide(dx, dy)`, which calls `slide` of ambient, contacts, corals, trunks, firs, palms and willows.
-The page calls them by `?.`, so it runs without them, but then plants and patterns jump when the window slides.
+## The slide in the picture
+
+- `web/slide.js` holds `origin`, the absolute cell of the window's first one. `renderer.setOrigin(ox, oy)` sets it. Every seed and every
+  phase that comes from a place uses `seedAt(cell, w)`, `seedOn(x)` or `x + origin.x`; the shaders use `P` (`p + uFrom`). A hash, a noise or
+  a tile read by a window coordinate is a fault: it jumps when the window slides.
+- `renderer.slide` and `plants.slide` move what is kept in window cells. A module that keeps cells needs a `slide(dx, dy)` of its own.
+- `renderer.setGround(land)` gives the natural line of the ground; without it the line is guessed from the first pictures.
+- The sky (sun, moon, far land) goes with the camera, from absolute row 0 up.
+- The origin begins anew every 16384 cells, so patterns change once there.

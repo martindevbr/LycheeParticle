@@ -3,6 +3,7 @@
 // Here is also told how much of the view is water, for the lamp of the microscope.
 import { TAU, sin, cos, min, max, hash, tint } from "./micro_kit.js";
 import { worm } from "./micro_animals.js";
+import { origin } from "./slide.js";
 
 const FROM = 32, FULL = 60;      // zoom at which they begin to show, and at which they are all there
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = (k, n) => (k % n + n) % n;
@@ -67,10 +68,10 @@ export function drawDetail(g, now, catalog, cam, W, H, ratio, light, seconds) {
 // Nematodes live between the crumbs: each stretch of earth has its own, which goes to and fro in its place.
 const PALE = tint("#e8d8c4");
 function worms(g, cam, W, H, z, ratio, on, seconds, light) {
-  const step = 5, X0 = Math.floor((cam.x - W / 2 / z) / step), X1 = Math.ceil((cam.x + W / 2 / z) / step), Y0 = Math.floor((cam.y - H / 2 / z) / step), Y1 = Math.ceil((cam.y + H / 2 / z) / step);
+  const step = 5, X = cam.x + origin.x, Y = cam.y + origin.y, X0 = Math.floor((X - W / 2 / z) / step), X1 = Math.ceil((X + W / 2 / z) / step), Y0 = Math.floor((Y - H / 2 / z) / step), Y1 = Math.ceil((Y + H / 2 / z) / step);
   for (let j = Y0; j <= Y1; j++) for (let i = X0; i <= X1; i++) {
     const s = wrap(i, 997) * 31 + wrap(j, 991) * 57; if (hash(s, 3) > 0.34) continue;
-    const a = hash(s, 4) * TAU + 0.5 * sin(seconds * 0.05 + s), d = sin(seconds * 0.07 + s) * 0.9, x = (i + 0.2 + 0.6 * hash(s, 5)) * step + cos(a) * d, y = (j + 0.2 + 0.6 * hash(s, 6)) * step + sin(a) * d, cx = Math.floor(x) - box[0], cy = Math.floor(y) - box[1];
+    const a = hash(s, 4) * TAU + 0.5 * sin(seconds * 0.05 + s), d = sin(seconds * 0.07 + s) * 0.9, x = (i + 0.2 + 0.6 * hash(s, 5)) * step + cos(a) * d - origin.x, y = (j + 0.2 + 0.6 * hash(s, 6)) * step + sin(a) * d - origin.y, cx = Math.floor(x) - box[0], cy = Math.floor(y) - box[1];
     const home = (dx, dy) => { const q = cx + dx, r = cy + dy; return q >= 0 && r >= 0 && q < box[2] && r < box[3] && seen[r * box[2] + q] === SOIL; }; if (!home(0, 0) || !home(1, 0) || !home(-1, 0) || !home(0, 1) || !home(0, -1)) continue;
     const l = light(x, y, false), px = z * (1.1 + 0.5 * hash(s, 7)), c = cos(a), n = sin(a); g.setTransform(ratio * px * c, ratio * px * n, -ratio * px * n, ratio * px * c, ((x - cam.x) * z + W / 2) * ratio, ((y - cam.y) * z + H / 2) * ratio);
     g.globalAlpha = on * clamp((l[0] + l[1] + l[2]) / 3 + 0.15, 0.25, 0.95); worm.over(g, PALE, seconds * 1.7 + s, seconds, s % 3, {}, px * ratio, {});

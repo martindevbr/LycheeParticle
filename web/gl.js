@@ -8,7 +8,8 @@ import { AIR, DOWN, UP, FINAL } from "./light.js";
 import { SEED, CASCADE, GATHER, TRAIL, CASCADES, grading } from "./glow.js";
 import { TUBES } from "./bark.js";
 import { FLOATS } from "./trunks.js";
-import { leafForms } from "./crowns.js";
+import { leafForms, slideLeaves } from "./crowns.js";
+import { shift, origin, setOrigin } from "./slide.js";
 import { land, SIDE } from "./distance.js";
 import { orderLand } from "./studio.js";
 
@@ -169,16 +170,31 @@ export async function makeRenderer(canvas) {
     const mean = a => a.reduce((p, q) => p + q, 0) / w; horizon = Math.max(h * 0.1, mean(line.top)); level = Math.max(h * 0.1, line.face.slice().sort()[w * 0.7 | 0]);      // the far land stands on the low parts, not on a mountain
   }
 
+  // In the endless world the engine knows the natural line itself: land has its row at every 8th column, and it may lie
+  // above or below the window.
+  function layGround() {
+    const row = Float32Array.from({ length: w }, (_, x) => { const k = Math.min(natural.length - 2, x >> 3), u = x / 8 - k; return natural[k] + (natural[k + 1] - natural[k]) * u; });
+    line = { w, h, top: row, face: row.slice() }; for (let x = 0; x < w; x++) lines[x * 4 + 2] = lines[x * 4 + 3] = row[x];
+    landed = false; hasty = true; digging = null;
+  }
+  // The window has slid by (dx, dy): all that is kept in its cells moves along. The new land at the border is read soon.
+  function slide(dx, dy) {
+    if (!w) return; for (const a of [depth, hollow, churn, both]) shift(a, w, h, dx, dy); shift(wasWet, w, h, dx, dy, 3); shift(forms, w, h, dx, dy, 0, 4); slideLeaves(w, h, dx, dy);
+    if (line && line.w === w) for (const a of [line.top, line.face]) { shift(a, w, 1, dx, 0, h); for (let x = 0; x < w; x++) a[x] += dy; }
+    if (skyly) shift(skyly, skyW, skyly.length / skyW, dx >> 1, dy >> 1, 1); for (const o of drift.values()) { o[0] += dx; o[1] += dy; } for (const o of pushes) { o[0] += dx; o[1] += dy; }
+    last.x += dx; last.y += dy; if (trailAt) { trailAt.x += dx; trailAt.y += dy; } digging = null; hasty = news = fresh = true;
+  }
+
   // How dark the open cells below the natural line are. The light of the sky falls from row to row and spreads a
   // little to the sides, as walls let it: a wide pit stays bright, a shaft or the place under a roof fades softly.
   // It is long work for a large world, so it runs in slices of 2 ms (`digging`), and what is shown stays the last result.
-  let digging = null, classes = new Uint8Array(0);
+  let digging = null, hasty = false, natural = null, landed = false, classes = new Uint8Array(0);
   function dig(pix, ms) { digging ||= findHollows(pix); const end = performance.now() + ms; while (performance.now() < end) if (digging.next().done) { digging = null; return true; } return false; }
   function* findHollows(pix) {      // from a copy: between two slices the picture goes back to the engine
     if (classes.length !== w * h) classes = new Uint8Array(w * h); for (let i = 0, k = 3; i < classes.length; i++, k += 4) classes[i] = pix[k];
     const wall = i => { const c = classes[i] >> 5; return c === 1 || c === 6; }, face = line.face, REACH = 2; shade.fill(0);
     let y0 = h; for (let x = 0; x < w; x++) y0 = Math.min(y0, face[x] | 0); y0 = Math.max(1, y0 - 2);
-    let above = new Float32Array(w + 4).fill(1), here = new Float32Array(w + 4).fill(1), soft = new Float32Array(w + 4);
+    let above = new Float32Array(w + 4).fill(1); for (let x = 0; x < w; x++) above[x + REACH] = Math.max(0, Math.min(1, 1 + face[x] / 12)); let here = new Float32Array(w + 4).fill(1), soft = new Float32Array(w + 4);
     for (let y = y0; y < h; y++) {
       if (y % 8 === 0) yield;
       for (let x = 0; x < w; x++) here[x + REACH] = wall(y * w + x) ? 0 : y < face[x] + 1 ? 1 : (above[x] + above[x + 1] + above[x + 2] + above[x + 3] + above[x + 4]) / 5;
@@ -188,7 +204,7 @@ export async function makeRenderer(canvas) {
       [above, here] = [here, above];
     }
     // a pocket of any size that no open way joins to the sky is a hollow too, when earth closes it in
-    open.fill(0); let n = 0, turns = 0; const go = i => { if (!open[i] && !wall(i)) { open[i] = 1; stack[n++] = i; } }; for (let x = 0; x < w; x++) { if (x % 64 === 0) yield; for (let y = Math.max(1, Math.min(h, face[x] - 12)) | 0; y >= 0; y--) go(y * w + x); }      // what lies well above the natural line is sky, and the open top of the world always
+    open.fill(0); let n = 0, turns = 0; const go = i => { if (!open[i] && !wall(i)) { open[i] = 1; stack[n++] = i; } }; for (let x = 0; x < w; x++) { if (x % 64 === 0) yield; if (face[x] > -8) for (let y = Math.max(1, Math.min(h, face[x] - 12)) | 0; y >= 0; y--) go(y * w + x); }      // what lies well above the natural line is sky, and the open top of the world always
     const spread = function* () { while (n) { if (++turns % 4096 === 0) yield; const i = stack[--n], x = i % w; if (x) go(i - 1); if (x < w - 1) go(i + 1); if (i >= w) go(i - w); if (i + w < w * h) go(i + w); } }; yield* spread();
     for (let s = Math.max(0, y0 - 10) * w; s < w * h; s++) {
       if (s % 8192 === 0) yield;
@@ -203,7 +219,7 @@ export async function makeRenderer(canvas) {
   // of earth, so that the ground is dark a little under its skin. Worked out on every second cell, by four sweeps.
   let skyly = null, skyW = 0; const drift = new Map(), puffs = { n: 0, far: new Float32Array(36), more: new Float32Array(36) };
   function findSky(pix) {
-    const W = w >> 1, H = h >> 1; if (!skyly || skyly.length !== W * H || skyW !== W) { skyly = new Float32Array(W * H); skyW = W; } const v = skyly, open_ = new Uint8Array(W).fill(1), keep = new Float32Array(W * H);
+    const W = w >> 1, H = h >> 1; if (!skyly || skyly.length !== W * H || skyW !== W) { skyly = new Float32Array(W * H); skyW = W; } const v = skyly, open_ = Float32Array.from({ length: W }, (_, x) => line && line.w === w && line.face[x * 2] < 0 ? 0.94 ** -line.face[x * 2] : 1), keep = new Float32Array(W * H);
     for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const c = pix[(y * 2 * w + x * 2) * 4 + 3] >> 5; if (c === 1 && y > 1) open_[x] = 0; keep[i] = c === 1 ? 0.885 : c === 2 ? 0.97 : 0.955; v[i] = open_[x]; }
     for (let turn = 0; turn < 2; turn++) {
       for (let y = 1, i = W; y < H; y++) { for (let x = 0; x < W; x++, i++) { const a = Math.max(v[i - W], x ? v[i - 1] : 0) * keep[i]; if (a > v[i]) v[i] = a; } }
@@ -213,8 +229,9 @@ export async function makeRenderer(canvas) {
   function upload(f) {
     if (f.w !== w || f.h !== h) resize(f);
     trunks = f.trunks; info = f.info; raw = f.pix[3] >> 5 === 7;
+    if (!info.wild && natural) { natural = line = null; }
     if (!raw) { let deep = false; if (count % (w * h > 7e5 ? 6 : 3) === 0) { findDepth(f.pix); deep = true; } const grown = !line || line.w !== w || line.h !== h; const step = f.info.tick - lastTick; if (step < 0 || step > (moved ? 40 : 600) || grown && !f.info.grown) { settle = 3; moved = false; } lastTick = f.info.tick;      // another world, by its clock
-      if (settle-- > 0 || grown) keepGround(f.pix, f.info.grown); if (grown) digging = null; if ((digging || grown || count % (w * h > 7e5 ? 30 : 18) === 1) && dig(f.pix, grown ? 1e9 : 2)) deep = true; if (leafForms(f.pix, forms, w, f.trunks?.boughs || [], count)) fresh = true; if (findChurn(f.pix, f.steps ?? 1)) deep = true; count++;
+      if (natural) { if (landed || grown) layGround(); } else if (settle-- > 0 || grown) keepGround(f.pix, f.info.grown); if (grown) digging = null; if ((digging || grown || hasty || count % (w * h > 7e5 ? 30 : 18) === 1) && (hasty = false, dig(f.pix, grown ? 1e9 : 2))) deep = true; if (leafForms(f.pix, forms, w, f.trunks?.boughs || [], count)) fresh = true; if (findChurn(f.pix, f.steps ?? 1)) deep = true; count++;
       if (deep) { findSky(f.pix); for (let y = 0, i = 0; y < h; y++) { const row = Math.min((h >> 1) - 1, y >> 1) * skyW; for (let x = 0; x < w; x++, i++) both[i] = (depth[i] | hollow[i] << 8 | churn[i] << 16 | skyly[row + Math.min(skyW - 1, x >> 1)] * 255 << 24) >>> 0; } news = true; } }      // one texture: a card has 16 places
     const put = (n, fmt, W, H, format, type, data) => { gl.bindTexture(gl.TEXTURE_2D, tex[n]); const size = W + "x" + H; if (sizes[n] === size) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, format, type, data); else { sizes[n] = size; gl.texImage2D(gl.TEXTURE_2D, 0, fmt, W, H, 0, format, type, data); } };
     gl.activeTexture(gl.TEXTURE0);
@@ -265,7 +282,13 @@ export async function makeRenderer(canvas) {
   }
   const picture = (W, H) => gl.texImage2D(gl.TEXTURE_2D, 0, deep16 ? gl.RGBA16F : gl.RGBA8, W, H, 0, gl.RGBA, deep16 ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
   const feed = (q, list) => list.forEach(([name, t], k) => { if (!q.at[name]) return; gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(q.at[name], k); });
-  function about(q, cam, zoom, W, H, time) { gl.uniform2f(q.at.uView, W, H); gl.uniform2f(q.at.uCam, cam.x, cam.y); gl.uniform2f(q.at.uSize, w, h); gl.uniform1f(q.at.uZoom, zoom); gl.uniform1f(q.at.uTime, time % 3600); gl.uniform1f(q.at.uHour, info.time); gl.uniform1f(q.at.uDay, info.day); gl.uniform1f(q.at.uHorizon, horizon); }
+  function about(q, cam, zoom, W, H, time) { gl.uniform2f(q.at.uView, W, H); gl.uniform2f(q.at.uCam, cam.x, cam.y); gl.uniform2f(q.at.uSize, w, h); gl.uniform1f(q.at.uZoom, zoom); gl.uniform1f(q.at.uTime, time % 3600); gl.uniform1f(q.at.uHour, info.time); gl.uniform1f(q.at.uDay, info.day); sky(q, cam); }
+  // Where the line of the sky lies and the way of the sun over it. In the endless world both go with the one who looks,
+  // from absolute row 0 up, so that they do not know of the window.
+  function sky(q, cam) {
+    if (natural) { horizon = level = -origin.y + Math.min(0, cam.y + origin.y + 10) * 0.85; gl.uniform3f(q.at.uSky, cam.x, 190, 64); } else gl.uniform3f(q.at.uSky, w / 2, w, horizon);
+    gl.uniform1f(q.at.uHorizon, horizon); gl.uniform2f(q.at.uFrom, origin.x, origin.y);
+  }
   function finish(from, view, time, indoor) {
     const { W, H, zoom, dot, art } = view, cam = view;
     const fx = !raw && grade < 3, levels = grade < 2 ? steps.length : 4; gl.disable(gl.SCISSOR_TEST); gl.bindVertexArray(blank);
@@ -302,7 +325,7 @@ export async function makeRenderer(canvas) {
     for (let k = 0; k < names.length; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, tex[names[k]]); gl.uniform1i(scene.at[names[k]], k); }
     // Clouds glide from one picture of the engine to the next, in all that can be measured of them.
     { const list = (info.clouds || []).slice(0, 9); puffs.n = list.length; list.forEach((c, k) => { const now = [c[0], c[1], c[2], c[3], c[6] || 0, c[7] || 0, c[8] || 0, c[9] || 0]; let o = drift.get(c[4]); if (!o || Math.abs(o[0] - now[0]) > 30) drift.set(c[4], o = now); else for (let j = 0; j < 8; j++) o[j] += (now[j] - o[j]) * 0.06; puffs.far.set([o[0], o[1], o[2], Math.min(0.99, o[6]) + 2 * Math.round(o[7] * 20) + (c[5] ? 64 : 0)], k * 4)      /* three values in one: brown, how hard it reacts, whether it rains */; puffs.more.set([o[3], c[4], o[4], o[5]], k * 4); }); if (drift.size > 40) drift.clear(); gl.uniform4fv(scene.at["uCloud[0]"], puffs.far); gl.uniform4fv(scene.at["uCloud2[0]"], puffs.more); gl.uniform1i(scene.at.uClouds, puffs.n); one("uMoon", info.moon ?? 0.5); }
-    one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", Math.max(-4, Math.min(4, info.wind || 0))); one("uHorizon", horizon); one("uLevel", level);
+    one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", Math.max(-4, Math.min(4, info.wind || 0))); sky(scene, cam); one("uLevel", level);
     {      // the weights on plants near the middle of the view, those of one thing taken together
       const Q = info.press || [], near = []; for (let k = 0; k < Q.length; k += 4) { const o = near.find(o => Math.abs(o[0] - Q[k]) < o[2] + Q[k + 2] + 2 && Math.abs(o[1] - Q[k + 1]) < 8); if (o) { const a = Math.min(o[0] - o[2], Q[k] - Q[k + 2]), b = Math.max(o[0] + o[2], Q[k] + Q[k + 2]); o[0] = (a + b) / 2; o[2] = Math.min(9, (b - a) / 2); o[3] = Math.max(o[3], Q[k + 3]); } else near.push([Q[k], Q[k + 1], Q[k + 2], Q[k + 3]]); }
       near.sort((a, b) => Math.hypot(a[0] - cam.x, a[1] - cam.y) - Math.hypot(b[0] - cam.x, b[1] - cam.y)); near.length = Math.min(8, near.length);
@@ -329,5 +352,5 @@ export async function makeRenderer(canvas) {
     finish(whole, view, time, indoor);
   }
 
-  return { boom(x, y, power, t) { booms.push({ x, y, power, t }); if (booms.length > 8) booms.shift(); }, get booms() { return booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand, upload, ripple, draw, hollow: (x, y) => hollow && hollow[y * w + x] > 160, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };
+  return { boom(x, y, power, t) { booms.push({ x, y, power, t }); if (booms.length > 8) booms.shift(); }, get booms() { return booms; }, grades: GRADES.length, get grade() { return grade; }, set grade(v) { if (v !== grade) { grade = v; done = 0; size = 0; } }, setWater(hex) { water = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255); }, get making() { return making; }, setLand, upload, ripple, draw, slide, setOrigin, setGround(land) { natural = land; landed = true; }, hollow: (x, y) => hollow && hollow[y * w + x] > 160, bedAt: x => line ? line.top[Math.max(0, Math.min(w - 1, x | 0))] : h, get raw() { return raw; }, get horizon() { return horizon; }, get peak() { return line ? line.top.reduce((a, b) => Math.min(a, b), h) : h; } };
 }

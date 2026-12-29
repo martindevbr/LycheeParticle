@@ -7,7 +7,7 @@ precision highp float;
 uniform sampler2D uNoise;
 uniform float uPart, uSide;
 out vec4 color;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash(vec2 p) { uvec2 q = floatBitsToUint(p) * uvec2(1597334677u, 3812015801u); uint n = q.x ^ q.y; n = (n ^ n >> 16) * 2654435769u; n = (n ^ n >> 15) * 2246822519u; return float(n >> 8) / 16777216.0; }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 17.3)); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); return textureLod(uNoise, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / 256.0, 0.0).r; }
 float relief(vec2 p) { vec2 q = p + (vec2(noise(p * 0.31), noise(p * 0.31 + 17.0)) - 0.5) * 3.0; return noise(q * vec2(0.17, 0.46)) * 0.85 + noise(q * 0.95) * 0.46 + noise(p * 2.6) * 0.16; }

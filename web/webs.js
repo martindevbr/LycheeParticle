@@ -2,12 +2,13 @@
 // a first thread, the frame and the spokes, then the spiral from the rim inwards; `hurt` tears holes in it.
 // drawCall shows an animal that sings, in parts of its length: the throat of a frog swells, faint rings go out.
 import { css } from "./paint.js";
+import { origin } from "./slide.js";
 const TAU = Math.PI * 2, { sin, cos, min, max, hypot, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v));
 const hash = (a, b = 0) => { const v = sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 const lit = (c, l) => css(c.map((v, k) => clamp(v * l[k], 0, 255)));
 
 function orb(g, [x0, y0, x1, y1, , age, hurt], l, z, t, wind) {
-  const d = hypot(x1 - x0, y1 - y0), R = min(11, d * 0.42), seed = x0 * 3.1 + y0, sway = sin(t * 0.9 + seed) * (0.10 + Math.abs(wind) * 0.10), cx = (x0 + x1) / 2 + sway, cy = (y0 + y1) / 2, n = 17, thin = max(0.035, 0.7 / z), frame = clamp((age - 150) / 90, 0, 1), spun = clamp((age - 240) / 360, 0, 1);
+  const d = hypot(x1 - x0, y1 - y0), R = min(11, d * 0.42), seed = (x0 + origin.x) * 3.1 + y0 + origin.y, sway = sin(t * 0.9 + seed) * (0.10 + Math.abs(wind) * 0.10), cx = (x0 + x1) / 2 + sway, cy = (y0 + y1) / 2, n = 17, thin = max(0.035, 0.7 / z), frame = clamp((age - 150) / 90, 0, 1), spun = clamp((age - 240) / 360, 0, 1);
   const rim = k => R * (0.90 + 0.12 * hash(seed, k % n)), at = (k, r) => { const a = (k + (hash(seed + 5, k % n) - 0.5) * 0.35) / n * TAU; return [cx + cos(a) * r, cy + sin(a) * r * 0.96]; }, gone = (k, r) => hurt > 0.02 && hash(seed + (k % n) * 7, Math.floor(r / R * 5)) < hurt;
   const stroke = (a, w, f) => { g.globalAlpha = a; g.lineWidth = w; g.beginPath(); f(); g.stroke(); };
   g.strokeStyle = lit([232, 238, 242], l); g.lineCap = "round";
@@ -20,7 +21,7 @@ function orb(g, [x0, y0, x1, y1, , age, hurt], l, z, t, wind) {
   if (z > 12 && spun > 0.5) { g.globalAlpha = 0.55; g.fillStyle = lit([255, 255, 255], l); for (let i = 0; i < 26; i++) { const k = Math.floor(hash(seed, i + 40) * n), r = R * (0.3 + 0.6 * hash(seed, i + 80)); if (gone(k, r)) continue; const [x, y] = at(k, r); g.beginPath(); g.arc(x, y, 0.07, 0, TAU); g.fill(); } }      // dew
 }
 function tangle(g, [x0, y0, x1, y1, , age, hurt], l, z) {
-  const d = hypot(x1 - x0, y1 - y0), R = min(11, d * 0.42), seed = x0 * 1.7 + y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, many = Math.round(46 * clamp(age / 600, 0.04, 1));
+  const d = hypot(x1 - x0, y1 - y0), R = min(11, d * 0.42), seed = (x0 + origin.x) * 1.7 + y0 + origin.y, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, many = Math.round(46 * clamp(age / 600, 0.04, 1));
   g.strokeStyle = lit([226, 230, 232], l); g.lineWidth = max(0.03, 0.6 / z); g.globalAlpha = 0.45; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1);
   for (let k = 0; k < many; k++) { if (hash(seed, k + 200) < hurt) continue; const a = hash(seed, k) * TAU, b = a + 1.6 + hash(seed, k + 60) * 2.6, r = R * (0.55 + 0.45 * hash(seed, k + 90)), q = R * (0.4 + 0.6 * hash(seed, k + 120)); g.moveTo(cx + cos(a) * r, cy + sin(a) * r * 0.7); g.lineTo(cx + cos(b) * q, cy + sin(b) * q * 0.7); }
   g.stroke();
@@ -52,11 +53,11 @@ const NESTS = {
   3(g, x, y, stock, c) { blob(g, x, y, 0.95, 1.25, c([40, 26, 18])); blob(g, x, y, 0.7, 0.95, c([20, 13, 10])); g.lineCap = "round"; g.strokeStyle = c([196, 142, 74]); g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y + 0.2); g.quadraticCurveTo(x + 0.9, y + 0.1, x + 1.5, y - 0.5); g.stroke(); blob(g, x + 1.6, y - 0.6, 0.42, 0.5, c([226, 178, 104]), 0.8); blob(g, x + 1.66, y - 0.65, 0.24, 0.31, c([52, 32, 20]), 0.8); },
   4(g, x, y, stock, c) {      // a dark opening in the soil, that goes down and fades, with a thin rim of crumbs
     const Y = y + 0.5, hole = g.createLinearGradient(x, Y - 0.2, x, Y + 1.9); hole.addColorStop(0, "rgba(18,11,7,.95)"); hole.addColorStop(0.5, "rgba(22,14,9,.75)"); hole.addColorStop(1, "rgba(22,14,9,0)"); g.fillStyle = hole; g.beginPath(); g.moveTo(x - 0.62, Y - 0.12); g.quadraticCurveTo(x, Y + 0.12, x + 0.62, Y - 0.12); g.quadraticCurveTo(x + 0.6, Y + 1.0, x + 0.25, Y + 1.9); g.lineTo(x - 0.3, Y + 1.9); g.quadraticCurveTo(x - 0.5, Y + 0.9, x - 0.62, Y - 0.12); g.fill();
-    for (let k = 0; k < 16; k++) { const s = k & 1 ? 1 : -1, d = hash(x, k); blob(g, x + s * (0.62 + d * 0.7), Y - 0.12 - (1 - d) * 0.14 * hash(y, k), 0.12, 0.09, c([[112, 80, 52], [84, 58, 38], [138, 102, 68]][k % 3])); }
+    for (let k = 0; k < 16; k++) { const s = k & 1 ? 1 : -1, d = hash(x + origin.x, k); blob(g, x + s * (0.62 + d * 0.7), Y - 0.12 - (1 - d) * 0.14 * hash(y + origin.y, k), 0.12, 0.09, c([[112, 80, 52], [84, 58, 38], [138, 102, 68]][k % 3])); }
   },
   5(g, x, y, stock, c) {      // a hill of crumbs that grows with the store
     const w = 2.6 + stock * 0.05, h = 1.3 + stock * 0.035; g.fillStyle = c([124, 88, 58]); g.beginPath(); g.moveTo(x - w, y + 0.8); g.quadraticCurveTo(x - w * 0.45, y + 0.5 - h, x, y + 0.5 - h); g.quadraticCurveTo(x + w * 0.45, y + 0.5 - h, x + w, y + 0.8); g.fill();
-    for (let k = 0; k < 70; k++) { const u = hash(x, k) * 2 - 1, top = y + 0.7 - h * (1 - Math.abs(u) ** 1.4), v = hash(y, k); blob(g, x + u * w * 0.92, top + v * (y + 0.7 - top), 0.15, 0.12, c([[156, 114, 76], [98, 68, 44], [182, 142, 98]][k % 3])); } blob(g, x, y + 0.62 - h, 0.5, 0.26, c([28, 18, 12]));
+    for (let k = 0; k < 70; k++) { const u = hash(x + origin.x, k) * 2 - 1, top = y + 0.7 - h * (1 - Math.abs(u) ** 1.4), v = hash(y + origin.y, k); blob(g, x + u * w * 0.92, top + v * (y + 0.7 - top), 0.15, 0.12, c([[156, 114, 76], [98, 68, 44], [182, 142, 98]][k % 3])); } blob(g, x, y + 0.62 - h, 0.5, 0.26, c([28, 18, 12]));
   },
 };
 export function drawNests(g, nests, light, z, t) { g.save(); for (const [x, y, kind, , stock] of nests) { const l = light(x, y); NESTS[kind]?.(g, x, y, stock || 0, v => lit(v, l), z, t); } g.restore(); }
