@@ -541,6 +541,12 @@ fn wild_command(s World, p []str) {
 		w.bag[k].n -= much
 		if w.bag[k].n <= 0 { w.bag[k].item = -1 }
 	}
+	else if c == "trash" {
+		k := n[0]
+		if k < 0 || k >= WORN || w.bag[k].item < 0 { return }
+		w.bag[k].n -= clampi(n[1], 1, w.bag[k].n)
+		if w.bag[k].n <= 0 { w.bag[k].item = -1 }
+	}
 	else if c == "again" { _again(s) }
 }
 

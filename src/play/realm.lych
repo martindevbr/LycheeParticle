@@ -1,34 +1,819 @@
-// The endless world of the mode "Sobreviver": a window that slides over regions (docs/WILD.md).
+// The endless world of the mode "Sobreviver": a window of 768 x 448 cells that slides over regions of 64 x 64
+// (docs/WILD.md). Regions are made ahead of the person, those left behind are kept as they were: the nearest whole,
+// the others as short texts. The wall around the window covers cells that come back when it slides.
 import "../core/world.lych"
-import "../scene/land.lych"
+import "../phys/bodies.lych"
+import "../phys/chunks.lych"
+import "../phys/fly.lych"
+import "../phys/light.lych"
+import "../phys/slab.lych"
+import "../chem/react.lych"
+import "../life/organs.lych"
+import "realm_desk.lych"
+import "realm_land.lych"
+import "realm_heart.lych"
+import "realm_make.lych"
+import "realm_life.lych"
+import "realm_store.lych"
 import "wild_move.lych"
 
+const WIN_W = 768
+const WIN_H = 448
+const REG_W = 12            // regions in the window
+const REG_H = 7
+const KEEP = 150            // regions kept whole outside the window
+const FAR_X = 60000000      // the person cannot walk so far
+
 fn realm_new(seed int) World {
-	s := world_new(768, 448, seed)
-	for line in scene_lines() { if line.starts_with("campo|") { s = land_make(line, seed) } }
-	s.realm = Realm{on: true, seed: seed, slid: [0, 0], next_id: 1, start_x: s.w / 2, start_y: s.h / 3}
+	s := _empty(seed & 0xfffffff)
+	d := s.realm.desk
+	x := 0
+	s.realm.start_x = x
+	s.realm.start_y = ground_at(d, x) - 1
+	_window_to(s, x, s.realm.start_y)
+	_fill(s)
 	return s
 }
 
-fn realm_step(s World, x float, y float) {}
+fn _empty(seed int) World {
+	s := world_new(WIN_W, WIN_H, seed)
+	react_setup(s)
+	organs_setup(s)
+	fly_ready(s)
+	s.drawn = make([]int, s.bn, 1)
+	s.held = make([]int, s.n)
+	s.mark = make([]int, s.n)
+	s.season = 1
+	s.swing = 0.0
+	s.realm = Realm{on: true, seed: seed, slid: [0, 0], next_id: 1}
+	s.realm.desk = desk_new(s, seed)
+	return s
+}
 
-fn realm_biome(s World, x int) str { return "campo" }
+fn _window_to(s World, x int, y int) {
+	s.realm.ox = fdiv(clampi(x, -FAR_X, FAR_X) - WIN_W / 2 + SIDE / 2, SIDE) * SIDE
+	s.realm.oy = clampi(fdiv(y - WIN_H / 2 + SIDE / 2, SIDE) * SIDE, -14 * SIDE, DEEP_END + SIDE * 2 - WIN_H)
+}
 
-fn realm_layer(y int) int { return 1 }
+// ---- regions ----
 
-fn realm_save(s World) str { return "" }
+// The region as it comes in: left behind a moment ago, packed long ago, or new.
+fn _patch(s World, d Desk, rx int, ry int) Patch {
+	key := key_of(rx, ry)
+	if p := d.ready[key] { return p }
+	p := patch_make(s, d, rx, ry)
+	if t := s.realm.far[key] {
+		r := Reader{text: t}
+		air := p.t[0]
+		unpack_cells(s, r, p)
+		if !r.bad { unpack_rest(s, r, p) }
+		if r.bad { p = patch_make(s, d, rx, ry) }
+		else { p.seen = true
+			_calm_down(p) }
+	}
+	d.ready[key] = p
+	return p
+}
 
-fn realm_load(text str) ?World { return none }
+// Plants that are gone leave no place for those that follow them in the list: only what is told counts.
+fn _calm_down(p Patch) { for q in p.sprouts { if q.state == 1 { q.state = 0 } } }
+
+fn _pack(s World, p Patch) str {
+	out := make([]byte, 0)
+	pack_cells(out, Cells{m: p.m, ph: p.ph, ax: p.ax, v: p.v, t: p.t, base: p.base, i0: 0, wide: SIDE}, p.t[0])
+	pack_rest(out, p)
+	return str(out)
+}
+
+// Copies a region into the arrays of the window.
+fn _blit(s World, d Desk, p Patch) {
+	w := s.w
+	x0 := p.rx * SIDE - s.realm.ox
+	y0 := p.ry * SIDE - s.realm.oy
+	m := s.m
+	ph := s.ph
+	ax := s.ax
+	v := s.v
+	t := s.t
+	held := s.held
+	for y in 0..SIDE {
+		o := (y0 + y) * w + x0
+		k := y * SIDE
+		for i in o..o + SIDE {
+			m[i] = p.m[k]
+			a := p.ph[k]
+			ph[i] = a
+			ax[i] = p.ax[k]
+			v[i] = p.v[k]
+			t[i] = p.t[k]
+			held[i] = 0
+			if a == RIGID { held[i] = 1 }
+			d.base[i] = p.base[k]
+			s.mv[i] = -1
+			s.el[i] = -99
+			s.vel[i] = 0
+			s.veh[i] = 0
+			k += 1
+		}
+	}
+	for by in y0 / 16..y0 / 16 + 4 { for bx in x0 / 16..x0 / 16 + 4 {
+		b := by * s.bw + bx
+		s.awake[b] = 0
+		s.warm[b] = 0
+		if p.seen { s.awake[b] = AWAKE
+			s.warm[b] = 8 }
+	} }
+}
+
+fn _unblit(s World, p Patch) {
+	w := s.w
+	x0 := p.rx * SIDE - s.realm.ox
+	y0 := p.ry * SIDE - s.realm.oy
+	for y in 0..SIDE {
+		o := (y0 + y) * w + x0
+		k := y * SIDE
+		for i in o..o + SIDE {
+			p.m[k] = s.m[i]
+			p.ph[k] = s.ph[i]
+			p.ax[k] = s.ax[i]
+			p.v[k] = s.v[i]
+			p.t[k] = s.t[i]
+			k += 1
+		}
+	}
+	p.seen = true
+}
+
+// ---- the wall ----
+
+fn _rim_places(s World) []int {
+	out := make([]int, 0, 2 * (s.w + s.h))
+	for x in 0..s.w { append(out, [x, s.n - s.w + x]...) }
+	for y in 1..s.h - 1 { append(out, [y * s.w, y * s.w + s.w - 1]...) }
+	return out
+}
+
+fn _wall(s World, d Desk) {
+	d.rim = make([]int, 0)
+	d.rim_t = make([]float, 0)
+	for i in _rim_places(s) {
+		append(d.rim, [i, s.m[i], s.ph[i], s.ax[i], s.v[i]]...)
+		append(d.rim_t, s.t[i])
+		s.m[i] = M_PAREDE
+		s.ph[i] = RIGID
+		s.ax[i] = 0
+		s.held[i] = 0
+	}
+}
+
+fn _open_wall(s World, d Desk) {
+	for k in 0..len(d.rim_t) {
+		i := d.rim[k * 5]
+		s.m[i] = d.rim[k * 5 + 1]
+		s.ph[i] = d.rim[k * 5 + 2]
+		s.ax[i] = d.rim[k * 5 + 3]
+		s.v[i] = d.rim[k * 5 + 4]
+		s.t[i] = d.rim_t[k]
+		if s.ph[i] == RIGID { s.held[i] = 1 }
+	}
+	d.rim = make([]int, 0)
+	d.rim_t = make([]float, 0)
+}
+
+// ---- the whole window anew ----
+
+fn _fill(s World) {
+	d := s.realm.desk
+	d.base = make([]int, s.n)
+	d.here = make(map[str]Patch)
+	d.slot_of = make(map[int]Sprout)
+	d.queue = make([]Sprout, 0)
+	d.air = make([]float, s.bn)
+	d.lava = make([]int, s.bn)
+	d.open = make([]float, s.cw, 1.0)
+	rx := s.realm.ox / SIDE
+	ry := s.realm.oy / SIDE
+	if s.realm.ox < 0 { rx = fdiv(s.realm.ox, SIDE) }
+	if s.realm.oy < 0 { ry = fdiv(s.realm.oy, SIDE) }
+	for y in ry..ry + REG_H { for x in rx..rx + REG_W { _enter(s, d, x, y) } }
+	_places(s, d, 0, 0, s.bw, s.bh)
+	_wall(s, d)
+	for key, p in d.here { things_in(s, d, p) }
+	_wish(s, d)
+	while len(d.queue) > 0 { _plant_some(s, d, 100000) }
+	_look_around(s, d)
+	chunks_all(s)
+	light_moved(s)
+	light_all(s)
+}
+
+fn _enter(s World, d Desk, rx int, ry int) {
+	key := key_of(rx, ry)
+	p := _patch(s, d, rx, ry)
+	delete(d.ready, key)
+	d.here[key] = p
+	_blit(s, d, p)
+}
+
+// Air and lava of the blocks from (x0, y0) on.
+fn _places(s World, d Desk, x0 int, y0 int, x1 int, y1 int) {
+	heat := 0.0
+	for bx in x0..x1 {
+		if bx == x0 || bx & 3 == 0 { heat = land_heat(d, s.realm.ox + bx * 16 + 8) }
+		for by in y0..y1 {
+			b := by * s.bw + bx
+			d.air[b] = air_of(d, s.realm.ox + bx * 16 + 8, s.realm.oy + by * 16 + 8, heat)
+			d.lava[b] = 0
+			for q in 0..64 { if d.base[(by * 16 + q / 8 * 2) * s.w + bx * 16 + q % 8 * 2] == M_BASALTO * 4 + LIQUID { d.lava[b] = 1 } }
+		}
+	}
+}
+
+// Sky or rock over the window.
+fn _look_around(s World, d Desk) {
+	any := false
+	for cx in 0..s.cw {
+		d.open[cx] = 0.0
+		if s.realm.oy < ground_at(d, s.realm.ox + cx * 4 + 2) { d.open[cx] = 1.0
+			any = true }
+	}
+	d.sky = s.realm.oy <= -2 * SIDE
+	s.sealed = !d.sky
+}
+
+fn _wish(s World, d Desk) {
+	d.queue = make([]Sprout, 0)
+	for key, p in d.here { for q in p.sprouts { if q.state == 0 && fits(s, d, q) { append(d.queue, q) } } }
+}
+
+fn _plant_some(s World, d Desk, most int) {
+	seen := 0
+	while len(d.queue) > 0 && seen < most {
+		q := pop(d.queue)
+		if q.state != 0 || !fits(s, d, q) { continue }
+		stamp(s, d, q)
+		if q.state == 1 {
+			seen += 60 + len(s.plants[q.slot].cells)
+			for i in s.plants[q.slot].cells { s.drawn[(i / s.w >> 4) * s.bw + (i % s.w >> 4)] = 1 }
+		}
+	}
+}
+
+// ---- a step of the window ----
+
+// Moves what is in an array of the window by (dx, dy); what comes in is left as it is.
+fn _roll(a []int, w int, h int, dx int, dy int) {
+	x0 := max(0, dx)
+	x1 := min(w, w + dx)
+	by := dy * w + dx
+	for q in max(0, dy)..min(h, h + dy) {
+		y := q
+		if dy > 0 { y = h - 1 - (q - dy) }
+		o := y * w
+		if by > 0 {
+			i := o + x1 - 1
+			end := o + x0
+			while i >= end { a[i] = a[i - by]
+				i -= 1 }
+		} else { for i in o + x0..o + x1 { a[i] = a[i - by] } }
+	}
+}
+
+fn _rollf(a []float, w int, h int, dx int, dy int, new float) {
+	if len(a) != w * h { return }
+	x0 := max(0, dx)
+	x1 := min(w, w + dx)
+	by := dy * w + dx
+	for q in max(0, dy)..min(h, h + dy) {
+		y := q
+		if dy > 0 { y = h - 1 - (q - dy) }
+		o := y * w
+		if by > 0 {
+			i := o + x1 - 1
+			end := o + x0
+			while i >= end { a[i] = a[i - by]
+				i -= 1 }
+		} else { for i in o + x0..o + x1 { a[i] = a[i - by] } }
+	}
+	if new == KEPT { return }
+	for y in 0..h {
+		o := y * w
+		if y < dy || y >= h + dy { for i in o..o + w { a[i] = new }
+			continue }
+		for i in o..o + x0 { a[i] = new }
+		for i in o + x1..o + w { a[i] = new }
+	}
+}
+
+const KEPT = -12345.0
+
+fn _rolli(a []int, w int, h int, dx int, dy int, new int) {
+	if len(a) != w * h { return }
+	_roll(a, w, h, dx, dy)
+	for y in 0..h { for x in 0..w { if x < dx || y < dy || x >= w + dx || y >= h + dy { a[y * w + x] = new } } }
+}
+
+// mx, my: how many regions the window goes to the right and down.
+fn _slide(s World, mx int, my int) {
+	d := s.realm.desk
+	dx := -mx * SIDE
+	dy := -my * SIDE
+	_open_wall(s, d)
+	slabs_end(s)
+	uncover(s)
+	adopt(s, d)
+	// What leaves.
+	rx := fdiv(s.realm.ox, SIDE)
+	ry := fdiv(s.realm.oy, SIDE)
+	out := make([]Patch, 0)
+	for y in ry..ry + REG_H { for x in rx..rx + REG_W {
+		if x >= rx + mx && x < rx + mx + REG_W && y >= ry + my && y < ry + my + REG_H { continue }
+		append(out, d.here[key_of(x, y)])
+	} }
+	x0 := max(0, -dx) + EDGE
+	x1 := min(s.w, s.w - dx) - EDGE
+	y0 := max(0, -dy) + EDGE
+	y1 := min(s.h, s.h - dy) - EDGE
+	for key, p in d.here { for q in p.sprouts { if q.state == 1 {
+		// Those that would stand across the edge wait too.
+		goes := !stands(s, q)
+		if !goes { for i in s.plants[q.slot].cells {
+			x := i % s.w
+			y := i / s.w
+			if x < x0 || x >= x1 || y < y0 || y >= y1 { goes = true
+				break }
+		} }
+		if goes { lift(s, d, q) }
+	} } }
+	for p in out {
+		_unblit(s, p)
+		things_of(s, p, true)
+		key := key_of(p.rx, p.ry)
+		delete(d.here, key)
+		d.ready[key] = p
+	}
+	// What stays moves.
+	w := s.w
+	h := s.h
+	for a in [s.m, s.ph, s.ax, s.v, s.mv, s.held, s.vel, s.veh, s.el, d.base] { _roll(a, w, h, dx, dy) }
+	_rollf(s.t, w, h, dx, dy, KEPT)
+	_rolli(s.awake, s.bw, s.bh, dx / 16, dy / 16, 0)
+	_rolli(s.warm, s.bw, s.bh, dx / 16, dy / 16, 0)
+	_rolli(d.lava, s.bw, s.bh, dx / 16, dy / 16, 0)
+	_rollf(d.air, s.bw, s.bh, dx / 16, dy / 16, 20.0)
+	_rolli(s.calm, s.bw, s.bh, dx / 16, dy / 16, 0)
+	_rolli(s.breeze, s.bw, s.bh, dx / 16, dy / 16, 0)
+	_rolli(s.quiet, s.bw, s.ch, dx / 16, dy / 4, 0)
+	s.realm.ox -= dx
+	s.realm.oy -= dy
+	_chunks(s, dx / 4, dy / 4)
+	_things(s, dx, dy)
+	// What comes in.
+	rx += mx
+	ry += my
+	for y in ry..ry + REG_H { for x in rx..rx + REG_W { if !has(d.here, key_of(x, y)) {
+		_enter(s, d, x, y)
+		bx := (x - rx) * 4
+		by := (y - ry) * 4
+		_places(s, d, bx, by, bx + 4, by + 4)
+	} } }
+	_wall(s, d)
+	_look_around(s, d)
+	for y in ry..ry + REG_H { for x in rx..rx + REG_W {
+		if x < rx + REG_W - mx && x >= rx - mx && y < ry + REG_H - my && y >= ry - my { continue }
+		things_in(s, d, d.here[key_of(x, y)])
+		chunks_in(s, (x - rx) * 4 - 1, (y - ry) * 4 - 1, (x - rx) * 4 + 5, (y - ry) * 4 + 5)
+	} }
+	// What was the still rim begins to move.
+	for by in 0..s.bh { for bx in 0..s.bw {
+		ox := bx - dx / 16
+		oy := by - dy / 16
+		if ox == 0 || oy == 0 || ox == s.bw - 1 || oy == s.bh - 1 { s.awake[by * s.bw + bx] = AWAKE }
+	} }
+	_still_rim(s)
+	cover_first(s)
+	light_moved(s)
+	s.drawn = make([]int, s.bn, 1)
+	_wish(s, d)
+	s.realm.slid[0] = s.realm.slid[0] + dx
+	s.realm.slid[1] = s.realm.slid[1] + dy
+	d.slides += 1
+	wild_moved(s, dx, dy)
+}
+
+fn _chunks(s World, dx int, dy int) {
+	w := s.cw
+	h := s.ch
+	for a in [s.p, s.vx, s.vy, s.nut, s.org, s.abx, s.tox, s.rad, s.fallout, s.lr, s.lg, s.lb, s.er, s.eg, s.eb, s.wave, s.wave_v, s.foam, s.stain, s.stain_seen, s.silt, s.brine, s.dread, s.sour, s.foul] { _rollf(a, w, h, dx, dy, 0.0) }
+	for a in [s.o2, s.co2, s.sun, s.open_r, s.open_d, s.trans] { _rollf(a, w, h, dx, dy, 1.0) }
+	_rollf(s.hum, w, h, dx, dy, 0.2)
+	_rollf(s.ph_c, w, h, dx, dy, 7.0)
+	_rollf(s.temp, w, h, dx, dy, 20.0)
+	for a in [s.n_water, s.n_solid, s.stain_c, s.way_seen] { _rolli(a, w, h, dx, dy, 0) }
+	_rolli(s.n_gas, w, h, dx, dy, 16)
+}
+
+fn _out(s World, x float, y float) bool { return x < 2.0 || y < 2.0 || x > float(s.w) - 3.0 || y > float(s.h) - 3.0 }
+
+fn _move_all(xs []int, by int) { for k in 0..len(xs) { xs[k] = xs[k] + by } }
+
+fn _things(s World, ix int, iy int) {
+	dx := float(ix)
+	dy := float(iy)
+	by := iy * s.w + ix
+	for p in s.plants {
+		if !p.alive { continue }
+		p.x += ix
+		p.y += iy
+		_move_all(p.cells, by)
+		_move_all(p.leaves, by)
+		_move_all(p.roots, by)
+		for t in p.tips { t.x += dx
+			t.y += dy }
+		for t in p.nodes { t.x += dx
+			t.y += dy }
+	}
+	for q in s.organs {
+		if !q.alive { continue }
+		q.x += ix
+		q.y += iy
+		_move_all(q.cells, by)
+	}
+	for a in s.animals {
+		a.x += dx
+		a.y += dy
+		a.tx += dx
+		a.ty += dy
+		a.home_x += dx
+		if a.aim > 0 { a.aim = 0
+			a.think = 0 }
+		for m in a.mem { m.x += dx
+			m.y += dy }
+	}
+	// Animals at the edge that belong to no region that left.
+	s.animals = filter(s.animals, a => !_out(s, a.x, a.y))
+	s.by_id = make(map[int]Animal)
+	for a in s.animals { s.by_id[a.id] = a }
+	for m in s.microbes { m.x += dx
+		m.y += dy }
+	s.microbes = filter(s.microbes, m => !_out(s, m.x, m.y))
+	for c in 0..s.cn { s.head[c] = -1 }
+	for r in s.rifts { r.x += ix
+		r.floor += iy }
+	s.rifts = filter(s.rifts, r => !_out(s, float(r.x), float(r.floor)))
+	for m in s.meteors { m.x += dx
+		m.y += dy }
+	s.meteors = filter(s.meteors, m => m.x > 4.0 && m.x < float(s.w) - 5.0 && m.y < float(s.h) - 5.0)
+	for b in s.bodies {
+		b.x += dx
+		b.y += dy
+		b.keys = make([]int, 0)
+		b.cells = make([]int, 0)
+		b.held = make([]float, 0)
+	}
+	s.bodies = filter(s.bodies, b => !_out(s, b.x - b.r, b.y - b.r) && !_out(s, b.x + b.r, b.y + b.r))
+	for f in s.falls {
+		f.x += dx
+		f.y += dy
+		for k, i in f.at { if i >= 0 {
+			x := i % s.w + ix
+			y := i / s.w + iy
+			f.at[k] = i + by
+			if x < 1 || y < 1 || x >= s.w - 1 || y >= s.h - 1 { f.at[k] = -1 }
+		} }
+	}
+	s.falls = filter(s.falls, f => !_out(s, f.x, f.y))
+	for q in s.webs {
+		q.x0 += dx
+		q.y0 += dy
+		q.x1 += dx
+		q.y1 += dy
+	}
+	s.webs = filter(s.webs, q => !_out(s, q.x0, q.y0) && !_out(s, q.x1, q.y1))
+	for n in s.nests { n.x += dx
+		n.y += dy
+		n.way = make([]int, 0) }
+	s.nests = filter(s.nests, n => !_out(s, n.x, n.y))
+	for f in s.flakes { f.x += dx
+		f.y += dy }
+	s.flakes = filter(s.flakes, f => !_out(s, f.x, f.y))
+	for r in s.rays { r.x += ix
+		r.y += dy }
+	s.rays = filter(s.rays, r => !_out(s, float(r.x), r.y))
+	for l in s.labels { l.x += ix
+		l.y += iy }
+	for c in s.clouds { c.x += dx
+		c.y += dy }
+	for b in s.baits { b.x += dx
+		b.y += dy }
+	s.baits = filter(s.baits, b => !_out(s, b.x, b.y))
+	for q in s.presses { q.x += dx
+		q.y += dy }
+	if s.hook.on {
+		s.hook.x += dx
+		s.hook.tx += dx
+		s.hook.y += dy
+		s.hook.ty += dy
+	}
+	here := s.pulses
+	s.pulses = make([]int, 0)
+	for i in here {
+		x := i % s.w + ix
+		y := i / s.w + iy
+		if inside(s, x, y) { append(s.pulses, i + by) }
+	}
+	for k in 0..len(s.blows) / 5 { s.blows[k * 5] = s.blows[k * 5] + dx
+		s.blows[k * 5 + 1] = s.blows[k * 5 + 1] + dy }
+	for k in 0..len(s.booms) / 3 { s.booms[k * 3] = s.booms[k * 3] + ix
+		s.booms[k * 3 + 1] = s.booms[k * 3 + 1] + iy }
+	s.bolts = make([]int, 0)
+	s.tornado_x += dx
+	s.vent.x += ix
+	s.vent.y += iy
+	s.vent.deep += iy
+	s.cover = make([]float, 0)
+	s.rested = make(map[int]int)
+	s.rock = make([]int, 0)
+	s.spring = 0
+	s.wells = 0
+	s.well_sum = 0
+}
+
+// Nothing flows or falls in the blocks along the wall: what is there goes on when it comes further in.
+fn _still_rim(s World) {
+	last := (s.bh - 1) * s.bw
+	for bx in 0..s.bw { s.awake[bx] = 0
+		s.awake[last + bx] = 0 }
+	for by in 0..s.bh { s.awake[by * s.bw] = 0
+		s.awake[by * s.bw + s.bw - 1] = 0 }
+}
+
+// ---- each tick ----
+
+fn realm_step(s World, x float, y float) {
+	if !s.realm.on { return }
+	d := s.realm.desk
+	mx := 0
+	my := 0
+	if x > float(s.w / 2 + SIDE) { mx = 1 } else if x < float(s.w / 2 - SIDE) { mx = -1 }
+	top := s.h / 2 - 48
+	if y > float(s.h - top) && s.realm.oy + s.h < DEEP_END + 2 * SIDE { my = 1 } else if y < float(top) && s.realm.oy > -14 * SIDE { my = -1 }
+	if mx != 0 { my = 0 }
+	if mx != 0 || my != 0 { _slide(s, mx, my) }
+	else if !_ahead(s, d, x, y) { _put_away(s, d) }
+	if len(d.queue) > 0 { _plant_some(s, d, 1200) }
+	_still_rim(s)
+	_fold(s, d)
+	if s.tick % 15 == 0 { _find(s, x, y) }
+	if s.tick % 60 == 0 { _weather_here(s, d, int(x) + s.realm.ox) }
+}
+
+// Makes one region of the ring around the window, those first that the person will need first.
+fn _ahead(s World, d Desk, x float, y float) bool {
+	rx := fdiv(s.realm.ox, SIDE)
+	ry := fdiv(s.realm.oy, SIDE)
+	best := 1000000
+	bx := 0
+	by := 0
+	for a in rx - 1..rx + REG_W + 1 { for b in ry - 1..ry + REG_H + 1 {
+		if a >= rx && a < rx + REG_W && b >= ry && b < ry + REG_H { continue }
+		if b * SIDE >= DEEP_END + 2 * SIDE || b < -14 { continue }
+		far := 0
+		if a < rx { far = int(x) - (s.w / 2 - SIDE) }
+		if a == rx + REG_W { far = s.w / 2 + SIDE - int(x) }
+		if b < ry { far += int(y) - (s.h / 2 - 48) }
+		if b == ry + REG_H { far += s.h / 2 + 48 - int(y) }
+		if far < best && !has(d.ready, key_of(a, b)) { best = far
+			bx = a
+			by = b }
+	} }
+	if best == 1000000 { return false }
+	_patch(s, d, bx, by)
+	return true
+}
+
+// Too many whole regions outside: the farthest one becomes a text, or nothing when it is as new.
+fn _put_away(s World, d Desk) {
+	if len(d.ready) <= KEEP { return }
+	far := -1
+	key := ""
+	rx := fdiv(s.realm.ox, SIDE) + REG_W / 2
+	ry := fdiv(s.realm.oy, SIDE) + REG_H / 2
+	for k, p in d.ready {
+		q := abs(p.rx - rx) + abs(p.ry - ry)
+		if q > far { far = q
+			key = k }
+	}
+	p := d.ready[key]
+	if p.seen { s.realm.far[key] = _pack(s, p) }
+	delete(d.ready, key)
+}
+
+// A few blocks at each tick: lakes of lava stay hot and eat nothing, ponds get back what the air took.
+fn _fold(s World, d Desk) {
+	for k in 0..s.bn / 32 {
+		d.fold = (d.fold + 1) % s.bn
+		b := d.fold
+		x0 := b % s.bw * 16
+		y0 := b / s.bw * 16
+		if d.lava[b] == 1 {
+			for y in y0..y0 + 16 { for i in y * s.w + x0..y * s.w + x0 + 16 {
+				if s.m[i] == M_BASALTO && s.ph[i] == LIQUID { if s.t[i] < 1270.0 { s.t[i] = 1290.0 } }
+				else if s.ph[i] == RIGID && s.t[i] > 650.0 && d.base[i] == s.m[i] * 4 + RIGID { s.t[i] = 600.0 }
+			} }
+		}
+		x := x0 + rnd(s) % 16
+		if x < 1 || x >= s.w - 1 { continue }
+		for y in max(2, y0)..min(s.h - 2, y0 + 16) {
+			i := y * s.w + x
+			if d.base[i] == M_AGUA * 4 + LIQUID && d.base[i - s.w] & 3 == GAS && s.m[i] == M_AR && s.m[i + s.w] == M_AGUA && s.ph[i + s.w] == LIQUID && d.base[i + s.w] == M_AGUA * 4 + LIQUID {
+				put(s, i, M_AGUA, s.t[i + s.w])
+				if d.base[i + s.w] == s.m[i] * 4 + LIQUID { s.ax[i] = s.ax[i + s.w] }
+			}
+		}
+	}
+}
+
+// A secret is one no longer when the person sees it: nothing solid between them.
+fn _find(s World, x float, y float) {
+	for f in s.realm.fixtures {
+		if !f.secret { continue }
+		fx := float(f.x - s.realm.ox) + float(f.w) * 0.5
+		fy := float(f.y - s.realm.oy) - float(f.h) * 0.5
+		if abs(fx - x) > 60.0 || abs(fy - y) > 60.0 { continue }
+		for up in [2.0, 9.0] {
+			free := true
+			for k in 1..40 {
+				q := float(k) / 40.0
+				i := cell_at(s, x + (fx - x) * q, y - up + (fy - y + up) * q)
+				if s.ph[i] == RIGID || s.ph[i] == POWDER { free = false
+					break }
+			}
+			if free { f.secret = false
+				f.open = false }
+		}
+	}
+}
+
+fn _weather_here(s World, d Desk, x int) {
+	heat := land_heat(d, x)
+	s.base_temp += clampf(heat - s.base_temp, -1.5, 1.5)
+	s.swing = d.biomes[biome_at(d, x)].swing
+}
+
+// ---- for the others ----
+
+fn realm_biome(s World, x int) str { return s.realm.desk.biomes[biome_at(s.realm.desk, x)].key }
+
+fn realm_layer(y int) int { return layer_of(y) }
 
 fn fixture_add(s World, kind str, x int, y int, items []int) Fixture {
-	f := Fixture{id: s.realm.next_id, kind: kind, x: x, y: y, w: 8, h: 8, items: items}
+	size := size_of(kind)
+	f := Fixture{id: s.realm.next_id, kind: kind, x: x, y: y, w: size[0], h: size[1], items: items}
 	s.realm.next_id += 1
 	append(s.realm.fixtures, f)
 	return f
 }
 
 // Brings the window to a far place at once (after death, or a loaded world).
-fn realm_go(s World, x int, y int) {}
+fn realm_go(s World, x int, y int) {
+	wx := x - s.realm.ox
+	wy := y - s.realm.oy
+	if abs(wx - s.w / 2) <= SIDE && abs(wy - s.h / 2) <= 48 { return }
+	ox := s.realm.ox
+	oy := s.realm.oy
+	if abs(wx - s.w / 2) < 5 * SIDE && abs(wy - s.h / 2) < 3 * SIDE {
+		// Near: some slides.
+		for k in 0..9 {
+			wx = x - s.realm.ox
+			wy = y - s.realm.oy
+			mx := 0
+			my := 0
+			if wx > s.w / 2 + 40 { mx = 1 } else if wx < s.w / 2 - 40 { mx = -1 }
+			if mx == 0 { if wy > s.h / 2 + 40 && s.realm.oy + s.h < DEEP_END + 2 * SIDE { my = 1 } else if wy < s.h / 2 - 40 && s.realm.oy > -14 * SIDE { my = -1 } }
+			if mx == 0 && my == 0 { break }
+			_slide(s, mx, my)
+		}
+		return
+	}
+	_leave_all(s)
+	_window_to(s, x, y)
+	dx := ox - s.realm.ox
+	dy := oy - s.realm.oy
+	s.animals = make([]Animal, 0)
+	s.by_id = make(map[int]Animal)
+	s.plants = make([]Plant, 0)
+	s.organs = make([]Organ, 0)
+	s.microbes = make([]Microbe, 0)
+	_things(s, 1 << 20, 0)
+	for c in s.clouds { c.x -= float(1 << 20) }
+	s.tornado_x = 0.0
+	_chunks(s, s.cw, 0)
+	_fill(s)
+	_still_rim(s)
+	s.drawn = make([]int, s.bn, 1)
+	_weather_here(s, s.realm.desk, x)
+	s.base_temp = land_heat(s.realm.desk, x)
+	s.realm.slid[0] = s.realm.slid[0] + dx
+	s.realm.slid[1] = s.realm.slid[1] + dy
+	wild_moved(s, dx, dy)
+}
+
+fn _leave_all(s World) {
+	d := s.realm.desk
+	_open_wall(s, d)
+	slabs_end(s)
+	uncover(s)
+	adopt(s, d)
+	for key, p in d.here { for q in p.sprouts { if q.state == 1 { lift(s, d, q) } } }
+	for key, p in d.here {
+		_unblit(s, p)
+		things_of(s, p, true)
+		d.ready[key] = p
+	}
+	d.here = make(map[str]Patch)
+}
 
 // Key and name of each biome, as JSON for the catalog.
-fn realm_biomes() str { return "[]" }
+fn realm_biomes() str {
+	out := make([]str, 0)
+	for b in biome_names() { append(out, "{\"key\":\"${b[0]}\",\"name\":\"${b[1]}\"}") }
+	return "[" + join(out, ",") + "]"
+}
+
+// ---- save and load ----
+
+fn realm_save(s World) str {
+	d := s.realm.desk
+	head := "R1 ${s.realm.seed} ${s.realm.ox} ${s.realm.oy} ${s.realm.next_id} ${s.realm.start_x} ${s.realm.start_y}"
+	out := [head]
+	adopt(s, d)
+	told := make(map[str]int)
+	for key, p in d.here {
+		q := Patch{rx: p.rx, ry: p.ry}
+		for o in p.sprouts {
+			c := Sprout{...o, own: o.own}
+			if c.state == 1 && !portrait(s, d, c) { c.state = 2 }
+			append(q.sprouts, c)
+		}
+		things_of(s, q, false)
+		text := make([]byte, 0)
+		i0 := (p.ry * SIDE - s.realm.oy) * s.w + p.rx * SIDE - s.realm.ox
+		_pack_live(s, d, text, i0)
+		pack_rest(text, q)
+		append(out, key + " " + str(text))
+		told[key] = 1
+	}
+	for key, p in d.ready { if p.seen {
+		append(out, key + " " + _pack(s, p))
+		told[key] = 1
+	} }
+	for key, t in s.realm.far { if !has(told, key) { append(out, key + " " + t) } }
+	return join(out, "|")
+}
+
+// The cells under the wall are those of the world.
+fn _pack_live(s World, d Desk, text []byte, i0 int) {
+	x0 := i0 % s.w
+	y0 := i0 / s.w
+	edge := x0 == 0 || y0 == 0 || x0 + SIDE == s.w || y0 + SIDE == s.h
+	if edge { for k in 0..len(d.rim_t) { i := d.rim[k * 5]
+		s.m[i] = d.rim[k * 5 + 1]
+		s.ph[i] = d.rim[k * 5 + 2] } }
+	bx := x0 / 16 + 1
+	by := y0 / 16 + 1
+	pack_cells(text, Cells{m: s.m, ph: s.ph, ax: s.ax, v: s.v, t: s.t, base: d.base, i0: i0, wide: s.w}, d.air[by * s.bw + bx])
+	if edge { for k in 0..len(d.rim_t) { i := d.rim[k * 5]
+		s.m[i] = M_PAREDE
+		s.ph[i] = RIGID } }
+}
+
+fn realm_load(text str) ?World {
+	parts := split(text, "|")
+	head := split(parts[0], " ")
+	if len(head) != 7 || head[0] != "R1" { return none }
+	n := make([]int, 0)
+	for t in head[1..] { append(n, parse_int(t) or return none) }
+	if n[0] < 0 || n[0] > 0xfffffff || abs(n[1]) > FAR_X || n[2] < -14 * SIDE || n[2] > DEEP_END + 2 * SIDE - WIN_H || n[1] % SIDE != 0 || n[2] % SIDE != 0 || n[3] < 1 || n[3] > 1 << 40 || abs(n[4]) > FAR_X || abs(n[5]) > 5000 { return none }
+	s := _empty(n[0])
+	s.realm.ox = n[1]
+	s.realm.oy = n[2]
+	s.realm.next_id = n[3]
+	s.realm.start_x = n[4]
+	s.realm.start_y = n[5]
+	for t in parts[1..] {
+		at := find(t, " ")
+		if at < 3 || at > 24 { return none }
+		xy := split(t[..at], ",")
+		if len(xy) != 2 { return none }
+		rx := parse_int(xy[0]) or return none
+		ry := parse_int(xy[1]) or return none
+		if abs(rx) > FAR_X / SIDE + 20 || abs(ry) > 100 { return none }
+		s.realm.far[key_of(rx, ry)] = t[at + 1..]
+	}
+	_fill(s)
+	_still_rim(s)
+	x := s.realm.ox + s.w / 2
+	s.base_temp = land_heat(s.realm.desk, x)
+	return s
+}

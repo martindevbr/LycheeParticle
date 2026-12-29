@@ -120,8 +120,12 @@ fn _one(s World, f Monster, o FoeKind) {
 	dy := w.y - 5.0 - (f.y - o.h * 0.5)
 	d := max(0.5, hypot(dx, dy))
 	sees := w.dead == 0 && (d < SIGHT || o.way == "boss")
-	if f.state != 3 { if sees { f.state = 1 } else { f.state = 0 } }
-	if f.state == 1 && abs(dx) > 1.5 { f.dir = 1 - 2 * int(dx < 0.0) }
+	if f.state != 3 {
+		f.state = int(sees)
+		near := abs(dx) < o.w * 0.5 + MY_HALF + 5.0 && abs(dy) < o.h * 0.5 + 8.0
+		if sees && near && (o.way == "walk" || o.key == "rainha") { f.state = 2 }      // it lifts its arms
+	}
+	if (f.state == 1 || f.state == 2) && abs(dx) > 1.5 { f.dir = 1 - 2 * int(dx < 0.0) }
 	else if f.state == 0 && s.tick % 140 == f.id % 140 { f.dir = 1 - 2 * dice(s, 2) }
 	b := Box{x: f.x, y: f.y, vx: f.vx, vy: f.vy, half: max(1.0, o.w * 0.5 - 0.5), high: o.h - 0.4, step: 5, ground: f.ground}
 	in_water := wet(s, f.x, f.y - o.h * 0.5)
@@ -172,7 +176,7 @@ fn _one(s World, f Monster, o FoeKind) {
 				}
 			}
 		} else if f.state != 3 {
-			b.vx += (face * o.speed * (0.4 + 0.6 * float(f.state)) - b.vx) * 0.12
+			b.vx += (face * o.speed * (0.4 + 0.6 * float(min(f.state, 1))) - b.vx) * 0.12
 			if o.key == "aranha" && b.wall || f.vx == 0.0 && b.ground && abs(dx) > 4.0 && f.t % 24 == 0 { b.vy = -1.95 }
 			if o.key == "aranha" && _on_wall(s, f, o) && f.state == 1 && dy < 0.0 { b.vy = -o.speed }
 		}
