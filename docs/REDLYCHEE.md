@@ -43,8 +43,8 @@ lychee run tools/same.lych 400    a number for each world: equal before and afte
 
 By eye, side by side, same seed, place and hour: `floresta`, `recife`, `vulcao`, `savana` by day, `floresta` and `vulcao` at
 night, storm, winter, `laboratorio`, a view of the temperature, an explosion, a world that grew, the grades for slow
-machines at rest and in motion, a change of the window. The means of the colours differ by less than 1 of 255, and the
-photo by nothing in the place looked at; what differs from point to point is time: waves, rays and animals.
+machines at rest and in motion, a change of the window. The means of the colours differ by less than 1 of 255. The
+photo button gives a picture of the same size; only one point of it was compared. What differs from point to point is time: waves, rays and animals.
 
 Measured on one PC (RTX 3060, hidden Edge), one page after the other, both drawing the same:
 
