@@ -3,7 +3,7 @@
 // how metallic it is, its depth, its thickness and its creases; a second pass lights that. Nothing is painted beforehand:
 // the "textures" are formulas, so they are sharp at every size. Units are cells: x forward, y down, z to the viewer.
 import { rgb, mk } from "./paint.js";
-import { SKINS, HAIRS, CLOTHES, THIGH, SHIN, ARM, FORE, TORSO, reach, footAt, holdOf, holdSide, drawTrail, tipOf, onBody, thrown } from "./wild_person.js";
+import { pullOf, SKINS, HAIRS, CLOTHES, THIGH, SHIN, ARM, FORE, TORSO, reach, footAt, holdOf, holdSide, drawTrail, tipOf, onBody, thrown } from "./wild_person.js";
 import { paintHeld, glows, delit } from "./wild_items.js";
 
 const sin = Math.sin, cos = Math.cos, PI = Math.PI, mix = (a, b, f) => a + (b - a) * f, ROWS = 192;
@@ -216,7 +216,7 @@ function body(p, look, gear) {
     part(from, [X, Y, tilt, -0.56]);
     const C = p.hair.length && !(helm && !helm.soft) && (cut_ === 2 || cut_ === 3) ? [[0, 0], ...p.hair.slice(1)] : null; if (C) { const f = n_, x = X - (cut_ === 2 ? 0.55 : 1.0), y = Y - (cut_ === 2 ? 0.1 : 0.45), wide = cut_ === 2 ? [0.55, 0.05, -0.45] : [0]; for (const z of wide) for (let k = 1; k < C.length - (cut_ === 3 ? 1 : 0); k++) cone([x + C[k - 1][0] + z * 0.12, y + C[k - 1][1], z], [x + C[k][0] + z * 0.12, y + C[k][1], z * 0.95], (cut_ === 2 ? 0.46 : 0.30) * (1 - (k - 1) * 0.17), (cut_ === 2 ? 0.46 : 0.30) * (1 - k * 0.17), hair, M.hair, 0.12); if (cut_ === 3) cone([x + 0.05, y - 0.02, 0], [x - 0.08, y + 0.05, 0], 0.30, 0.30, GOLD, M.metal, 0.02); part(f); }
   }
-  arm(p.hand[0], p.hand[1], false, shaft, item && !hold.grip && !hold.hang ? true : hold?.both, 0.98); return { things: [item && { item, hold, at: points[1], pull: p.charge || 0, z: hold.both ? 0.45 : points[1][2] + (hold.grip ? 0.02 : hold.hang ? 0.05 : 0.10) }, p.lit && { item: p.lit, hold: holdSide(p), at: points[0], pull: 0, z: points[0][2] - 0.04 }] };
+  arm(p.hand[0], p.hand[1], false, shaft, item && !hold.grip && !hold.hang ? true : hold?.both, 0.98); return { things: [item && { item, hold, at: points[1], pull: pullOf(item, p), z: hold.both ? 0.45 : points[1][2] + (hold.grip ? 0.02 : hold.hang ? 0.05 : 0.10) }, p.lit && { item: p.lit, hold: holdSide(p), at: points[0], pull: 0, z: points[0][2] - 0.04 }] };
 }
 
 // ---- painting ----

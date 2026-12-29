@@ -570,7 +570,8 @@ struct Monster {
 	cool int
 	ground bool
 	t int            // ticks it lives
-	fade int         // ticks since the day found it
+	fade int         // ticks since the day found it; below 0 it feels nothing yet
+	sun bool         // the sun itself found it: it melts
 	parts []float    // of the serpent: x, y of each
 }
 
@@ -583,6 +584,7 @@ struct Shot {
 	dmg float
 	mine bool        // thrown by the person
 	t int
+	wet bool         // it is under water
 }
 
 struct Drop {
@@ -647,11 +649,15 @@ struct Wild {
 	bag []Slot       // 0-39 bag, 40-42 armour, 43-44 charms
 	buff []int       // ticks left of each potion, by number
 	charge float
+	load int         // ticks until the next arrow lies on the string, of `load_of`
+	load_of int
+	arrow int        // the sort of arrow a person chose, item + 1; 0: the first in the bag
 	hook []float     // where the rope holds, empty for none
 	part float       // of the tile that is being mined
 	tile []int       // absolute corner of that tile
 	dents map[int]float      // work already done on other tiles
 	spill []float    // x, y, material of what a plant that came down leaves: hand.lych makes pieces of it
+	plops []float    // x, y, speed of what broke the surface of water since the last picture
 	chips []float    // x, y, material of pieces that fly off, since the last picture
 	built map[int]int       // tiles a person put, by their key (play/strain.lych)
 	touched []int           // those to look at again

@@ -27,11 +27,24 @@ fn foes_step(s World) {
 		f := w.foes[k]
 		o := w.craft.foes[f.kind]
 		boss := o.way == "boss"
-		if angry { f.fade = 0 } else { f.fade += 1 }      // the day takes it: it fades and leaves nothing
+		if angry && f.fade < 50 { f.fade = 0 }
+		else if f.fade == 0 { f.fade = -1 - f.id * 53 % 240 }      // the day takes it, not all at once
+		else {
+			f.fade += 1
+			if f.fade == 0 {
+				f.fade = 1
+				f.sun = _in_sun(s, f, o)
+				if f.sun { sound(s, "foe") }
+			}
+		}
 		_one(s, f, o)
+		if f.fade > 50 {
+			f.vx *= 0.8
+			if o.way == "fly" && o.key != "espectro" { f.vy = min(1.4, f.vy + WEIGH) }
+		}
 		gone := abs(f.x - w.x) > FAR || abs(f.y - w.y) > FAR
 		if boss && w.dead > 240 { gone = true }
-		if f.fade > 90 { gone = true }
+		if f.fade > MELT || f.fade > 90 && !f.sun { gone = true }
 		if f.hp <= 0.0 {
 			_die(s, f, o)
 			gone = true
@@ -44,6 +57,12 @@ fn foes_step(s World) {
 }
 
 const RISE = 70
+const MELT = 260            // ticks in which one melts in the sun, as MELTS in web/wild_melt.js
+
+fn _in_sun(s World, f Monster, o FoeKind) bool {
+	for d in 1..90 { if solid(s, cell_at(s, f.x, f.y - o.h - float(d))) { return false } }
+	return true
+}
 
 fn is_zombie(o FoeKind) bool { return starts_with(o.key, "zumbi") }
 
@@ -264,7 +283,7 @@ const GRACE = 150      // ticks before a boss that has just come can hurt
 
 fn _touch(s World, f Monster, o FoeKind) {
 	w := s.wild
-	if w.dead > 0 || f.fade > 0 || f.state == 3 && f.t < RISE || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - my_high(s) || f.y - o.h > w.y { return }
+	if w.dead > 0 || f.fade != 0 || f.state == 3 && f.t < RISE || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - my_high(s) || f.y - o.h > w.y { return }
 	boss := o.way == "boss"
 	if boss && f.t < GRACE { return }
 	push := 1.5

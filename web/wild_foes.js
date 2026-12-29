@@ -2,6 +2,7 @@
 // Each painter gets the size of the catalog, its colour and q: { t, ph (steps by the way made), go 0..1, air, vx, vy, state, seed, parts, d (the walker) }.
 import { css, dark, pale, blend, rgb, ball, oval, chance } from "./paint.js";
 import { halo, flame } from "./wild_items.js";
+import { melt, MELTS } from "./wild_melt.js";
 import { makePerson, figure, footAt, reach, bone, THIGH, SHIN, ARM, FORE, TORSO } from "./wild_person.js";
 
 const sin = Math.sin, cos = Math.cos, PI = Math.PI, TAU = PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, f) => a + (b - a) * f;
@@ -104,10 +105,11 @@ const kept = new Map();
 // One foe between two pictures of the engine. way: cells made since the last picture.
 export function stepFoe(id, kind, way, dy, ms, foe) {
   const s = ms / 1000; let q = kept.get(id); if (!q) kept.set(id, q = { seed: id % 97, ph: id * 0.37 % 1, go: 0, land: 0, strike: 0, t: id * 1.3 % 9, vx: 0, vy: 0, hit: 0, hp: 1, key: kind.key, rise: foe[8] === 3 && /^zumbi/.test(kind.key) ? 1 : 0 }); q.t += s; q.rise = Math.max(0, q.rise - s / 1.15); const [, , , , vx, vy, dir, hp, told] = foe, state = told % 10, still = 1 - Math.exp(-ms / 90), v = Math.abs(way) / Math.max(0.001, s);
-  q.vx = mix(q.vx, vx, still); q.vy = mix(q.vy, vy, still); q.go = mix(q.go, clamp(v / 9, 0, 1), still); q.ph = (q.ph + way * (dir < 0 ? -1 : 1) / (kind.key === "golem" ? 9 : kind.w * 0.85 + 2) + 10) % 1; const air = Math.abs(vy) > 0.12; if (q.air && !air) q.land = 1; q.air = air; q.land *= Math.exp(-ms / 170); if (hp < q.hp - 0.001) q.hit = 1; q.hp = hp; q.hit *= Math.exp(-ms / 110); q.strike = mix(q.strike, state === 2 ? 1 : 0, 1 - Math.exp(-ms / 70)); q.state = state; q.gone = told > 9 ? Math.min(1, (q.gone || 0) + s / 1.4) : 0; q.seen = 60; q.face = dir < 0 ? -1 : 1;
+  q.vx = mix(q.vx, vx, still); q.vy = mix(q.vy, vy, still); q.go = mix(q.go, clamp(v / 9, 0, 1), still); q.ph = (q.ph + way * (dir < 0 ? -1 : 1) / (kind.key === "golem" ? 9 : kind.w * 0.85 + 2) + 10) % 1; const air = Math.abs(vy) > 0.12; if (q.air && !air) q.land = 1; q.air = air; q.land *= Math.exp(-ms / 170); if (hp < q.hp - 0.001) q.hit = 1; q.hp = hp; q.hit *= Math.exp(-ms / 110); q.strike = mix(q.strike, state === 2 ? 1 : 0, 1 - Math.exp(-ms / 70)); q.state = state; q.gone = told > 9 ? Math.min(1, (q.gone || 0) + s / (told > 19 ? 1.4 : MELTS)) : 0; q.melts = told > 9 && told < 20; q.seen = 60; q.face = dir < 0 ? -1 : 1;
   if (/zumbi|esqueleto/.test(kind.key)) { q.d ||= makePerson(); q.d.step({ dir, ground: !air, pose: air ? (vy < 0 ? 2 : 3) : v > 1 ? 1 : 0, vx, vy, hurt: 0 }, way, dy, ms, 0, null, () => 0); } return q;
 }
 export const paintFoe = (g, kind, q) => {
+  if (q.gone && q.melts) { melt(g, kind, q, q.gone, o => (PAINT[kind.key] || anyone)(o, kind.w, kind.h, rgb(kind.tint), q)); return; }
   if (q.gone) g.globalAlpha *= 1 - q.gone;
   if (q.rise > 0) { const r = chance(q.seed), W = kind.w; for (let k = 0; k < 9; k++) { const u = (q.t * 1.7 + r()) % 1, x = (r() - 0.5) * W * 1.7; g.fillStyle = k % 2 ? "#4a3222" : "#6a4a30"; oval(g, x * (0.6 + u), -sin(u * PI) * (1 + r() * 2.4), 0.2 + r() * 0.3, 0.18 + r() * 0.24); g.fill(); } g.beginPath(); g.rect(-W * 2, -kind.h * 2, W * 4, kind.h * 2 + 0.2); g.clip(); g.translate(sin(q.t * 9) * 0.12, kind.h * q.rise ** 1.4); }
   (PAINT[kind.key] || anyone)(g, kind.w, kind.h, rgb(kind.tint), q); };      // the day takes it

@@ -37,10 +37,12 @@ fn wild_line(s World) str {
 	if len(w.hook) == 2 { hook = "[${_r(w.hook[0])},${_r(w.hook[1])}]" }
 	append(out, ",\"me\":{\"x\":${_r(w.x)},\"y\":${_r(w.y)},\"vx\":${_r(w.vx)},\"vy\":${_r(w.vy)},\"dir\":${w.dir},\"ground\":${_flag(w.ground)},\"pose\":${w.pose},\"swing\":${_r(w.swing)}")
 	append(out, ",\"hp\":${_r(w.hp)},\"most\":${_r(w.most)},\"food\":${_r(w.food)},\"air\":${_r(w.air)},\"cold\":${_r(w.cold)},\"soak\":${_r(w.soak)},\"sick\":${_r(float(w.sick) / 10800.0)},\"hurt\":${w.hurt},\"dead\":${w.dead},\"armour\":${_r(armour(s))}")
-	append(out, ",\"wear\":[${join(wear, ",")}],\"buffs\":[${join(buffs, ",")}],\"charge\":${_r(w.charge)},\"hook\":${hook},\"burning\":${_flag(w.fire > 0)}}")
+	append(out, ",\"wear\":[${join(wear, ",")}],\"buffs\":[${join(buffs, ",")}],\"charge\":${_r(w.charge)},\"load\":${_r(float(w.load) / float(max(1, w.load_of)))},\"hook\":${hook},\"burning\":${_flag(w.fire > 0)}}")
 	bag := make([]str, 0)
 	for q in w.bag { append(bag, _slot(q)) }
-	append(out, ",\"hand\":${w.hand},\"bag\":[${join(bag, ",")}],\"aim\":${_aim(s)}")
+	quiver := -1
+	if arrow_at(s) >= 0 { quiver = w.bag[arrow_at(s)].item }
+	append(out, ",\"arrow\":${quiver},\"hand\":${w.hand},\"bag\":[${join(bag, ",")}],\"aim\":${_aim(s)}")
 	chest := "null"
 	if f := chest_open(s) {
 		inside_ := make([]str, 0)
@@ -65,7 +67,7 @@ fn wild_line(s World) str {
 	for q in w.drops { append(drops, "[${q.id},${_r(q.x)},${_r(q.y)},${q.item},${q.n}]") }
 	foes := make([]str, 0)
 	for f in w.foes {
-		row := "[${f.id},${f.kind},${_r(f.x)},${_r(f.y)},${_r(f.vx)},${_r(f.vy)},${f.dir},${_r(max(0.0, f.hp / w.craft.foes[f.kind].life))},${f.state + 10 * int(f.fade > 0)}"
+		row := "[${f.id},${f.kind},${_r(f.x)},${_r(f.y)},${_r(f.vx)},${_r(f.vy)},${f.dir},${_r(max(0.0, f.hp / w.craft.foes[f.kind].life))},${f.state + 10 * int(f.fade > 0) * (1 + int(!f.sun))}"
 		if len(f.parts) > 1 {
 			parts := make([]str, 0)
 			for k in 0..len(f.parts) / 2 { append(parts, "[${_r(f.parts[k * 2])},${_r(f.parts[k * 2 + 1])}]") }
@@ -99,6 +101,11 @@ fn wild_line(s World) str {
 	bent := make([]str, 0)
 	for q in w.strains { if q.side != 9 { append(bent, "[${q.x - s.realm.ox},${q.y - s.realm.oy},${q.side},${_r(q.over)},${_r(q.d)}]") } }
 	if len(bent) > 0 { append(out, ",\"strains\":[${join(bent, ",")}]") }
+	if len(w.plops) > 0 {
+		plops := make([]str, 0)
+		for q in w.plops { append(plops, _r(q)) }
+		append(out, ",\"plops\":[${join(plops, ",")}]")
+	}
 	if len(chips) > 0 { append(out, ",\"chips\":[${join(chips, ",")}]") }
 	append(out, ",\"hits\":[${join(hits, ",")}],\"sounds\":[${join(sounds, ",")}],\"day\":${w.day + 1},\"biome\":${json_encode(biome)},\"layer\":${realm_layer(y)},\"depth\":${y / TILE},\"goal\":${goal},\"home\":${home},\"land\":${land}}")
 	return join(out, "")
@@ -159,6 +166,7 @@ fn wild_told(s World) {
 	if !w.on { return }
 	w.hits = make([]float, 0)
 	w.chips = make([]float, 0)
+	w.plops = make([]float, 0)
 	w.sounds = make([]str, 0)
 	w.slid = [0, 0]
 }

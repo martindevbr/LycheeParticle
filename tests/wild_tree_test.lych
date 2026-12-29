@@ -151,7 +151,7 @@ test "foes come at night, by day they fade and bite nobody" {
 	f := foe_add(s, "zumbi", 124.0, 80.0)
 	s.wild.day = 5
 	_run(s, 60)
-	assert s.wild.hp > 99.9 && f.fade > 0
+	assert s.wild.hp > 99.9 && f.fade != 0
 	_run(s, 2400)
 	assert len(s.wild.foes) == 0 && s.wild.hp > 99.0
 	s.time = 0.0

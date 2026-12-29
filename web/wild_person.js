@@ -28,8 +28,12 @@ export function makePerson() {
     p.lean = mix(p.lean, grounded ? clamp(way / s * 0.0066, -0.12, 0.30) : p.air * clamp(way / s * 0.003, -0.15, 0.2) - clamp(me.vy || 0, -1, 1) * 0.06, ease(110)); p.turn = mix(p.turn, me.pose === 4 ? clamp(Math.abs(me.vx) * 1.9, 0, 1.15) + clamp(me.vy, -0.5, 0.5) * 0.7 : 0, ease(220));
     p.vy = mix(p.vy || 0, clamp(me.vy || 0, -1.4, 1.4), ease(80)); p.hurt = me.hurt > 0 ? 1 : p.hurt * Math.exp(-ms / 130); p.dead = me.dead ? Math.min(1, p.dead + s * 2.4) : 0;
     const a = clamp(aim, -1.45, 1.45), kind = item?.kind, use = me.swing > 0 ? Math.max(0.01, 1 - me.swing) : 0, bow = /^(arco|besta)/.test(item?.key || ""), staff = /^cajado/.test(item?.key || ""); p.look = mix(p.look, clamp(a * 0.45, -0.5, 0.5), ease(140)); p.charge = bow ? mix(p.charge || 0, me.charge || (use && use < 0.5 ? 0.3 : 0), ease(45)) : 0;
+    // After a shot: a hand goes over the shoulder for the next arrow and sets it to the string; the string of a crossbow is pulled back first.
+    const load = bow && me.load > 0 ? 1 - me.load : 0, cross = /^besta/.test(item?.key || ""); p.wind = !cross ? 0 : load ? clamp((load - 0.2) / 0.42, 0, 1) : 1;
     const beat = -cos((p.ph + 0.07) * 2 * PI) * p.run, breath = sin(p.t * 1.7) * 0.05, swingArm = b => { const q = p.gait * p.run; return [mix(0.05 + b * 1.7, 0.45 + b * 1.45, q), mix(3.25 - Math.abs(b) * 0.45, 1.95 - b * 0.75, q) + breath]; }, o = item && holdOf(item, p), chop = o?.grip && /^(espada|picareta|machado)/.test(item.key), carry = item && !o.grip && !o.hang; let act = null, hand, tool = -1.2, quick = 90, pair = 0;
     if (chop) { const sword = /^espada/.test(item.key), rest = sword ? [1.35 + beat * 0.45, 1.95 - Math.abs(beat) * 0.2 + breath, -1.02 + beat * 0.08] : [1.25 + beat * 0.35, 2.15 + breath, -1.0 + beat * 0.07]; pair = sword ? 0 : 1; if (use) { act = blow(use, rest, a, item.key.split("_")[0]); hand = act.slice(0, 2); tool = act[2]; quick = 9; } else { hand = rest.slice(0, 2); tool = rest[2]; } }
+    else if (load && cross) { const k = Math.min(1, load / 0.15, (1 - load) / 0.12); hand = [mix(1.75, 1.6, k), mix(1.55, 1.9, k) + breath]; tool = mix(0.22, 1.12, k); quick = 60; }
+    else if (load) { const k = Math.min(1, load / 0.2); hand = [mix(cos(a) * 2.9, 2.05, k), mix(sin(a) * 2.9, 1.2, k)]; tool = mix(a, 0.30, k); quick = 60; }
     else if (bow && (p.charge > 0.04 || use)) { hand = [cos(a) * 2.9, sin(a) * 2.9]; tool = a; quick = 45; }
     else if (/^lanca/.test(item?.key || "")) { if (use) { act = blow(use, [1.75, 1.0, -1.40], a, "lanca"); hand = act.slice(0, 2); tool = act[2]; quick = 9; pair = use > 0.1 && use < 0.9 ? 1 : 0; } else { hand = [1.75 + beat * 0.3, 1.0 + breath]; tool = -1.40 + beat * 0.05; } }
     else if (staff) { const k = use ? sin(use * PI) : 0; hand = use ? [cos(a) * (1.7 + k * 1.2), sin(a) * (1.7 + k * 1.2) + 0.5] : [1.75 + beat * 0.3, 1.25 + breath]; tool = use ? mix(-1.35, a * 0.8 - 0.35, k) : -1.42 + beat * 0.05; quick = use ? 30 : 90; }
@@ -44,6 +48,9 @@ export function makePerson() {
     if (item?.key === "tocha") tool = -1.45 - p.lean;
     p.pour = mix(p.pour || 0, use && /^balde/.test(item?.key || "") ? sin(use * PI) * 1.9 : 0, ease(50)); p.pair = mix(p.pair || 0, pair, ease(40));
     let off = swingArm(-beat), hold = 60; if (bow && p.charge > 0.04) { const r = /^besta/.test(item.key) ? 3.5 : 2.28 - p.charge * 1.54; off = [cos(a) * r, sin(a) * r + (/^besta/.test(item.key) ? 0.12 : 0)]; hold = 20; } else if (/^besta/.test(item?.key || "")) off = [hand[0] + 1.0, hand[1] + 0.34];
+    let shaft = false; if (load) { hold = 38; const along = k => [hand[0] + cos(tool) * k, hand[1] + sin(tool) * k];
+      if (cross) { if (load < 0.2) off = along(1.6); else if (load < 0.64) off = along(mix(1.6, 0.2, p.wind)); else if (load < 0.78) off = [-0.9, 2.3]; else { off = along(1.0); shaft = true; } if (load > 0.7) shaft = load < 0.94; p.offTool = tool; }
+      else if (load < 0.14) off = [-1.0, 0.5]; else if (load < 0.48) { off = [-1.15, -1.15]; shaft = load > 0.40; p.offTool = -1.1; } else { const k = clamp((load - 0.48) / 0.34, 0, 1); off = [mix(0.4, along(-0.55)[0], k), mix(-1.5, along(-0.55)[1], k)]; shaft = true; p.offTool = mix(-1.1, tool, k); } }
     if (pair) { const k = /^lanca/.test(item.key) ? -1.5 : sin(use * PI) * 0.25 + 1.15; off = [hand[0] + cos(tool) * k, hand[1] + sin(tool) * k]; hold = quick; } if (carry && o.both) off = [hand[0] + 0.1, hand[1] + 0.05];
     if (p.air > 0.3 && !use && !pair && !(carry && o.both)) { const u = p.vy; off = [mix(off[0], -1.9, p.air), mix(off[1], 0.7 - u * 1.4, p.air)]; if (!item) hand = [mix(hand[0], 1.9, p.air), mix(hand[1], 0.4 - u * 1.4, p.air)]; }
     if (p.swim > 0.3) { const q = p.ph * 2 * PI; if (!use) { hand = [1.3 + 1.5 * cos(q), 1.1 + 1.9 * sin(q)]; if (o?.grip) tool = 1.15 + 0.2 * sin(q); } if (!use || !pair) off = [1.2 + 1.5 * cos(q + PI), 1.1 + 1.9 * sin(q + PI)]; if (!use) p.pair = 0; } if (p.climb > 0.3) { const q = sin(p.ph * 2 * PI); if (!use) hand = [0.75, -1.6 + q * 1.1]; off = [0.75, -1.6 - q * 1.1]; if (!use) p.pair = 0; }
@@ -53,6 +60,7 @@ export function makePerson() {
     const own = (1 - p.run) * (1 - p.air) * (1 - p.swim) * (1 - p.climb), b = ease(use ? 12 : 90); p.bend = mix(p.bend, act[3] * (1 - p.swim), b); p.low = mix(p.low, act[4] * own, b); p.shift = mix(p.shift, act[5] * own, b); p.twist = mix(p.twist, act[8], b); p.heel = mix(p.heel, act[9] * own, b);
     p.step2 = p.step2.map((v, n) => { const to = mix(v, act[6 + n] * own, b); p.lift[n] = mix(p.lift[n], Math.min(0.55, Math.abs(to - v) / s * 0.055), ease(35)); return to; });
     p.lit = side && !(bow && p.charge > 0.04) && !p.dead ? side : null; if (p.lit) { const hang = side.key === "lampiao", to = hang ? [1.55 + beat * 0.2, 1.0 + breath] : [1.95 + beat * 0.12, 0.35 + breath]; p.pair = 0; if (p.swim < 0.3 && p.climb < 0.3) { off = to; hold = 70; } p.offTool = -1.40 - p.lean * 0.6 + beat * 0.03; }
+    if (load && !p.dead) p.lit = shaft ? me.arrow || null : null;
     const h = ease(quick); p.hand = [mix(p.hand[0], hand[0], h), mix(p.hand[1], hand[1], h)]; p.tool = mix(p.tool, tool, h); p.off = [mix(p.off[0], off[0], ease(hold)), mix(p.off[1], off[1], ease(hold))]; p.use = use;
     if (chop && use > 0.2 && use < 0.8) { p.trail.push([p.tool, p.t]); } p.trail = p.trail.filter(q => p.t - q[1] < 0.11 && p.t >= q[1]);
     p.feet = [0, 1].map(n => mix(p.feet[n], p.air > 0.5 ? 0 : clamp(floor((n ? -0.85 : 0.85) * dir) || 0, -1.6, 1.6), ease(60)));
@@ -89,6 +97,7 @@ export const thrown = (item, p) => item?.kind === "bomb" && p.use > 0.48;      /
 export function holdOf(item, p) {
   const k = item.key, f = k.split("_")[0], o = { x: 0, y: 0, tip: [0, -0.3], turn: 0, size: heldSize(item) };
   if (f === "arco" || f === "besta") return { ...o, turn: p.tool, grip: true, bow: true };
+  if (f === "flecha") return { ...o, turn: p.tool + PI / 2, grip: true, size: 3.9 };
   if (isLong(item)) return { ...o, turn: p.tool + PI / 2, grip: true, two: /^(picareta|machado|lanca)/.test(f), tip: [0, f === "cajado" ? -0.98 : -0.8] };
   if (k === "tocha") return { ...o, turn: p.tool + PI / 2, grip: true, tip: [0, -0.33], size: 5 };
   if (k === "lampiao") return { ...o, turn: (p.hem || 0) * 0.35, y: 0.38, hang: true, tip: [0, 0.02], size: 4.4 };
@@ -171,9 +180,10 @@ export function figure(g, p, look, gear = {}) {
   g.save(); g.translate(headX, headY); g.rotate(tilt); head(g, p, skin, hair, cut, helm); g.restore();
   // what the hand holds, then the arm over it
   const item = gear.item, [ax, ay] = (() => { const [ex, ey, wx, wy] = reach(sx + 0.02, sy + 0.12, sx + p.hand[0], sy + p.hand[1], ARM, FORE, 1); return [wx + (wx - ex) * 0.12, wy + (wy - ey) * 0.12]; })();
-  if (item && gear.sprite && !p.dead && !thrown(item, p)) { const o = holdOf(item, p); p.tip = onBody(p, tipOf(o, [ax, ay])); drawTrail(g, p, item, o, [ax, ay]); g.save(); g.translate(ax, ay); g.rotate(o.turn); g.scale(o.size, o.size); g.translate(o.x, o.y); gear.sprite(g, item, p.charge || 0); g.restore(); }
+  if (item && gear.sprite && !p.dead && !thrown(item, p)) { const o = holdOf(item, p); p.tip = onBody(p, tipOf(o, [ax, ay])); drawTrail(g, p, item, o, [ax, ay]); g.save(); g.translate(ax, ay); g.rotate(o.turn); g.scale(o.size, o.size); g.translate(o.x, o.y); gear.sprite(g, item, pullOf(item, p)); g.restore(); }
   arm(p.hand[0], p.hand[1], false); g.restore(); return [ax, ay];
 }
+export const pullOf = (item, p) => /^besta/.test(item.key) ? p.wind ?? 1 : p.charge || 0;
 export const heldSize = item => /^espada/.test(item.key) ? 6.6 : /^lanca/.test(item.key) ? 7.5 : /^cajado/.test(item.key) ? 6.2 : isLong(item) ? 5.7 : /^besta/.test(item.key) ? 4.6 : /^(arco|besta)/.test(item.key) ? 5.6 : 4.4;
 
 function head(g, p, skin, hair, cut, helm) {

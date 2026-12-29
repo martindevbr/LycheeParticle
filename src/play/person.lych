@@ -130,7 +130,10 @@ fn _move(s World, press int) {
 	if side != 0.0 { w.dir = int(side) }
 	if w.keys & K_USE != 0 && abs(w.ax - w.x) > 2.0 { w.dir = 1 - 2 * int(w.ax < w.x) }
 	// It swims when the water stands at its chest; what is lower it wades through, the deeper the slower.
-	if w.vy > 1.0 && wet(s, w.x, w.y) && !wet(s, w.x, w.y - w.vy - 0.6) { sound(s, "splash") }      // the feet have just gone in
+	if w.vy > 1.0 && wet(s, w.x, w.y) && !wet(s, w.x, w.y - w.vy - 0.6) {      // the feet have just gone in
+		sound(s, "splash")
+		splash(s, int(w.x), int(w.y), w.vy * 0.8, 2)
+	}
 	deep := wet(s, w.x, w.y - 7.5) || w.pose == 4 && !w.ground && wet(s, w.x, w.y - 6.0)
 	if !deep {
 		stands := 0
@@ -420,6 +423,14 @@ fn _booms(s World) {
 			if x > w.x { push = -push }
 			hurt_me(s, (10.0 + p * 2.0) * (1.0 - d / wide), push)
 		}
+		for q in w.drops {      // what lies about is flung away
+			e := hypot(q.x - x, q.y - y) + 1.0
+			if e < wide * 1.4 {
+				f := min(2.6, sqrt(p) * 5.0 / e)
+				q.vx += (q.x - x) / e * f
+				q.vy += (q.y - y) / e * f - f * 0.5
+			}
+		}
 		for f in w.foes {
 			e := hypot(x - f.x, y - f.y + 4.0)
 			if e < wide { hurt_foe(s, f, (12.0 + p * 4.0) * (1.0 - e / wide), clampf((f.x - x) * 0.1, -2.0, 2.0)) }
@@ -510,7 +521,7 @@ fn _drops(s World) {
 		dy := w.y - 5.0 - q.y
 		d := max(0.1, hypot(dx, dy))
 		taken := false
-		if w.dead == 0 && q.t > 30 && d < near {
+		if w.dead == 0 && (q.t > 30 && d < near || q.t < -120 && q.t > -550 && d < 4.0) {      // what one threw away does not run after them at once
 			q.vx = dx / d * 1.7
 			q.vy = dy / d * 1.7
 			q.x += q.vx
@@ -529,7 +540,14 @@ fn _drops(s World) {
 			if solid(s, cell_at(s, q.x, q.y)) { _drop_out(s, q) }
 			q.vy = min(2.4, q.vy + WEIGH * 0.7)
 			if q.vy < 0.0 && solid(s, cell_at(s, q.x, q.y + q.vy - 0.5)) { q.vy = 0.0 }      // no way up through a roof
-			if wet(s, q.x, q.y) { q.vy = min(q.vy, 0.3) }
+			if wet(s, q.x, q.y) {
+				i := w.craft.items[q.item]
+				q.vx *= 0.97
+				if is_a(i, "arrow") || i.mat > 0 && s.mats.dens[i.mat] < 0.95 {      // wood comes up and rocks on the water
+					q.vy = (q.vy - WEIGH * 0.7) * 0.9 - 0.035
+					if !wet(s, q.x, q.y - 1.0) { q.vy = fast_sin(float(q.t) * 0.06) * 0.03 }
+				} else { q.vy = min(q.vy, 0.3) }
+			}
 			if solid(s, cell_at(s, q.x + q.vx, q.y)) { q.vx = -q.vx * 0.4 } else { q.x += q.vx }
 			for step in 0..1 + int(abs(q.vy)) {
 				if solid(s, cell_at(s, q.x, q.y + 1.0)) && q.vy > 0.0 {
@@ -541,6 +559,27 @@ fn _drops(s World) {
 		}
 		if taken || q.t > 60 * 60 * 6 || q.x < 4.0 || q.y < 4.0 || q.x > float(s.w - 5) || q.y > float(s.h - 5) { remove(w.drops, k) } else { k += 1 }
 	}
+}
+
+// Throws a thing to where the pointer is, three blocks at the most.
+const TOSS = 12.0
+
+fn _toss(s World, item int, n int, wear float) {
+	w := s.wild
+	from := w.y - 7.0
+	tx := clampf(w.ax, w.x - TOSS, w.x + TOSS)
+	ty := clampf(w.ay, w.y - 7.0 - TOSS, w.y + 40.0)
+	if abs(tx - w.x) < 3.0 { tx = w.x + float(w.dir) * 3.0 }
+	for k in 0..40 { if solid(s, cell_at(s, tx, ty + 1.0)) { break }
+		ty += 1.0 }
+	drop_new(s, item, n, wear, w.x, from)
+	d := w.drops[len(w.drops) - 1]
+	pull := WEIGH * 0.7
+	t := 15.0
+	if ty > from { t += sqrt(2.0 * (ty - from) / pull) * 0.6 }
+	d.vx = (tx - w.x) / t
+	d.vy = clampf(((ty - from) - pull * t * (t + 1.0) * 0.5) / t, -2.2, 1.0)
+	d.t = -600
 }
 
 // ---- goals and the wild things ----
@@ -609,10 +648,7 @@ fn wild_command(s World, p []str) {
 		k := n[0]
 		if k < 0 || k >= WORN || w.bag[k].item < 0 { return }
 		much := clampi(n[1], 1, w.bag[k].n)
-		drop_new(s, w.bag[k].item, much, w.bag[k].wear, w.x + float(w.dir) * 4.0, w.y - 8.0)
-		d := w.drops[len(w.drops) - 1]
-		d.vx = float(w.dir) * 1.4
-		d.t = -60
+		_toss(s, w.bag[k].item, much, w.bag[k].wear)
 		w.bag[k].n -= much
 		if w.bag[k].n <= 0 { w.bag[k].item = -1 }
 	}
@@ -622,6 +658,8 @@ fn wild_command(s World, p []str) {
 		w.bag[k].n -= clampi(n[1], 1, w.bag[k].n)
 		if w.bag[k].n <= 0 { w.bag[k].item = -1 }
 	}
+	else if c == "arrow" { w.arrow = clampi(n[0] + 1, 0, len(w.craft.items))
+		load_bow(s, 30.0) }
 	else if c == "again" { _again(s) }
 }
 
@@ -635,6 +673,7 @@ struct SavedWild {
 	crumbs map[str]int
 	names []str      // keys of the items at that time: chests keep numbers
 	built ?[]int     // tiles that were put
+	arrow ?str       // key of the chosen arrow
 }
 
 fn wild_save(s World) str {
@@ -646,6 +685,7 @@ fn wild_save(s World) str {
 	built := make([]int, 0)
 	for k, n in w.built { append(built, k) }
 	q.built = built
+	if w.arrow > 0 { q.arrow = w.craft.items[w.arrow - 1].key }
 	return json_encode(q) + "\t" + realm_save(s)
 }
 
@@ -694,6 +734,7 @@ fn wild_load(text str) ?World {
 		i := w.craft.by_key[b[0]]
 		w.bag[k] = Slot{item: i, n: clampi(parse_int(b[1]) or 1, 1, w.craft.items[i].stack), wear: clampf(parse_float(b[2]) or 0.0, 0.0, 0.999)}
 	}
+	if a := q.arrow { if has(w.craft.by_key, a) { w.arrow = w.craft.by_key[a] + 1 } }
 	if built := q.built { for k in built { w.built[k] = 1 } }
 	else { _old_beams(s) }
 	for k, n in w.built { append(w.touched, k) }

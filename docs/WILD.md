@@ -54,6 +54,7 @@ wild move FROM TO N           N of a stack, or all with 0. 0-39 bag (0-9 the bar
 wild swap                     a light goes to the other hand, or back to the bag
 wild quick FROM               all of a slot to the other side: open chest to bag, bag to open chest
 wild sort                     the bag in order
+wild arrow N                  the item number of the arrow that flies next (-1: the first in the bag); the picture tells it as `arrow`
 wild make R N                 recipe number R, N times
 wild open ID | wild open 0    a chest, or closes it
 wild drop SLOT N
@@ -124,7 +125,7 @@ In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w
   (a shaft under the feet, a tunnel before it). Work begun on a tile is kept in `dents`. A tool that wears out gives its place to the best other one of its sort.
 - A trunk is cut through its whole width. When most of the tree was above the cut, it all falls away from the person (`life/topple.lych`), breaks
   on the ground and leaves wood, fibre and fruit to pick up; stump and leaves go too. A bough that is cut falls alone.
-- Foes come and fight only at night, in caves too. By day they fade away in 90 ticks and leave nothing. The two bosses, who come only when called, fight at any hour.
+- Foes come and fight only at night, in caves too. In the morning those under the open sky melt, each a little after the other (`fade`, 260 ticks, told as state + 10); those in caves fade in 90 ticks (state + 20). They leave nothing and hurt nobody then. The two bosses, who come only when called, fight at any hour.
 
 ## Body, tools and size
 

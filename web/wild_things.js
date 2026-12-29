@@ -2,7 +2,8 @@
 // Sizes are cells; 0,0 is the lower left corner and up is negative.
 import { css, dark, pale, blend, chance, ball, oval, mk } from "./paint.js";
 import { S } from "./state.js";
-import { iconOf, itemOf, flame, halo } from "./wild_items.js";
+import { iconOf, itemOf, flame, halo, gale } from "./wild_items.js";
+import { shove } from "./ambient.js";
 
 export const SIZES = { tocha: [2, 7], lampiao: [4, 7], bancada: [12, 7], fornalha: [11, 11], bigorna: [9, 6], caldeirao: [9, 8], bau: [9, 7], bau_ouro: [9, 7], porta: [4, 13], cama: [17, 7], placa: [8, 8], altar: [16, 9], corda: [2, 8], escada: [4, 8], fogueira: [9, 4], luminaria: [6, 3], caixote: [7, 6], prateleira: [12, 13], beliche: [16, 14], tambor: [6, 8], vaso: [5, 6], tapete: [13, 2], totem: [5, 14], cranio: [5, 3], ossada: [11, 3] };
 const OAK = [148, 104, 64], IRON = [96, 102, 112], TAU = Math.PI * 2;
@@ -106,7 +107,7 @@ export function drawFixtures(g, list, { at, light, z, ratio, t, ms, seen, sky = 
   for (const [id, kind, x, y, w, h, open] of list) {
     if (!seen(x + w / 2, y - h / 2, Math.max(w, h))) continue; const key = itemOf(kind)?.key || ""; let lid = lids.get(id) ?? (open ? 1 : 0); lid += Math.sign((open ? 1 : 0) - lid) * Math.min(Math.abs((open ? 1 : 0) - lid), ms / 220); lids.set(id, lid);
     const p = body(key, w, h, key === "porta" ? +(lid > 0.5) : /^bau/.test(key) ? Math.round(lid * 6) / 6 : 0, S), lit = Math.max(...[[w / 2, h / 2], [w / 2, h + 2], [-2, h / 2], [w + 2, h / 2]].map(([a, b]) => light(x + a, y - b)).map(l => (l[0] + l[1] + l[2]) / 3)); at(x, y); g.drawImage(p.c, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); const shade = Math.max(0, Math.min(0.99 - sky * 1.4, 1 - Math.max(0, lit - 0.18) * 1.5)); if (shade > 0.03) { g.globalAlpha = shade; g.drawImage(p.d, -p.m, -p.h - p.m - 1, p.c.width / S, p.c.height / S); g.globalAlpha = 1; }
-    LIVE[key]?.(g, w, h, t + id * 1.7, z);
+    gale.v = shove(x + w / 2, t); LIVE[key]?.(g, w, h, t + id * 1.7, z); gale.v = 0;
   }
   if (lids.size > 400) lids.clear();
 }
@@ -123,7 +124,7 @@ const nights = new Map(); function darkIcon(n, c) { let d = nights.get(n); if (!
 
 export function drawShot(g, kind, x, y, angle, t, at) {
   at(x, y); g.rotate(angle);
-  if (kind < 3) { line(g, [-4.6, 0, 0, 0], 0.32, "#c09a66"); g.fillStyle = kind === 1 ? "#ffb04a" : "#eae6da"; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-3.4, 0); g.lineTo(-4.3, s * 0.75); g.lineTo(-5.4, s * 0.75); g.lineTo(-4.7, 0); g.fill(); } if (kind === 2) ball(g, 0.2, 0, 0.95, 0.8, [200, 66, 54]); else { g.fillStyle = "#aab2ba"; g.beginPath(); g.moveTo(1.1, 0); g.lineTo(-0.5, -0.65); g.lineTo(-0.2, 0); g.lineTo(-0.5, 0.65); g.fill(); } if (kind === 1) { g.rotate(-Math.PI / 2); halo(g, 0, 0, 3.4, [255, 130, 40], 0.8); flame(g, 0, 0, 1.5, 3.4, t); } }
+  if (kind < 3) { g.scale(0.56, 0.56); line(g, [-4.6, 0, 0, 0], 0.32, "#c09a66"); g.fillStyle = kind === 1 ? "#ffb04a" : "#eae6da"; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-3.4, 0); g.lineTo(-4.3, s * 0.75); g.lineTo(-5.4, s * 0.75); g.lineTo(-4.7, 0); g.fill(); } if (kind === 2) ball(g, 0.2, 0, 0.95, 0.8, [200, 66, 54]); else { g.fillStyle = "#aab2ba"; g.beginPath(); g.moveTo(1.1, 0); g.lineTo(-0.5, -0.65); g.lineTo(-0.2, 0); g.lineTo(-0.5, 0.65); g.fill(); } if (kind === 1) { g.rotate(-Math.PI / 2); halo(g, 0, 0, 3.4, [255, 130, 40], 0.8); flame(g, 0, 0, 1.5, 3.4, t); } }
   else if (kind === 3 || kind === 4) { if (kind === 3) ball(g, 0, 0, 1.6, 1.6, [66, 70, 80]); else for (const s of [-0.75, 0.75, 0]) { box(g, -1.7, s - 0.5, 3.4, 1, 0.2, [200, 68, 58]); } g.rotate(-angle); halo(g, 0.6, -2.1, 1.5 + 0.5 * Math.sin(t * 40), [255, 200, 90], 1); }
   else if (kind === 8) { line(g, [-1.6, 0, 0.6, 0], 0.5, "#aeb6c0"); for (const s of [-1, 1]) { g.strokeStyle = "#cdd4dc"; g.lineWidth = 0.4; g.beginPath(); g.moveTo(0.7, 0); g.quadraticCurveTo(0.9, s * 1.5, -0.7, s * 1.4); g.stroke(); } }
   else if (kind === 9) { g.strokeStyle = "rgba(240,244,246,.9)"; g.lineWidth = 0.16; for (let k = 0; k < 5; k++) { g.beginPath(); g.ellipse(0, 0, 1.5, 0.4 + k * 0.25, k * 0.7 + t * 5, 0, TAU); g.stroke(); } }

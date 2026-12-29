@@ -851,9 +851,37 @@ fn shoot(s World, kind int, x float, y float, tx float, ty float, speed float, d
 	append(s.wild.shots, Shot{kind: kind, x: x, y: y, vx: (tx - x) / d * speed, vy: (ty - y) / d * speed, dmg: dmg, mine: mine})
 }
 
-fn _arrow(s World) int {
+// How to let go so that the flight leads through the place aimed at: the flattest way that this speed allows.
+fn _lead(dx float, dy float, speed float, pull float) []float {
+	best := [dx, dy]
+	least := 1.0e9
+	for t in 1..260 {
+		n := float(t)
+		vx := dx / n
+		vy := (dy - pull * n * (n + 1.0) * 0.5) / n
+		v := hypot(vx, vy)
+		if v <= speed { return [vx, vy] }
+		if v < least { least = v
+			best = [vx, vy] }
+	}
+	return [best[0] / least * speed, best[1] / least * speed]      // too far: as far as it goes
+}
+
+// The place in the bag of the arrow that flies next, -1 for none.
+fn arrow_at(s World) int {
+	if s.wild.arrow > 0 { for k in 0..BAG { if s.wild.bag[k].item == s.wild.arrow - 1 { return k } } }
 	for k in 0..BAG { if s.wild.bag[k].item >= 0 && is_a(s.wild.craft.items[s.wild.bag[k].item], "arrow") { return k } }
 	return -1
+}
+
+const NOCK = 50.0           // ticks to take an arrow from the back and set it to the string
+const WIND = 104.0          // ticks to pull the string of a crossbow back and lay the bolt
+
+fn load_bow(s World, ticks float) {
+	if int(ticks) <= s.wild.load { return }
+	s.wild.load = int(ticks)
+	s.wild.load_of = int(ticks)
+	s.wild.charge = 0.0
 }
 
 // At each tick while the button is down (press: it just went down; let: it was just let go).
@@ -861,6 +889,7 @@ fn hand_step(s World, down bool, press bool, let bool) {
 	w := s.wild
 	if w.cool > 0 { w.cool -= 1 }
 	w.swing = max(0.0, w.swing - 0.055)
+	if w.load > 0 { if q := held_item(s) { if is_a(q, "bow") { w.load -= 1 } } }
 	if !down && !let {
 		w.part = max(0.0, w.part - 0.002)      // strokes one by one count too
 		w.charge = 0.0
@@ -870,19 +899,23 @@ fn hand_step(s World, down bool, press bool, let bool) {
 	hy := w.y - 7.0
 	i := held_item(s) or Item{kind: "tool"}
 	if i.kind == "weapon" && is_a(i, "bow") {
-		if down { w.charge = min(1.0, w.charge + 0.03 * opt(i, "spd")) }
-		if let && w.charge > 0.2 {
-			k := _arrow(s)
+		if w.load > 0 { return }
+		if down { w.charge = min(1.0, w.charge + 0.022 * opt(i, "spd")) }
+		if let && w.charge > 0.35 {
+			k := arrow_at(s)
 			if k >= 0 {
 				a := w.craft.items[w.bag[k].item]
 				kind := 0
 				if is_a(a, "fire") { kind = 1 }
 				if is_a(a, "boom") { kind = 2 }
-				shoot(s, kind, hx, hy, w.ax, w.ay, 1.6 + w.charge * 3.0, (opt(i, "dmg") + opt(a, "dmg")) * (0.4 + w.charge * 0.8), true)
+				speed := 1.6 + w.charge * 3.0
+				way := _lead(w.ax - hx, w.ay - hy, speed, WEIGH * 0.4)
+				shoot(s, kind, hx, hy, hx + way[0] * 40.0, hy + way[1] * 40.0, min(speed, max(0.4, hypot(way[0], way[1]))), (opt(i, "dmg") + opt(a, "dmg")) * (0.5 + w.charge * 0.9), true)
 				w.bag[k].n -= 1
 				if w.bag[k].n <= 0 { w.bag[k].item = -1 }
 				_worn(s, w.hand, 1.0)
 				sound(s, "bow")
+				if starts_with(i.key, "besta") { load_bow(s, WIND / opt(i, "spd")) } else { load_bow(s, NOCK / sqrt(opt(i, "spd"))) }
 			}
 			w.charge = 0.0
 		}
@@ -1028,7 +1061,30 @@ fn _fly(s World, q Shot) bool {
 	bomb := q.kind == 3 || q.kind == 4
 	if q.kind == 5 || q.kind == 11 { shine(s, q.x, q.y, 0.9, 1.0) }
 	if q.kind == 6 || q.kind == 7 { shine(s, q.x, q.y, 0.7, 0.0) }
-	if q.kind != 5 && q.kind != 8 { q.vy += WEIGH * 0.4 }
+	under := wet(s, q.x, q.y)
+	if under != q.wet {
+		q.wet = under
+		splash(s, int(q.x), int(q.y), min(1.4, hypot(q.vx, q.vy) * 0.4), 0)
+		if len(s.wild.plops) < 60 { for v in [q.x, q.y, hypot(q.vx, q.vy)] { append(s.wild.plops, v) } }
+	}
+	if q.wet && q.kind < 3 {
+		// Water holds an arrow: it loses its force within a few blocks, its fire goes out, and it drifts up again.
+		q.vx *= 0.89
+		q.vy = q.vy * 0.89 + WEIGH * 0.05
+		q.dmg *= 0.96
+		if q.kind == 1 { q.kind = 0 }
+		if hypot(q.vx, q.vy) < 0.35 {
+			if q.kind == 2 { return _land(s, q) }
+			if q.mine {
+				drop_new(s, item_no(s, "flecha"), 1, 0.0, q.x, q.y)
+				d := w.drops[len(w.drops) - 1]
+				d.vx = q.vx
+				d.vy = q.vy
+			}
+			return false
+		}
+	}
+	else if q.kind != 5 && q.kind != 8 { q.vy += WEIGH * 0.4 }
 	if bomb { q.vy += WEIGH * 0.5
 		if q.t > 130 {
 			_boom(s, q, q.dmg)

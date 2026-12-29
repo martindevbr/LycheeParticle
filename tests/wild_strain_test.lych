@@ -268,3 +268,84 @@ test "a rock parted from the land falls too, the land stays" {
 	_run(s, 60)
 	assert !_hard_at(s, 40, 12) && _hard_at(s, 41, 19) && _hard_at(s, 41, 22)
 }
+
+// A wall of dressed stones as the land has them: nobody put it, yet it was laid by hands.
+fn _lay(s World, x0 int, y0 int, x1 int, y1 int) {
+	for y in y0..y1 + 1 { for x in x0..x1 + 1 {
+		i := y * s.w + x
+		put(s, i, s.mats.by_key["calcario"], 20.0)
+		lay_cell(s, i, 0x8d8b80, 2)
+	} }
+}
+
+test "a house of the land stands until its wall is cut, then it comes down in pieces" {
+	s := _yard()
+	_lay(s, 40, 48, 43, 79)
+	_lay(s, 80, 48, 83, 79)
+	_lay(s, 36, 44, 87, 47)
+	touch_built(s, 60, 45, false)
+	_run(s, 200)
+	assert s.ph[45 * s.w + 60] == RIGID && len(s.wild.strains) == 0
+	for y in 60..64 { for x in 80..84 { clear(s, y * s.w + x) } }
+	touch_built(s, 81, 61, false)
+	parts := 0
+	for k in 0..700 { _run(s, 1)
+		parts = max(parts, len(s.slabs)) }
+	assert parts > 1
+	assert s.ph[45 * s.w + 70] == GAS
+	left := 0
+	for y in 70..80 { for x in 30..100 { if laid_of(s, y * s.w + x) == 2 { left += 1 } } }
+	assert left > 130
+}
+
+test "an arrow goes where one points, and one chooses the arrow" {
+	for to in [[180.0, 60.0], [150.0, 30.0], [175.0, 76.0]] {
+		s := _place()
+		w := s.wild
+		_hold(s, "arco", 1)
+		w.bag[1] = Slot{item: item_no(s, "flecha"), n: 5}
+		w.bag[2] = Slot{item: item_no(s, "flecha_fogo"), n: 5}
+		w.arrow = item_no(s, "flecha_fogo") + 1
+		w.ax = to[0]
+		w.ay = to[1]
+		w.keys = 32
+		_run(s, 60)
+		w.keys = 0
+		near := 99.0
+		kind := -1
+		for k in 0..120 { _run(s, 1)
+			for q in w.shots { kind = q.kind
+				near = min(near, hypot(q.x - to[0], q.y - to[1])) } }
+		assert kind == 1 && w.bag[1].n == 5 && w.bag[2].n == 4
+		assert near < 3.0
+	}
+}
+
+test "a thing is thrown to the pointer, three blocks at the most" {
+	for to in [[128.0, 78.0, 128.0], [112.0, 74.0, 112.0], [240.0, 60.0, 132.0]] {
+		s := _place()
+		w := s.wild
+		_hold(s, "pedra", 5)
+		w.ax = to[0]
+		w.ay = to[1]
+		wild_command(s, ["drop", "0", "1"])
+		_run(s, 200)
+		assert len(w.drops) == 1 && abs(w.drops[0].x - to[2]) < 3.5
+		assert w.bag[0].n == 4
+	}
+}
+
+test "water stops an arrow, puts out its fire and brings it up again" {
+	s := _place()
+	w := s.wild
+	for y in 80..120 { for x in 140..230 { put(s, y * s.w + x, M_AGUA, 20.0) } }
+	append(w.shots, Shot{kind: 1, x: 150.0, y: 76.0, vx: 2.4, vy: 2.4, dmg: 10.0, mine: true})
+	_run(s, 6)
+	assert len(w.shots) == 1 && w.shots[0].kind == 0 && len(w.plops) == 3
+	_run(s, 60)
+	assert len(w.shots) == 0 && len(w.drops) == 1 && w.drops[0].x < 185.0
+	deep := w.drops[0].y
+	assert deep > 82.0
+	_run(s, 400)
+	assert abs(w.drops[0].y - 80.0) < 2.5
+}
