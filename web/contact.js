@@ -8,6 +8,7 @@
 // Drops and grains fly with weight and the drag of the air, bounce or burst again, and strike the water in turn.
 // Units: cells and seconds of the world (60 ticks), so all slows down with it.
 import { makeWaves } from "./waves.js";
+import { carry } from "./slide.js";
 
 const G = 1620, MOST = 420, TICK = 60, { sqrt, abs, min, max, hypot, random, sin, cos, exp, PI } = Math;
 const DENSE = [0.24, 7.8, 1.1, 0.65, 2.7, 0.02, 0.05, 0.65, 0.65, 0.9, 5], STEEL = new Set([1, 10, 15, 18, 19]);
@@ -111,5 +112,6 @@ export function makeContacts() {
   }
   // How a thing is pressed now: [direction of the blow, scale along it, scale across it], null when it has its own shape.
   const pressed = id => { const p = soft.get(id); if (!p) return null; const k = 1 - p.s; return [Math.atan2(p.ny, p.nx), k, 1 / k]; };
-  return { push, step, draw, pressed, tread, thuds, get surface() { return waves.shown; } };
+  function slide(dx, dy) { for (const l of [list, later.filter(o => o.x != null), before.values(), prints, thuds]) carry(l, dx, dy); later = later.filter(o => !o.go); waves.slide(dx); }
+  return { push, step, draw, slide, pressed, tread, thuds, get surface() { return waves.shown; } };
 }

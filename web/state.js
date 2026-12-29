@@ -3,7 +3,7 @@
 
 export const S = {
   catalog: null,
-  mode: "create",         // menu, create, play, safari: see menu.js
+  mode: "create",         // menu, create, wild: see menu.js
   tool: "brush",          // see TOOLS in input.js
   item: null,             // what the brush holds: { kind, key, name, color, ... } of palette.js
   age: 1,                 // of the next animal: 0 young, 1 grown, 2 old

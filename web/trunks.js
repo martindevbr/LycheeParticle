@@ -2,6 +2,7 @@
 // engine, walks from the foot upwards in short steps, and joins the middle of each step to a tree of lines
 // that get thinner; hide() takes the cells away; mesh() gives the strips of triangles that bark.js draws.
 // Conifers also say where their axis is, so that the shader can hang their boughs from it.
+import { moved } from "./slide.js";
 import { needles } from "./crowns.js";
 import { each, owned, ownerOf, speciesOf } from "./species.js";
 
@@ -189,5 +190,11 @@ export function makeTrunks() {
   function hide(all, raw) { for (let k = 0; k < cells.length; k++) { const i = cells[k]; if (raw[i] !== was[k]) continue; let to = earth(raw, i); if (to) { all[i] = to; continue; } for (let q = 0; q < 8; q++) if (raw[i + BESIDE[q]] >>> 29 === 2) { to = raw[i + BESIDE[q]]; break; }
     if (!to) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && i * 0.618 % 1 < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
     for (let k = 0; k < fill.length; k += 2) { const c = raw[fill[k]] >>> 29; if ((c === 0 || c === 1 && all[fill[k]] === 0) && raw[fill[k + 1]] >>> 29 === 5) all[fill[k]] = raw[fill[k + 1]]; } }
-  return { step, hide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get axes() { return axes; }, get mesh() { return { data, used, palette, version }; } };
+  function slide(dx, dy, w, h) {
+    const c = [], v = []; cells.forEach((i, k) => { const j = moved(i, w, h, dx, dy); if (j >= 0) { c.push(j); v.push(was[k]); } }); cells = c; was = v; mark = 0;
+    const f = []; for (let k = 0; k < fill.length; k += 2) { const a = moved(fill[k], w, h, dx, dy), b = moved(fill[k + 1], w, h, dx, dy); if (a >= 0 && b >= 0) f.push(a, b); } fill = f;
+    boughs = boughs.map(o => [o[0] + dy, o[1] + dx, o[2] + dx, o[3] + dx]).filter(o => o[0] >= 0 && o[0] < h && o[2] >= 0 && o[3] < w); for (const a of axes) { a.x = a.x.map(q => q + dx); a.y = a.y.map(q => q + dy); a.top += dy; a.foot += dy; }
+    for (let k = 0; k < used * FLOATS; k += FLOATS) { data[k] += dx; data[k + 1] += dy; } version++;
+  }
+  return { step, hide, slide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get axes() { return axes; }, get mesh() { return { data, used, palette, version }; } };
 }

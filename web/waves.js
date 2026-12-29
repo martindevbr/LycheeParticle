@@ -3,10 +3,11 @@
 // The second term makes short waves run slower than long ones, so one knock becomes a train of rings that
 // opens out, as in deep water. Waves run through each other and come back from walls. Nothing here changes the
 // engine: shader and drops only read `shown`.
+import { shift } from "./slide.js";
 const STEP = 1 / 120, SPEED2 = 620, SPREAD = 0.11, MOST = 3.2;
 
 export function makeWaves() {
-  let w = 0, h = new Float32Array(0), v = h, shown = h, curve = h, owed = 0, last = 0, alive = false;
+  let w = 0, h = new Float32Array(0), v = h, shown = h, curve = h, owed = 0, last = 0, alive = false, far = 0;      // far: how much the window has slid, so that the swell keeps its place
 
   // The surface of plants.js: [row laid flat or -99, difference to the line] of each column.
   function push(surface) { if (surface.length !== w * 2) { w = surface.length / 2; h = new Float32Array(w); v = new Float32Array(w); curve = new Float32Array(w); shown = new Float32Array(w * 2); alive = false; } }
@@ -37,8 +38,9 @@ export function makeWaves() {
       for (let x = 0; x < w; x++) h[x] = Math.max(-MOST, Math.min(MOST, h[x] + v[x] * STEP));
     } else owed = 0;
     reach(s); const blow = Math.min(1, Math.abs(wind) * 1.4 + 0.30);
-    for (let x = 0; x < w; x++) { const still = s[x * 2] > 0 ? calm(s, x) : 0; shown[x * 2] = s[x * 2]; shown[x * 2 + 1] = s[x * 2 + 1] + (still ? (h[x] + swell(x, t) * room[x] * blow * 1.15 - cling(s, x)) * still : 0); top = Math.max(top, Math.abs(h[x]), Math.abs(v[x]) * 0.02); }
+    for (let x = 0; x < w; x++) { const still = s[x * 2] > 0 ? calm(s, x) : 0; shown[x * 2] = s[x * 2]; shown[x * 2 + 1] = s[x * 2 + 1] + (still ? (h[x] + swell(x - far, t) * room[x] * blow * 1.15 - cling(s, x)) * still : 0); top = Math.max(top, Math.abs(h[x]), Math.abs(v[x]) * 0.02); }
     if (top < 0.004) { h.fill(0); v.fill(0); alive = false; } return top;
   }
-  return { push, knock, step, set wind(v) { wind += ((v || 0) - wind) * 0.05; }, get shown() { return shown; }, get alive() { return alive; } };
+  function slide(dx) { for (const a of [h, v, room]) if (a.length === w) shift(a, w, 1, dx, 0); if (shown.length === w * 2) shift(shown, w, 1, dx, 0, 0, 2); far += dx; }
+  return { push, knock, step, slide, set wind(v) { wind += ((v || 0) - wind) * 0.05; }, get shown() { return shown; }, get alive() { return alive; } };
 }

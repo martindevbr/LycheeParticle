@@ -3,6 +3,7 @@
 // hour, weather, wind, cells); push() reads a frame, draw() paints over the plants. `gust` is the wave of wind
 // that the grass here and the crowns in shaders.js share; `wet` and `heat` go to the shader too.
 import { makeSpray } from "./spray.js";
+import { carry } from "./slide.js";
 
 const { sin, cos, abs, min, max, random, PI } = Math, clamp = v => max(0, min(1, v)), ramp = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = n => abs(sin(n * 12.9898) * 43758.5453) % 1, bell = (v, mid, half) => ramp(0, 1, 1 - abs(v - mid) / half);
@@ -119,5 +120,8 @@ export function makeAmbient() {
     if (!still || flying.length) for (const o of flying) if (inside(o.x, o.y)) one(g, o, t, z, light(o.x, o.y - 1, false));
     g.globalAlpha = 1;
   }
-  return api = { push, draw, get landed() { return spray.landed; }, indoor: false, learn(c) { lampOf = c.animals.findIndex(a => a.shape === "firefly"); }, get wet() { return api.indoor ? 0 : wet; }, get heat() { return !f || api.indoor ? 0 : ramp(29, 38, f.temp || 0) * f.day * (1 - rain); }, get count() { return { flying: flying.length, puffs: puffs.length, taps: taps.length, shafts: shafts.length, steam: steam.length, rain, wet }; }, get flying() { return flying; }, add };
+  function slide(dx, dy) {
+    for (const l of [flying, puffs, taps, embers, flies.values()]) carry(l, dx, dy); for (const o of shafts) { o[0] += dx; o[1] += dy; o[2] += dy; } steam = steam.map(x => x + dx).filter(x => x > 1 && x < w - 2); spray.slide(dx, dy); pix = null;
+  }
+  return api = { push, draw, slide, get landed() { return spray.landed; }, indoor: false, learn(c) { lampOf = c.animals.findIndex(a => a.shape === "firefly"); }, get wet() { return api.indoor ? 0 : wet; }, get heat() { return !f || api.indoor ? 0 : ramp(29, 38, f.temp || 0) * f.day * (1 - rain); }, get count() { return { flying: flying.length, puffs: puffs.length, taps: taps.length, shafts: shafts.length, steam: steam.length, rain, wet }; }, get flying() { return flying; }, add };
 }
