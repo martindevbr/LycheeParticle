@@ -452,7 +452,10 @@ fn _go_on(s World, b Slab) bool {
 		}
 	}
 	_draw(s, b)
-	if abs(b.vx) + abs(b.vy) + abs(b.w) * b.size < 0.10 + g * 0.5 { b.still += 1 } else { b.still = max(0, b.still - 3) }
+	if abs(b.vx) + abs(b.vy) + abs(b.w) * b.size < 0.10 + g * 0.5 {
+		// What turns, however slowly, may just be starting to roll: it gets time for that.
+		if abs(b.w) * b.size < 0.015 || b.age & 3 == 0 { b.still += 1 }
+	} else { b.still = max(0, b.still - 3) }
 	b.age += 1
 	if b.still > 14 || b.age > 2400 {
 		_square(b)

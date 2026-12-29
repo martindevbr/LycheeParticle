@@ -4,10 +4,10 @@
 // cells; they are drawn (view/render.lych) and rock what floats, the water itself does not move.
 import "../core/world.lych"
 
-// The pull of the earth for all that falls: 0.18 cells per tick², 648 cells/s², when a cell is some 15 mm wide.
+// The pull of the earth for all that falls: 0.107 cells per tick², 386 cells/s²: slow enough to be seen.
 // Cells and pieces count in 1/256 cell: PULL times the gravity (9.8) for each tick. Bodies: WEIGHT in bodies.lych.
-const PULL = 11.75
-const ARC = 2.2              // throws are given for a weaker pull: so much faster they reach as high as before
+const PULL = 7.0
+const ARC = 1.7              // throws are given for a weaker pull: so much faster they reach as high as before
 
 const WAVE_LONG = 500        // ticks for which waves run on after the last blow
 
@@ -100,7 +100,12 @@ fn splash(s World, x int, y int, speed float, wide int) {
 		i := top_of(s, cx, y)
 		if i < 0 { continue }
 		up := speed * (0.35 + rndf(s) * 0.4)
-		throw_cell(s, i, float(side) * speed * (0.1 + rndf(s) * 0.3), -up)
+		out := 0.1 + rndf(s) * 0.3
+		if i + 3 * s.w < s.n && s.ph[i + 3 * s.w] != LIQUID {      // a thin sheet cannot give way downwards: it is driven aside
+			up *= 0.6
+			out += 0.35
+		}
+		throw_cell(s, i, float(side) * speed * out, -up)
 	}
 	// Both ways from what went in.
 	for side in [-1, 1] { push_wave(s, x + side * (wide + 2), y, speed * float(wide + 1) * 0.035) }

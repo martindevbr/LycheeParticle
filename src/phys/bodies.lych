@@ -26,7 +26,7 @@ const AXLE = 18
 const FOOT = 19
 const TUB = 20
 const MAX_BODIES = 160
-const WEIGHT = 0.45         // cells per tick² at 9.8 m/s², as PULL in fly.lych
+const WEIGHT = 0.27         // cells per tick² at 9.8 m/s², as PULL in fly.lych
 const SETTLED = 0.18        // the same for what touches something: with more, piles never come to rest
 const FAST = 18.0
 

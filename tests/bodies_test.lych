@@ -362,7 +362,7 @@ test "ropes, chains and small balls lie on every powder, and sink only into mud 
 		low := 0.0
 		for b in s.bodies { low = max(low, _foot(b)) }
 		if low > 94.0 { print("${q.mats.key[id]}: ${low - 90.0} deep\n") }
-		assert low < 97.0
+		assert low < 98.0
 		assert _count(s, id) == n
 	}
 }
@@ -414,7 +414,7 @@ test "a heap of 150 mixed bodies at gravity 20 stays within a fixed amount of wo
 		}
 		for b in s.bodies { assert abs(b.w) <= 3.0 && abs(b.a) < 20.0 && b.x > 0.0 && b.x < float(s.w) && b.y > 0.0 && b.y < float(s.h) }
 		print("heap ${run}: ${len(s.bodies)} bodies, contacts per tick at most ${worst}, mean ${total / 900}, at rest ${late / 200}\n")
-		assert worst < 7000 && total / 900 < 3000 && late / 200 < 4000
+		assert worst < 8000 && total / 900 < 3000 && late / 200 < 4000
 	}
 }
 

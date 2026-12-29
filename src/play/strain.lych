@@ -11,6 +11,9 @@ import "hand.lych"
 const MOST = 900          // tiles that are followed; what is larger stands as firm as the land
 const LOOSE_AFTER = 24    // ticks until a piece that nothing carries falls
 const ADRIFT = 5000       // cells of a loose piece at most; what is larger is the land itself
+const BOARDS_ = 1         // as BOARDS in realm_sheet.lych
+const MORTAR = 5.0         // walls that builders of old laid stand firmer than what one stacks
+const CHUNK = 70          // cells in a piece of a wall that comes down
 const SKY = -150          // above this row the isles hang by themselves
 
 struct Tie {
@@ -51,14 +54,16 @@ fn is_built(s World, tx int, ty int) bool {
 	if c < 0 { return false }
 	n := 0
 	timber := 0
+	laid := 0
 	for yy in 0..TILE { for xx in 0..TILE {
 		i := c + yy * s.w + xx
 		if !_hard_cell(s, i) || in_slab(s, i) { continue }
 		n += 1
 		if s.m[i] == M_MADEIRA { timber += 1 }
+		if laid_of(s, i) > 0 { laid += 1 }
 	} }
 	if n < TILE * TILE / 2 { return false }
-	return timber * 2 >= TILE * TILE || has(s.wild.built, tile_key(tx, ty))
+	return timber * 2 >= TILE * TILE || laid * 2 >= TILE * TILE || has(s.wild.built, tile_key(tx, ty))
 }
 
 // Land under it or beside it, or the trunk of a tree: enough cells that do not belong to what was built.
@@ -95,7 +100,9 @@ fn _tie(s World, tx int, ty int) Tie {
 		i := c + yy * s.w + xx
 		if !_hard_cell(s, i) { continue }
 		t.mass += s.mats.dens[s.m[i]] / float(TILE * TILE)
-		t.bears = min(t.bears, _bears(s, s.m[i], s.mats.dens[s.m[i]]))
+		bears := _bears(s, s.m[i], s.mats.dens[s.m[i]])
+		if laid_of(s, i) > 0 { bears *= MORTAR }
+		t.bears = min(t.bears, bears)
 	} }
 	return t
 }
@@ -416,7 +423,8 @@ fn _suffer(s World, q Strain) bool {
 		_sag(s, q, 0.12 * (q.over - 0.7) / 0.3)
 		return true
 	}
-	q.d += min(0.004, 0.0009 + 0.0007 * (q.over - 1.0))
+	if _is_masonry(s, q) { q.d += min(0.009, 0.0022 + 0.0040 * (q.over - 1.0)) }
+	else { q.d += min(0.004, 0.0009 + 0.0007 * (q.over - 1.0)) }      // timber gives time to get away
 	if rndf(s) < 0.02 + 0.25 * q.d * q.d { _splinter(s, q) }
 	if q.t % max(24, int(130.0 - 100.0 * q.d)) == 12 { sound(s, "creak") }
 	_sag(s, q, q.d)
@@ -439,18 +447,26 @@ fn _suffer(s World, q Strain) bool {
 fn _let_fall(s World, q Strain, cells []int, spin float) {
 	for i in cells { delete(s.wild.built, tile_key(tile_of(i % s.w + s.realm.ox) / TILE, tile_of(i / s.w + s.realm.oy) / TILE)) }
 	if len(cells) == 0 { return }
-	if slab_start(s, cells, 0.0) { s.slabs[len(s.slabs) - 1].w = spin }
-	else { for i in cells {
+	_bare(s, cells)
+	parts := _crumble(s, cells)
+	for n, part in parts { if slab_start(s, part, 0.0) {
+		b := s.slabs[len(s.slabs) - 1]
+		b.w = spin
+		if len(parts) > 1 { b.w += between(s, -0.012, 0.012)
+			b.vx = between(s, -0.10, 0.10) }
+	} else { for i in part {
 		if len(s.held) == s.n { s.held[i] = 0 }
 		wake(s, i)
-	} }
+	} } }
 	append(s.wild.touched, tile_key(tile_of(q.x - 1) / TILE, tile_of(q.y) / TILE))
 }
 
 // The beam bends: its columns sink cell by cell, the end most. Where something lies under it, it finds rest.
 fn _sag(s World, q Strain, part float) {
 	if q.side == 0 || q.far < 6 || s.tick % 3 != 0 { return }
-	deep := min(8.0, float(q.far) * 0.16) * pow(clampf(part, 0.0, 1.0), 0.8)
+	most := 8.0
+	if _is_masonry(s, q) { most = 1.4 }
+	deep := min(most, float(q.far) * 0.16) * pow(clampf(part, 0.0, 1.0), 0.8)
 	if len(q.sunk) != q.far + 1 { q.sunk = make([]int, q.far + 1) }
 	fresh := false
 	for u in 0..q.far + 1 { if int(deep * pow(float(u) / float(q.far), 1.6) + 0.4) > q.sunk[u] { fresh = true } }
@@ -488,4 +504,68 @@ fn _sag(s World, q Strain, part float) {
 		}
 		q.sunk[u] += 1
 	}
+}
+
+// Walls and roofs do not come down in one piece: they part along ragged lines. Boards hold together.
+fn _crumble(s World, cells []int) [][]int {
+	out := make([][]int, 0)
+	hard := 0
+	for i in cells { if laid_of(s, i) > BOARDS_ || s.mats.brit[s.m[i]] { hard += 1 } }
+	many := min(12, min(len(cells) / CHUNK, MOST_SLABS - 4 - len(s.slabs)))
+	if many < 2 || hard * 3 < len(cells) { return [cells] }
+	at := make([]int, 0)
+	for k in 0..many { append(at, cells[(k * len(cells) + int(rnd(s) % CHUNK)) / many % len(cells)]) }
+	owner := make(map[int]int)
+	for i in cells {
+		best := 1.0e9
+		who := 0
+		for k, j in at {
+			dx := float(i % s.w - j % s.w)
+			dy := float(i / s.w - j / s.w)
+			d := dx * dx + dy * dy + float(hash3(i % s.w / 2, i / s.w / 2, 3) & 7)
+			if d < best { best = d
+				who = k }
+		}
+		owner[i] = who
+	}
+	// Each connected part on its own.
+	for from in cells {
+		who := owner[from] or continue
+		if who < 0 { continue }
+		part := make([]int, 0)
+		append(part, from)
+		owner[from] = -1
+		q := 0
+		while q < len(part) {
+			for d in [1, -1, s.w, -s.w] {
+				o := owner[part[q] + d] or continue
+				if o != who { continue }
+				owner[part[q] + d] = -1
+				append(part, part[q] + d)
+			}
+			q += 1
+		}
+		append(out, part)
+	}
+	return out
+}
+
+// The wall behind goes with what stood before it.
+fn _bare(s World, cells []int) {
+	if len(s.realm.back) != s.cn { return }
+	for i in cells {
+		c := chunk_of(s, i)
+		for d in [0, -1, 1, -s.cw, -2 * s.cw] {
+			k := c + d
+			if k >= 0 && k < s.cn && s.realm.back[k] != 0 && rnd(s) % 40 == 0 { s.realm.back[k] = 0 }
+		}
+	}
+}
+
+// Walls, tiles and thatch hardly bend, they crack; boards do.
+fn _is_masonry(s World, q Strain) bool {
+	if len(q.cells) < 2 { return false }
+	x := q.cells[0] - s.realm.ox
+	y := q.cells[1] - s.realm.oy
+	return inside(s, x, y) && laid_of(s, y * s.w + x) > BOARDS_
 }
