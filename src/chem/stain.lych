@@ -34,7 +34,7 @@ fn stain_step(s World) {
 				a[c] = 0.0
 				continue
 			}
-			if cx < cw - 1 && (a[c] > 0.0 || a[c + 1] > 0.0) { _run(s, c, c + 1, (a[c] - a[c + 1]) * 0.08) }
+			if cx < cw - 1 && (a[c] > 0.0 || a[c + 1] > 0.0) { _run(s, c, c + 1, (a[c] - a[c + 1]) * 0.20) }
 			if cy == s.ch - 1 || a[c] == 0.0 && a[c + cw] == 0.0 { continue }
 			// Down it goes faster, here more and there less: these are the plumes.
 			down := (a[c] - a[c + cw]) * 0.06

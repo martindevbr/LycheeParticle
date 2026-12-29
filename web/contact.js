@@ -71,7 +71,7 @@ export function makeContacts() {
     const hits = f.info.blows || []; for (let k = 0; k < hits.length; k += 5) { const [X, Y, v, mass, metal] = hits.slice(k, k + 5); strike(X, Y, 0, -1, min(120, v * TICK), 0, min(14, sqrt(mass / 6)), 2.5, metal > 0); }      // painted blocks
     before = now; for (const id of soft.keys()) if (!now.has(id)) soft.delete(id);
     // drops of the engine that came down since the last picture
-    let n = 0; for (const o of landed) { if (n++ > 40) break; let y = o.y | 0; for (const end = y + 9; y < end && kind(o.x, y) !== 2 && !hard(kind(o.x, y)); y++); const c = kind(o.x, y), v = min(110, max(20, o.vy * TICK)); if (c === 2) { const top = face(o.x); if (top != null && abs(top - y) < 4) { waves.knock(o.x, 1.2, v * 0.16); burst(o.x, top, v * 0.42, 3, 0.18); if (v > 55 && random() < 0.3) add(DUST, o.x, top - 0.6, (random() - 0.5) * 9, -5, 1.7, [236, 244, 248], 1.5); } } else if (hard(c)) burst(o.x, y, v * 0.38, 4, 0.16); }
+    let n = 0; for (const o of landed) { if (n++ > 40) break; let y = o.y | 0; for (const end = y + 9; y < end && kind(o.x, y) !== 2 && !hard(kind(o.x, y)); y++); const c = kind(o.x, y), v = min(110, max(20, o.vy * TICK)); if (c === 2) { const top = face(o.x); if (top != null && abs(top - y) < 4) { waves.knock(o.x, 1.2, v * 0.055); burst(o.x, top, v * 0.42, 3, 0.18); if (v > 55 && random() < 0.3) add(DUST, o.x, top - 0.6, (random() - 0.5) * 9, -5, 1.7, [236, 244, 248], 1.5); } } else if (hard(c)) burst(o.x, y, v * 0.38, 4, 0.16); }
   }
   function burst(x, y, v, n, size) { for (let k = 0; k < n; k++) add(DROP, x, y - 0.3, (random() * 2 - 1) * v, -v * (0.4 + random() * 0.7), size * (0.6 + random() * 0.8), null, 0.9); }
 

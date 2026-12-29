@@ -187,7 +187,7 @@ export function makeLay() {
   // Where the line of the sky lies and the way of the sun over it. In the endless world both go with the one who looks,
   // from absolute row 0 up, so that they do not know of the window.
   function sky(cam) {
-    if (natural) horizon = level = -origin.y + Math.min(0, cam.y + origin.y + 10) * 0.85;
+    if (natural) { level = -origin.y + Math.min(0, cam.y + origin.y + 10) * 0.85; horizon = cam.y + 10; }
     return { uSky: natural ? [cam.x, 190, 64] : [w / 2, w, horizon], uHorizon: horizon, uFrom: [origin.x, origin.y] };
   }
 

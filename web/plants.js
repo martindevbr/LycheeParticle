@@ -265,13 +265,16 @@ export function makePlants() {
     }
     for (let a = 0; a < w; a++) {
       if (top[a] < 0) { line[a] = -99; continue; }
-      let b = a; while (b < w && (b === a || top[b] >= 0 && Math.abs(top[b] - top[b - 1]) < 5)) b++;
+      let b = a; while (b < w && (b === a || top[b] >= 0 && Math.abs(top[b] - top[b - 1]) < 9)) b++;
       if (b - a < 6) { line.fill(-99, a, b); a = b - 1; continue; }
-      const mid = Float32Array.from(top.subarray(a, b)).sort()[(b - a) >> 1], off = k => { const d = top[k] - mid; return Math.abs(d) <= 1.5 ? 0 : d - Math.sign(d) * 1.5; }; let far = 0, sum = 0;
-      for (let k = a; k < b; k++) { let v = 0; for (let d = -9; d <= 9; d++) v += off(Math.max(a, Math.min(b - 1, k + d))) * (10 - Math.abs(d)); const s = mid + v / 100; line[k] = line[k] < 0 || Math.abs(line[k] - s) > 4 ? s : line[k] + (s - line[k]) * 0.15; sum += line[k]; }
-      for (let k = a + 1; k < b; k++) line[k] = line[k - 1] + Math.max(-0.3, Math.min(0.3, line[k] - line[k - 1])) ;
-      const base = Math.round(sum / (b - a)); for (let k = a; k < b; k++) far = Math.max(far, Math.abs(line[k] - base));
-      if (far < 9) for (let x = a; x < b; x++) {
+      // Each place takes the mean height of the water round it, twice, so a front that runs through is a slope and no
+      // wall; and it goes there slowly, the slower the nearer it is, so that rain and single cells do not shake it.
+      let s = top.subarray(a, b); const n = b - a, R = Math.min(14, n >> 2); for (let q = 0; q < 2; q++) { const add = new Float64Array(n + 1), out = new Float32Array(n); for (let k = 0; k < n; k++) add[k + 1] = add[k] + s[k]; for (let k = 0; k < n; k++) { const r = Math.min(R, k, n - 1 - k); out[k] = (add[k + r + 1] - add[k - r]) / (2 * r + 1); } s = out; }
+      for (let k = a; k < b; k++) { const v = s[k - a], d = v - line[k], far = Math.abs(d); line[k] = line[k] < 0 || far > 12 ? v : line[k] + d * (0.02 + 0.08 * Math.min(1, far / 2)); }
+      // The cells are laid flat to a row near the line; one row serves as far as it can.
+      let base = Math.round(line[a]);
+      for (let x = a; x < b; x++) {
+        if (Math.abs(line[x] - base) > 1.2) base = Math.round(line[x]);
         const t = Math.round(top[x]); let fill = 0; for (let y = t + 1; y < Math.min(h, t + 14) && !fill; y++) if (LIQ(y * w + x)) fill = all[y * w + x]; surface[x * 2] = base; surface[x * 2 + 1] = line[x] - base; if (!fill) continue;
         for (let y = base; y < Math.max(t, base + 3); y++) if (loose(y * w + x) || y < t && kind(y * w + x) !== 5 && kind(y * w + x) !== 1) all[y * w + x] = fill; for (let y = Math.min(t, base - 3); y < base; y++) if (LIQ(y * w + x)) all[y * w + x] = 0;
       }
@@ -280,13 +283,13 @@ export function makePlants() {
     join(top);
   }
   // Two stretches of water that touch meet at one height: round each joint the line is made smooth again, so that
-  // no step is seen there. -50 marks water that is shown as it is.
+  // no step is seen there. -50 marks water that is shown as it is; then the second number is its top row.
   function join(top) {
     const y = new Float32Array(w), near = new Uint8Array(w); let any = false;
     for (let x = 0; x < w; x++) y[x] = top[x] < 0 ? NaN : surface[x * 2] > 0 ? surface[x * 2] + surface[x * 2 + 1] : top[x];
     for (let x = 0; x < w - 1; x++) { const d = Math.abs(y[x + 1] - y[x]); if (d > 0.35 && d < 8) { any = true; const n = 5 + d * 3 | 0; for (let k = Math.max(0, x - n); k <= Math.min(w - 1, x + n + 1); k++) if (surface[k * 2] > 0) near[k] = 1; } }
     for (let q = 0; any && q < 40; q++) for (let s = 0; s < 2; s++) for (let x = s; x < w; x += 2) { if (!near[x]) continue; const l = x && Math.abs(y[x - 1] - y[x]) < 8 ? y[x - 1] : y[x], r = x < w - 1 && Math.abs(y[x + 1] - y[x]) < 8 ? y[x + 1] : y[x]; y[x] = (l + r + y[x] * 0.5) / 2.5; }
-    for (let x = 0; x < w; x++) if (near[x]) surface[x * 2 + 1] = y[x] - surface[x * 2]; else if (top[x] >= 0 && surface[x * 2] <= 0) surface[x * 2] = -50;
+    for (let x = 0; x < w; x++) if (near[x]) surface[x * 2 + 1] = y[x] - surface[x * 2]; else if (top[x] >= 0 && surface[x * 2] <= 0) { surface[x * 2] = -50; surface[x * 2 + 1] = top[x]; }
   }
   function drawAir(g, cam, z, left, right, top, bottom, t, light, still) {
     const ms = still ? 0 : Math.min(60, (t - drawn) * 1000); drawn = t;

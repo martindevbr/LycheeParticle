@@ -99,9 +99,13 @@ void main() {
   vec4 t = texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0); vec3 c = t.rgb * uSpan; vec4 own = art(k); { float top = max(c.r, max(c.g, c.b)); if (top > 1.0) c *= (1.0 + 0.30 * (1.0 - exp(1.0 - top))) / top * mix(vec3(1.0), vec3(1.0, 0.90, 0.62), t.a * smoothstep(1.0, 2.5, top) * step(c.b, c.r)); }      // the hottest fire is yellow, not a white hole
   if (uRaw > 0.5) { color = vec4(c * (1.0 - own.a) + own.rgb, 1.0); return; }
   vec2 p = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; bool inside = p.x > 0.0 && p.x < uSize.x && p.y > (uIndoor > 0.5 ? 0.0 : 2.4) && p.y < uSize.y; float wet = inside ? smoothstep(0.35, 0.85, textureLod(uMask, p / uSize, 0.0).a) : 0.0;
+  float line = -99.0; if (inside) { vec4 l8 = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0), l7 = textureLod(uLines, vec2(p.x / uSize.x, 0.5), 0.0); if (l8.x > 0.0) line = abs(l7.x - l8.x) < 5.0 ? l7.x + l7.y : l8.x + l8.y; }      // the line of the water between the columns
+  if (inside && uIndoor < 0.5) {      // what is wet ends at the waves, not at the flat row of the cells
+    vec4 l9 = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0); if (l9.x > 0.0 && abs(p.y - l9.x) < 6.0) wet = smoothstep(-0.25, 0.25, p.y - line) * (1.0 - smoothstep(0.2, 0.7, textureLod(uMask, p / uSize, 0.0).r));
+  }
   if (uFx > 0.5 && inside) {
     // Still water is a mirror, most at a flat angle (Fresnel): what stands above its line is seen below it, drawn out and shaken by the waves.
-    vec4 line2 = texelFetch(uLines, ivec2(p.x, 0), 0); float line = line2.x + line2.y, d = p.y - line;
+    vec4 line2 = texelFetch(uLines, ivec2(p.x, 0), 0); float d = p.y - line;
     if (line2.x > 0.0 && d > 0.0 && d < 26.0 && wet > 0.0) {
       float swing = 0.25 + 0.20 * abs(uWind), push = (noise(vec2(P.x * 0.55, P.y * 2.1 - uTime * 0.9)) - 0.5) * (0.5 + d * 0.30) * swing * 2.2 + (noise(vec2(P.x * 1.7, P.y * 4.3 + uTime * 1.3)) - 0.5) * 0.5 * swing;
       vec2 q = (vec2(p.x + push, line - 0.5 - d * 1.9) - uCam) * uZoom + uView * 0.5, s = q / uView;
@@ -124,7 +128,7 @@ void main() {
     }
   }
   // under water things take the colour of the water, more with the depth
-  float under = 0.0; if (wet > 0.0) { vec4 l = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0); under = l.x > 0.0 ? max(0.0, p.y - l.x) : p.y * 0.4; }
+  float under = 0.0; if (wet > 0.0) { vec4 l = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0); under = max(0.0, l.x > 0.0 ? p.y - l.x - l.y : l.x > -60.0 ? p.y - l.y : min(p.y * 0.4, 6.0)); }      // without a line it is a thin run of water
   // A coral stands half before water and half before rock: one colour for the whole of it, by the water around it.
   float dip = wet; if (own.a > 0.0 && inside) dip = max(wet, smoothstep(0.04, 0.16, max(textureLod(uMask, p / uSize, 4.0).a, textureLod(uMask, (p - vec2(0.0, 12.0)) / uSize, 3.0).a)) * step(0.5, texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).x)); if (dip > wet) { float l5 = texelFetch(uLines, ivec2(clamp(p.x, 0.0, uSize.x - 1.0), 0), 0).x; under = max(0.0, p.y - l5); if (under <= 0.0) dip = wet; }
   own.rgb = mix(own.rgb, own.rgb * vec3(0.62, 0.90, 1.06) + vec3(0.0, 0.03, 0.07) * own.a, dip * (0.35 + 0.45 * smoothstep(0.0, 90.0, under)) * (1.0 - 0.45 * uSea));
