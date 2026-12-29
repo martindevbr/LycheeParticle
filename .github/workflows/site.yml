@@ -70,7 +70,8 @@ jobs:
           tar -xf ~/lychee/lychee.tar -C "$HOME"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: lychee get
-      - run: lychee run build.lych
+      - run: lychee run build.lych red
+      - run: node red/check.mjs      # every shader can be translated for WebGPU
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
