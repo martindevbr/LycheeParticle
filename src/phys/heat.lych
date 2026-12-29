@@ -41,7 +41,10 @@ fn heat_step(s World) {
 		if wild { near = clampf(1.0 - float(by * 16 + s.realm.oy - 16) / 90.0, 0.0, 1.0) }
 		for bx in 0..s.bw {
 			b := by * s.bw + bx
-			if wild { amb = _wild_air(s, s.realm.desk.air[b], by * 16 + 8, near) }
+			if wild {
+				if s.realm.desk.lava[b] == 1 { continue }      // lava at home stays as it is until something stirs it
+				amb = _wild_air(s, s.realm.desk.air[b], by * 16 + 8, near)
+			}
 			ease := 0.004
 			pace := 1.0
 			if s.warm[b] > 0 {
@@ -61,7 +64,6 @@ fn heat_step(s World) {
 			}
 			flow := _block(s, bx * 16, by * 16, amb, ease, pace)
 			s.calm[b] = 0
-			if wild && s.awake[b] == 0 && s.realm.desk.lava[b] == 1 { flow = 0 }      // a lake of lava at home: realm.lych keeps it hot
 			if flow == 0 && s.awake[b] == 0 { s.calm[b] = 1 }
 			if flow == 2 {
 				s.warm[b] = 10
