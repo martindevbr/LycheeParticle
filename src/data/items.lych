@@ -65,7 +65,7 @@ fruta|Fruta|food|e8543a|eat=14 heal=2 stack=99|Colha antes que caia.
 cogumelo_c|Cogumelo|food|c8a078|eat=9 stack=99|Comestível, desta vez.
 carne_crua|Carne crua|food|c84a4a|eat=8 sick stack=99|Melhor assada.
 carne_assada|Carne assada|food|8a4a24|eat=34 heal=8 stack=99|Cheira bem.
-sopa|Sopa de cogumelo|food|b88a4a|eat=42 heal=14 stack=99|Esquenta por dentro.
+sopa|Sopa de cogumelo|food|b88a4a|eat=42 heal=14 warm stack=99|Esquenta por dentro e cura o resfriado.
 pao|Pão|food|d8a454|eat=26 heal=4 stack=99|Farinha e fogo.
 torta|Torta de fruta|food|e0884a|eat=55 heal=20 stack=99|Um almoço inteiro.
 pocao_vida|Poção de vida|food|f0465a|heal=60 cure stack=30|Cura na hora.
@@ -87,6 +87,26 @@ cama|Cama|fixture|c84a5a|size=17x7 stack=5|Você volta aqui. Também pula a noit
 placa|Placa|fixture|a97b4a|size=8x8 stack=20|Tem algo escrito.
 altar|Altar antigo|fixture|6a5a8a|size=16x9 stack=1|Espera uma oferenda.
 corda|Corda|fixture|c8a878|size=2x8 climb stack=999|Suba e desça por ela.
+fogueira|Fogueira|fixture|ff8a3a|size=9x4 light=1.1 stack=20|Pedras em volta, brasa no meio. Atrai como a tocha.
+luminaria|Luminária de teto|fixture|dff0e0|size=6x3 light=1.2 stack=50|Fria e forte. Não esquenta.
+caixote|Caixote|fixture|b0885a|size=7x6 stack=20|Range, mas aguenta.
+prateleira|Prateleira|fixture|8a6a4a|size=12x13 stack=20|Potes, latas e poeira.
+beliche|Beliche|fixture|6a7a5a|size=16x14 stack=5|Você volta aqui, como na cama.
+tambor|Tambor|fixture|c8742a|size=6x8 stack=20|Vazio. Provavelmente.
+vaso|Vaso de barro|fixture|b8704a|size=5x6 stack=20|Marcas de dedos ainda na argila.
+tapete|Tapete de pele|fixture|8a6244|size=13x2 stack=20|Macio debaixo do pé.
+totem|Totem|fixture|8a5a3a|size=5x14 stack=9|Ninguém lembra o nome dele.
+cranio|Crânio|fixture|e0d8c4|size=5x3 stack=20|Sorri o tempo todo.
+ossada|Ossada|fixture|d8d0ba|size=11x3 stack=9|Alguém ficou.
+parede_madeira|Parede de madeira|wall|7e5a34|wall=1 stack=999|Fundo de tábuas. Fica atrás de tudo.
+parede_pedra|Parede de pedra|wall|85877f|wall=2 stack=999|Fundo de pedras. Fica atrás de tudo.
+parede_tijolo|Parede de tijolo|wall|9a4e38|wall=3 stack=999|Fundo de tijolos. Fica atrás de tudo.
+parede_concreto|Parede de concreto|wall|8a8d87|wall=4 stack=999|Fundo de concreto. Fica atrás de tudo.
+parede_aco|Parede de aço|wall|66737c|wall=5 stack=999|Chapas e rebites. Fica atrás de tudo.
+parede_marmore|Parede de mármore|wall|c4c2b8|wall=6 stack=999|Fundo claro. Fica atrás de tudo.
+parede_caverna|Parede de caverna|wall|8a7052|wall=8 stack=999|Rocha lascada à mão. Fica atrás de tudo.
+parede_musgo|Parede com musgo|wall|5f8a44|wall=18 stack=999|Pedras que a mata já tomou. Fica atrás de tudo.
+parede_pintada|Parede pintada|wall|b0623a|wall=200 stack=999|Bichos e mãos, em ocre. Fica atrás de tudo.
 gel|Resina|stuff|e0a03c|stack=999|Escorre das árvores derrubadas. Gruda em tudo e queima bem.
 fibra|Fibra|stuff|8ab05a|stack=999|Folha torcida vira corda.
 pele|Couro cru|stuff|9a6a44|stack=999|De um bicho grande.

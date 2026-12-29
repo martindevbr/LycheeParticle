@@ -61,7 +61,10 @@ fn light_moved(s World) {
 
 fn _sunbeams(s World, from int, to int) {
 	cw := s.cw
-	slope := clampf((s.time - 0.5) * 3.0, -0.8, 0.8)
+	// Over 0 the light comes from the left, where the sun rises; at night the moon goes the same way.
+	at := s.time - floor(s.time)
+	if at < 0.25 { at += 0.5 } else if at > 0.75 { at -= 0.5 }
+	slope := clampf((0.5 - at) * 3.0, -0.8, 0.8)
 	k := abs(slope)
 	step := 1
 	if slope < 0.0 { step = -1 }
@@ -91,6 +94,8 @@ fn _sunbeams(s World, from int, to int) {
 			b := (s.sun[l] * s.trans[l] + s.sun[r] * s.trans[r]) * 0.5
 			v := a * 0.8 + b * 0.2
 			if s.hum[c] > 1.2 && cy < s.ch / 3 && !s.realm.on { v = v * 0.985 }      // in the endless world the top of the window says nothing
+			// Far over the land light comes from everywhere: an island in the sky does not make a night below it.
+			if s.realm.on && s.realm.oy + cy * 4 > -204 && s.realm.oy + cy * 4 < -96 { v += (s.realm.desk.open[cx] - v) * 0.12 }
 			s.sun[c] = v
 		}
 	}

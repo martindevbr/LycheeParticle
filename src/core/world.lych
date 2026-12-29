@@ -492,6 +492,8 @@ struct Realm {
 	next_id int
 	far map[str]str  // regions that are not in the window, packed, by "rx,ry"
 	made map[str]int // regions that were ever made
+	old map[str]int  // regions known before the buildings were drawn anew: theirs stay as they were
+	back []int       // of each chunk of the window: the wall behind it (play/realm_sheet.lych)
 	names []str      // item keys of this world's texts: packed chests hold places in this list, whatever the table says today
 	code []int       // item number of today -> place in names; empty while both are the same
 	item []int       // the way back
@@ -634,6 +636,9 @@ struct Wild {
 	food float
 	air float
 	cold float
+	soak float       // water in the clothes, 0 to 1
+	chill float      // how near a cold is, 0 to 1
+	sick int         // ticks the cold still lasts
 	fire int         // ticks it still burns
 	hurt int
 	dead int         // ticks since death, 0 alive

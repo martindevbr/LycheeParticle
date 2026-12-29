@@ -1,0 +1,77 @@
+// Water in the clothes of the person: rain and pools soak them, air, sun and fire dry them. Who stays wet for long catches a
+// cold: slow, hungry, no healing by itself, and sneezes that the dead can hear. Fire, dry clothes and hot soup end it.
+import "std/math"
+import "../core/world.lych"
+import "../phys/light.lych"
+import "self.lych"
+
+const PACE = 15.0          // calls to a second
+const CATCH = 110.0        // seconds of wet clothes until the cold comes
+const ILL = 10800          // ticks it lasts by itself
+
+fn soaked_step(s World) {
+	w := s.wild
+	c := chunk_of(s, cell_at(s, w.x, w.y - 5.0))
+	sky := open_above(s, w.x, w.y - my_high(s))
+	fire := _fire_near(s)
+	if wet(s, w.x, w.y - 6.0) { w.soak = min(1.0, w.soak + 0.05) }
+	else if wet(s, w.x, w.y - 1.5) { if w.soak < 0.4 { w.soak = min(0.4, w.soak + 0.01) } }
+	else if sky && (s.weather == 2 || s.weather == 4) {
+		pace := 18.0
+		if s.weather == 4 { pace = 9.0 }
+		w.soak = min(1.0, w.soak + 1.0 / (pace * PACE))
+	} else {
+		dry := 1.0 / 170.0 + fire / 14.0
+		if sky { dry += s.sun[c] * daylight(s) / 50.0 }
+		dry *= clampf(0.5 + s.t[cell_at(s, w.x, w.y - 5.0)] / 40.0, 0.2, 2.0)
+		w.soak = max(0.0, w.soak - dry / PACE)
+	}
+	// How near the cold is, 0 to 1. Clothes that are only damp do no harm.
+	if w.soak > 0.5 && fire < 0.3 {
+		chill := clampf(1.5 - s.t[cell_at(s, w.x, w.y - 5.0)] / 40.0, 0.4, 2.0)
+		w.chill = min(1.0, w.chill + w.soak * chill / (CATCH * PACE))
+	} else { w.chill = max(0.0, w.chill - (1.0 / 80.0 + fire / 15.0) / PACE) }
+	if w.chill >= 1.0 {
+		if w.sick == 0 { w.did["cold"] = 1 }
+		w.sick = max(w.sick, ILL)
+		w.chill = 0.3
+	}
+	if w.sick == 0 { return }
+	w.sick = max(0, w.sick - 4)
+	if w.soak < 0.3 { w.sick = max(0, w.sick - int(8.0 * min(1.5, fire))) }
+	if w.sick % 1200 < 4 || w.sick % 1840 < 4 {
+		sound(s, "sneeze")
+		w.stir = 1.0
+	}
+}
+
+// Rain falls on whoever has nothing over the head.
+fn open_above(s World, x float, y float) bool {
+	xx := int(x)
+	for k in 1..90 {
+		yy := int(y) - k
+		if yy < 2 { return true }
+		i := yy * s.w + clampi(xx, 1, s.w - 2)
+		if s.ph[i] == RIGID && s.m[i] != M_CAULE { return false }
+	}
+	return true
+}
+
+// The warmth of flames: 1 beside a camp fire, less further off and from a torch.
+fn _fire_near(s World) float {
+	w := s.wild
+	sum := 0.0
+	for k in [w.hand, OFF] { if w.bag[k].item >= 0 {
+		key := w.craft.items[w.bag[k].item].key
+		if key == "tocha" { sum += 0.25 } else if key == "lampiao" { sum += 0.1 }
+	} }
+	for f in s.realm.fixtures {
+		give := 0.0
+		if f.kind == "fogueira" { give = 1.3 } else if f.kind == "fornalha" { give = 1.0 } else if f.kind == "tocha" { give = 0.4 } else if f.kind == "lampiao" { give = 0.15 }
+		if give == 0.0 { continue }
+		far := hypot(float(f.x - s.realm.ox + f.w / 2) - w.x, float(f.y - s.realm.oy) - w.y)
+		sum += give * clampf(1.3 - far / 30.0, 0.0, 1.0)
+	}
+	if s.t[cell_at(s, w.x, w.y - 5.0)] > 45.0 { sum += 0.6 }
+	return min(1.6, sum)
+}

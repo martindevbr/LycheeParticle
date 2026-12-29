@@ -1,0 +1,93 @@
+// Dead wood drinks: from water that touches it, from rain, from damp wood beside it. Wet it is darker; where it stays wet,
+// has light and air and is not cold, moss settles on it and creeps on. A back wall that stands in water goes green too.
+import "../core/world.lych"
+import "../phys/light.lych"
+
+const LOOK = 600        // ticks to look once at every cell
+const SOAKED = 24       // from here on it looks wet
+const LIVES = 56        // from here on moss can live
+const FULL = 120
+const MOSSES = [0x3c5a2c, 0x486a30, 0x557838, 0x344e28]
+
+fn moss_step(s World) {
+	k := s.tick % LOOK
+	for i in max(s.w, s.n * k / LOOK)..min(s.n - s.w, s.n * (k + 1) / LOOK) { if s.m[i] == M_MADEIRA && s.ph[i] == RIGID { _soak(s, i) } }
+	if !s.realm.on { return }
+	for c in s.cn * k / LOOK..s.cn * (k + 1) / LOOK {
+		b := s.realm.back[c]
+		if b == 0 || b & 16 != 0 || b >= 64 { continue }
+		i := (c / s.cw * 4 + 2) * s.w + c % s.cw * 4 + 2
+		if s.ph[i] == LIQUID && rnd(s) % 12 == 0 { s.realm.back[c] = b + 16 }
+	}
+}
+
+fn _soak(s World, i int) {
+	x := i % s.w
+	if x < 1 || x > s.w - 2 { return }
+	was := s.ax[i]
+	now := was - 2
+	air := false
+	green := 0
+	for j in [i - s.w, i + s.w, i - 1, i + 1] {
+		if s.ph[j] == LIQUID { if has_water(s, j) { now = was + 14 } }
+		else if s.ph[j] == GAS { air = true }
+		else if s.m[j] == M_MADEIRA {
+			if s.ax[j] > now + 9 { now += (s.ax[j] - now) / 3 }
+			if is_mossy(s, j) { green += 1 }
+		}
+	}
+	c := chunk_of(s, i)
+	if s.ph[i - s.w] == GAS && s.sun[c] > 0.7 && (s.weather == 2 || s.weather == 4) { now = max(now, was + 8) }
+	now = clampi(now, 0, FULL)
+	s.ax[i] = now
+	if is_mossy(s, i) { return }
+	if was < SOAKED && now >= SOAKED { paint(s, i, _times(color_at(s, i), 74)) }
+	if was >= SOAKED && now < SOAKED { paint(s, i, _times(color_at(s, i), 135)) }
+	if now < LIVES || !air && green == 0 || s.t[i] < 2.0 || s.t[i] > 40.0 || s.sun[c] * daylight(s) + s.lg[c] < 0.04 { return }
+	if rnd(s) % max(1, 14 - green * 5) != 0 { return }
+	paint(s, i, MOSSES[rnd(s) & 3])
+	wake(s, i)
+	if green == 0 { say(s, "musgo_madeira", "A madeira ficou molhada tempo bastante: o musgo tomou conta dela.") }
+}
+
+fn color_at(s World, i int) int {
+	if s.v[i] >> 8 > 0 { return (s.v[i] >> 8) - 1 }
+	return 0x7d5433
+}
+
+fn is_mossy(s World, i int) bool {
+	c := color_at(s, i)
+	return s.m[i] == M_MADEIRA && (c >> 8 & 255) > (c >> 16) + 8
+}
+
+fn has_water(s World, i int) bool { return s.m[i] == M_AGUA }
+
+fn _times(c int, part int) int {
+	return min(255, (c >> 16) * part / 100) << 16 | min(255, (c >> 8 & 255) * part / 100) << 8 | min(255, (c & 255) * part / 100)
+}
+
+fn _pond() World {
+	s := world_new(64, 64, 3)
+	s.time = 0.5
+	for x in 1..63 { for y in 40..62 { if y > 58 || x < 3 || x > 60 { put(s, y * s.w + x, M_GRANITO, 18.0) } else { put(s, y * s.w + x, M_AGUA, 18.0) } } }
+	for y in 30..50 { for x in 20..24 { put(s, y * s.w + x, M_MADEIRA, 18.0) } }
+	for x in 40..50 { put(s, 20 * s.w + x, M_MADEIRA, 18.0) }
+	for c in 0..s.cn { s.sun[c] = 1.0 }
+	return s
+}
+
+test "wood in water darkens, then moss grows on it; dry wood stays as it is" {
+	s := _pond()
+	for k in 0..LOOK * 6 { s.tick += 1
+		moss_step(s) }
+	i := 44 * s.w + 20
+	assert s.ax[i] > SOAKED && color_at(s, i) != 0x7d5433
+	for k in 0..LOOK * 30 { s.tick += 1
+		moss_step(s) }
+	green := 0
+	dry := 0
+	for j in 0..s.n { if is_mossy(s, j) { green += 1
+		if j / s.w == 20 { dry += 1 } } }
+	assert green > 10 && dry == 0
+	assert s.ax[20 * s.w + 44] == 0
+}

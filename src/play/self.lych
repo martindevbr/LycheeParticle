@@ -31,7 +31,34 @@ fn solid(s World, i int) bool {
 	p := s.ph[i]
 	if p == GAS || p == LIQUID { return len(s.body) == s.n && s.body[i] > 0 }
 	if s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL { return false }
-	if p == POWDER && s.vel[i] > 120 && s.mv[i] >= s.tick - 1 { return false }
+	if p == POWDER { return !(s.vel[i] > 120 && s.mv[i] >= s.tick - 1) && !_perched(s, i) }
+	if s.m[i] == M_MADEIRA { return !_splinter(s, i) }
+	return true
+}
+
+fn _plant(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
+
+// Grains that lie in a crown or on water bear nobody.
+fn _perched(s World, i int) bool {
+	o := i
+	for k in 0..8 {
+		o += s.w
+		if o >= s.n { return false }
+		if s.ph[o] != POWDER { return s.ph[o] == GAS || s.ph[o] == LIQUID || _plant(s, o) }
+	}
+	return false
+}
+
+// A bit of wood that hangs in the boughs, smaller than a tile, is pushed aside.
+fn _splinter(s World, i int) bool {
+	x := i % s.w
+	y := i / s.w
+	n := 0
+	for yy in max(1, y - 3)..min(s.h - 1, y + 4) { for xx in max(1, x - 3)..min(s.w - 1, x + 4) {
+		o := yy * s.w + xx
+		if s.ph[o] == RIGID && !_plant(s, o) || s.ph[o] == POWDER && !_perched(s, o) { n += 1
+			if n >= 16 { return false } }
+	} }
 	return true
 }
 

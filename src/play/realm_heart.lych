@@ -4,187 +4,8 @@
 // no two of them ever touch, and what holds water, lava or gas has a whole shell of rock.
 import "../core/world.lych"
 import "realm_land.lych"
-
-const FIELD = 128           // an underground thing for each square of so many cells
-const FIELD_TOP = 104
-const ISLE = 224            // and one island at most for so many columns
-const DEEP_END = 3968       // here the rock ends that anybody can break
-const FIRE_SEA = 3520       // below, every cave is full of lava
-
-struct Sheet {
-	x0 int           // absolute place of its first cell
-	y0 int
-	m []int
-	ph []int
-	ax []int
-	v []int          // a colour of its own, 0 none
-	hot []int        // 1: molten, 2: frozen
-	things []Fixture
-	beds []int       // floors on which something grows: x, y, sort of growth
-	life []int       // species of bait: x, y, sort
-}
-
-const IN_HALL = 1
-const IN_POOL = 2
-const IN_FIRE = 3
-const IN_GAS_BAG = 4
-const IN_OIL_BAG = 5
-const IN_MINE = 6
-const IN_TEMPLE = 7
-const IN_TOMB = 8
-const IN_LAB = 9
-const IN_GEODE = 10
-const IN_FUNGUS = 11
-const IN_ANTS = 12
-const IN_ICE = 13
-const IN_MAZE = 14
-const IN_VAULT = 15
-const IN_SHAFT = 16
-
-const BED_FUNGUS = 1
-const BED_MOSS = 2
-const BED_ISLE = 3
-
-struct Heart {
-	kind int
-	x int
-	y int
-	rx int
-	ry int
-	seed int
-}
-
-// ---- drawing ----
-
-fn at_sheet(q Sheet, x int, y int) int {
-	a := x - q.x0
-	b := y - q.y0
-	if a < 0 || b < 0 || a >= WIDE || b >= WIDE { return -1 }
-	return b * WIDE + a
-}
-
-// Solid things are fast; for loose grains see loose().
-fn dot(s World, q Sheet, x int, y int, id int) {
-	i := at_sheet(q, x, y)
-	if i < 0 { return }
-	f := s.mats.form[id]
-	q.m[i] = id
-	q.ph[i] = f
-	if f == POWDER { q.ph[i] = RIGID }
-	q.ax[i] = 0
-	if id == M_TERRA || id == M_HUMUS { q.ax[i] = 40 }
-	q.v[i] = 0
-	q.hot[i] = 0
-}
-
-fn loose(q Sheet, x int, y int, id int) {
-	i := at_sheet(q, x, y)
-	if i < 0 { return }
-	q.m[i] = id
-	q.ph[i] = POWDER
-	q.ax[i] = 0
-	q.v[i] = 0
-	q.hot[i] = 0
-}
-
-fn lava(q Sheet, x int, y int) {
-	i := at_sheet(q, x, y)
-	if i < 0 { return }
-	q.m[i] = M_BASALTO
-	q.ph[i] = LIQUID
-	q.ax[i] = 0
-	q.v[i] = 0
-	q.hot[i] = 1
-}
-
-fn tint(q Sheet, x int, y int, color int) {
-	i := at_sheet(q, x, y)
-	if i >= 0 { q.v[i] = color + 1 }
-}
-
-// Cells x0 to x1 and y0 to y1, both with their last.
-fn fill_box(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, id int) {
-	if x1 < q.x0 || y1 < q.y0 || x0 >= q.x0 + WIDE || y0 >= q.y0 + WIDE { return }
-	for y in max(y0, q.y0)..min(y1, q.y0 + WIDE - 1) + 1 { for x in max(x0, q.x0)..min(x1, q.x0 + WIDE - 1) + 1 { dot(s, q, x, y, id) } }
-}
-
-fn room(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, wall int, thick int) {
-	fill_box(s, q, x0, y0, x1, y1, wall)
-	fill_box(s, q, x0 + thick, y0 + thick, x1 - thick, y1 - thick, M_AR)
-}
-
-fn is_free(q Sheet, x int, y int) bool {
-	i := at_sheet(q, x, y)
-	return i >= 0 && q.ph[i] == GAS
-}
-
-// Places of tiles: x on a multiple of 4, y on the last row of one.
-fn grid_x(x int) int { return fdiv(x, 4) * 4 }
-
-fn grid_y(y int) int { return fdiv(y, 4) * 4 + 3 }
-
-fn size_of(kind str) []int {
-	if kind == "tocha" { return [2, 7] }
-	if kind == "porta" { return [4, 13] }
-	if kind == "cama" { return [17, 7] }
-	if kind == "bancada" { return [12, 7] }
-	if kind == "fornalha" { return [11, 11] }
-	if kind == "bigorna" { return [9, 6] }
-	if kind == "caldeirao" { return [9, 8] }
-	if kind == "altar" { return [16, 9] }
-	if kind == "placa" { return [8, 8] }
-	return [9, 7]
-}
-
-fn thing_new(kind str, x int, y int, loot int, secret bool) Fixture {
-	z := size_of(kind)
-	return Fixture{kind: kind, x: x, y: y, w: z[0], h: z[1], loot: loot, secret: secret}
-}
-
-// Only the sheet in whose region the corner lies gets it.
-fn thing(q Sheet, kind str, x int, y int, loot int, secret bool) {
-	// Room for it and something to stand on, in every sheet that has a part of the place.
-	size := size_of(kind)
-	for xx in x..x + size[0] {
-		for yy in y - size[1] + 1..y + 3 {
-			i := at_sheet(q, xx, yy)
-			if i < 0 { continue }
-			firm := q.ph[i] == RIGID || q.ph[i] == POWDER
-			if yy <= y && firm {
-				q.m[i] = M_AR
-				q.ph[i] = GAS
-				q.ax[i] = 0
-				q.v[i] = 0
-				q.hot[i] = 0
-			}
-			if yy > y && (!firm || q.ph[i] == POWDER) {
-				q.m[i] = M_CALCARIO
-				q.ph[i] = RIGID
-				q.ax[i] = 0
-				q.v[i] = 0
-				q.hot[i] = 0
-			}
-		}
-	}
-	if x < q.x0 + RIM || y < q.y0 + RIM || x >= q.x0 + RIM + SIDE || y >= q.y0 + RIM + SIDE { return }
-	append(q.things, thing_new(kind, x, y, loot, secret))
-}
-
-// A chest on a floor of its own; the room for it is cleared.
-fn chest(s World, q Sheet, x int, y int, loot int, secret bool, floor int) {
-	fill_box(s, q, x, y - 7, x + 8, y, M_AR)
-	fill_box(s, q, x - 1, y + 1, x + 8, y + 3, floor)
-	kind := "bau"
-	if loot >= 2 { kind = "bau_ouro" }
-	worth := loot
-	if secret { worth = max(3, loot) }
-	thing(q, kind, x, y, worth, secret)
-}
-
-fn loot_at(y int, plain int) int {
-	if y > 1500 { return 4 }
-	return plain
-}
+import "realm_sheet.lych"
+import "realm_build.lych"
 
 // ---- below ----
 
@@ -250,6 +71,7 @@ fn draw_hearts(s World, d Desk, q Sheet) {
 }
 
 fn draw_heart(s World, q Sheet, h Heart) {
+	if !was_seen(s, h.x - h.rx - 10, h.y - h.ry - 10, h.x + h.rx + 10, h.y + h.ry + 10) && build_below(s, q, h) { return }
 	if h.kind == IN_MINE { _mine(s, q, h) } else if h.kind == IN_TEMPLE { _temple(s, q, h) } else if h.kind == IN_TOMB { _tomb(s, q, h) }
 	else if h.kind == IN_LAB { _lab(s, q, h) } else if h.kind == IN_MAZE { _maze(s, q, h) } else if h.kind == IN_VAULT { _vault(s, q, h) }
 	else if h.kind == IN_ANTS { _ants(s, q, h) } else { _hall(s, q, h) }
@@ -330,25 +152,6 @@ fn _hall(s World, q Sheet, h Heart) {
 	mark(q.life, h.x, h.y, h.kind, h.seed)
 }
 
-fn mark(list []int, a int, b int, c int, e int) { append(list, [a, b, c, e]...) }
-
-fn floor_of(h Heart) int {
-	if h.kind == IN_ICE { return M_GRANITO }
-	if h.y < 400 { return M_ARGILA }
-	if h.y > 2560 { return M_BASALTO }
-	return M_CALCARIO
-}
-
-fn ice(q Sheet, x int, y int) {
-	i := at_sheet(q, x, y)
-	if i < 0 { return }
-	q.m[i] = M_AGUA
-	q.ph[i] = RIGID
-	q.ax[i] = 0
-	q.v[i] = 0
-	q.hot[i] = 2
-}
-
 // A gallery with props and planks, and a second one below it.
 fn _mine(s World, q Sheet, h Heart) {
 	broken := h.seed % 5
@@ -392,15 +195,8 @@ fn _mine(s World, q Sheet, h Heart) {
 	mark(q.life, h.x, h.y, IN_MINE, h.seed)
 }
 
-fn _brick(h Heart) int {
-	if h.y > 2560 { return M_OBSIDIANA }
-	if h.seed % 3 == 0 { return M_MARMORE }
-	if h.seed % 3 == 1 { return M_TIJOLO }
-	return M_ARENITO
-}
-
 fn _temple(s World, q Sheet, h Heart) {
-	wall := _brick(h)
+	wall := brick_of(h)
 	x0 := h.x - 44
 	y0 := h.y - 24
 	room(s, q, x0, y0, h.x + 43, h.y + 23, wall, 4)
@@ -465,7 +261,7 @@ fn _lab(s World, q Sheet, h Heart) {
 
 // Narrow ways between walls, 12 cells to a field, and the chest at the far end.
 fn _maze(s World, q Sheet, h Heart) {
-	wall := _brick(h)
+	wall := brick_of(h)
 	x0 := h.x - 42
 	y0 := h.y - 34
 	cw := 6
@@ -533,6 +329,7 @@ fn draw_slots(s World, d Desk, q Sheet) {
 	if q.y0 > 260 || q.y0 + WIDE < -190 { return }
 	for j in fdiv(q.x0 - 40, SLOT)..fdiv(q.x0 + WIDE + 40, SLOT) + 1 {
 		z := slot_at(d, j)
+		if z.kind != ON_NOTHING && !was_seen(s, z.x - 40, z.row - 110, z.x + 40, z.row + 80) && build_above(s, q, z) { continue }
 		if z.kind == ON_HUT { _hut(s, q, z) }
 		if z.kind == ON_RUIN { _ruin(s, q, z) }
 		if z.kind == ON_TOWER { _tower(s, q, z) }
@@ -664,7 +461,7 @@ fn _well(s World, q Sheet, z Lot) {
 // Three stones in a row on the grass, and what they stand for.
 fn _buried(s World, q Sheet, z Lot) {
 	g := z.row
-	for k in 0..3 { fill_box(s, q, z.x - 9 + k * 8, g - 3 - k % 2 * 3, z.x - 7 + k * 8, g - 1, M_GRANITO) }
+	if was_seen(s, z.x - 40, g - 60, z.x + 40, g + 60) { for k in 0..3 { fill_box(s, q, z.x - 9 + k * 8, g - 3 - k % 2 * 3, z.x - 7 + k * 8, g - 1, M_GRANITO) } } else { dolmen(s, q, z) }
 	y := grid_y(g + 18 + z.seed % 14)
 	if z.seed % 3 == 0 {
 		// Under the roots of an old stump: a den, with a hole between two of them.

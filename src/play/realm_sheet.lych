@@ -1,0 +1,280 @@
+// The paper on which a region of the endless world is drawn, and the pens: boxes, loose grains, tints, back walls,
+// furniture. What is drawn with them is in realm_heart.lych and realm_build.lych.
+import "../core/world.lych"
+import "realm_land.lych"
+
+const FIELD = 128           // an underground thing for each square of so many cells
+const FIELD_TOP = 104
+const ISLE = 224            // and one island at most for so many columns
+const DEEP_END = 3968       // here the rock ends that anybody can break
+const FIRE_SEA = 3520       // below, every cave is full of lava
+
+struct Sheet {
+	x0 int           // absolute place of its first cell
+	y0 int
+	m []int
+	ph []int
+	ax []int
+	v []int          // a colour of its own, 0 none
+	hot []int        // 1: molten, 2: frozen
+	things []Fixture
+	beds []int       // floors on which something grows: x, y, sort of growth
+	life []int       // species of bait: x, y, sort
+	back []int       // of each tile: the wall behind it
+}
+
+const IN_HALL = 1
+const IN_POOL = 2
+const IN_FIRE = 3
+const IN_GAS_BAG = 4
+const IN_OIL_BAG = 5
+const IN_MINE = 6
+const IN_TEMPLE = 7
+const IN_TOMB = 8
+const IN_LAB = 9
+const IN_GEODE = 10
+const IN_FUNGUS = 11
+const IN_ANTS = 12
+const IN_ICE = 13
+const IN_MAZE = 14
+const IN_VAULT = 15
+const IN_SHAFT = 16
+
+const BED_FUNGUS = 1
+const BED_MOSS = 2
+const BED_ISLE = 3
+
+struct Heart {
+	kind int
+	x int
+	y int
+	rx int
+	ry int
+	seed int
+}
+
+// ---- drawing ----
+
+fn at_sheet(q Sheet, x int, y int) int {
+	a := x - q.x0
+	b := y - q.y0
+	if a < 0 || b < 0 || a >= WIDE || b >= WIDE { return -1 }
+	return b * WIDE + a
+}
+
+// Solid things are fast; for loose grains see loose().
+fn dot(s World, q Sheet, x int, y int, id int) {
+	i := at_sheet(q, x, y)
+	if i < 0 { return }
+	f := s.mats.form[id]
+	q.m[i] = id
+	q.ph[i] = f
+	if f == POWDER { q.ph[i] = RIGID }
+	q.ax[i] = 0
+	if id == M_TERRA || id == M_HUMUS { q.ax[i] = 40 }
+	q.v[i] = 0
+	q.hot[i] = 0
+}
+
+fn loose(q Sheet, x int, y int, id int) {
+	i := at_sheet(q, x, y)
+	if i < 0 { return }
+	q.m[i] = id
+	q.ph[i] = POWDER
+	q.ax[i] = 0
+	q.v[i] = 0
+	q.hot[i] = 0
+}
+
+fn lava(q Sheet, x int, y int) {
+	i := at_sheet(q, x, y)
+	if i < 0 { return }
+	q.m[i] = M_BASALTO
+	q.ph[i] = LIQUID
+	q.ax[i] = 0
+	q.v[i] = 0
+	q.hot[i] = 1
+}
+
+fn tint(q Sheet, x int, y int, color int) {
+	i := at_sheet(q, x, y)
+	if i >= 0 { q.v[i] = color + 1 }
+}
+
+// Cells x0 to x1 and y0 to y1, both with their last.
+fn fill_box(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, id int) {
+	if x1 < q.x0 || y1 < q.y0 || x0 >= q.x0 + WIDE || y0 >= q.y0 + WIDE { return }
+	for y in max(y0, q.y0)..min(y1, q.y0 + WIDE - 1) + 1 { for x in max(x0, q.x0)..min(x1, q.x0 + WIDE - 1) + 1 { dot(s, q, x, y, id) } }
+}
+
+fn room(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, wall int, thick int) {
+	fill_box(s, q, x0, y0, x1, y1, wall)
+	fill_box(s, q, x0 + thick, y0 + thick, x1 - thick, y1 - thick, M_AR)
+}
+
+fn is_free(q Sheet, x int, y int) bool {
+	i := at_sheet(q, x, y)
+	return i >= 0 && q.ph[i] == GAS
+}
+
+// Places of tiles: x on a multiple of 4, y on the last row of one.
+fn grid_x(x int) int { return fdiv(x, 4) * 4 }
+
+fn grid_y(y int) int { return fdiv(y, 4) * 4 + 3 }
+
+fn size_of(kind str) []int {
+	if kind == "tocha" { return [2, 7] }
+	if kind == "porta" { return [4, 13] }
+	if kind == "cama" { return [17, 7] }
+	if kind == "bancada" { return [12, 7] }
+	if kind == "fornalha" { return [11, 11] }
+	if kind == "bigorna" { return [9, 6] }
+	if kind == "caldeirao" { return [9, 8] }
+	if kind == "altar" { return [16, 9] }
+	if kind == "placa" { return [8, 8] }
+	if kind == "fogueira" { return [9, 4] }
+	if kind == "cranio" { return [5, 3] }
+	if kind == "ossada" { return [11, 3] }
+	if kind == "vaso" { return [5, 6] }
+	if kind == "tapete" { return [13, 2] }
+	if kind == "totem" { return [5, 14] }
+	if kind == "luminaria" { return [6, 3] }
+	if kind == "tambor" { return [6, 8] }
+	if kind == "prateleira" { return [12, 13] }
+	if kind == "beliche" { return [16, 14] }
+	if kind == "caixote" { return [7, 6] }
+	if kind == "corda" { return [2, 8] }
+	return [9, 7]
+}
+
+fn thing_new(kind str, x int, y int, loot int, secret bool) Fixture {
+	z := size_of(kind)
+	return Fixture{kind: kind, x: x, y: y, w: z[0], h: z[1], loot: loot, secret: secret}
+}
+
+// Only the sheet in whose region the corner lies gets it.
+fn thing(q Sheet, kind str, x int, y int, loot int, secret bool) {
+	// Room for it and something to stand on, in every sheet that has a part of the place.
+	size := size_of(kind)
+	for xx in x..x + size[0] {
+		for yy in y - size[1] + 1..y + 3 {
+			i := at_sheet(q, xx, yy)
+			if i < 0 { continue }
+			firm := q.ph[i] == RIGID || q.ph[i] == POWDER
+			if yy <= y && firm {
+				q.m[i] = M_AR
+				q.ph[i] = GAS
+				q.ax[i] = 0
+				q.v[i] = 0
+				q.hot[i] = 0
+			}
+			if yy > y && kind != "luminaria" && (!firm || q.ph[i] == POWDER) {
+				q.m[i] = M_CALCARIO
+				q.ph[i] = RIGID
+				q.ax[i] = 0
+				q.v[i] = 0
+				q.hot[i] = 0
+			}
+		}
+	}
+	if x < q.x0 + RIM || y < q.y0 + RIM || x >= q.x0 + RIM + SIDE || y >= q.y0 + RIM + SIDE { return }
+	append(q.things, thing_new(kind, x, y, loot, secret))
+}
+
+// A chest on a floor of its own; the room for it is cleared.
+fn chest(s World, q Sheet, x int, y int, loot int, secret bool, floor int) {
+	fill_box(s, q, x, y - 7, x + 8, y, M_AR)
+	fill_box(s, q, x - 1, y + 1, x + 8, y + 3, floor)
+	kind := "bau"
+	if loot >= 2 { kind = "bau_ouro" }
+	worth := loot
+	if secret { worth = max(3, loot) }
+	thing(q, kind, x, y, worth, secret)
+}
+
+fn loot_at(y int, plain int) int {
+	if y > 1500 { return 4 }
+	return plain
+}
+
+fn ice(q Sheet, x int, y int) {
+	i := at_sheet(q, x, y)
+	if i < 0 { return }
+	q.m[i] = M_AGUA
+	q.ph[i] = RIGID
+	q.ax[i] = 0
+	q.v[i] = 0
+	q.hot[i] = 2
+}
+
+fn mark(list []int, a int, b int, c int, e int) { append(list, [a, b, c, e]...) }
+
+fn floor_of(h Heart) int {
+	if h.kind == IN_ICE { return M_GRANITO }
+	if h.y < 400 { return M_ARGILA }
+	if h.y > 2560 { return M_BASALTO }
+	return M_CALCARIO
+}
+
+fn brick_of(h Heart) int {
+	if h.y > 2560 { return M_OBSIDIANA }
+	if h.seed % 3 == 0 { return M_MARMORE }
+	if h.seed % 3 == 1 { return M_TIJOLO }
+	return M_ARENITO
+}
+
+// ---- back walls ----
+// One number for each tile of 4 x 4 cells, 0 none: the sort, and marks added to it. They carry nothing and stop
+// nothing; the page paints them behind all that is there.
+const TILES = 18            // WIDE / 4
+const B_WOOD = 1
+const B_STONE = 2
+const B_BRICK = 3
+const B_CONCRETE = 4
+const B_STEEL = 5
+const B_MARBLE = 6
+const B_SAND = 7
+const B_CAVE = 8
+const B_BARK = 9
+const B_CLOTH = 10
+const B_GRANITE = 11
+const B_DARK = 12
+const MOSSY = 16
+const TORN = 32          // cracked, and torn at its edges
+const PIPED = 64
+const STRIPED = 128      // yellow and black
+const PAINTED = 192      // by people of the caves
+
+// All tiles that begin in the box.
+fn behind(q Sheet, x0 int, y0 int, x1 int, y1 int, sort int) {
+	for ty in max(0, fdiv(y0 + 3 - q.y0, 4))..min(TILES - 1, fdiv(y1 - q.y0, 4)) + 1 {
+		for tx in max(0, fdiv(x0 + 3 - q.x0, 4))..min(TILES - 1, fdiv(x1 - q.x0, 4)) + 1 { q.back[ty * TILES + tx] = sort }
+	}
+}
+
+// Adds a mark to a share of the walls in the box; gone: takes them away instead.
+fn wear(q Sheet, x0 int, y0 int, x1 int, y1 int, much float, seed int, mark int) {
+	for ty in max(0, fdiv(y0 + 3 - q.y0, 4))..min(TILES - 1, fdiv(y1 - q.y0, 4)) + 1 {
+		for tx in max(0, fdiv(x0 + 3 - q.x0, 4))..min(TILES - 1, fdiv(x1 - q.x0, 4)) + 1 {
+			k := ty * TILES + tx
+			if q.back[k] == 0 || wave2(float(tx + q.x0 / 4) / 2.6, float(ty + q.y0 / 4) / 2.2, seed) >= much { continue }
+			if mark == 0 { q.back[k] = 0 } else if mark < 64 { q.back[k] = q.back[k] | mark } else { q.back[k] = q.back[k] & 63 | mark }
+		}
+	}
+}
+
+// Years go over what is built in the box: moss on all that lies open to above, stains, and beards under ledges.
+fn moss_on(q Sheet, x0 int, y0 int, x1 int, y1 int, much float, seed int) {
+	for y in max(y0, q.y0 + 1)..min(y1, q.y0 + WIDE - 2) + 1 { for x in max(x0, q.x0)..min(x1, q.x0 + WIDE - 1) + 1 {
+		i := (y - q.y0) * WIDE + x - q.x0
+		if q.ph[i] != RIGID || q.m[i] >= M_RAIZ && q.m[i] <= M_CORAL || q.m[i] == M_VIDRO { continue }
+		n := wave2(float(x) / 7.0, float(y) / 5.0, seed)
+		if n > much { continue }
+		open := q.ph[i - WIDE] == GAS
+		near := y > q.y0 + 1 && q.ph[i - WIDE * 2] == GAS
+		if open || near && hash3(x, y, seed) & 1 == 0 || q.ph[i + WIDE] == GAS && hash3(x, 7, seed) % 3 == 0 {
+			q.v[i] = [0x4f7a2e, 0x5f8f34, 0x6b9a3c, 0x46702c][hash3(x, y, seed + 1) & 3] + 1
+			if q.m[i] == M_MADEIRA { q.v[i] = [0x3c5a2c, 0x486a30, 0x557838, 0x344e28][hash3(x, y, seed + 1) & 3] + 1 }
+		}
+	} }
+}

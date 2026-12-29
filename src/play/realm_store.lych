@@ -260,6 +260,10 @@ fn pack_rest(out []byte, p Patch, code []int) {
 	}
 	put_num(out, len(p.nests))
 	for x in p.nests { put_num(out, int(x * 10.0)) }
+	for k, b in p.back { if b != p.back0[k] {      // walls that were put up or taken down
+		put_num(out, k)
+		put_num(out, b)
+	} }
 }
 
 fn unpack_rest(s World, r Reader, p Patch) {
@@ -306,6 +310,10 @@ fn unpack_rest(s World, r Reader, p Patch) {
 	p.nests = make([]float, 0)
 	for k in 0..get_in(r, 0, 700) { append(p.nests, float(get_num(r)) * 0.1) }
 	if len(p.nests) % 7 != 0 { r.bad = true }
+	while !r.bad && r.at < len(r.text) {
+		k := get_in(r, 0, len(p.back) - 1)
+		p.back[k] = get_in(r, 0, 255)
+	}
 }
 
 test "numbers as letters" {

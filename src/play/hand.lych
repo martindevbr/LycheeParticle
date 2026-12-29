@@ -386,7 +386,7 @@ fn aim_does(s World) str {
 	if w.dead > 0 { return "" }
 	near := touches(s, w.ax, w.ay)
 	if q := held_item(s) {
-		if q.kind == "block" || q.kind == "fixture" {
+		if q.kind == "block" || q.kind == "fixture" || q.kind == "wall" {
 			if near { return "build" }
 			return ""
 		}
@@ -541,8 +541,23 @@ fn can_build(s World, i Item) bool {
 	t := aimed(s)
 	if t.pow == 99 { return false }
 	if i.kind == "block" { return t.rock * 2 <= TILE * TILE && !_trunk_in(s, t.x, t.y, TILE, TILE) && !_on_somebody(s, t.x, t.y) && _near_solid(s, t.x, t.y, TILE, TILE) }
+	if i.kind == "wall" { return s.realm.back[_back_of(s, t)] != int(opt(i, "wall")) && (_near_solid(s, t.x, t.y, TILE, TILE) || _back_near(s, t)) }
 	return _place_for(s, i, t)[2] == 1
 }
+
+// The place of a tile in the list of the back walls, and is there one on any side of it?
+fn _back_of(s World, t Tile) int { return clampi(t.y / TILE, 0, s.ch - 1) * s.cw + clampi(t.x / TILE, 0, s.cw - 1) }
+
+fn _back_near(s World, t Tile) bool {
+	c := _back_of(s, t)
+	for d in [-1, 1, -s.cw, s.cw] { if c + d >= 0 && c + d < s.cn && s.realm.back[c + d] > 0 { return true } }
+	return false
+}
+
+// Is a wall behind this place? Lamps and signs hang on it.
+fn has_back(s World, x int, y int) bool { return inside(s, x, y) && s.realm.on && s.realm.back[y / TILE * s.cw + x / TILE] > 0 }
+
+fn hangs(key str) bool { return key == "tocha" || key == "lampiao" || key == "placa" || key == "luminaria" }
 
 // Where a fixture would stand: window cell of its lower left corner, and 1 when it can.
 // It looks a tile up and down for the nearest height that fits.
@@ -581,7 +596,7 @@ fn _fits_at(s World, i Item, x int, y int, wide int, high int) []int {
 		above := y - high
 		ok = above > 0 && solid(s, above * s.w + x)
 		for f in s.realm.fixtures { if f.kind == "corda" && abs(f.x - s.realm.ox - x) < 3 && f.y - s.realm.oy == above { ok = true } }
-	} else if i.key == "tocha" || i.key == "lampiao" || i.key == "placa" { ok = _near_solid(s, x, y - high + 1, wide, high) }
+	} else if hangs(i.key) { ok = _near_solid(s, x, y - high + 1, wide, high) || has_back(s, x + wide / 2, y - high / 2) }
 	else { ok = _floor(s, x, y, wide) }
 	if ok { return [x, y, 1] }
 	return no
@@ -617,13 +632,26 @@ fn can_take(s World, i Item) int {
 	w := s.wild
 	if !touches(s, w.ax, w.ay) { return 0 }
 	if i.kind == "fixture" { if f := same_there(s, i) { if f.loot == 0 && !_full(f) { return 1 } } }
-	if i.kind != "block" { return 0 }
 	t := aimed(s)
+	if i.kind == "wall" { if s.realm.back[_back_of(s, t)] > 0 { return 3 }
+		return 0 }
+	if i.kind != "block" { return 0 }
 	n := 0
 	for yy in t.y..t.y + TILE { for xx in t.x..t.x + TILE { if inside(s, xx, yy) && s.m[yy * s.w + xx] == i.mat && s.ph[yy * s.w + xx] == RIGID { n += 1 } } }
 	k := tile_key(tile_of(t.x + s.realm.ox) / TILE, tile_of(t.y + s.realm.oy) / TILE)
 	if n * 2 >= TILE * TILE && (has(w.built, k) || i.mat == M_MADEIRA) { return 2 }
 	return 0
+}
+
+// The item that puts up a wall like this one; worn and marked ones count as their plain sort.
+fn wall_item(s World, back int) str {
+	best := "parede_pedra"
+	for i in s.wild.craft.items { if i.kind == "wall" {
+		n := int(opt(i, "wall"))
+		if n == back { return i.key }
+		if n == back & 15 { best = i.key }
+	} }
+	return best
 }
 
 // The other button with the same thing in the hand takes back what was put.
@@ -635,7 +663,12 @@ fn take_back(s World) bool {
 	if w.cool > 0 { return true }
 	x := w.ax
 	y := w.ay
-	if sort == 1 { if f := same_there(s, i) {
+	key := i.key
+	if sort == 3 {      // a wall of any sort comes off, as what it is
+		c := _back_of(s, aimed(s))
+		key = wall_item(s, s.realm.back[c])
+		s.realm.back[c] = 0
+	} else if sort == 1 { if f := same_there(s, i) {
 		x = float(f.x - s.realm.ox + f.w / 2)
 		y = float(f.y - s.realm.oy) - 2.0
 		_remove(s, f)
@@ -647,7 +680,7 @@ fn take_back(s World) bool {
 		y = float(t.y + 2)
 		for yy in t.y..t.y + TILE { for xx in t.x..t.x + TILE { if s.m[yy * s.w + xx] == i.mat { clear(s, yy * s.w + xx) } } }
 	}
-	drop_new(s, item_no(s, i.key), 1, 0.0, x, y)
+	drop_new(s, item_no(s, key), 1, 0.0, x, y)
 	w.cool = 9
 	w.swing = 1.0
 	sound(s, "break")
@@ -658,7 +691,11 @@ fn _build(s World, i Item) {
 	w := s.wild
 	if w.cool > 0 || !can_build(s, i) { return }
 	t := aimed(s)
-	if i.kind == "block" {
+	if i.kind == "wall" {
+		c := _back_of(s, t)
+		if s.realm.back[c] > 0 { drop_new(s, item_no(s, wall_item(s, s.realm.back[c])), 1, 0.0, float(t.x + 2), float(t.y + 2)) }
+		s.realm.back[c] = int(opt(i, "wall"))
+	} else if i.kind == "block" {
 		_uproot(s, t.x, t.y, TILE, TILE)
 		for yy in t.y..t.y + TILE { for xx in t.x..t.x + TILE {
 			c := yy * s.w + xx
@@ -730,8 +767,8 @@ fn fixtures_step(s World) {
 			}
 		}
 		if (k + s.tick) % 6 != 0 || f.kind == "corda" { continue }
-		if f.kind == "tocha" || f.kind == "lampiao" || f.kind == "placa" {
-			if !_near_solid(s, x, y - f.h + 1, f.w, f.h) {
+		if hangs(f.kind) {
+			if !_near_solid(s, x, y - f.h + 1, f.w, f.h) && !has_back(s, x + f.w / 2, y - f.h / 2) {
 				drop_new(s, item_no(s, f.kind), 1, 0.0, float(x), float(y) - 3.0)
 				_remove(s, f)
 				return
@@ -831,7 +868,7 @@ fn hand_step(s World, down bool, press bool, let bool) {
 		return
 	}
 	if !down { return }
-	if i.kind == "block" || i.kind == "fixture" { _build(s, i) }
+	if i.kind == "block" || i.kind == "fixture" || i.kind == "wall" { _build(s, i) }
 	else if i.kind == "food" { if press { _eat(s, i) } }
 	else if i.kind == "bomb" { if press && w.cool == 0 {
 		kind := 3
@@ -938,6 +975,8 @@ fn _eat(s World, i Item) {
 	w.food = min(100.0, w.food + opt(i, "eat"))
 	heal_me(s, opt(i, "heal"))
 	if is_a(i, "cure") { w.fire = 0 }
+	if is_a(i, "cure") || is_a(i, "warm") { w.sick = 0
+		w.chill = 0.0 }
 	if is_a(i, "sick") && dice(s, 3) == 0 { w.food = max(0.0, w.food - 14.0) }
 	if b > 0 { w.buff[b] = 60 * 180 }
 	if is_a(i, "more") {
@@ -1055,6 +1094,9 @@ fn _blow_hole(s World, x int, y int, r int, pow int) {
 		plant_hit(s, i)
 		clear(s, i)
 	} }
+	if len(s.realm.back) == s.cn { for cy in max(1, y - r + 1) / TILE..min(s.h - 1, y + r - 1) / TILE + 1 { for cx in max(1, x - r + 1) / TILE..min(s.w - 1, x + r - 1) / TILE + 1 {
+		if hypot(float(cx * TILE + 2 - x), float(cy * TILE + 2 - y)) < float(r) { s.realm.back[cy * s.cw + cx] = 0 }      // the wall behind goes too
+	} } }
 	for k, n in got { if n >= CELLS { drop_new(s, k, n / CELLS, 0.0, float(x) + luck(s) * 6.0 - 3.0, float(y)) } }
 	for xx in max(1, x - r)..min(s.w - 1, x + r + 1) { wake_xy(s, xx, max(1, y - r - 1)) }
 	for d in [0, r, -r] { touch_built(s, clampi(x + d, 1, s.w - 2), clampi(y - r, 1, s.h - 2), false)

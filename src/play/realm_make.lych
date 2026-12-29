@@ -395,7 +395,7 @@ fn _bed_of_fire(s World, q Sheet) {
 
 fn sheet_make(s World, d Desk, rx int, ry int) Sheet {
 	z := WIDE * WIDE
-	q := Sheet{x0: rx * SIDE - RIM, y0: ry * SIDE - RIM, m: make([]int, z), ph: make([]int, z, GAS), ax: make([]int, z), v: make([]int, z), hot: make([]int, z)}
+	q := Sheet{x0: rx * SIDE - RIM, y0: ry * SIDE - RIM, m: make([]int, z), ph: make([]int, z, GAS), ax: make([]int, z), v: make([]int, z), hot: make([]int, z), back: make([]int, TILES * TILES)}
 	t := strip_of(d, rx)
 	if q.y0 + WIDE > -92 {
 		_plain(s, d, q, t)
@@ -417,7 +417,11 @@ fn sheet_make(s World, d Desk, rx int, ry int) Sheet {
 fn patch_make(s World, d Desk, rx int, ry int) Patch {
 	q := sheet_make(s, d, rx, ry)
 	n := SIDE * SIDE
-	p := Patch{rx: rx, ry: ry, m: make([]int, n), ph: make([]int, n), ax: make([]int, n), v: make([]int, n), t: make([]float, n), base: make([]int, n)}
+	p := Patch{rx: rx, ry: ry, m: make([]int, n), ph: make([]int, n), ax: make([]int, n), v: make([]int, n), t: make([]float, n), base: make([]int, n), back: make([]int, SIDE * SIDE / 16), back0: make([]int, SIDE * SIDE / 16)}
+	for b in 0..SIDE / 4 { for a in 0..SIDE / 4 {
+		p.back[b * SIDE / 4 + a] = q.back[(b + 1) * TILES + a + 1]
+		p.back0[b * SIDE / 4 + a] = q.back[(b + 1) * TILES + a + 1]
+	} }
 	heat := land_heat(d, rx * SIDE + 32)
 	for b in 0..SIDE {
 		air := 0.0

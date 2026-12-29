@@ -1,0 +1,585 @@
+// What hands have built in the endless world. Above: cabins, chapels, towers, wells, stones, camps, old and mossy.
+// Below: homes and halls of the people of the caves, their flint mines, and the bunkers of those who came later.
+// All corners lie on tiles, so the back walls fit. Sizes keep to those of heart_at and slot_at.
+import "../core/world.lych"
+import "realm_land.lych"
+import "realm_sheet.lych"
+
+// Was any region under this box known before the buildings were drawn anew? Then the old ones stay there.
+fn was_seen(s World, x0 int, y0 int, x1 int, y1 int) bool {
+	if len(s.realm.old) == 0 { return false }
+	for y in fdiv(y0, SIDE)..fdiv(y1, SIDE) + 1 { for x in fdiv(x0, SIDE)..fdiv(x1, SIDE) + 1 { if has(s.realm.old, "${x},${y}") { return true } } }
+	return false
+}
+
+// False when it is nothing that was built.
+fn build_below(s World, q Sheet, h Heart) bool {
+	if h.kind == IN_TEMPLE { _great_cave(s, q, h) }
+	else if h.kind == IN_TOMB { _burial(s, q, h) }
+	else if h.kind == IN_MINE { if h.y < 1000 { _flint_mine(s, q, h) } else { _tunnel(s, q, h) } }
+	else if h.kind == IN_LAB { _bunker_lab(s, q, h) }
+	else if h.kind == IN_MAZE { _barracks(s, q, h) }
+	else if h.kind == IN_VAULT { _strong_room(s, q, h) }
+	else if h.kind == IN_SHAFT { _silo(s, q, h) }
+	else { return false }
+	return true
+}
+
+fn build_above(s World, q Sheet, z Lot) bool {
+	if z.kind == ON_HUT { _cabin(s, q, z) }
+	else if z.kind == ON_RUIN { _chapel(s, q, z) }
+	else if z.kind == ON_TOWER { _watch(s, q, z) }
+	else if z.kind == ON_WELL { _spring(s, q, z) }
+	else if z.kind == ON_CAMP { _camp(s, q, z) }
+	else { return false }
+	return true
+}
+
+// ---- pens of its own ----
+
+// Trunks laid on each other, or boards: stripes of two browns, with the ends of the trunks lighter.
+fn _logs(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, dark int, light int) {
+	fill_box(s, q, x0, y0, x1, y1, M_MADEIRA)
+	for y in max(y0, q.y0)..min(y1, q.y0 + WIDE - 1) + 1 { for x in max(x0, q.x0)..min(x1, q.x0 + WIDE - 1) + 1 {
+		c := light
+		if fmod(y, 4) == 3 { c = dark } else if fmod(y, 4) == 0 { c = light + 0x101008 }
+		else if hash3(x / 5, y, 3) % 5 == 0 { c = dark + 0x0a0805 }
+		tint(q, x, y, c)
+	} }
+}
+
+// Dressed stones: each a little lighter or darker, dark joints.
+fn _blocks(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, id int, color int, seed int) {
+	fill_box(s, q, x0, y0, x1, y1, id)
+	for y in max(y0, q.y0)..min(y1, q.y0 + WIDE - 1) + 1 { for x in max(x0, q.x0)..min(x1, q.x0 + WIDE - 1) + 1 {
+		row := fdiv(y, 4)
+		at := x + fmod(row, 2) * 3
+		n := hash3(fdiv(at, 6), row, seed) % 28 - 14
+		if fmod(y, 4) == 3 || fmod(at, 6) == 5 { n = -38 }
+		tint(q, x, y, _shade(color, n))
+	} }
+}
+
+fn _shade(c int, n int) int {
+	return clampi((c >> 16) + n, 0, 255) << 16 | clampi((c >> 8 & 255) + n, 0, 255) << 8 | clampi((c & 255) + n, 0, 255)
+}
+
+// Concrete that was poured between boards, with streaks of rust and damp.
+fn _poured(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, seed int) {
+	fill_box(s, q, x0, y0, x1, y1, M_CONCRETO)
+	for y in max(y0, q.y0)..min(y1, q.y0 + WIDE - 1) + 1 { for x in max(x0, q.x0)..min(x1, q.x0 + WIDE - 1) + 1 {
+		n := hash3(x, y, seed) % 9 - 4
+		if fmod(y, 8) == 7 { n = -16 }
+		if fmod(x, 16) == 0 { n = -22 }
+		c := _shade(0x82857f, n)
+		if hash3(x, 5, seed) % 17 == 0 && fmod(y, 16) < 4 + hash3(x, 6, seed) % 10 { c = _shade(0x7a5a44, n) }
+		tint(q, x, y, c)
+	} }
+}
+
+// A hall of the people of the caves: uneven walls and roof, a floor trodden flat. half: of its width.
+fn _hewn(s World, q Sheet, x int, floor int, half int, high int, seed int) {
+	for a in -half - 7..half + 8 {
+		u := float(a) / float(half)
+		arch := 1.0 - u * u
+		roof := -4
+		if arch > 0.0 { roof = 4 + int(sqrt(arch) * float(high - 4) + (wave1(float(x + a) / 7.0, seed) - 0.5) * 7.0) }
+		for y in floor - high - 10..floor + 7 {
+			i := at_sheet(q, x + a, y)
+			if i < 0 { continue }
+			up := floor - y + 1
+			if up > 0 && up <= roof { dot(s, q, x + a, y, M_AR)
+				continue }
+			far := up - max(roof, 0)
+			if up <= 0 { far = 1 - up }
+			if abs(a) > half { far += abs(a) - half }
+			if far > 6 { continue }
+			// The shell is firm, or water and lava of the caves come in.
+			if q.ph[i] != RIGID || q.m[i] == M_TERRA || far < 3 {
+				dot(s, q, x + a, y, M_CALCARIO)
+				tint(q, x + a, y, _shade([0x9a8266, 0x8c7459, 0x7d674f][hash3((x + a) / 3, y / 3, seed) % 3], hash3(x + a, y, seed) % 13 - 6))
+			}
+		}
+	}
+	behind(q, x - half - 3, floor - high - 6, x + half + 3, floor + 2, B_CAVE)
+	wear(q, x - half * 2 / 3, floor - high * 3 / 4, x + half * 2 / 3, floor - 7, 0.62, seed + 3, PAINTED)
+	// Teeth of lime from the roof.
+	for k in 0..half / 5 {
+		at := x - half + 6 + hash3(k, 11, seed) % (half * 2 - 12)
+		long := 3 + hash3(k, 12, seed) % 6
+		top := floor - high - 8
+		while top < floor && !is_free(q, at, top) { top += 1 }
+		if floor - top < 17 { continue }
+		for n in 0..long { fill_box(s, q, at - (long - n) / 4, top + n, at + (long - n) / 4, top + n, M_CALCITA) }
+	}
+}
+
+fn _bones(s World, q Sheet, x0 int, x1 int, floor int, many int, seed int) {
+	for k in 0..many {
+		x := x0 + hash3(k, 21, seed) % max(1, x1 - x0)
+		if is_free(q, x, floor) { dot(s, q, x, floor, M_OSSO)
+			if hash3(k, 22, seed) & 1 == 0 && is_free(q, x + 1, floor) { dot(s, q, x + 1, floor, M_OSSO) } }
+	}
+}
+
+// Room of a bunker: poured walls, a lining behind, a lamp under the roof.
+fn _cell(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, seed int, lining int) {
+	_poured(s, q, x0, y0, x1, y1, seed)
+	fill_box(s, q, x0 + 4, y0 + 4, x1 - 4, y1 - 4, M_AR)
+	behind(q, x0, y0, x1, y1, lining)
+	behind(q, x0 + 4, y0 + 8, x1 - 4, y0 + 11, lining + PIPED)
+	wear(q, x0, y0, x1, y1, 0.36, seed + 5, MOSSY)
+	wear(q, x0, y0, x1, y1, 0.42, seed + 6, TORN)
+}
+
+fn _lamp(q Sheet, x int, roof int) { thing(q, "luminaria", grid_x(x), roof + 3, 0, false) }
+
+// ---- the people of the caves ----
+
+// The great hall: painted walls, a ring of standing stones about the altar, fires, a ledge for the chest.
+fn _great_cave(s World, q Sheet, h Heart) {
+	floor := h.y + 19
+	_hewn(s, q, h.x, floor, 42, 40, h.seed)
+	side := 1 - (h.seed >> 4 & 1) * 2
+	// The way in, where the roof is low.
+	fill_box(s, q, min(h.x + side * 36, h.x + side * 50), floor - 12, max(h.x + side * 36, h.x + side * 50), floor, M_AR)
+	behind(q, min(h.x + side * 36, h.x + side * 50), floor - 12, max(h.x + side * 36, h.x + side * 50), floor, B_CAVE)
+	_bones(s, q, h.x - 38, h.x + 38, floor, 9, h.seed)
+	stone := 0x7f8076
+	_blocks(s, q, h.x - 28, floor - 24, h.x - 11, floor - 21, M_GRANITO, stone, h.seed)
+	_blocks(s, q, h.x + 10, floor - 24, h.x + 27, floor - 21, M_GRANITO, stone, h.seed)
+	for k in [-26, -16, 12, 22] { _blocks(s, q, h.x + k, floor - 20, h.x + k + 3, floor, M_GRANITO, stone, h.seed + k) }
+	thing(q, "altar", grid_x(h.x - 8), floor, 0, false)
+	thing(q, "fogueira", grid_x(h.x - side * 36 - 4), floor, 0, false)
+	thing(q, "totem", grid_x(h.x + side * 32 - 4), floor, 0, false)
+	thing(q, "cranio", grid_x(h.x - 20), floor - 25, 0, false)
+	thing(q, "cranio", grid_x(h.x + 17), floor - 25, 0, false)
+	// The ledge, high on the closed side, and steps to it.
+	lx := h.x - side * 32
+	_blocks(s, q, lx - 8, h.y + 1, lx + 11, h.y + 4, M_CALCARIO, 0x9a8266, h.seed)
+	fill_box(s, q, lx - side * -14, h.y + 9, lx - side * -14 + 5, h.y + 11, M_CALCARIO)
+	chest(s, q, grid_x(lx - 3), grid_y(h.y), loot_at(h.y, 2), false, M_CALCARIO)
+	if h.seed % 4 == 0 {
+		// Under the altar, where one stone has another colour.
+		fill_box(s, q, h.x - 8, floor + 1, h.x + 11, floor + 16, M_CALCARIO)
+		chest(s, q, grid_x(h.x), grid_y(floor + 9), loot_at(h.y, 3), true, M_CALCARIO)
+		fill_box(s, q, h.x + 2, floor + 1, h.x + 5, floor + 4, M_LAPIS_LAZULI)
+	}
+	mark(q.life, h.x, h.y, IN_TEMPLE, h.seed)
+}
+
+// Where they laid their dead: slabs, pots, bones and hands on the wall.
+fn _burial(s World, q Sheet, h Heart) {
+	floor := h.y + 7
+	_hewn(s, q, h.x, floor, 19, 17, h.seed)
+	fill_box(s, q, h.x - 25, floor - 11, h.x - 17, floor, M_CASCALHO)      // shut with rubble
+	behind(q, h.x - 25, floor - 11, h.x - 16, floor, B_CAVE)
+	_bones(s, q, h.x - 14, h.x + 8, floor, 5, h.seed)
+	thing(q, "ossada", grid_x(h.x - 12), floor, 0, false)
+	thing(q, "vaso", grid_x(h.x + 1), floor, 0, false)
+	if h.seed % 5 == 0 {
+		// Behind the slab at the end lies what they gave them.
+		_blocks(s, q, h.x + 8, floor - 11, h.x + 11, floor, M_GRANITO, 0x7f8076, h.seed)
+		fill_box(s, q, h.x + 12, floor - 11, h.x + 23, floor, M_CALCARIO)
+		chest(s, q, grid_x(h.x + 12), floor, loot_at(h.y, 2), true, M_CALCARIO)
+	} else { chest(s, q, grid_x(h.x + 8), floor, loot_at(h.y, 1 + h.seed % 2), false, M_CALCARIO) }
+	mark(q.life, h.x, h.y, IN_TOMB, h.seed)
+}
+
+// Two galleries for flint and ore, shored with trunks; they lived in them too.
+fn _flint_mine(s World, q Sheet, h Heart) {
+	broken := h.seed % 5
+	for deck in 0..2 {
+		y0 := h.y - 20 + deck * 24
+		floor := y0 + 15
+		a := h.x - 46 + deck * 16
+		b := grid_x(h.x + 46 - (h.seed >> 3) % 20) - 1
+		for x in a..b + 1 { fill_box(s, q, x, y0 + int(wave1(float(x) / 5.0, h.seed + deck) * 4.0), x, floor, M_AR) }
+		behind(q, a, y0, b, floor, B_CAVE)
+		wear(q, a, y0 + 4, b, floor - 4, 0.38, h.seed + deck, PAINTED)
+		wear(q, a, y0, b, floor, 0.4, h.seed + 9, MOSSY)
+		_logs(s, q, a, floor + 1, b, floor + 4, 0x4e3722, 0x70502f)
+		x := a + 4
+		while x < b - 6 {
+			if (x / 16 + broken + deck) % 6 != 0 {
+				_logs(s, q, x, y0, x + 2, floor, 0x4e3722, 0x7a5833)
+				_logs(s, q, x - 4, y0, x + 6, y0 + 2, 0x4e3722, 0x7a5833)
+			}
+			x += 16
+		}
+		ore := [M_CARVAO, M_FERRUGEM, M_MALAQUITA, M_CASSITERITA][(h.seed >> 6) % 4]
+		for k in 0..10 {
+			cx := a + hash3(k, deck, h.seed) % (b - a)
+			for dy in 0..5 { for dx in -3..4 { if roll(cx + dx, dy, h.seed) > 0.4 && abs(dx) + dy < 5 { dot(s, q, cx + dx, floor + 5 + dy, ore) } } }
+		}
+		if deck == 0 { thing(q, "fogueira", grid_x(a + 24), floor, 0, false)
+			thing(q, "tocha", grid_x(b - 12), floor, 0, false)
+		} else { thing(q, "tocha", grid_x(a + 43), floor, 0, false)
+			thing(q, "cranio", grid_x(a + 9), floor, 0, false) }
+	}
+	// The way between the two, with a rope.
+	fill_box(s, q, h.x - 6, h.y - 4, h.x + 5, h.y + 6, M_AR)
+	behind(q, h.x - 6, h.y - 4, h.x + 5, h.y + 6, B_CAVE)
+	fill_box(s, q, h.x - 6, h.y - 4, h.x + 1, h.y - 3, M_MADEIRA)
+	for k in 0..2 { thing_hung(q, "corda", h.x, h.y + 5 + k * 8) }
+	if h.seed % 2 == 0 { chest(s, q, grid_x(h.x + 28 - (h.seed >> 8) % 12), h.y + 19, loot_at(h.y, 1), false, M_MADEIRA) }
+	else if h.seed % 3 == 0 {
+		x := grid_x(h.x - 47)
+		y := grid_y(h.y - 6)
+		fill_box(s, q, x - 4, y - 11, x + 11, y + 3, M_GRANITO)
+		chest(s, q, x, y, loot_at(h.y, 3), true, M_GRANITO)
+		fill_box(s, q, x + 10, y - 9, x + 12, y, M_CASCALHO)
+	}
+	mark(q.life, h.x, h.y, IN_MINE, h.seed)
+}
+
+// Something that hangs: it needs no floor.
+fn thing_hung(q Sheet, kind str, x int, y int) {
+	if x < q.x0 + RIM || y < q.y0 + RIM || x >= q.x0 + RIM + SIDE || y >= q.y0 + RIM + SIDE { return }
+	append(q.things, thing_new(kind, x, y, 0, false))
+}
+
+// ---- bunkers ----
+
+// Two tunnels over each other with rails, ribs of concrete, pipes and lamps of which some still burn.
+fn _tunnel(s World, q Sheet, h Heart) {
+	for deck in 0..2 {
+		y0 := h.y - 24 + deck * 24
+		a := h.x - 48 + deck * 16
+		b := grid_x(h.x + 46 - (h.seed >> 3) % 20) + 3
+		floor := y0 + 19
+		_cell(s, q, a, y0, b, y0 + 23, h.seed + deck, B_CONCRETE)
+		for k in 0..(b - a) / 24 {
+			x := a + 16 + k * 24
+			if x > b - 8 { continue }
+			_poured(s, q, x, y0 + 4, x + 3, y0 + 7, h.seed)
+			behind(q, x, y0 + 4, x + 3, floor, B_STEEL)
+			if hash3(k, deck, h.seed) % 3 > 0 { _lamp(q, x + 8, y0 + 3) }
+		}
+		fill_box(s, q, a + 4, floor, b - 4, floor, M_ACO)      // the rail
+		for x in a + 4..b - 3 { if fmod(x, 4) == 0 { tint(q, x, floor, 0x4a3a2c) } else { tint(q, x, floor, 0x6d6660) } }
+		behind(q, a, floor - 3, a + 7, floor, B_CONCRETE + STRIPED)
+		thing(q, ["tambor", "caixote"][(h.seed + deck) & 1], grid_x(a + 8), floor - 1 - 0, 0, false)
+	}
+	// One end of the upper one has fallen in; there one gets in.
+	fill_box(s, q, h.x - 48, h.y - 20, h.x - 45, h.y - 6, M_CASCALHO)
+	fill_box(s, q, h.x - 6, h.y - 5, h.x + 5, h.y + 3, M_AR)
+	behind(q, h.x - 6, h.y - 5, h.x + 5, h.y + 3, B_CONCRETE + STRIPED)
+	for k in 0..2 { thing_hung(q, "corda", h.x, h.y + 3 + k * 8) }
+	if h.seed % 2 == 0 { chest(s, q, grid_x(h.x + 20), h.y + 15, loot_at(h.y, 1), false, M_CONCRETO) }
+	moss_on(q, h.x - 48, h.y - 24, h.x + 50, h.y + 23, 0.42, h.seed)
+	mark(q.life, h.x, h.y, IN_MINE, h.seed)
+}
+
+// White rooms that somebody left in a hurry: tanks of acid, fuel, old rays, explosives.
+fn _bunker_lab(s World, q Sheet, h Heart) {
+	_cell(s, q, h.x - 40, h.y - 20, h.x + 39, h.y + 19, h.seed, B_CONCRETE)
+	behind(q, h.x - 4, h.y - 16, h.x + 35, h.y + 15, B_STEEL)
+	wear(q, h.x - 4, h.y - 16, h.x + 35, h.y + 15, 0.4, h.seed + 8, TORN)
+	_poured(s, q, h.x - 8, h.y - 16, h.x - 5, h.y + 3, h.seed)
+	fill_box(s, q, h.x - 40, h.y + 4, h.x - 37, h.y + 15, M_ACO)      // the gate
+	behind(q, h.x - 36, h.y + 12, h.x - 33, h.y + 15, B_CONCRETE + STRIPED)
+	for x in [h.x - 30, h.x - 16, h.x + 4, h.x + 22] { if hash3(x, 1, h.seed) % 4 > 0 { _lamp(q, x, h.y - 17) } }
+	stuff := [M_ACIDO, M_SULFURICO, M_GASOLINA, M_AGUA_PESADA, M_BRILHO_AZUL, M_ETANOL]
+	for k in 0..3 {
+		x := h.x - 32 + k * 12
+		if k == 2 { x = h.x + 4 }
+		fill_box(s, q, x, h.y + 1, x + 9, h.y + 1, M_ACO)
+		fill_box(s, q, x, h.y + 2, x + 9, h.y + 15, M_VIDRO)
+		fill_box(s, q, x + 2, h.y + 2, x + 7, h.y + 13, M_AR)
+		fill_box(s, q, x + 2, h.y + 5, x + 7, h.y + 13, stuff[(h.seed >> k * 3) % len(stuff)])
+		fill_box(s, q, x, h.y + 14, x + 9, h.y + 15, M_ACO)
+	}
+	if h.seed % 3 == 0 { fill_box(s, q, h.x + 20, h.y + 8, h.x + 25, h.y + 15, M_TNT) }
+	else if h.seed % 3 == 1 { room(s, q, h.x + 18, h.y + 6, h.x + 26, h.y + 15, 82, 3)
+		fill_box(s, q, h.x + 21, h.y + 9, h.x + 23, h.y + 12, M_UO2) }
+	else { thing(q, "prateleira", grid_x(h.x + 18), h.y + 15, 0, false) }
+	fill_box(s, q, h.x + 12, h.y - 4, h.x + 35, h.y - 1, M_ACO)
+	thing(q, "tambor", grid_x(h.x + 14), h.y - 5, 0, false)
+	chest(s, q, grid_x(h.x + 26), h.y - 5, loot_at(h.y, 2), false, M_ACO)
+	thing(q, "placa", grid_x(h.x - 35) + 4, h.y - 1, 0, false)
+	moss_on(q, h.x - 40, h.y - 20, h.x + 39, h.y + 19, 0.36, h.seed)
+	mark(q.life, h.x, h.y, IN_LAB, h.seed)
+}
+
+// Three floors where many people waited: beds, stores, a shaft with ropes. The best lies behind the last wall.
+fn _barracks(s World, q Sheet, h Heart) {
+	x0 := h.x - 42
+	x1 := h.x + 41
+	for deck in 0..3 {
+		y0 := h.y - 34 + deck * 20
+		floor := y0 + 19
+		_cell(s, q, x0, y0, x1, y0 + 23, h.seed + deck, [B_CONCRETE, B_BRICK, B_CONCRETE][(h.seed + deck) % 3])
+		for k in 0..2 {
+			wall := h.x - 14 + k * 24
+			_poured(s, q, wall, y0 + 4, wall + 3, floor, h.seed)
+			thing_door(s, q, wall, floor)
+		}
+		_lamp(q, h.x - 30, y0 + 3)
+		if deck < 2 && hash3(deck, 1, h.seed) & 1 == 0 { _lamp(q, h.x + 26, y0 + 3) }
+		pick := (h.seed >> deck * 2) % 3
+		thing(q, ["beliche", "prateleira", "beliche"][pick], grid_x(x0 + 6) + 0, floor, 0, false)
+		thing(q, ["caixote", "tambor", "vaso"][pick], grid_x(x0 + 23), floor, 0, false)
+		if deck == 2 { thing(q, "caixote", h.x + 16, floor, 0, false) } else { thing(q, ["prateleira", "beliche", "caixote"][pick], grid_x(h.x + 20), floor, 0, false) }
+	}
+	// The shaft in the middle joins them.
+	for deck in 0..2 {
+		y := h.y - 14 + deck * 20
+		fill_box(s, q, h.x - 8, y, h.x + 7, y + 3, M_AR)
+		fill_box(s, q, h.x - 8, y, h.x - 5, y + 3, M_ACO)
+		for k in 0..2 { thing_hung(q, "corda", h.x, y + 7 + k * 8) }
+	}
+	// One gate, of steel, on the side of the first floor.
+	fill_box(s, q, x0, h.y - 28, x0 + 3, h.y - 15, M_ACO)
+	behind(q, x0 + 4, h.y - 18, x0 + 7, h.y - 15, B_CONCRETE + STRIPED)
+	y := h.y + 25
+	_poured(s, q, h.x + 26, h.y + 10, h.x + 29, y, h.seed)
+	chest(s, q, grid_x(h.x + 30), y, loot_at(h.y, 3), true, M_CONCRETO)
+	moss_on(q, x0, h.y - 34, x1, h.y + 29, 0.4, h.seed)
+}
+
+fn thing_door(s World, q Sheet, x int, floor int) {
+	fill_box(s, q, x, floor - 12, x + 3, floor, M_AR)
+	thing(q, "porta", x, floor, 0, false)
+}
+
+// A small shut room. A crack in odd stone leads to it from the side.
+fn _strong_room(s World, q Sheet, h Heart) {
+	_poured(s, q, h.x - 12, h.y - 12, h.x + 11, h.y + 11, h.seed)
+	fill_box(s, q, h.x - 9, h.y - 9, h.x + 8, h.y + 8, M_ACO)
+	fill_box(s, q, h.x - 8, h.y - 8, h.x + 7, h.y + 7, M_AR)
+	behind(q, h.x - 12, h.y - 12, h.x + 11, h.y + 11, B_STEEL)
+	behind(q, h.x - 8, h.y + 4, h.x + 7, h.y + 7, B_STEEL + STRIPED)
+	_lamp(q, h.x - 3, h.y - 9)
+	chest(s, q, grid_x(h.x - 4), h.y + 7, loot_at(h.y, 3), true, M_ACO)
+	side := 1 - (h.seed >> 3 & 1) * 2
+	y := h.y + 1
+	gate := h.x + 8
+	if side < 0 { gate = h.x - 12 }
+	fill_box(s, q, gate, h.y - 4, gate + 3, h.y + 7, M_CASCALHO)      // here it is only filled up
+	for k in 0..46 {
+		x := h.x + side * (12 + k)
+		if hash3(k, 3, h.seed) % 3 == 0 { y += hash3(k, 4, h.seed) % 3 - 1 }
+		i := at_sheet(q, x, y)
+		if i >= 0 && q.ph[i] == RIGID { dot(s, q, x, y, M_QUARTZO)
+			if k % 9 < 2 { dot(s, q, x, y + 1, M_QUARTZO) } }
+	}
+}
+
+// A silo: a deep round shaft with landings, and at its foot what it was made for.
+fn _silo(s World, q Sheet, h Heart) {
+	top := h.y - 48
+	foot := h.y + 47
+	_poured(s, q, h.x - 16, top, h.x + 15, foot, h.seed)
+	fill_box(s, q, h.x - 12, top + 4, h.x + 11, foot - 4, M_AR)
+	behind(q, h.x - 16, top, h.x + 15, foot, B_CONCRETE)
+	for k in 0..5 {
+		y := top + 16 + k * 16
+		x := h.x - 12 + k % 2 * 16
+		behind(q, h.x - 12, y, h.x + 11, y + 3, B_STEEL)
+		fill_box(s, q, x, y, x + 7, y + 1, M_ACO)
+		if hash3(k, 2, h.seed) % 3 > 0 { _lamp(q, h.x + 1 - k % 2 * 8, y - 13) }
+	}
+	wear(q, h.x - 16, top, h.x + 15, foot, 0.42, h.seed, MOSSY)
+	wear(q, h.x - 16, top, h.x + 15, foot, 0.4, h.seed + 2, TORN)
+	behind(q, h.x - 12, foot - 7, h.x + 11, foot - 4, B_CONCRETE + STRIPED)
+	fill_box(s, q, h.x - 16, h.y - 20, h.x - 13, h.y - 9, M_CASCALHO)
+	fill_box(s, q, h.x + 12, top + 6, h.x + 15, top + 15, M_CASCALHO)
+	if h.seed % 3 == 0 { fill_box(s, q, h.x + 4, foot - 11, h.x + 11, foot - 4, M_TNT) } else { thing(q, "tambor", h.x + 4, foot - 4, 0, false) }
+	chest(s, q, h.x - 12, foot - 4, loot_at(h.y, 2), false, M_CONCRETO)
+	moss_on(q, h.x - 16, top, h.x + 15, foot, 0.4, h.seed)
+	mark(q.life, h.x, h.y, IN_TOMB, h.seed)
+}
+
+// ---- above ----
+
+// A cabin of logs, a house of bricks or a hut of stones: base, walls, a loft under the roof, a chimney.
+fn _cabin(s World, q Sheet, z Lot) {
+	g := z.row
+	a := z.x - 20
+	b := z.x + 19
+	sort := z.seed % 3
+	back := [B_WOOD, B_BRICK, B_STONE][sort]
+	roof := [0x6e4a2c, 0x8a4434, 0xa58a4a][sort]
+	_blocks(s, q, a - 4, g, b + 4, g + 3, M_CALCARIO, 0x8d8b80, z.seed)
+	if sort == 0 { _logs(s, q, a, g - 28, b, g - 1, 0x4e3722, 0x7e5a34) }
+	else if sort == 1 { fill_box(s, q, a, g - 28, b, g - 1, M_TIJOLO) }
+	else { _blocks(s, q, a, g - 28, b, g - 1, M_CALCARIO, 0x97948a, z.seed) }
+	fill_box(s, q, a + 4, g - 28, b - 4, g - 1, M_AR)
+	behind(q, a, g - 28, b, g - 1, back)
+	for k in 0..11 {      // the roof, two cells to a step, and boards behind it
+		x0 := a - 5 + k * 2
+		x1 := b + 5 - k * 2
+		fill_box(s, q, x0, g - 29 - k, x1, g - 29 - k, M_MADEIRA)
+		for x in x0..x1 + 1 { c := roof
+			if fmod(x + k * 3, 5) == 0 { c = _shade(roof, -26) } else if k % 3 == 2 { c = _shade(roof, -14) }
+			tint(q, x, g - 29 - k, c) }
+		if k < 9 { fill_box(s, q, x0 + 7, g - 28 - k, x1 - 7, g - 28 - k, M_AR) }
+	}
+	behind(q, a + 4, g - 32, b - 4, g - 29, back)
+	behind(q, a + 8, g - 36, b - 8, g - 33, back)
+	// The loft and a rope to it.
+	_logs(s, q, z.x, g - 17, b - 4, g - 16, 0x4e3722, 0x7e5a34)
+	for k in 0..2 { thing_hung(q, "corda", z.x - 3, g - 9 + k * 8 - 8) }
+	// Door, window, chimney.
+	fill_box(s, q, a, g - 13, a + 3, g - 1, M_AR)
+	thing(q, "porta", grid_x(a), g - 1, 0, false)
+	fill_box(s, q, b - 3, g - 12, b, g - 6, M_AR)
+	fill_box(s, q, b - 2, g - 12, b - 1, g - 6, M_VIDRO)
+	_blocks(s, q, b - 10, g - 47, b - 5, g - 32, M_CALCARIO, 0x7f7d74, z.seed + 1)
+	fill_box(s, q, b - 8, g - 47, b - 7, g - 33, M_AR)
+	thing(q, ["bancada", "prateleira", "fornalha"][z.seed / 3 % 3], grid_x(z.x - 13), g - 1, 0, false)
+	thing(q, "tocha", grid_x(z.x + 2), g - 1, 0, false)
+	thing(q, "tapete", grid_x(z.x + 5), g - 18, 0, false)
+	if z.seed % 2 == 0 { thing(q, "bau", grid_x(z.x + 6), g - 1, 1, false) }
+	else { thing(q, ["caixote", "vaso"][z.seed >> 2 & 1], grid_x(z.x + 7), g - 1, 0, false)
+		if z.seed % 5 == 1 {
+			// Under the floor.
+			_blocks(s, q, z.x - 8, g + 4, z.x + 11, g + 19, M_CALCARIO, 0x8d8b80, z.seed)
+			behind(q, z.x - 4, g + 4, z.x + 11, g + 15, B_STONE + MOSSY)
+			chest(s, q, grid_x(z.x), grid_y(g + 12), 3, true, M_CALCARIO)
+			fill_box(s, q, z.x, g, z.x + 3, g + 3, M_MADEIRA)
+		} }
+	wear(q, a, g - 36, b, g - 1, 0.40, z.seed, MOSSY)
+	moss_on(q, a - 6, g - 48, b + 6, g + 1, 0.62, z.seed)
+	mark(q.life, z.x, g - 4, -ON_HUT, z.seed)
+}
+
+// A chapel that the forest takes back: a gable, arches, pillars, holes in the wall behind.
+fn _chapel(s World, q Sheet, z Lot) {
+	g := z.row
+	id := [M_MARMORE, M_ARENITO, M_CALCARIO][z.seed % 3]
+	color := [0xb9b7ad, 0xb49a6e, 0x96948a][z.seed % 3]
+	back := [B_MARBLE, B_SAND, B_STONE][z.seed % 3]
+	_blocks(s, q, z.x - 32, g, z.x + 31, g + 3, id, _shade(color, -18), z.seed)
+	for x in z.x - 32..z.x + 32 { if roll(x / 5, 1, z.seed) < 0.16 { fill_box(s, q, x, g, x, g + 1, M_TERRA) } }
+	behind(q, z.x - 28, g - 24, z.x + 27, g - 1, back)
+	behind(q, z.x - 12, g - 36, z.x + 11, g - 25, back)
+	behind(q, z.x - 8, g - 40, z.x + 7, g - 37, back)
+	wear(q, z.x - 28, g - 40, z.x + 27, g - 5, 0.36, z.seed + 1, 0)      // fallen out
+	wear(q, z.x - 28, g - 40, z.x + 27, g - 1, 0.55, z.seed + 2, MOSSY)
+	wear(q, z.x - 28, g - 40, z.x + 27, g - 1, 2.0, z.seed + 3, TORN)
+	highs := make([]int, 0)
+	for k in 0..5 {
+		x := z.x - 28 + k * 13
+		high := 10 + hash3(k, 1, z.seed) % 18
+		if k == 1 || k == 2 { high = 28 }
+		append(highs, high)
+		_blocks(s, q, x, g - high, x + 3, g - 1, id, color, z.seed + k)
+		if high > 20 { _blocks(s, q, x - 1, g - high - 2, x + 4, g - high, id, _shade(color, 12), z.seed) }
+		_blocks(s, q, x - 1, g - 2, x + 4, g - 1, id, _shade(color, -8), z.seed)
+	}
+	for k in 0..4 { if highs[k] > 20 && highs[k + 1] > 20 {      // arches between those that stand
+		x := z.x - 28 + k * 13
+		top := g - min(highs[k], highs[k + 1])
+		for n in 0..14 {
+			u := (float(n) - 6.5) / 6.5
+			low := top + 1 + int(u * u * 5.0)
+			_blocks(s, q, x + 2 + n, top - 3, x + 2 + n, low, id, color, z.seed + 7)
+		}
+	} }
+	for n in 0..9 { x := z.x - 30 + hash3(n, 9, z.seed) % 58      // what lies about
+		if is_free(q, x, g - 1) { _blocks(s, q, x, g - 1 - n % 2, x + 1 + n % 3, g - 1, id, color, n) } }
+	if z.seed % 3 == 0 { thing(q, "bau", grid_x(z.x + 16), g - 1, 1, false) }
+	else if z.seed % 2 == 0 {
+		// A crypt without a door; rubble lies over it.
+		room(s, q, z.x - 16, g + 4, z.x + 15, g + 27, id, 4)
+		behind(q, z.x - 16, g + 4, z.x + 15, g + 27, back + MOSSY)
+		thing(q, "ossada", grid_x(z.x + 1), g + 23, 0, false)
+		chest(s, q, grid_x(z.x - 8), g + 23, 3, true, id)
+		fill_box(s, q, z.x + 4, g, z.x + 7, g + 7, M_CASCALHO)
+	}
+	thing(q, "placa", grid_x(z.x - 8), g - 1, 0, false)
+	moss_on(q, z.x - 32, g - 46, z.x + 31, g + 1, 0.70, z.seed)
+}
+
+// A watch tower: rough stones, floors of boards that leave a hole, slits, a wider crown with teeth.
+fn _watch(s World, q Sheet, z Lot) {
+	g := z.row
+	a := z.x - 16
+	b := z.x + 15
+	floors := 4 + z.seed % 2
+	top := g - floors * 16
+	stone := 0x7f817a
+	_blocks(s, q, a - 4, g, b + 4, g + 3, M_GRANITO, _shade(stone, -14), z.seed)
+	_blocks(s, q, a, top, b, g - 1, M_GRANITO, stone, z.seed)
+	fill_box(s, q, a + 4, top, b - 4, g - 1, M_AR)
+	behind(q, a, top, b, g - 1, B_GRANITE)
+	for k in 1..floors + 1 {
+		y := g - k * 16
+		_logs(s, q, a + 4, y, b - 4, y + 1, 0x4e3722, 0x7e5a34)
+		x := a + 4
+		if k % 2 == 0 { x = b - 9 }
+		fill_box(s, q, x, y, x + 5, y + 1, M_AR)
+		for n in 0..2 { thing_hung(q, "corda", x + 2, y + 5 + n * 8) }
+		if k < floors { fill_box(s, q, a, y - 10, a + 3, y - 6, M_AR)
+			fill_box(s, q, b - 3, y - 10, b, y - 6, M_AR) }
+	}
+	// The crown stands out on both sides.
+	_blocks(s, q, a - 4, top - 2, a + 3, top + 1, M_GRANITO, stone, z.seed)
+	_blocks(s, q, b - 3, top - 2, b + 4, top + 1, M_GRANITO, stone, z.seed)
+	_blocks(s, q, a - 4, top - 6, a - 1, top - 3, M_GRANITO, stone, z.seed)
+	_blocks(s, q, b + 1, top - 6, b + 4, top - 3, M_GRANITO, stone, z.seed)
+	fill_box(s, q, b - 3, g - 13, b, g - 1, M_AR)
+	thing(q, "porta", b - 3, g - 1, 0, false)
+	thing(q, "bau_ouro", grid_x(z.x - 1), top + 15, 2, false)
+	thing(q, "tocha", grid_x(z.x), g - 1, 0, false)
+	thing(q, "tocha", grid_x(z.x), g - 33, 0, false)
+	thing(q, ["prateleira", "caixote"][z.seed >> 3 & 1], grid_x(z.x - 11), g - 1, 0, false)
+	thing(q, "beliche", grid_x(z.x - 7), g - 17, 0, false)
+	wear(q, a, top, b, g - 1, 0.45, z.seed, MOSSY)
+	wear(q, a, top, b, g - 1, 0.4, z.seed + 1, TORN)
+	moss_on(q, a - 4, top - 8, b + 4, g + 1, 0.60, z.seed)
+	mark(q.life, z.x, g - 20, -ON_TOWER, z.seed)
+}
+
+fn _spring(s World, q Sheet, z Lot) {
+	g := z.row
+	deep := 44 + z.seed % 6 * 4
+	_blocks(s, q, z.x - 8, g - 4, z.x + 7, g + deep + 3, M_CALCARIO, 0x8d8b80, z.seed)
+	fill_box(s, q, z.x - 4, g - 4, z.x + 3, g + deep - 1, M_AR)
+	fill_box(s, q, z.x - 4, g + deep - 20, z.x + 3, g + deep - 1, M_AGUA)
+	behind(q, z.x - 4, g, z.x + 3, g + deep - 1, B_STONE + MOSSY)
+	_logs(s, q, z.x - 8, g - 18, z.x - 7, g - 5, 0x4e3722, 0x7e5a34)
+	_logs(s, q, z.x + 6, g - 18, z.x + 7, g - 5, 0x4e3722, 0x7e5a34)
+	for k in 0..5 { _logs(s, q, z.x - 12 + k * 2, g - 19 - k, z.x + 11 - k * 2, g - 19 - k, 0x5a3c26, 0x8a4c38) }
+	thing_hung(q, "corda", z.x - 1, g - 11)
+	thing_hung(q, "corda", z.x - 1, g - 3)
+	if z.seed % 2 == 0 {
+		// A side chamber behind thin stones just over the water.
+		y := grid_y(g + deep - 25)
+		_blocks(s, q, z.x + 8, y - 11, z.x + 27, y + 4, M_CALCARIO, 0x8d8b80, z.seed)
+		fill_box(s, q, z.x + 8, y - 7, z.x + 23, y, M_AR)
+		behind(q, z.x + 4, y - 7, z.x + 23, y, B_STONE + MOSSY)
+		fill_box(s, q, z.x + 4, y - 7, z.x + 7, y, M_TIJOLO)
+		chest(s, q, grid_x(z.x + 14), y, 3, true, M_CALCARIO)
+	}
+	moss_on(q, z.x - 12, g - 24, z.x + 11, g + deep, 0.66, z.seed)
+}
+
+// A tent of hides, a fire with logs about it.
+fn _camp(s World, q Sheet, z Lot) {
+	g := z.row
+	for k in 0..14 {
+		half := 14 - k
+		for side in [-1, 1] { fill_box(s, q, z.x - 6 + side * half, g - 1 - k, z.x - 6 + side * half + 1, g - 1 - k, M_ALGODAO)
+			for d in 0..2 { tint(q, z.x - 6 + side * half + d, g - 1 - k, [0xa58a62, 0x94794f][k / 3 % 2]) } }
+	}
+	behind(q, z.x - 16, g - 4, z.x + 3, g - 1, B_CLOTH)
+	behind(q, z.x - 12, g - 8, z.x - 1, g - 5, B_CLOTH)
+	thing(q, "tapete", grid_x(z.x - 14), g - 1, 0, false)
+	thing(q, "fogueira", grid_x(z.x + 11), g - 1, 0, false)
+	if z.seed % 3 == 0 { thing(q, "bau", grid_x(z.x - 1), g - 1, 1, false) }
+}
+
+// Three great stones, one on the others: who laid them there laid something under them.
+fn dolmen(s World, q Sheet, z Lot) {
+	g := z.row
+	stone := 0x7f8076
+	_blocks(s, q, z.x - 11, g - 12, z.x - 8, g + 2, M_GRANITO, stone, z.seed)
+	_blocks(s, q, z.x + 7, g - 12, z.x + 10, g + 2, M_GRANITO, stone, z.seed + 1)
+	_blocks(s, q, z.x - 14, g - 16, z.x + 13, g - 13, M_GRANITO, _shade(stone, 10), z.seed + 2)
+	_blocks(s, q, z.x - 22, g - 6 - z.seed % 4, z.x - 19, g + 2, M_GRANITO, stone, z.seed + 3)
+	_blocks(s, q, z.x + 18, g - 4 - z.seed % 5, z.x + 21, g + 2, M_GRANITO, stone, z.seed + 4)
+	moss_on(q, z.x - 22, g - 20, z.x + 21, g, 0.66, z.seed)
+}

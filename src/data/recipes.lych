@@ -16,6 +16,26 @@ bau 1|bancada|madeira:10
 porta 1|bancada|madeira:6
 placa 1|bancada|madeira:4
 cama 1|bancada|madeira:12 fibra:16
+parede_madeira 4||madeira:1
+parede_pedra 4||pedra:1
+parede_musgo 4||pedra:1 fibra:1
+parede_tijolo 4|bancada|tijolo:1
+parede_concreto 4|bancada|concreto:1
+parede_aco 4|bancada|aco:1
+parede_marmore 4|bancada|marmore:1
+parede_caverna 4||calcario:1
+parede_pintada 4|bancada|calcario:1 ferrugem:1
+fogueira 1||madeira:5 pedra:4
+vaso 1|fornalha|argila:4
+tapete 1|bancada|pele:2
+caixote 1|bancada|madeira:5
+prateleira 1|bancada|madeira:7
+beliche 1|bancada|madeira:16 fibra:20
+totem 1|bancada|madeira:9
+cranio 1||osso:4
+ossada 1||osso:8
+tambor 1|bancada|Fe:3
+luminaria 1|bancada|vidro:1 Cu:1 Fe:1
 arco 1|bancada|madeira:8 fibra:6
 flecha 20|bancada|madeira:2 pedra:1
 flecha_fogo 10|bancada|flecha:10 tocha:1

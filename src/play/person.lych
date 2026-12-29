@@ -10,6 +10,7 @@ import "../phys/weather.lych"
 import "../phys/fly.lych"
 import "craft.lych"
 import "self.lych"
+import "soaked.lych"
 import "hand.lych"
 import "strain.lych"
 import "tidy.lych"
@@ -93,6 +94,7 @@ fn wild_step(s World) {
 		press := w.keys & (w.keys ^ w.was)
 		let := w.was & (w.keys ^ w.was)
 		w.was = w.keys
+		_doors(s)
 		_move(s, press)
 		hand_step(s, w.keys & K_USE != 0, press & K_USE != 0, let & K_USE != 0)
 		if w.keys & K_OTHER != 0 { if !take_back(s) && press & K_OTHER != 0 && !_other(s) { if q := held_item(s) { if q.kind == "tool" || q.kind == "weapon" { build_off(s) } } } }
@@ -123,6 +125,8 @@ fn _move(s World, press int) {
 	if helped(s, "run") { fast *= 1.45 }
 	if w.buff[2] > 0 { fast *= 1.3 }
 	if w.food <= 0.0 { fast *= 0.7 }
+	if w.sick > 0 { fast *= 0.8 }
+	fast *= 1.0 - 0.08 * w.soak      // wet clothes are heavy
 	if side != 0.0 { w.dir = int(side) }
 	if w.keys & K_USE != 0 && abs(w.ax - w.x) > 2.0 { w.dir = 1 - 2 * int(w.ax < w.x) }
 	// It swims when the water stands at its chest; what is lower it wades through, the deeper the slower.
@@ -263,6 +267,31 @@ fn _other(s World) bool {
 	return true
 }
 
+// A door gives way to the person who walks at it and shuts again once nobody stands in it.
+fn _doors(s World) {
+	w := s.wild
+	side := 0
+	if w.keys & K_RIGHT != 0 { side += 1 }
+	if w.keys & K_LEFT != 0 { side -= 1 }
+	for f in s.realm.fixtures {
+		if f.kind != "porta" { continue }
+		far := float(f.x - s.realm.ox) + float(f.w) * 0.5 - w.x
+		up := float(f.y - s.realm.oy) + 1.0 - w.y
+		near := up > -float(my_high(s)) && up < float(f.h)
+		if !f.open {
+			if near && side != 0 && far * float(side) > 0.0 && abs(far) < MY_HALF + float(f.w) * 0.5 + 2.5 { f.open = true
+				f.passed = true
+				sound(s, "door_open") }
+		} else if f.passed && (!near || abs(far) > MY_HALF + float(f.w) * 0.5 + 4.0) {
+			free := true
+			for q in w.foes { if abs(q.x - w.x - far) < 7.0 && abs(q.y - w.y - up) < 14.0 { free = false } }
+			if free { f.open = false
+				f.passed = false
+				sound(s, "door_shut") }
+		}
+	}
+}
+
 fn use_fixture(s World, f Fixture) {
 	w := s.wild
 	if f.kind == "bau" || f.kind == "bau_ouro" {
@@ -277,8 +306,9 @@ fn use_fixture(s World, f Fixture) {
 		sound(s, "open")
 	} else if f.kind == "porta" {
 		f.open = !f.open
-		sound(s, "door")
-	} else if f.kind == "cama" {
+		f.passed = false
+		sound(s, ["door_shut", "door_open"][int(f.open)])
+	} else if f.kind == "cama" || f.kind == "beliche" {
 		w.home_x = f.x + f.w / 2
 		w.home_y = f.y
 		w.did["bed"] = 1
@@ -309,9 +339,9 @@ fn close_chest(s World) {
 
 fn _live(s World) {
 	w := s.wild
-	w.food = max(0.0, w.food - HUNGER * (1.0 + min(1.0, abs(w.vx))))
+	w.food = max(0.0, w.food - HUNGER * (1.0 + min(1.0, abs(w.vx)) + 0.8 * min(1.0, float(w.sick))))
 	if w.food <= 0.0 && s.tick % 60 == 0 { w.hp -= 1.0 }
-	if w.food > 25.0 && w.hurt == 0 && w.hp < w.most { w.hp = min(w.most, w.hp + 0.006 + 0.01 * w.food / 100.0) }
+	if w.food > 25.0 && w.sick == 0 && w.hurt == 0 && w.hp < w.most { w.hp = min(w.most, w.hp + 0.006 + 0.01 * w.food / 100.0) }
 	if w.fire > 0 {
 		w.fire -= 1
 		shine(s, w.x, w.y - 5.0, 0.8, 1.0)
@@ -326,7 +356,8 @@ fn _live(s World) {
 		if key == "tocha" { lamp = max(lamp, 0.95) } else if key == "lampiao" { lamp = max(lamp, 1.2) }
 	} }
 	shine(s, w.x, w.y - 8.0, lamp, 0.7)
-	if s.tick % 4 == 0 { _senses(s) }
+	if s.tick % 4 == 0 { _senses(s)
+		soaked_step(s) }
 	if f := chest_open(s) { if hypot(float(f.x - s.realm.ox) - w.x, float(f.y - s.realm.oy) - w.y) > 44.0 { close_chest(s) } }
 	if realm_layer(int(w.y) + s.realm.oy) >= 4 { w.did["deep"] = 1 }
 }
@@ -430,6 +461,9 @@ fn _again(s World) {
 	w.food = max(45.0, w.food)
 	w.air = 100.0
 	w.cold = 0.0
+	w.soak = 0.0
+	w.chill = 0.0
+	w.sick = 0
 	w.hurt = 120
 	w.foes = make([]Monster, 0)
 	w.boss = 0
@@ -523,6 +557,7 @@ fn _goal(s World) {
 // The world is never quiet for long, and wilder with each day.
 fn _events(s World) {
 	w := s.wild
+	if s.weather >= 2 && s.tick % 60 == 0 && dice(s, 40) == 0 { s.weather = 0 }      // a storm lasts some forty seconds
 	if w.ticks < w.event { return }
 	w.event = w.ticks + 60 * (max(50, 190 - w.day * 9) + dice(s, 120))
 	open := realm_layer(int(w.y) + s.realm.oy) <= 1
@@ -535,24 +570,8 @@ fn _events(s World) {
 	else if k == 4 { s.weather = 4 }
 	else if k == 5 { if w.day >= 2 { rift_new(s, x) } else { start_quake(s) } }
 	else if k == 6 { s.eclipse = 1800 }
-	else if k == 7 { _strange_rain(s) }
-	else if !is_night(s) { _strange_rain(s) }      // by day no foe comes
-	else { for q in 0..4 + min(8, w.day) { foe_add(s, ["zumbi", "zumbi", "zumbi_corredor"][q % 3], clampf(w.x + float(dice(s, 240) - 120), 14.0, float(s.w - 15)), 30.0) } }
+	else if k == 8 && is_night(s) { for q in 0..4 + min(8, w.day) { foe_add(s, ["zumbi", "zumbi", "zumbi_corredor"][q % 3], clampf(w.x + float(dice(s, 240) - 120), 14.0, float(s.w - 15)), 30.0) } }
 	if s.weather > 0 && k != 3 && k != 4 { s.weather = 0 }
-}
-
-// Blocks of anything come down around the person.
-fn _strange_rain(s World) {
-	for q in 0..14 {
-		x := clampi(int(s.wild.x) + dice(s, 260) - 130, 12, s.w - 16)
-		b := s.wild.craft.block_of
-		m := 119 + dice(s, len(b) - 119)
-		if b[m] < 0 || s.mats.group[m] == "nuclear" || s.mats.group[m] == "dispositivos" { continue }
-		for yy in 0..5 { for xx in 0..5 {
-			i := (24 + q * 5 % 40 + yy) * s.w + x + xx
-			if s.ph[i] == GAS { put(s, i, m, 20.0) }
-		} }
-	}
 }
 
 // ---- commands ----
@@ -620,7 +639,7 @@ struct SavedWild {
 
 fn wild_save(s World) str {
 	w := s.wild
-	q := SavedWild{v: [w.x + float(s.realm.ox), w.y + float(s.realm.oy), w.hp, w.most, w.food, w.air, s.time, w.cold], n: [w.home_x, w.home_y, w.day, w.ticks, w.hand, w.goal, w.event, w.rnd, w.next], did: w.did}
+	q := SavedWild{v: [w.x + float(s.realm.ox), w.y + float(s.realm.oy), w.hp, w.most, w.food, w.air, s.time, w.cold, w.soak, w.chill, float(w.sick)], n: [w.home_x, w.home_y, w.day, w.ticks, w.hand, w.goal, w.event, w.rnd, w.next], did: w.did}
 	for b in w.bag { if b.item < 0 { append(q.bag, []) } else { append(q.bag, [w.craft.items[b.item].key, "${b.n}", "${b.wear}"]) } }
 	if len(s.realm.names) > 0 { q.names = s.realm.names } else { for i in w.craft.items { append(q.names, i.key) } }
 	for k, c in w.crumbs { q.crumbs[w.craft.items[k].key] = c }
@@ -641,7 +660,7 @@ fn wild_load(text str) ?World {
 	cut := find(text, "\t")
 	if cut < 0 { return none }
 	q := json_decode[SavedWild](text[..cut]) catch e { return none }
-	if len(q.v) != 8 || len(q.n) != 9 || len(q.bag) != WORN && len(q.bag) != WORN - 1 { return none }
+	if len(q.v) != 8 && len(q.v) != 11 || len(q.n) != 9 || len(q.bag) != WORN && len(q.bag) != WORN - 1 { return none }
 	s := realm_load_as(text[cut + 1..], q.names) or return none
 	s.wild = Wild{on: true, dir: 1}
 	w := s.wild
@@ -655,6 +674,11 @@ fn wild_load(text str) ?World {
 	w.air = clampf(q.v[5], 0.0, 100.0)
 	s.time = clampf(q.v[6], 0.0, 0.9999)
 	w.cold = clampf(q.v[7], -1.0, 1.0)
+	if len(q.v) == 11 {
+		w.soak = clampf(q.v[8], 0.0, 1.0)
+		w.chill = clampf(q.v[9], 0.0, 1.0)
+		w.sick = int(clampf(q.v[10], 0.0, 20000.0))
+	}
 	w.home_x = q.n[0]
 	w.home_y = q.n[1]
 	w.day = max(0, q.n[2])

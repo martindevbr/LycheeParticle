@@ -1,0 +1,85 @@
+// The mode "Sobreviver": back walls and doors (docs/WILD.md).
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/craft.lych"
+import "../src/play/self.lych"
+import "../src/play/person.lych"
+import "../src/play/realm_desk.lych"
+import "../src/play/hand.lych"
+
+fn _place() World {
+	s := world_new(256, 128, 7)
+	s.wild = Wild{on: true, rnd: 5, dir: 1, hp: 100.0, most: 100.0, food: 80.0, air: 100.0, event: 1000000}
+	w := s.wild
+	w.craft = craft_new(s.mats)
+	w.bag = bag_new()
+	w.buff = make([]int, 5)
+	w.tile = [0, 0]
+	s.run_time = false
+	s.time = 0.0
+	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	w.x = 120.0
+	w.y = 79.0
+	return s
+}
+
+fn _run(s World, ticks int) { for k in 0..ticks { sim_step(s)
+	if !s.realm.on { wild_step(s) } } }
+
+test "a door opens for who walks into it and shuts behind them" {
+	s := _place()
+	w := s.wild
+	append(s.realm.fixtures, Fixture{kind: "porta", id: 1, x: 140, y: 79, w: 4, h: 16})
+	f := s.realm.fixtures[0]
+	_run(s, 30)
+	assert !f.open
+	w.keys = 2
+	seen := false
+	for k in 0..240 { _run(s, 1)
+		if f.open { seen = true } }
+	assert seen && w.x > 150.0 && !f.open
+}
+
+test "a back wall goes behind and the other button takes it back" {
+	s := wild_new(5)
+	w := s.wild
+	_run(s, 60)
+	x := int(w.x) + 7
+	y := int(w.y) - 6
+	n := item_no(s, "parede_madeira")
+	assert n >= 0
+	w.bag[0] = Slot{item: n, n: 3}
+	w.hand = 0
+	w.ax = float(x)
+	w.ay = float(y)
+	w.keys = 32
+	_run(s, 2)
+	w.keys = 0
+	assert has_back(s, x, y) && w.bag[0].n == 2
+	assert s.ph[y * s.w + x] != RIGID
+	_run(s, 30)
+	w.keys = 64
+	_run(s, 2)
+	w.keys = 0
+	assert !has_back(s, x, y)
+}
+
+test "loose wood in the boughs stops nobody, a block does" {
+	for kind in 0..3 {
+		s := _place()
+		w := s.wild
+		s.held = make([]int, s.n)
+		for y in 50..80 { put(s, y * s.w + 140, M_TRONCO, 20.0) }
+		for x in 136..145 { put(s, 74 * s.w + x, M_FOLHA, 20.0) }
+		if kind == 0 { for x in 137..140 { put(s, 73 * s.w + x, M_MADEIRA, 20.0)
+			s.ph[73 * s.w + x] = POWDER } }
+		else if kind == 1 { for x in 137..140 { for y in 71..74 { put(s, y * s.w + x, M_MADEIRA, 20.0) } } }
+		else { for x in 136..140 { for y in 68..80 { put(s, y * s.w + x, M_MADEIRA, 20.0)
+			s.held[y * s.w + x] = 1 } } }
+		w.keys = 2
+		s.vel = make([]int, s.n)
+		s.mv = make([]int, s.n)
+		for k in 0..150 { wild_step(s) }
+		assert (w.x > 142.0) == (kind < 2)
+	}
+}

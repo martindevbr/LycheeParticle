@@ -65,7 +65,7 @@ wild again                    after death, at the bed or the start
 ```
 { ox, oy, seed, slid: [dx, dy] since the last picture,
   me: { x, y (middle of the feet, window cells), vx, vy, dir, ground, pose: 0 stands 1 runs 2 jumps 3 falls 4 swims 5 climbs 6 crouches, swing 0..1 (use of the hand),
-        hp, most, food, air (0..100), cold (-1 freezes .. 1 burns), hurt (ticks), dead, armour, wear: [item of head, body, legs or -1] },
+        hp, most, food, air (0..100), cold (-1 freezes .. 1 burns), soak (water in the clothes, 0..1), sick (what is left of a cold, 0..1), hurt (ticks), dead, armour, wear: [item of head, body, legs or -1] },
   hand: 0..9, bag: [[item, count, wear 0..1] or null, ... 46],
   aim: { x, y (window cell of the tile corner), ok, does: "mine" "build" "hit" "open" "", part 0..1, need (power of pick it lacks), at: place of what the hand would build, side: place of the light of the other hand } or null,
        the page shows at and side only while Ctrl is held, or on touch
@@ -104,7 +104,7 @@ In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w
 - `web/wild_body.js` paints that pose with volume in a WebGL2 canvas of its own: shapes, then buffers (colour, normal, roughness, metal,
   depth, thickness), then light. While its shaders are not ready, or without WebGL2, `figure()` draws the flat person.
 - Its light comes from `lightOn` in `web/wild_scene.js`, which knows places only, never the zoom. In the dark a floor remains.
-- Wet, sweat, dirt and blood live in the picture only (`weather` in `web/wild_scene.js`); the engine and saved worlds do not know them.
+- Sweat, dirt and blood live in the picture only (`weather` in `web/wild_scene.js`); wetness is `me.soak` of the engine.
 
 ## The slide in the picture
 
@@ -166,6 +166,32 @@ Sounds: `creak`, `snap`.
   `surface[x * 2] = -50` marks thin or running water without a line; the second number is then its top row.
 - `web/shaders.js` draws running water that is taller than wide as one sheet with threads that slide down, over short breaks too.
 - Dye (src/chem/stain.lych) wins over the blue of clean water: what is dissolved shows, and takes light away.
+
+## Wet, cold, moss
+
+- `src/play/soaked.lych`: rain under open sky and water soak the clothes; air dries them slowly, sun and flames soon. Some
+  two minutes in wet clothes bring a cold (`sick`): slower, hungrier, no healing by itself, and sneezes that count as haste
+  for the senses of the foes. Dry clothes by a fire shorten it, soup and the potion of life end it.
+- `src/chem/moss.lych`: worked wood in the wet soaks (it darkens) and, when that lasts, moss grows on it; dry wood dries again.
+
+## Back walls, doors, buildings
+
+- Items of kind `wall` go behind (`realm.back`, one byte a tile): no weight, nobody stands on them; torches, lamps and signs hang on
+  them. The right button with the same wall in the hand takes it back. Blasts open them.
+- `src/play/realm_build.lych` draws the buildings: above cabins, chapels, towers, wells, camps; below caves of the first people and bunkers.
+- A door opens by itself for the person and shuts behind them. One that was opened by hand stays open.
+
+## Rain and loose bits
+
+- A storm lasts some forty seconds. Rain that lies about goes into the ground, the sooner the more there is (`_drink` in
+  `src/play/realm.lych`); lakes, caves and pools under 500 cells keep their water.
+- Grains that lie in a crown or on water, and wood smaller than a tile, stop nobody (`solid` in `src/play/self.lych`).
+- A crown under water follows the swell and takes its light; rain leaves beads and a shine on the blades (`web/shaders.js`).
+
+## Settings (web/settings.js)
+
+- The pause has three tabs: pictures, sound, keys. Keys are looked up with `actionOf(key)`, never by letter. All is kept in the browser.
+- Sounds are recorded takes only (`web/samples.js`, `sounds.mp3`, `ambience.mp3`); a key without a take is silent.
 
 ## Rules of the body and of the foes
 

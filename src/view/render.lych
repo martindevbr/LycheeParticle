@@ -343,6 +343,7 @@ fn _air(s World, f Frame) {
 	sun := f.whole || f.sun_at != s.tick >> 3
 	f.sun_at = s.tick >> 3
 	known := len(s.breeze) == s.bn && len(s.lit) == s.ch
+	if s.realm.on { for c, b in s.realm.back { aux[c * 4 + 3] = byte(b) } }
 	for cy in 0..s.ch {
 		lamps := f.whole || !known || s.lit[cy] > 0
 		for bx in 0..s.bw {
@@ -360,7 +361,7 @@ fn _air(s World, f Frame) {
 				aux[o] = _to_byte(s.hum[c] * 45.0)
 				aux[o + 1] = _to_byte(s.rad[c] * 120.0)
 				aux[o + 2] = _to_byte(128.0 + s.vx[c] * 16.0)
-				aux[o + 3] = _to_byte(128.0 + s.p[c] * 3.0)
+				if !s.realm.on { aux[o + 3] = _to_byte(128.0 + s.p[c] * 3.0) }
 			} }
 		}
 	}

@@ -36,7 +36,7 @@ fn wild_line(s World) str {
 	hook := "null"
 	if len(w.hook) == 2 { hook = "[${_r(w.hook[0])},${_r(w.hook[1])}]" }
 	append(out, ",\"me\":{\"x\":${_r(w.x)},\"y\":${_r(w.y)},\"vx\":${_r(w.vx)},\"vy\":${_r(w.vy)},\"dir\":${w.dir},\"ground\":${_flag(w.ground)},\"pose\":${w.pose},\"swing\":${_r(w.swing)}")
-	append(out, ",\"hp\":${_r(w.hp)},\"most\":${_r(w.most)},\"food\":${_r(w.food)},\"air\":${_r(w.air)},\"cold\":${_r(w.cold)},\"hurt\":${w.hurt},\"dead\":${w.dead},\"armour\":${_r(armour(s))}")
+	append(out, ",\"hp\":${_r(w.hp)},\"most\":${_r(w.most)},\"food\":${_r(w.food)},\"air\":${_r(w.air)},\"cold\":${_r(w.cold)},\"soak\":${_r(w.soak)},\"sick\":${_r(float(w.sick) / 10800.0)},\"hurt\":${w.hurt},\"dead\":${w.dead},\"armour\":${_r(armour(s))}")
 	append(out, ",\"wear\":[${join(wear, ",")}],\"buffs\":[${join(buffs, ",")}],\"charge\":${_r(w.charge)},\"hook\":${hook},\"burning\":${_flag(w.fire > 0)}}")
 	bag := make([]str, 0)
 	for q in w.bag { append(bag, _slot(q)) }
@@ -109,7 +109,7 @@ fn _aim(s World) str {
 	if w.dead > 0 { return "null" }
 	if f := fixture_under(s, w.ax, w.ay) {
 		q := held_item(s) or Item{}
-		opens := f.kind == "bau" || f.kind == "bau_ouro" || f.kind == "porta" || f.kind == "cama" || f.kind == "altar"
+		opens := f.kind == "bau" || f.kind == "bau_ouro" || f.kind == "porta" || f.kind == "cama" || f.kind == "beliche" || f.kind == "altar"
 		if opens && !(q.kind == "tool" && w.part > 0.0) {
 			return "{\"x\":${f.x - s.realm.ox},\"y\":${f.y - s.realm.oy - f.h + 1},\"ok\":${_flag(touches(s, w.ax, w.ay))},\"does\":\"open\",\"part\":0,\"w\":${f.w},\"h\":${f.h}}"
 		}
@@ -117,7 +117,7 @@ fn _aim(s World) str {
 	if q := held_item(s) {
 		kind := can_take(s, q)
 		if kind == 1 { if f := same_there(s, q) { return "{\"x\":${f.x - s.realm.ox},\"y\":${f.y - s.realm.oy - f.h + 1},\"ok\":true,\"does\":\"take\",\"part\":0,\"w\":${f.w},\"h\":${f.h}}" } }
-		if kind == 2 {
+		if kind >= 2 {
 			o := aimed(s)
 			return "{\"x\":${o.x},\"y\":${o.y},\"ok\":true,\"does\":\"take\",\"part\":0,\"w\":4,\"h\":4}"
 		}
