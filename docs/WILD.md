@@ -78,6 +78,12 @@ wild again                    after death, at the bed or the start
 `foes: [{ key, name, w, h, tint, way }]`, `biomes: [{ key, name }]`.
 kind: block wall-less stuff `block`, `tool`, `weapon`, `armour`, `food`, `fixture`, `stuff`, `charm`, `bomb`.
 
+More fields: me.buffs [[number 1-4, part left]], me.charge, me.hook null or [x, y], me.burning; aim.w and aim.h when it does "open";
+a fixture row has the text of a sign as 9th field, the row of the serpent its parts [[x, y], ...] as 10th.
+slid adds up all slides since the last picture; owners are sent again in the frame that slid. The catalog comes once, at the start.
+In the catalog the numbers of an item are in `opt` (pow, spd, dmg, reach, def, w, h, light, ...), words in `word`, and an item of kind
+`any` lists in `any` the items that count as it. A block has `mat`, the number of its material.
+
 ## Rules everybody can count on
 
 - The world is alive and wild: sand falls, water and lava flow, trees fall when cut, fire burns, storms, meteors, quakes and
@@ -88,3 +94,13 @@ kind: block wall-less stuff `block`, `tool`, `weapon`, `armour`, `food`, `fixtur
 - Texts for players Portuguese, short; code and comments simple English, no em dashes. No marks of AI in commits.
 
 ## Wishes
+
+From the page, for the engine:
+
+- `me.home` or `home: [x, y]` (absolute cells) and whether it is a bed: for the map and the compass.
+- `wild trash SLOT N`: what is thrown away for good.
+- A foe that is close to a hit could have state 2 for some ticks before it: the page swings its arm or opens its mouth then.
+
+From the page, for the picture (agent zoom): `renderer.slide(dx, dy)`, `renderer.setOrigin(ox, oy)` with the uniform `uFrom` added to every
+pattern that is made from cells, and `plants.slide(dx, dy)`, which calls `slide` of ambient, contacts, corals, trunks, firs, palms and willows.
+The page calls them by `?.`, so it runs without them, but then plants and patterns jump when the window slides.

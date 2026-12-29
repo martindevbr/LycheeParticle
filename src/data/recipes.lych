@@ -1,0 +1,105 @@
+// What can be made: result N | station | needs, "key:N" of each. Stations are fixtures; "" is by hand.
+// Needs are keys of items or materials, or symbols of elements.
+fn data_recipes() str {
+	return "bancada 1||madeira:8
+tocha 4||madeira:1 carvao:1
+tocha 3||madeira:1 gel:1
+corda 3||fibra:4
+picareta_madeira 1|bancada|madeira:8
+machado_madeira 1|bancada|madeira:7
+espada_madeira 1|bancada|madeira:6
+picareta_pedra 1|bancada|madeira:4 pedra:8
+machado_pedra 1|bancada|madeira:4 pedra:6
+espada_pedra 1|bancada|madeira:2 pedra:8
+fornalha 1|bancada|pedra:16 madeira:4 tocha:2
+bau 1|bancada|madeira:10
+porta 1|bancada|madeira:6
+placa 1|bancada|madeira:4
+cama 1|bancada|madeira:12 fibra:16
+arco 1|bancada|madeira:8 fibra:6
+flecha 20|bancada|madeira:2 pedra:1
+flecha_fogo 10|bancada|flecha:10 tocha:1
+flecha_bomba 5|bancada|flecha:5 polvora:1
+lanca_osso 1|bancada|osso:6 madeira:4 fibra:2
+capacete_couro 1|bancada|pele:4
+peito_couro 1|bancada|pele:7
+pernas_couro 1|bancada|pele:5
+polvora 4|bancada|salitre:3 carvao:1 S:1
+bomba 3|bancada|polvora:3 pedra:2
+dinamite 2|bancada|polvora:5 papel:1
+papel 2|bancada|madeira:1
+Cu 1|fornalha|malaquita:3
+Cu 1|fornalha|calcopirita:3
+Sn 1|fornalha|cassiterita:3
+Fe 1|fornalha|ferrugem:3
+Fe 1|fornalha|magnetita:3
+Pb 1|fornalha|galena:3
+Al 1|fornalha|bauxita:4
+Ti 1|fornalha|rutilo:4 carvao:2
+bronze 4|fornalha|Cu:3 Sn:1
+aco 2|fornalha|Fe:2 carvao:3
+vidro 2|fornalha|areia:2
+tijolo 2|fornalha|argila:2
+ceramica 2|fornalha|caulim:2
+cal 1|fornalha|calcario:1
+concreto 6|bancada|cal:1 areia:3 cascalho:3
+carvao 2|fornalha|madeira:3
+carne_assada 1|fornalha|carne_crua:1
+amido 1||fibra:4
+S 1|fornalha|pirita:3
+salitre 2|bancada|terra:8 fibra:6
+borracha 1|fornalha|fibra:6 carvao:1
+Ag 1|fornalha|galena:5
+pao 1|fornalha|amido:2
+torta 1|fornalha|fruta:4 amido:2
+bigorna 1|bancada|Fe:8
+caldeirao 1|bancada|Fe:6
+caldeirao 1|bancada|Cu:8
+balde 1|bancada|Fe:3
+balde 1|bancada|Cu:4
+lampiao 1|bancada|vidro:2 Cu:1 tocha:1
+gancho 1|bigorna|Fe:6 corda:12
+picareta_cobre 1|bigorna|Cu:9 madeira:3
+machado_cobre 1|bigorna|Cu:7 madeira:3
+espada_cobre 1|bigorna|Cu:8 madeira:1
+picareta_bronze 1|bigorna|bronze:9 madeira:3
+espada_bronze 1|bigorna|bronze:8 madeira:1
+picareta_ferro 1|bigorna|Fe:10 madeira:3
+machado_ferro 1|bigorna|Fe:8 madeira:3
+espada_ferro 1|bigorna|Fe:9 madeira:1
+picareta_aco 1|bigorna|aco:12 madeira:3
+machado_aco 1|bigorna|aco:9 madeira:3
+espada_aco 1|bigorna|aco:11 madeira:1
+arco_aco 1|bigorna|aco:8 fio_teia:8
+besta 1|bigorna|aco:10 madeira:8 fio_teia:10
+picareta_titanio 1|bigorna|Ti:14 aco:2
+espada_titanio 1|bigorna|Ti:12 aco:2
+picareta_diamante 1|bigorna|diamante:6 Ti:4
+espada_magma 1|bigorna|escama:1 espada_titanio:1 obsidiana:10
+capacete_cobre 1|bigorna|Cu:8
+peito_cobre 1|bigorna|Cu:14
+pernas_cobre 1|bigorna|Cu:10
+capacete_ferro 1|bigorna|Fe:9
+peito_ferro 1|bigorna|Fe:16
+pernas_ferro 1|bigorna|Fe:12
+capacete_aco 1|bigorna|aco:9
+peito_aco 1|bigorna|aco:16
+pernas_aco 1|bigorna|aco:12
+capacete_titanio 1|bigorna|Ti:9
+peito_titanio 1|bigorna|Ti:16
+pernas_titanio 1|bigorna|Ti:12
+lanterna 1|bigorna|vidro:3 Au:2 lampiao:1
+respirador 1|bigorna|vidro:4 borracha:2 Cu:4
+amuleto_chumbo 1|bigorna|Pb:10 Au:1
+cajado_fogo 1|bigorna|essencia:6 rubi:4 madeira:6
+cajado_gelo 1|bigorna|essencia:6 safira:4 madeira:6
+cajado_raio 1|bigorna|essencia:12 ametista:6 Ag:6
+sopa 1|caldeirao|cogumelo_c:3 balde_agua:1
+pocao_vida 2|caldeirao|fruta:3 gel:2 cogumelo_c:1
+pocao_pele 1|caldeirao|Fe:1 osso:2 gel:2
+pocao_vento 1|caldeirao|fibra:6 gel:2 essencia:1
+pocao_luz 1|caldeirao|tocha:3 gel:2 olho_vidro:1
+pocao_fogo 1|caldeirao|obsidiana:2 gel:3
+ovo_real 1|caldeirao|fruta:12 carne_crua:6 Au:3
+isca_magma 1|caldeirao|obsidiana:12 nucleo:2 rubi:3"
+}

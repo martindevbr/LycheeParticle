@@ -1,3 +1,4 @@
+import { shift } from "./slide.js";
 // Which species a cell of a plant or coral belongs to, from its colour alone. The engine mixes the two
 // leaf colours of the species (c1 and c3 of the catalog) by the grain of the cell, so each species has
 // 256 possible colours, and some more for the stem. Without c3 in the catalog nothing is known.
@@ -15,6 +16,7 @@ export function learn(catalog) {
 // the cells for each plant its place in the catalog + 1. Kept until the next one; without it colours decide.
 let own = null, ownW = 0, ownH = 0;
 export function setOwners(bytes, w, h) { if (bytes) { own = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 1); ownW = w; ownH = h; } else if (w !== ownW || h !== ownH) own = null; }
+export function slideOwners(dx, dy) { if (own) { const cells = own.subarray(0, ownW * ownH); shift(cells, ownW, ownH, dx, dy); } }
 export const owned = () => own !== null;
 export const ownerOf = i => own ? own[i] : 0;      // 0: none
 export const speciesOf = i => { const o = own ? own[i] : 0; return o ? list[own[ownW * ownH + o - 1] - 1] || null : null; };

@@ -1,0 +1,10 @@
+// The quiet goals of the mode "Sobreviver".
+
+// What to try next: key of `did`, text.
+fn goals() [][]str {
+	return [["madeira", "Derrube uma árvore e junte madeira"], ["bancada", "Abra a mochila e faça uma bancada"], ["bancada_put", "Coloque a bancada no chão"],
+		["picareta_pedra", "Junte pedra e faça uma picareta melhor"], ["tocha", "Faça tochas com madeira e carvão ou gel"], ["fornalha", "Construa uma fornalha"],
+		["night", "Sobreviva a uma noite"], ["Cu", "Ache cobre e funda na fornalha"], ["secret", "Encontre um baú escondido"], ["bigorna", "Junte ferro e faça uma bigorna"],
+		["cama", "Costure uma cama"], ["picareta_ferro", "Forje uma picareta de ferro"], ["gancho", "Faça um gancho"], ["rainha", "Prepare um ovo real num caldeirão e leve a um altar"],
+		["picareta_aco", "Forje aço"], ["deep", "Desça até onde a rocha é quente"], ["serpente", "Leve uma isca de magma a um altar"]]
+}

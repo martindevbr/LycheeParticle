@@ -1,0 +1,146 @@
+// The endless world is kept: as a text and back, and nothing falls apart in it (docs/WILD.md).
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/realm.lych"
+import "../src/play/realm_land.lych"
+import "../src/play/realm_life.lych"
+import "../src/play/person.lych"
+import "../src/play/craft.lych"
+
+fn _leafy(s World, i int) bool { return s.ph[i] == RIGID && s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL }
+
+fn _other(a World, b World) []int {
+	n := [0, 0, 0]
+	for y in 1..a.h - 1 { for x in 1..a.w - 1 {
+		i := y * a.w + x
+		if _leafy(a, i) || _leafy(b, i) { if _leafy(a, i) != _leafy(b, i) { n[1] = n[1] + 1 }
+			continue }
+		if a.m[i] != b.m[i] || a.ph[i] != b.ph[i] { n[0] = n[0] + 1 }
+		else if a.v[i] >> 8 != b.v[i] >> 8 { n[2] = n[2] + 1 }
+	} }
+	return n
+}
+
+test "a world as text and back" {
+	s := wild_new(21)
+	w := s.wild
+	for k in 0..240 { sim_step(s) }
+	// Something dug, something built, a chest, a tree cut.
+	x := int(w.x)
+	y := int(w.y)
+	for yy in y + 1..y + 30 { for xx in x + 20..x + 28 { put(s, yy * s.w + xx, M_AR, 20.0) } }
+	for yy in y - 20..y - 16 { for xx in x..x + 40 { i := yy * s.w + xx
+		put(s, i, M_MADEIRA, 20.0)
+		s.ph[i] = RIGID
+		s.held[i] = 1 } }
+	f := fixture_add(s, "bau", x + s.realm.ox, y + s.realm.oy, [3, 5, 0])
+	f.text = "olá | \" fim"
+	for k in 0..5 { sim_step(s) }
+	text := realm_save(s)
+	println("text of ${len(text)} letters")
+	b := realm_load(text) or world_new(64, 48, 1)
+	n := _other(s, b)
+	println("other cells ${n[0]}, plants ${n[1]}, colours ${n[2]}; animals ${len(s.animals)} ${len(b.animals)}; fixtures ${len(s.realm.fixtures)} ${len(b.realm.fixtures)}")
+	assert n[0] < 60 && n[1] < 3000
+	assert len(s.realm.fixtures) == len(b.realm.fixtures) && len(b.animals) >= len(s.animals) * 9 / 10
+	assert any(b.realm.fixtures, q => q.text == f.text && q.items == [3, 5, 0] && q.x == f.x)
+	assert b.realm.ox == s.realm.ox && b.realm.oy == s.realm.oy
+	// Far away and back, nothing is lost.
+	realm_go(b, 4000, 0)
+	realm_go(b, -4000, 900)
+	realm_go(b, s.realm.ox + s.w / 2, s.realm.oy + s.h / 2)
+	n = _other(s, b)
+	println("after a journey: other cells ${n[0]}, plants ${n[1]}")
+	assert n[0] < 80
+	// Broken texts do not break anything.
+	for k in 0..60 {
+		at := k * 7919 % len(text)
+		if c := realm_load(text[..at]) { assert c.n == s.n }
+	}
+	for bad in ["", "R1", "R1 1 2 3 4 5 6", "R1 1 0 0 1 0 0|zz", "R1 1 0 0 1 0 0|0,0 ////", "R1 1 0 0 1 0 0|0,0 ----------------------"] { realm_load(bad) }
+}
+
+test "nothing falls apart by itself" {
+	for place in [[0, 0], [900, 0], [-1500, 0], [2600, 0], [300, 700], [-900, 2000], [500, 3000]] {
+		s := wild_new(31)
+		w := s.wild
+		realm_go(s, place[0], place[1])
+		was := map(s.m, x => x)
+		phase := map(s.ph, x => x)
+		for k in 0..400 {
+			w.x = float(s.w / 2)
+			w.y = float(s.h / 2)
+			w.hp = 100.0
+			w.event = 100000000
+			w.foes = make([]Monster, 0)
+			sim_step(s)
+		}
+		land := 0
+		water := 0
+		kinds := make(map[str]int)
+		for i in 0..s.n {
+			if _leafy(s, i) || was[i] >= M_RAIZ && was[i] <= M_CORAL && phase[i] == RIGID { continue }
+			if s.m[i] == was[i] && s.ph[i] == phase[i] { continue }
+			if phase[i] == RIGID || phase[i] == POWDER { land += 1
+				key := "${s.mats.key[was[i]]}${phase[i]}>${s.mats.key[s.m[i]]}${s.ph[i]}"
+				kinds[key] = (kinds[key] or 0) + 1 }
+			else if phase[i] == LIQUID { water += 1 }
+		}
+		println("${place[0]},${place[1]} ${realm_biome(s, place[0])}: land ${land}, water ${water} ${kinds}")
+	}
+}
+
+// Carries the person to an absolute column on the row where it is.
+fn _carry(s World, x int) {
+	w := s.wild
+	at := w.x + float(s.realm.ox)
+	while abs(at - float(x)) > 2.0 {
+		at += clampf(float(x) - at, -2.0, 2.0)
+		w.x = at - float(s.realm.ox)
+		w.y = float(s.realm.start_y - 30 - s.realm.oy)
+		w.vy = 0.0
+		w.hp = 100.0
+		w.event = 100000000
+		w.foes = make([]Monster, 0)
+		sim_step(s)
+	}
+}
+
+test "a walk away and back, kept and loaded with the person" {
+	s := wild_new(23)
+	w := s.wild
+	x := s.realm.start_x + 30
+	y := s.realm.start_y + 12
+	// A cellar with a wall of marble, a chest that was opened and one that was not.
+	for yy in y - 6..y + 6 { for xx in x..x + 30 { put(s, (yy - s.realm.oy) * s.w + xx - s.realm.ox, M_AR, 20.0) } }
+	for yy in y - 6..y + 6 { i := (yy - s.realm.oy) * s.w + x - s.realm.ox
+		put(s, i, M_MARMORE, 20.0)
+		s.held[i] = 1 }
+	a := fixture_add(s, "bau", x + 4, y + 5, make([]int, 0))
+	a.loot = 2
+	fill_chest(s, a)
+	what := map(a.items, q => q)
+	assert len(what) > 0 && a.loot == 0
+	b := fixture_add(s, "bau_ouro", x + 16, y + 5, make([]int, 0))
+	b.loot = 3
+	b.secret = true
+	_carry(s, 1100)
+	assert !any(s.realm.fixtures, f => f.id == a.id)
+	text := wild_save(s)
+	c := wild_load(text) or world_new(64, 48, 1)
+	assert c.wild.on && abs(c.wild.x - w.x) < 2.0
+	for q in [s, c] {
+		_carry(q, 0)
+		n := 0
+		for yy in y - 5..y + 5 { for xx in x..x + 28 {
+			i := (yy - q.realm.oy) * q.w + xx - q.realm.ox
+			if xx == x && q.m[i] == M_MARMORE || xx > x && q.ph[i] == GAS { n += 1 }
+		} }
+		println("the cellar: ${n} of 280 cells")
+		assert n > 260
+		f := filter(q.realm.fixtures, f => f.id == a.id || f.id == b.id)
+		assert len(f) == 2
+		for g in f { if g.id == a.id { assert g.items == what && g.loot == 0 } else { assert g.loot == 3 && g.secret } }
+	}
+	println("text of ${len(text)} letters after ${s.realm.desk.slides} slides, ${len(s.realm.desk.ready)} regions kept whole, ${len(s.realm.far)} as text")
+}

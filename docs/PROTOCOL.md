@@ -45,7 +45,7 @@ nests    [[x, y, kind, species, stock], ...]   one for each species; 1 combs und
          mood: 1 hungry + 2 after food or bait that was given + 4 on the hook + 8 without air in the water
          + 16 threatens or fights + 32 hides
          coat: 0 as its kind, 1 white, 2 dark, 3 golden: a mutation; ants of a second and third colony wear 2 and 3
-hero     null, or in the mode "Metamorfose" an object: x, y, vx, vy, dir, ground, light 0..100, form (id of the animal it is in, 0 none), skill (0 runs, 1 flies, 2 swims, 3 digs), left 0..1 of the time in that body, near and nearSkill (whom it could enter), hurt, state (0 plays, 1 won, 2 lost), got, lives, ticks, home [x, y], worn, seeds [[x, y, kind 0 ground 1 sky 2 water 3 earth, got], ...], shades [[x, y, sees it], ...]
+wild     null, or in the mode "Sobreviver" an object, described in docs/WILD.md; the catalog has `wild` with its items, recipes, foes and biomes
 hook     null, or [x, y, id of the fish on it or 0, pull 0..1]
 bodies   [[kind, x, y, r, angle, half length, half height (0 for a ball), id, id of the one it is tied to or 0], ...]
 ties     [[x0, y0, x1, y1, joint, kind of body], ...]   0 rope or chain, 1 hinge (nothing to draw), 2 spring, 3 rope of a pulley
@@ -90,8 +90,7 @@ click X Y                   toggles a switch, touches a plant
 feed N X Y                  throws N grains of what the animals near by eat; they smell it and come
 hook X Y                    a hook on a line hangs there, sent again whenever the hand moves; a hungry fish bites and pulls
 hook off                    takes it in and lets go of what hangs on it
-play start                  the spirit of light enters the world as it is; play stop takes it out again
-play keys N                 what is held down: 1 left + 2 right + 4 up + 8 down + 16 jump + 32 change of body
+wild ...                    the mode "Sobreviver", see docs/WILD.md
 event NAME X Y              raio meteoro terremoto tornado vulcao tsunami eclipse praga
 set NAME VALUE              gravity temp wind weather season time clock(0/1) sealed(0/1) life(0/1)
 view NAME                   normal temp pressao o2 co2 nutrientes ph radiacao luz umidade eletrica toxinas

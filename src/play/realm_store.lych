@@ -1,0 +1,314 @@
+// Regions of the endless world as short texts: only what differs from what the generator would make again.
+// The texts come back from the user in a saved world, so everything that is read is checked.
+import "../core/world.lych"
+import "realm_land.lych"
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-"
+
+struct Reader {
+	text str
+	at int
+	bad bool
+}
+
+// Any whole number: five bits for each letter, the lowest first; the sign is the first bit.
+fn put_num(out []byte, n int) {
+	v := n * 2
+	if n < 0 { v = -n * 2 - 1 }
+	while true {
+		c := v & 31
+		v = v >> 5
+		if v > 0 { c = c | 32 }
+		append(out, LETTERS[c])
+		if v == 0 { return }
+	}
+}
+
+fn _letter(c byte) int {
+	k := int(c)
+	if k >= 65 && k <= 90 { return k - 65 }
+	if k >= 97 && k <= 122 { return k - 71 }
+	if k >= 48 && k <= 57 { return k + 4 }
+	if k == 43 { return 62 }
+	if k == 45 { return 63 }
+	return -1
+}
+
+fn get_num(r Reader) int {
+	v := 0
+	k := 0
+	while !r.bad {
+		if r.at >= len(r.text) || k > 55 { r.bad = true
+			return 0 }
+		c := _letter(r.text[r.at])
+		r.at += 1
+		if c < 0 { r.bad = true
+			return 0 }
+		v = v | (c & 31) << k
+		k += 5
+		if c < 32 { break }
+	}
+	if v & 1 == 1 { return -(v >> 1) - 1 }
+	return v >> 1
+}
+
+fn get_in(r Reader, a int, b int) int {
+	n := get_num(r)
+	if n < a || n > b { r.bad = true
+		return a }
+	return n
+}
+
+fn put_text(out []byte, t str) {
+	put_num(out, len(t))
+	for c in bytes(t) { put_num(out, int(c)) }
+}
+
+fn get_text(r Reader, most int) str {
+	n := get_in(r, 0, most)
+	out := make([]byte, 0)
+	for k in 0..n { append(out, byte(get_in(r, 0, 255))) }
+	return str(out)
+}
+
+// ---- cells: runs of the same difference, with how many cells lie between them ----
+
+// i0: the first cell of the region in arrays that are `wide` cells wide.
+struct Cells {
+	m []int
+	ph []int
+	ax []int
+	v []int
+	t []float
+	base []int
+	i0 int
+	wide int
+}
+
+const PLANTS_FROM = 216     // M_RAIZ to M_CORAL: cells of plants are told with the plant
+const PLANTS_TO = 226
+
+// 0 when the cell is as the generator made it, else a number of what it is now.
+fn _now(c Cells, i int, air float) int {
+	m := c.m[i]
+	ph := c.ph[i]
+	base := c.base[i]
+	if ph == RIGID && m >= PLANTS_FROM && m <= PLANTS_TO { return 0 }
+	if ph == GAS && base & 3 == GAS && (m == M_AR && base >> 2 == M_AR || m != M_AR && m != base >> 2) { return 0 }      // smoke has gone meanwhile
+	if m == M_FOGO || m == M_PLASMA { if base & 3 == GAS { return 0 } }
+	was := air
+	if base >> 2 == M_BASALTO && base & 3 == LIQUID { was = LAVA_HOT }
+	hot := 0
+	if abs(c.t[i] - was) > 60.0 && ph != GAS { hot = int(c.t[i] / 20.0) + 20 }      // 20 degrees are near enough
+	if m * 4 + ph == base && hot == 0 { return 0 }
+	return 1 + m * 4 + ph + hot * 4096
+}
+
+fn _extra(c Cells, i int) int {
+	if c.ph[i] == LIQUID || c.m[i] == M_SEMENTE || c.m[i] == M_CLONADOR { return c.ax[i] }
+	return 0
+}
+
+fn pack_cells(out []byte, c Cells, air float) {
+	last := 0
+	k := 0
+	n := SIDE * SIDE
+	runs := make([]int, 0)
+	while k < n {
+		i := c.i0 + k / SIDE * c.wide + k % SIDE
+		x := _now(c, i, air)
+		if x == 0 { k += 1
+			continue }
+		ax := _extra(c, i)
+		color := c.v[i] >> 8
+		if c.m[i] == M_FOGO { color = 0 }
+		q := k + 1
+		while q < n {
+			j := c.i0 + q / SIDE * c.wide + q % SIDE
+			if _now(c, j, air) != x || _extra(c, j) != ax || c.v[j] >> 8 != color && c.m[i] != M_FOGO { break }
+			q += 1
+		}
+		append(runs, [k - last, q - k, x, ax, color]...)
+		last = q
+		k = q
+	}
+	put_num(out, len(runs) / 5)
+	for r in 0..len(runs) / 5 {
+		o := r * 5
+		flags := 0
+		if runs[o + 3] != 0 { flags = 1 }
+		if runs[o + 4] != 0 { flags += 2 }
+		put_num(out, runs[o])
+		put_num(out, runs[o + 1])
+		put_num(out, runs[o + 2] * 4 + flags)
+		if flags & 1 != 0 { put_num(out, runs[o + 3]) }
+		if flags & 2 != 0 { put_num(out, runs[o + 4]) }
+	}
+}
+
+fn unpack_cells(s World, r Reader, p Patch) {
+	n := get_in(r, 0, SIDE * SIDE)
+	k := 0
+	for q in 0..n {
+		k += get_in(r, 0, SIDE * SIDE)
+		many := get_in(r, 1, SIDE * SIDE)
+		x := get_in(r, 4, 1 << 40)
+		ax := 0
+		color := 0
+		if x & 1 != 0 { ax = get_in(r, 0, 1 << 40) }
+		if x & 2 != 0 { color = get_in(r, 0, 0x1000000) }
+		x = (x >> 2) - 1
+		hot := x >> 12
+		m := x >> 2 & 1023
+		ph := x & 3
+		if r.bad || k + many > SIDE * SIDE || m >= s.mats.n || hot > 1000 { r.bad = true
+			return }
+		if ph == LIQUID && ax >= s.mats.n || m == M_CLONADOR && ax > s.mats.n || m == M_SEMENTE && ax > len(s.flora) { ax = 0 }
+		for i in k..k + many {
+			p.m[i] = m
+			p.ph[i] = ph
+			p.ax[i] = ax
+			if (m == M_TERRA || m == M_HUMUS) && ph != LIQUID { p.ax[i] = 34 }
+			p.v[i] = p.v[i] & 255 | color << 8
+			if m == M_FOGO { p.v[i] = M_CARVAO }
+			if hot > 0 { p.t[i] = float(hot - 20) * 20.0 }
+			else if p.t[i] > 900.0 || p.t[i] < 0.0 && m != M_AGUA { p.t[i] = 18.0 }
+			if m == M_AGUA && ph == LIQUID && p.t[i] < 2.0 { p.t[i] = 4.0 }
+		}
+		k += many
+	}
+}
+
+// ---- plants, animals, fixtures, nests ----
+
+// The cells of a plant row by row: runs of one material.
+fn _put_own(out []byte, own []int) {
+	n := len(own) / 4
+	order := make([]int, 0, n)
+	for k in 0..n { append(order, (own[k * 4 + 1] + 512) * 1048576 + (own[k * 4] + 512) * 16 + own[k * 4 + 2] - PLANTS_FROM) }
+	sort_ints(order)
+	runs := make([]int, 0)
+	for o in order {
+		y := (o >> 20) - 512
+		x := (o >> 4 & 0xffff) - 512
+		m := o & 15
+		e := len(runs) - 4
+		if e >= 0 && runs[e + 1] == y && runs[e + 3] == m && runs[e] + runs[e + 2] == x { runs[e + 2] = runs[e + 2] + 1 }
+		else { append(runs, [x, y, 1, m]...) }
+	}
+	put_num(out, len(runs) / 4)
+	x := 0
+	y := 0
+	for k in 0..len(runs) / 4 {
+		put_num(out, runs[k * 4 + 1] - y)
+		put_num(out, runs[k * 4] - x)
+		put_num(out, runs[k * 4 + 2] * 11 + runs[k * 4 + 3])
+		y = runs[k * 4 + 1]
+		x = runs[k * 4] + runs[k * 4 + 2]
+	}
+}
+
+fn _get_own(r Reader) []int {
+	own := make([]int, 0)
+	x := 0
+	y := 0
+	for k in 0..get_in(r, 0, 9000) {
+		y += get_in(r, -400, 400)
+		x += get_in(r, -800, 800)
+		c := get_in(r, 11, 11 * 800)
+		if r.bad || abs(x) > 500 || abs(y) > 500 || len(own) > 60000 { r.bad = true
+			return own }
+		for q in 0..c / 11 { append(own, [x + q, y, PLANTS_FROM + c % 11, 0]...) }
+		x += c / 11
+	}
+	return own
+}
+
+fn pack_rest(out []byte, p Patch) {
+	told := filter(p.sprouts, q => q.nth < 0 && q.state != 2 || q.nth >= 0 && (q.state == 2 || len(q.own) > 0))
+	put_num(out, len(told))
+	for q in told {
+		put_num(out, q.nth)
+		if q.nth >= 0 && q.state == 2 { put_num(out, 0)
+			continue }
+		put_num(out, 1)
+		put_num(out, q.sp)
+		put_num(out, q.look)
+		put_num(out, q.x - p.rx * SIDE)
+		put_num(out, q.y - p.ry * SIDE)
+		_put_own(out, q.own)
+	}
+	put_num(out, len(p.critters))
+	for c in p.critters {
+		put_num(out, c.sp)
+		put_num(out, int((c.x - float(p.rx * SIDE)) * 4.0))
+		put_num(out, int((c.y - float(p.ry * SIDE)) * 4.0))
+		put_num(out, len(c.v))
+		for x in c.v { put_num(out, int(x * 100.0)) }
+	}
+	put_num(out, len(p.things))
+	for f in p.things {
+		put_text(out, f.kind)
+		for x in [f.id, f.x - p.rx * SIDE, f.y - p.ry * SIDE, f.w, f.h, f.loot] { put_num(out, x) }
+		flags := 0
+		if f.secret { flags = 1 }
+		if f.open { flags += 2 }
+		put_num(out, flags)
+		put_num(out, len(f.items))
+		for x in f.items { put_num(out, x) }
+		put_text(out, f.text)
+	}
+	put_num(out, len(p.nests))
+	for x in p.nests { put_num(out, int(x * 10.0)) }
+}
+
+fn unpack_rest(s World, r Reader, p Patch) {
+	for k in 0..get_in(r, 0, 4000) {
+		nth := get_in(r, -1, 4000)
+		if r.bad { return }
+		if get_in(r, 0, 1) == 0 {
+			for q in p.sprouts { if q.nth == nth { q.state = 2 } }
+			continue
+		}
+		o := Sprout{nth: nth, sp: get_in(r, 0, len(s.flora) - 1), look: get_in(r, 0, 3), x: get_in(r, 0, SIDE - 1) + p.rx * SIDE, y: get_in(r, 0, SIDE - 1) + p.ry * SIDE}
+		o.own = _get_own(r)
+		if r.bad { return }
+		known := false
+		for i, q in p.sprouts { if nth >= 0 && q.nth == nth { p.sprouts[i] = o
+			known = true } }
+		if !known { append(p.sprouts, o) }
+	}
+	p.critters = make([]Critter, 0)
+	for k in 0..get_in(r, 0, 700) {
+		c := Critter{sp: get_in(r, 0, len(s.fauna) - 1), x: float(get_in(r, 0, SIDE * 4 - 1)) * 0.25 + float(p.rx * SIDE), y: float(get_in(r, 0, SIDE * 4 - 1)) * 0.25 + float(p.ry * SIDE)}
+		for q in 0..get_in(r, 0, 12) { append(c.v, float(get_num(r)) * 0.01) }
+		if r.bad { return }
+		append(p.critters, c)
+	}
+	p.things = make([]Fixture, 0)
+	for k in 0..get_in(r, 0, 1000) {
+		f := Fixture{kind: get_text(r, 40), id: get_in(r, 0, 1 << 40), x: get_in(r, 0, SIDE - 1) + p.rx * SIDE, y: get_in(r, 0, SIDE - 1) + p.ry * SIDE, w: get_in(r, 1, 64), h: get_in(r, 1, 64), loot: get_in(r, 0, 4)}
+		flags := get_in(r, 0, 3)
+		f.secret = flags & 1 != 0
+		f.open = flags & 2 != 0
+		for q in 0..get_in(r, 0, 400) { append(f.items, get_in(r, -1, 1 << 30)) }
+		f.text = get_text(r, 400)
+		if r.bad { return }
+		append(p.things, f)
+	}
+	p.nests = make([]float, 0)
+	for k in 0..get_in(r, 0, 700) { append(p.nests, float(get_num(r)) * 0.1) }
+	if len(p.nests) % 7 != 0 { r.bad = true }
+}
+
+test "numbers as letters" {
+	out := make([]byte, 0)
+	list := [0, 1, -1, 15, 16, -17, 4096, 1 << 40, -123456789]
+	for x in list { put_num(out, x) }
+	put_text(out, "Olá")
+	r := Reader{text: str(out)}
+	for x in list { assert get_num(r) == x }
+	assert get_text(r, 10) == "Olá" && !r.bad
+	get_num(r)
+	assert r.bad
+}

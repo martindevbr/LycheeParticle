@@ -1,0 +1,727 @@
+// What the hand does: mining, felling, building, fighting, eating, throwing (docs/WILD.md).
+import "std/math"
+import "../core/world.lych"
+import "../phys/blast.lych"
+import "../life/body.lych"
+import "../life/topple.lych"
+import "craft.lych"
+import "self.lych"
+import "realm.lych"
+
+const TILE = 4
+const REACH = 27.0
+
+fn tile_of(v int) int {
+	if v >= 0 { return v / TILE * TILE }
+	return -((-v + TILE - 1) / TILE) * TILE
+}
+
+fn held_item(s World) ?Item {
+	q := s.wild.bag[s.wild.hand]
+	if q.item < 0 { return none }
+	return s.wild.craft.items[q.item]
+}
+
+// Which tool a rock asks for.
+fn needs_pow(s World, m int) int {
+	k := s.mats.key[m]
+	if m == 79 || m == 47 { return 3 }
+	if m == 74 || m == 22 || m == 24 || k == "rutilo" || k == "uraninita" || k == "aco" { return 4 }
+	if m == 26 || k == "ferrugem" || k == "magnetita" || k == "galena" { return 2 }
+	if k == "malaquita" || k == "calcopirita" || k == "cassiterita" || k == "carvao" { return 1 }
+	if k == "madeira" { return 0 }
+	h := s.mats.hard[m]
+	if h <= 8.0 { return 0 }
+	if h <= 60.0 { return 1 }
+	if h <= 80.0 { return 2 }
+	if h <= 130.0 { return 3 }
+	if h <= 210.0 { return 4 }
+	if h <= 520.0 { return 5 }
+	return 99
+}
+
+struct Tile {
+	x int            // window cell of its corner
+	y int
+	rock int         // cells of each sort
+	plant int
+	wood int
+	free int
+	hard float
+	pow int
+}
+
+fn look_at(s World, x int, y int) Tile {
+	t := Tile{x: x, y: y}
+	for yy in y..y + TILE { for xx in x..x + TILE {
+		if !inside(s, xx, yy) {
+			t.pow = 99
+			continue
+		}
+		i := yy * s.w + xx
+		m := s.m[i]
+		if s.ph[i] == GAS || s.ph[i] == LIQUID { t.free += 1
+			continue }
+		if m >= M_RAIZ && m <= M_CORAL {
+			t.plant += 1
+			if m == M_TRONCO || m == M_CAULE {
+				t.wood += 1
+				t.hard = max(t.hard, 14.0)
+			}
+		} else {
+			t.rock += 1
+			t.hard = max(t.hard, min(150.0, s.mats.hard[m]))
+			t.pow = max(t.pow, needs_pow(s, m))
+		}
+	} }
+	return t
+}
+
+fn aimed(s World) Tile {
+	w := s.wild
+	return look_at(s, tile_of(int(w.ax) + s.realm.ox) - s.realm.ox, tile_of(int(w.ay) + s.realm.oy) - s.realm.oy)
+}
+
+fn touches(s World, x float, y float) bool { return hypot(x - s.wild.x, y - s.wild.y + 7.0) <= REACH }
+
+fn fixture_under(s World, x float, y float) ?Fixture {
+	for f in s.realm.fixtures {
+		fx := float(f.x - s.realm.ox)
+		fy := float(f.y - s.realm.oy) + 1.0
+		if x >= fx && x < fx + float(f.w) && y < fy && y >= fy - float(f.h) { return f }
+	}
+	return none
+}
+
+// ---- taking apart ----
+
+fn _yield(s World, i int) []int {
+	m := s.m[i]
+	if m == M_TRONCO || m == M_CAULE { return [item_no(s, "madeira"), 4] }
+	if m == M_MADEIRA && s.ph[i] == POWDER { return [item_no(s, "madeira"), 4] }
+	if m == M_FOLHA || m == M_RAIZ || m == M_ALGA || m == M_MUSGO || m == M_FLOR { return [item_no(s, "fibra"), 3] }
+	if m == M_FRUTO { return [item_no(s, "fruta"), 8] }
+	if m == M_COGUMELO { return [item_no(s, "cogumelo_c"), 3] }
+	if m == M_CARNE { return [item_no(s, "carne_crua"), 6] }
+	if m == M_CORAL { return [item_no(s, "calcario"), 1] }
+	b := s.wild.craft.block_of[m]
+	return [b, 1]
+}
+
+fn break_tile(s World, t Tile, woody bool) {
+	w := s.wild
+	r := 0
+	if woody { r = 3 }       // an axe gathers the pieces around it too
+	for yy in t.y - r..t.y + TILE + r { for xx in t.x - r..t.x + TILE + r {
+		if !inside(s, xx, yy) { continue }
+		i := yy * s.w + xx
+		if s.ph[i] == GAS || s.ph[i] == LIQUID || s.m[i] == M_PAREDE { continue }
+		out := xx < t.x || yy < t.y || xx >= t.x + TILE || yy >= t.y + TILE
+		if out && !(s.m[i] == M_MADEIRA && s.ph[i] == POWDER) { continue }
+		q := _yield(s, i)
+		if q[0] >= 0 {
+			w.crumbs[q[0]] = (w.crumbs[q[0]] or 0) + q[1]
+			w.did[w.craft.items[q[0]].key] = 1
+			if n := w.crumbs[q[0]] { if n >= CELLS {
+				drop_new(s, q[0], n / CELLS, 0.0, float(t.x) + 2.0, float(t.y) + 2.0)
+				w.crumbs[q[0]] = n % CELLS
+			} }
+		}
+		plant_hit(s, i)
+		clear(s, i)
+	} }
+	for xx in t.x - 1..t.x + TILE + 1 { wake_xy(s, clampi(xx, 1, s.w - 2), clampi(t.y - 1, 1, s.h - 2)) }
+	sound(s, "break")
+}
+
+fn _worn(s World, k int, uses float) {
+	q := s.wild.bag[k]
+	if q.item < 0 { return }
+	most := opt(s.wild.craft.items[q.item], "wear")
+	if most <= 0.0 { return }
+	q.wear += uses / most
+	if q.wear >= 1.0 {
+		q.item = -1
+		q.n = 0
+		q.wear = 0.0
+		sound(s, "break")
+	}
+}
+
+// What a stroke at the aimed tile would do, and whether it can.
+fn aim_does(s World) str {
+	w := s.wild
+	if w.dead > 0 || !touches(s, w.ax, w.ay) { return "" }
+	if q := held_item(s) {
+		if q.kind == "block" || q.kind == "fixture" { return "build" }
+		if q.kind != "tool" || is_a(q, "hook") || is_a(q, "bucket") || has(q.word, "pour") { return "" }
+	}
+	if f := fixture_under(s, w.ax, w.ay) { return "mine" }
+	t := aimed(s)
+	if t.rock + t.plant > 0 { return "mine" }
+	return ""
+}
+
+fn can_mine(s World, t Tile) bool {
+	pow := 0
+	if q := held_item(s) { if q.kind == "tool" && is_a(q, "pick") { pow = int(opt(q, "pow")) } }
+	return t.pow <= pow && t.rock + t.plant > 0
+}
+
+fn _mine(s World) {
+	w := s.wild
+	if !touches(s, w.ax, w.ay) { return }
+	speed := 0.5
+	pick := false
+	axe := false
+	if q := held_item(s) { if q.kind == "tool" {
+		pick = is_a(q, "pick")
+		axe = is_a(q, "axe")
+		if pick || axe { speed = opt(q, "spd") }
+	} }
+	at := [tile_of(int(w.ax) + s.realm.ox), tile_of(int(w.ay) + s.realm.oy)]
+	if at[0] != w.tile[0] || at[1] != w.tile[1] {
+		w.tile = at
+		w.part = 0.0
+	}
+	if f := fixture_under(s, w.ax, w.ay) {
+		if f.loot > 0 || _full(f) { return }
+		w.part += 0.05
+		if w.part >= 1.0 {
+			drop_new(s, item_no(s, f.kind), 1, 0.0, float(f.x - s.realm.ox + f.w / 2), float(f.y - s.realm.oy) - 3.0)
+			_remove(s, f)
+			w.part = 0.0
+			sound(s, "break")
+		}
+		return
+	}
+	t := aimed(s)
+	if t.rock + t.plant == 0 {
+		w.part = 0.0
+		return
+	}
+	loose := t.rock > 0 && t.pow == 0
+	if t.rock > 0 && !loose && !can_mine(s, t) {
+		if s.tick % 14 == 0 { sound(s, "hit") }
+		return
+	}
+	if t.wood > 0 && !axe { speed *= 0.35 }
+	if t.rock > 0 && axe && t.wood == 0 { speed = 0.6 }
+	if t.wood > 0 && axe { speed *= 1.6 }
+	w.part += speed / (8.0 + t.hard * 0.9)
+	if s.tick % 9 == 0 { sound(s, "dig") }
+	if w.part >= 1.0 {
+		w.part = 0.0
+		break_tile(s, t, axe)
+		if pick || axe { _worn(s, w.hand, 1.0) }
+	}
+}
+
+fn _full(f Fixture) bool {
+	for k in 0..len(f.items) / 3 { if f.items[k * 3] >= 0 && f.items[k * 3 + 1] > 0 { return true } }
+	return false
+}
+
+fn _remove(s World, f Fixture) {
+	for k, q in s.realm.fixtures { if q.id == f.id {
+		remove(s.realm.fixtures, k)
+		return
+	} }
+}
+
+// ---- building ----
+
+fn _near_solid(s World, x int, y int, wide int, high int) bool {
+	for yy in y - 1..y + high + 1 { for xx in x - 1..x + wide + 1 {
+		if inside(s, xx, yy) && (s.ph[yy * s.w + xx] == RIGID || s.ph[yy * s.w + xx] == POWDER) { return true }
+	} }
+	return false
+}
+
+fn _on_somebody(s World, x int, y int) bool {
+	w := s.wild
+	if w.x + MY_HALF > float(x) && w.x - MY_HALF < float(x + TILE) && w.y > float(y) && w.y - MY_HIGH < float(y + TILE) { return true }
+	for f in w.foes {
+		k := w.craft.foes[f.kind]
+		if f.x + k.w / 2.0 > float(x) && f.x - k.w / 2.0 < float(x + TILE) && f.y > float(y) && f.y - k.h < float(y + TILE) { return true }
+	}
+	return false
+}
+
+// Sand and other grains fall; earth, ore and all that is worked stay where they are put.
+fn _loose(s World, m int) bool {
+	if s.mats.form[m] != POWDER { return false }
+	k := s.mats.key[m]
+	return !(k == "terra" || k == "argila" || k == "turfa" || k == "humus" || k == "gesso" || s.mats.group[m] == "minerios" || k == "carvao" || k == "ferrugem" || k == "magnetita" || k == "malaquita" || k == "bauxita")
+}
+
+fn can_build(s World, i Item) bool {
+	w := s.wild
+	if !touches(s, w.ax, w.ay) { return false }
+	t := aimed(s)
+	if t.pow == 99 { return false }
+	if i.kind == "block" { return t.rock == 0 && t.free > 0 && !_on_somebody(s, t.x, t.y) && _near_solid(s, t.x, t.y, TILE, TILE) }
+	return _place_for(s, i, t)[2] == 1
+}
+
+// Where a fixture would stand: window cell of its lower left corner, and 1 when it can.
+// It looks a tile up and down for the nearest height that fits.
+fn _place_for(s World, i Item, t Tile) []int {
+	wide := int(opt(i, "w"))
+	high := int(opt(i, "h"))
+	x := t.x + TILE / 2 - wide / 2
+	if i.key == "corda" { return _fits_at(s, i, x, t.y + high - 1, wide, high) }
+	y := t.y + TILE - 1
+	for d in 0..12 {
+		up := d / 2 + d % 2
+		if d % 2 == 1 { up = -up }
+		if up > 5 { continue }
+		q := _fits_at(s, i, x, y - up, wide, high)
+		if q[2] == 1 { return q }
+	}
+	return [x, y, 0]
+}
+
+const SINKS = 3          // rows that may settle into loose ground
+
+fn _fits_at(s World, i Item, x int, y int, wide int, high int) []int {
+	no := [x, y, 0]
+	for yy in y - high + 1..y + 1 { for xx in x..x + wide {
+		if !inside(s, xx, yy) { return no }
+		c := yy * s.w + xx
+		if solid(s, c) && !(s.ph[c] == POWDER && yy > y - SINKS && i.key != "corda") { return no }
+	} }
+	for f in s.realm.fixtures {
+		fx := f.x - s.realm.ox
+		fy := f.y - s.realm.oy
+		if x < fx + f.w && x + wide > fx && y > fy - f.h && y - high < fy { return no }
+	}
+	ok := false
+	if i.key == "corda" {
+		above := y - high
+		ok = above > 0 && solid(s, above * s.w + x)
+		for f in s.realm.fixtures { if f.kind == "corda" && abs(f.x - s.realm.ox - x) < 3 && f.y - s.realm.oy == above { ok = true } }
+	} else if i.key == "tocha" || i.key == "lampiao" || i.key == "placa" { ok = _near_solid(s, x, y - high + 1, wide, high) }
+	else { ok = _floor(s, x, y, wide) }
+	if ok { return [x, y, 1] }
+	return no
+}
+
+// Lower left corner of the place of what is in the hand, for the page.
+fn build_at(s World, i Item) []int {
+	q := _place_for(s, i, aimed(s))
+	return [q[0], q[1]]
+}
+
+fn _floor(s World, x int, y int, wide int) bool {
+	n := 0
+	for xx in x..x + wide { if inside(s, xx, y + 1) && solid(s, (y + 1) * s.w + xx) { n += 1 } }
+	return n * 2 >= wide
+}
+
+fn _build(s World, i Item) {
+	w := s.wild
+	if w.cool > 0 || !can_build(s, i) { return }
+	t := aimed(s)
+	if i.kind == "block" {
+		for yy in t.y..t.y + TILE { for xx in t.x..t.x + TILE {
+			c := yy * s.w + xx
+			if s.ph[c] == RIGID || s.ph[c] == POWDER { plant_hit(s, c) }
+			put(s, c, i.mat, 20.0)
+			if !_loose(s, i.mat) {
+				s.ph[c] = RIGID
+				if len(s.held) == s.n { s.held[c] = 1 }
+			}
+			if i.mat == M_TERRA { s.ax[c] = 30 }
+		} }
+	} else {
+		at := _place_for(s, i, t)
+		for yy in at[1] - int(opt(i, "h")) + 1..at[1] + 1 { for xx in at[0]..at[0] + int(opt(i, "w")) {
+			c := yy * s.w + xx
+			if s.ph[c] == POWDER || s.m[c] >= M_RAIZ && s.m[c] <= M_CORAL {
+				plant_hit(s, c)
+				clear(s, c)
+			}
+		} }
+		f := fixture_add(s, i.key, at[0] + s.realm.ox, at[1] + s.realm.oy, make([]int, 0))
+		f.w = int(opt(i, "w"))
+		f.h = int(opt(i, "h"))
+	}
+	take_hand(s)
+	w.cool = 7
+	w.swing = 1.0
+	w.did[i.key + "_put"] = 1
+	sound(s, "place")
+}
+
+fn take_hand(s World) {
+	q := s.wild.bag[s.wild.hand]
+	q.n -= 1
+	if q.n <= 0 { q.item = -1 }
+}
+
+// Things without a floor come down, a bit in each look.
+fn fixtures_step(s World) {
+	w := s.wild
+	n := len(s.realm.fixtures)
+	for k in 0..n {
+		f := s.realm.fixtures[k]
+		x := f.x - s.realm.ox
+		y := f.y - s.realm.oy
+		if x < 3 || y < 16 || x > s.w - 24 || y > s.h - 4 { continue }
+		much := 0.0
+		if i := w.craft.by_key[f.kind] { much = opt(w.craft.items[i], "light") }
+		if much > 0.0 {
+			flicker := 0.94 + 0.06 * fast_sin(float(s.tick) * 0.21 + float(f.id) * 2.1)
+			shine(s, float(x) + float(f.w) * 0.5, float(y - f.h) + 2.0, much * flicker, 0.9)
+			if wet(s, float(x) + 1.0, float(y - f.h + 2)) && f.kind == "tocha" {      // water puts it out
+				drop_new(s, item_no(s, "tocha"), 1, 0.0, float(x), float(y) - 3.0)
+				_remove(s, f)
+				return
+			}
+		}
+		if (k + s.tick) % 6 != 0 || f.kind == "corda" || f.secret { continue }
+		if f.kind == "tocha" || f.kind == "lampiao" || f.kind == "placa" {
+			if !_near_solid(s, x, y - f.h + 1, f.w, f.h) {
+				drop_new(s, item_no(s, f.kind), 1, 0.0, float(x), float(y) - 3.0)
+				_remove(s, f)
+				return
+			}
+		} else if !_floor(s, x, y, f.w) && y < s.h - 8 { f.y += 1 }
+	}
+}
+
+// ---- striking, shooting, throwing ----
+
+fn _strike(s World, i Item) {
+	w := s.wild
+	dmg := max(4.0, opt(i, "dmg"))
+	reach := max(12.0, opt(i, "reach"))
+	push := max(0.8, opt(i, "push")) * float(w.dir)
+	w.swing = 1.0
+	w.cool = int(26.0 / max(0.4, opt(i, "spd")))
+	sound(s, "swing")
+	hit := false
+	for f in w.foes {
+		k := w.craft.foes[f.kind]
+		dx := f.x - w.x
+		if dx * float(w.dir) < -4.0 || abs(dx) > reach + k.w * 0.5 || f.y < w.y - 20.0 - reach * 0.3 || f.y - k.h > w.y + 6.0 { continue }
+		hurt_foe(s, f, dmg * (0.85 + part(s) * 0.3), push)
+		if is_a(i, "fire") { _spark(s, f.x, f.y - k.h * 0.5) }
+		hit = true
+	}
+	for a in s.animals {
+		dx := a.x - w.x
+		if dx * float(w.dir) < -3.0 || abs(dx) > reach || a.y < w.y - 18.0 || a.y > w.y + 5.0 || a.hp <= 0.0 { continue }
+		if abs(a.x - w.ax) > 9.0 || abs(a.y - w.ay) > 9.0 { continue }      // only what one means to hit
+		hit_animal(s, a, dmg)
+		hit = true
+	}
+	if hit { _worn(s, w.hand, 1.0) }
+}
+
+fn hit_animal(s World, a Animal, dmg float) {
+	long := length(s, a)
+	a.hp -= dmg / (4.0 + long * 3.0)
+	a.fear = 400
+	show_hit(s, a.x, a.y - 3.0, dmg, 0)
+	if a.hp > 0.0 { return }
+	n := int(long / 5.0)
+	if n > 0 { drop_new(s, item_no(s, "carne_crua"), n, 0.0, a.x, a.y - 2.0) }
+	if n > 1 { drop_new(s, item_no(s, "pele"), n / 2, 0.0, a.x, a.y - 2.0) }
+}
+
+fn _spark(s World, x float, y float) {
+	i := cell_at(s, x, y)
+	if s.ph[i] != GAS { return }
+	put(s, i, M_FOGO, 900.0)
+	s.ax[i] = 24
+}
+
+fn shoot(s World, kind int, x float, y float, tx float, ty float, speed float, dmg float, mine bool) {
+	d := max(0.5, hypot(tx - x, ty - y))
+	if len(s.wild.shots) > 60 { return }
+	append(s.wild.shots, Shot{kind: kind, x: x, y: y, vx: (tx - x) / d * speed, vy: (ty - y) / d * speed, dmg: dmg, mine: mine})
+}
+
+fn _arrow(s World) int {
+	for k in 0..BAG { if s.wild.bag[k].item >= 0 && is_a(s.wild.craft.items[s.wild.bag[k].item], "arrow") { return k } }
+	return -1
+}
+
+// At each tick while the button is down (press: it just went down; let: it was just let go).
+fn hand_step(s World, down bool, press bool, let bool) {
+	w := s.wild
+	if w.cool > 0 { w.cool -= 1 }
+	w.swing = max(0.0, w.swing - 0.055)
+	if !down && !let {
+		w.part = max(0.0, w.part - 0.02)
+		w.charge = 0.0
+		return
+	}
+	hx := w.x + float(w.dir) * 2.0
+	hy := w.y - 7.0
+	i := held_item(s) or Item{kind: "tool"}
+	if i.kind == "weapon" && is_a(i, "bow") {
+		if down { w.charge = min(1.0, w.charge + 0.03 * opt(i, "spd")) }
+		if let && w.charge > 0.2 {
+			k := _arrow(s)
+			if k >= 0 {
+				a := w.craft.items[w.bag[k].item]
+				kind := 0
+				if is_a(a, "fire") { kind = 1 }
+				if is_a(a, "boom") { kind = 2 }
+				shoot(s, kind, hx, hy, w.ax, w.ay, 1.6 + w.charge * 3.0, (opt(i, "dmg") + opt(a, "dmg")) * (0.4 + w.charge * 0.8), true)
+				w.bag[k].n -= 1
+				if w.bag[k].n <= 0 { w.bag[k].item = -1 }
+				_worn(s, w.hand, 1.0)
+				sound(s, "bow")
+			}
+			w.charge = 0.0
+		}
+		return
+	}
+	if !down { return }
+	if i.kind == "block" || i.kind == "fixture" { _build(s, i) }
+	else if i.kind == "food" { if press { _eat(s, i) } }
+	else if i.kind == "bomb" { if press && w.cool == 0 {
+		kind := 3
+		if opt(i, "boom") > 30.0 { kind = 4 }
+		shoot(s, kind, hx, hy, w.ax, w.ay, clampf(hypot(w.ax - hx, w.ay - hy) * 0.045, 0.8, 2.8), opt(i, "boom"), true)
+		take_hand(s)
+		w.swing = 1.0
+		w.cool = 20
+	} }
+	else if has(i.word, "staff") { if w.cool == 0 { _staff(s, i, hx, hy) } }
+	else if i.kind == "weapon" { if w.cool == 0 { _strike(s, i) } }
+	else if is_a(i, "hook") { if press {
+		w.hook = make([]float, 0)
+		shoot(s, 8, hx, hy, w.ax, w.ay, 4.2, opt(i, "reach"), true)
+		sound(s, "bow")
+	} }
+	else if is_a(i, "bucket") || has(i.word, "pour") { if press { _bucket(s, i) } }
+	else {
+		// Tools and the bare hand dig; near a foe they strike.
+		if w.cool == 0 && _foe_close(s) { _strike(s, i) }
+		if aim_does(s) == "mine" {
+			_mine(s)
+			if w.swing <= 0.0 { w.swing = 1.0 }
+		} else if w.cool == 0 && press { _strike(s, i) }
+	}
+}
+
+fn _foe_close(s World) bool {
+	w := s.wild
+	for f in w.foes { if abs(f.x - w.ax) < 9.0 && abs(f.y - 5.0 - w.ay) < 12.0 && abs(f.x - w.x) < 20.0 { return true } }
+	for a in s.animals { if a.hp > 0.0 && abs(a.x - w.ax) < 3.0 && abs(a.y - w.ay) < 4.0 && abs(a.x - w.x) < 14.0 && abs(a.y - w.y) < 14.0 { return true } }
+	return false
+}
+
+fn _staff(s World, i Item, x float, y float) {
+	w := s.wild
+	k := i.word["staff"] or ""
+	w.cool = int(30.0 / opt(i, "spd"))
+	w.swing = 1.0
+	_worn(s, w.hand, 1.0)
+	if k == "fogo" { shoot(s, 5, x, y, w.ax, w.ay, 2.4, opt(i, "dmg"), true) }
+	else if k == "gelo" { shoot(s, 6, x, y, w.ax, w.ay, 2.4, opt(i, "dmg"), true) }
+	else if k == "caos" { shoot(s, 7, x, y, w.ax, w.ay, 2.2, opt(i, "dmg"), true) }
+	else {
+		lightning(s, clampi(int(w.ax), 4, s.w - 5), 0)
+		for f in w.foes { if abs(f.x - w.ax) < 14.0 { hurt_foe(s, f, opt(i, "dmg"), 0.0) } }
+		sound(s, "thunder")
+	}
+}
+
+fn _bucket(s World, i Item) {
+	w := s.wild
+	if !touches(s, w.ax, w.ay) { return }
+	cx := int(w.ax)
+	cy := int(w.ay)
+	if is_a(i, "bucket") {
+		c := cell_at(s, w.ax, w.ay)
+		if s.ph[c] != LIQUID { return }
+		m := s.m[c]
+		full := ""
+		if m == M_AGUA { full = "balde_agua" }
+		if m == M_BASALTO { full = "balde_lava" }
+		if s.mats.key[m] == "petroleo" { full = "balde_petroleo" }
+		if full == "" { return }
+		n := 0
+		for y in cy - 6..cy + 7 { for x in cx - 6..cx + 7 {
+			if n >= 64 || !inside(s, x, y) { continue }
+			q := y * s.w + x
+			if s.ph[q] == LIQUID && s.m[q] == m {
+				clear(s, q)
+				n += 1
+			}
+		} }
+		take_hand(s)
+		if give(s, item_no(s, full), 1, 0.0) > 0 { drop_new(s, item_no(s, full), 1, 0.0, w.x, w.y - 6.0) }
+		sound(s, "splash")
+		return
+	}
+	what := i.word["pour"] or "agua"
+	m := M_AGUA
+	t := 18.0
+	if what == "lava" {
+		m = M_BASALTO
+		t = 1250.0
+	}
+	if what == "petroleo" { m = s.mats.by_key["petroleo"] or M_AGUA }
+	n := 0
+	for y in cy - 6..cy + 7 { for x in cx - 6..cx + 7 {
+		if n >= 64 || !inside(s, x, y) || s.ph[y * s.w + x] != GAS { continue }
+		put(s, y * s.w + x, m, t)
+		n += 1
+	} }
+	if n == 0 { return }
+	take_hand(s)
+	give(s, item_no(s, "balde"), 1, 0.0)
+	sound(s, "splash")
+}
+
+fn _eat(s World, i Item) {
+	w := s.wild
+	if w.cool > 0 { return }
+	b := int(opt(i, "buff"))
+	if is_a(i, "eat") && w.food > 97.0 && !is_a(i, "heal") { return }
+	w.food = min(100.0, w.food + opt(i, "eat"))
+	heal_me(s, opt(i, "heal"))
+	if is_a(i, "cure") { w.fire = 0 }
+	if is_a(i, "sick") && dice(s, 3) == 0 { w.food = max(0.0, w.food - 14.0) }
+	if b > 0 { w.buff[b] = 60 * 180 }
+	if is_a(i, "more") {
+		if w.most >= 400.0 { return }
+		w.most += opt(i, "more")
+		w.hp = min(w.most, w.hp + opt(i, "more"))
+	}
+	take_hand(s)
+	w.cool = 34
+	w.swing = 1.0
+	if is_a(i, "eat") { sound(s, "eat") } else { sound(s, "drink") }
+}
+
+// ---- what flies ----
+
+fn shots_step(s World) {
+	w := s.wild
+	k := 0
+	while k < len(w.shots) {
+		if _fly(s, w.shots[k]) { k += 1 } else { remove(w.shots, k) }
+	}
+}
+
+fn _fly(s World, q Shot) bool {
+	w := s.wild
+	q.t += 1
+	if q.x < 6.0 || q.y < 6.0 || q.x > float(s.w - 7) || q.y > float(s.h - 7) || q.t > 420 { return false }
+	bomb := q.kind == 3 || q.kind == 4
+	if q.kind == 5 || q.kind == 11 { shine(s, q.x, q.y, 0.9, 1.0) }
+	if q.kind == 6 || q.kind == 7 { shine(s, q.x, q.y, 0.7, 0.0) }
+	if q.kind != 5 && q.kind != 8 { q.vy += WEIGH * 0.4 }
+	if bomb { q.vy += WEIGH * 0.5
+		if q.t > 130 {
+			_boom(s, q, q.dmg)
+			return false
+		} }
+	if q.kind == 8 && hypot(q.x - w.x, q.y - w.y + 7.0) > q.dmg { return false }
+	n := 1 + int(hypot(q.vx, q.vy))
+	for k in 0..n {
+		nx := q.x + q.vx / float(n)
+		ny := q.y + q.vy / float(n)
+		c := cell_at(s, nx, ny)
+		if solid(s, c) {
+			if bomb {
+				if solid(s, cell_at(s, nx, q.y)) { q.vx = -q.vx * 0.4 }
+				if solid(s, cell_at(s, q.x, ny)) { q.vy = -q.vy * 0.35 }
+				q.vx *= 0.8
+				return true
+			}
+			return _land(s, q)
+		}
+		q.x = nx
+		q.y = ny
+		if q.mine && !bomb && q.kind != 8 {
+			for f in w.foes {
+				o := w.craft.foes[f.kind]
+				if abs(f.x - q.x) < o.w * 0.5 + 0.8 && q.y < f.y + 0.5 && q.y > f.y - o.h - 0.8 {
+					hurt_foe(s, f, q.dmg * (0.85 + part(s) * 0.3), clampf(q.vx * 0.3, -1.2, 1.2))
+					_land(s, q)
+					return false
+				}
+			}
+			for a in s.animals { if a.hp > 0.0 && abs(a.x - q.x) < 2.0 + length(s, a) * 0.3 && abs(a.y - q.y) < 2.5 {
+				hit_animal(s, a, q.dmg)
+				_land(s, q)
+				return false
+			} }
+		}
+		if !q.mine && abs(w.x - q.x) < MY_HALF + 1.0 && q.y < w.y && q.y > w.y - MY_HIGH - 1.0 {
+			hurt_me(s, q.dmg, clampf(q.vx * 0.3, -0.9, 0.9))
+			_land(s, q)
+			return false
+		}
+	}
+	return true
+}
+
+// It met something. False: it is gone.
+fn _land(s World, q Shot) bool {
+	x := int(q.x)
+	y := int(q.y)
+	if q.kind == 0 && q.mine { if dice(s, 10) < 6 { drop_new(s, item_no(s, "flecha"), 1, 0.0, q.x, q.y) } }
+	else if q.kind == 1 || q.kind == 5 { for d in 0..5 { _spark(s, q.x + part(s) * 5.0 - 2.5, q.y + part(s) * 4.0 - 2.0) } }
+	else if q.kind == 2 { _boom(s, q, 9.0) }
+	else if q.kind == 6 { for yy in y - 4..y + 5 { for xx in x - 4..x + 5 { if inside(s, xx, yy) {
+		i := yy * s.w + xx
+		s.t[i] = min(s.t[i], -30.0)
+		wake(s, i)
+		warm_xy(s, xx, yy)
+	} } } }
+	else if q.kind == 7 { _chaos(s, x, y) }
+	else if q.kind == 8 { s.wild.hook = [q.x, q.y] }
+	else if q.kind == 11 { for yy in y - 2..y + 3 { for xx in x - 2..x + 3 { if inside(s, xx, yy) && s.ph[yy * s.w + xx] == GAS && dice(s, 2) == 0 { put(s, yy * s.w + xx, M_BASALTO, 1250.0) } } } }
+	return false
+}
+
+fn _boom(s World, q Shot, power float) {
+	x := clampi(int(q.x), 3, s.w - 4)
+	y := clampi(int(q.y), 3, s.h - 4)
+	_blow_hole(s, x, y, int(power * 0.45) + 5, 2 + int(power > 30.0) * 2)
+	explode(s, x, y, power)
+	sound(s, "boom")
+}
+
+// The charge opens the rock; two thirds of it can be picked up.
+fn _blow_hole(s World, x int, y int, r int, pow int) {
+	got := make([]int, len(s.wild.craft.items))
+	for yy in max(1, y - r)..min(s.h - 1, y + r + 1) { for xx in max(1, x - r)..min(s.w - 1, x + r + 1) {
+		d := (xx - x) * (xx - x) + (yy - y) * (yy - y)
+		if d > r * r - dice(s, r * 2) { continue }
+		i := yy * s.w + xx
+		if s.ph[i] == GAS || s.ph[i] == LIQUID || s.m[i] == M_PAREDE || needs_pow(s, s.m[i]) > pow { continue }
+		out := _yield(s, i)
+		if out[0] >= 0 && dice(s, 3) > 0 { got[out[0]] += out[1] }
+		plant_hit(s, i)
+		clear(s, i)
+	} }
+	for k, n in got { if n >= CELLS { drop_new(s, k, n / CELLS, 0.0, float(x) + part(s) * 6.0 - 3.0, float(y)) } }
+	for xx in max(1, x - r)..min(s.w - 1, x + r + 1) { wake_xy(s, xx, max(1, y - r - 1)) }
+}
+
+// A bit of anything.
+fn _chaos(s World, x int, y int) {
+	names := ["agua", "areia", "gelo_metano", "tnt", "ouro", "mel", "lava", "Au", "Na", "vidro", "rubi", "polvora", "acido", "metano", "sabao", "nitro", "Hg", "borracha", "semente", "amido", "petroleo", "cera", "isopor", "neon_l"]
+	k := names[dice(s, len(names))]
+	m := s.mats.by_key[k] or (s.mats.chem.z[k] or M_BASALTO)
+	t := 22.0
+	if k == "lava" { t = 1250.0 }
+	for yy in y - 4..y + 5 { for xx in x - 4..x + 5 {
+		if !inside(s, xx, yy) || (xx - x) * (xx - x) + (yy - y) * (yy - y) > 18 { continue }
+		i := yy * s.w + xx
+		if s.ph[i] != GAS { continue }
+		put(s, i, m, t)
+		if m == M_SEMENTE { s.ax[i] = 1 + dice(s, len(s.flora)) }
+	} }
+}

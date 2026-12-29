@@ -6,17 +6,16 @@ import { link, start, send, tick } from "./link.js";
 import { makeRenderer } from "./gl.js";
 import { makeOverlay } from "./overlay.js";
 import { makePlants } from "./plants.js";
-import { learn, setOwners } from "./species.js";
+import { learn, setOwners, slideOwners } from "./species.js";
 import { buildPalette, hold, find, paints } from "./palette.js";
 import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from "./panels.js";
 import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges, showsGhost } from "./input.js";
 import { heard } from "./ghost.js";
 import { buildMenu, openMenu, enter, menuPad, quietView, settings } from "./menu.js";
-import { playFrame, playLines, playView, playDraw, playPad, useAnimals } from "./play.js";
-import { safariFrame, useCamera } from "./safari.js";
+import { wildFrame, wildLines, wildView, wildPad, wildSaved, useWorld, wildSlide, wildInfo } from "./wild.js";
 
 const query = new URLSearchParams(location.search), cells = $("#cells"), over = $("#over"), map = $("#map canvas");
-let renderer, overlay, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false;
+let renderer, overlay, pictures = 0, counted = 0, fps = 60, clock = 0, fresh = true, frames = 0, last = 0, follow = null, failed = false, cost = 0;
 
 function fail(title, text) {
   if (failed) return; failed = true;
@@ -45,6 +44,7 @@ new ResizeObserver(resize).observe($("#world"));
 // ---- from the engine ----
 
 link.oncatalog = c => {
+  for (const list of [c.wild?.items, c.wild?.foes]) for (const o of list || []) if (typeof o.tint === "number") o.tint = "#" + (o.tint & 0xffffff).toString(16).padStart(6, "0");
   S.catalog = c; learn(c); overlay.setCatalog(c); plants.ambient.learn(c); renderer.setWater(c.materials.find(m => m.key === "agua").color);
   buildPalette(c); buildPanels(); buildInput(); buildMenu();
   hold(find("matter", "agua") || find("matter", c.materials[0]?.key));
@@ -52,11 +52,17 @@ link.oncatalog = c => {
   openScene(wanted ? scene.key : "floresta");
   if (wanted) enter("create"); else openMenu();
 };
+// The window of the endless world has slid: whatever is kept in window cells moves, before the new picture is read.
+function slideAll(dx, dy) {
+  S.cam.x += dx; S.cam.y += dy; pointer.cx += dx; pointer.cy += dy; if (S.pin) S.pin = [S.pin[0] + dx, S.pin[1] + dy];
+  slideOwners(dx, dy); renderer.slide?.(dx, dy); if (plants.slide) plants.slide(dx, dy); else for (const p of [plants.ambient, plants.contacts]) p.slide(dx, dy); overlay.slide(dx, dy); wildSlide(dx, dy); for (const b of renderer.booms) { b.x += dx; b.y += dy; }
+}
 let worn = [];
 link.onframe = (f, now) => {
   const size = f.w !== S.world.w || f.h !== S.world.h;
   if (S.frame) worn.push(S.frame);
   S.world = { w: f.w, h: f.h }; S.info = f.info; S.frame = f;
+  const slid = f.info.wild?.slid; if (slid && (slid[0] || slid[1])) slideAll(...slid); if (f.info.wild) renderer.setOrigin?.(f.info.wild.ox, f.info.wild.oy); if (f.info.wild?.land) renderer.setGround?.(f.info.wild.land);
   renderer.upload(dress(f));
   // below 1x the whole picture runs on a slower clock, so that what moves glides from tick to tick
   if (f.steps || fresh || size || link.paused || link.speed >= 1) overlay.push(f, clock);
@@ -66,15 +72,14 @@ link.onframe = (f, now) => {
   newFrame(f.info); for (let k = 0; k < (f.info.booms?.length || 0); k += 3) renderer.boom(f.info.booms[k], f.info.booms[k + 1], f.info.booms[k + 2], clock / 1000);
   if (f.info.probe) { card(f.info.probe); } S.memory = f.info.probe?.marks && (S.tool === "lens" || S.pin) ? f.info.probe : null;
   probed(f.info.probe); heard(f.info, overlay.paintBodies);
-  playFrame(f.info, now); safariFrame();
-  if (frames++ % 20 === 0) drawMap();
+  wildFrame(f, now);
+  if (S.mode !== "wild" && frames++ % 20 === 0) drawMap();
   // Buffers that nobody looks at any more go back to the engine, which fills them again: no garbage.
   worn = worn.filter(o => { if (o === overlay.shown || o === plants.reading) return true; link.back(o); return false; });
 };
-link.onsave = saved;
-link.collect = () => [...collect(), ...playLines()];
-useAnimals(id => { const a = overlay.who(id); return a && { x: a.xs ?? a.x, y: a.ys ?? a.y, size: a.size }; });
-useCamera((x, y, side, size) => { paint(performance.now()); const c = document.createElement("canvas"), r = over.width / S.box.w; c.width = c.height = size; const g = c.getContext("2d"); for (const from of [cells, over]) g.drawImage(from, x * r, y * r, side * r, side * r, 0, 0, size, size); return c.toDataURL("image/jpeg", 0.82); });
+link.onsave = text => { if (!wildSaved(text)) saved(text); };
+link.collect = () => [...collect(), ...wildLines()];
+useWorld({ overlay, renderer, plants, clock: () => clock, picture(size) { paint(performance.now()); const c = document.createElement("canvas"), r = over.width / S.box.w, w = Math.min(S.box.w, S.box.h * 1.7) * r, h = w / 1.7; c.width = size; c.height = size / 1.7; c.getContext("2d").drawImage(cells, (cells.width - w) / 2, (cells.height - h) / 2, w, h, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.8); } });
 link.onerror = text => { console.error(text); pause(true); fail("O motor parou", text); };
 on("scene", () => { fresh = true; setOwners(null, 0, 0); overlay.clear(); $("#card").hidden = true; });
 on("follow", key => { const k = S.catalog.animals.findIndex(a => a.key === key), list = S.info.animals.filter(a => a[1] === k); if (list.length) { follow = list[Math.random() * list.length | 0][0]; S.cam.z = Math.max(S.cam.z, 7); } });
@@ -136,7 +141,7 @@ function paint(now) {
   const t = clock / 1000, brush = pointer.inside && !["move", "grab", "lens", "rod"].includes(S.tool) && !(S.tool === "brush" && S.item && !paints(S.item) && S.item.kind !== "microbe");
   const high = plants.step(t), view = inDots(), tool = { x: brush ? pointer.cx : null, y: pointer.cy, r: S.size, color: S.tool === "brush" ? S.item?.color : null, pin: S.pin, ghost: showsGhost() ? [pointer.cx, pointer.cy] : null, lens: S.tool === "lens" ? S.pin || (pointer.inside ? [pointer.cx, pointer.cy] : null) : null };
   overlay.draw(view, view.ratio, clock, t, tool, link.paused);
-  renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene); renderer.draw(view, t, overlay.flash, indoors()); document.body.classList.toggle("making", renderer.making);
+  renderer.ripple(plants.contacts.surface, high); renderer.setLand(S.scene || "floresta"); renderer.draw(view, t, overlay.flash, indoors()); document.body.classList.toggle("making", renderer.making);
   overlay.drawAbove(S.cam, over.width / S.box.w, clock, tool);
 }
 // The eye moves by whole points of the screen, or fine grain would shimmer as the view glides.
@@ -164,19 +169,19 @@ function loop(now) {
   clock += ms * (link.paused ? 1 : Math.min(1, link.speed));
   tick(now);
   if (!S.frame) return;
-  const gamepad = navigator.getGamepads?.().find(p => p?.connected); menuPad(gamepad, now); playPad(gamepad);
+  const gamepad = navigator.getGamepads?.().find(p => p?.connected); menuPad(gamepad, now); wildPad(gamepad, now);
   if (S.mode === "menu") quietView(clock / 1000);
-  moveView(ms); placeEdges(); playView(now, ms);
+  moveView(ms); if (S.mode === "create") placeEdges(); wildView(clock, ms);
   if (follow != null) { const a = S.info.animals.find(a => a[0] === follow); if (a) { S.cam.x += (a[2] - S.cam.x) * 0.08; S.cam.y += (a[3] - S.cam.y) * 0.08; keepInside(); } else follow = null; }
-  paint(now); placeCard(); playDraw(now, ms);
+  const began = performance.now(); paint(now); placeCard(); cost += (performance.now() - began - cost) * 0.05;
   pictures++; pace(ms);
   if (now - counted > 700) {
     fps = pictures / (now - counted) * 1000; pictures = 0; counted = now;
-    paintMap();
+    if (S.mode === "create") paintMap();
     $("#rate").textContent = `${num(fps)} quadros por segundo, ${num(link.stepMs, 1)} ms por passo` + "."; reach();
-  } else if (pictures % 6 === 0) paintMap();
+  } else if (S.mode === "create" && pictures % 6 === 0) paintMap();
 }
 
 resize();
 if (!failed) { start(query.has("mock") ? "mock.js" : "worker.js"); requestAnimationFrame(loop); }
-if (query.has("debug")) window.lychee = { renderer, plants, overlay, S, link, send, setTool, fps: () => fps };
+if (query.has("debug")) window.lychee = { wild: wildInfo, renderer, plants, overlay, S, link, send, setTool, fps: () => fps, cost: () => cost };

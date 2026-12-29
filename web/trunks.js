@@ -2,6 +2,7 @@
 // engine, walks from the foot upwards in short steps, and joins the middle of each step to a tree of lines
 // that get thinner; hide() takes the cells away; mesh() gives the strips of triangles that bark.js draws.
 // Conifers also say where their axis is, so that the shader can hang their boughs from it.
+import { moved } from "./slide.js";
 import { needles } from "./crowns.js";
 import { each, owned, ownerOf, speciesOf } from "./species.js";
 
@@ -199,5 +200,11 @@ export function makeTrunks() {
     let best = null, d = 49; for (const [P, r] of columns) for (let k = 0; k < P.length; k++) { const [a, b] = P[k], e = (a - x) ** 2 + (b - y) ** 2 - (k === P.length - 1 ? 9 : 0); if (e < d) { d = e; best = [a, b, r[k], k === P.length - 1]; } }
     if (!best) return null; const [a, b, r, tip] = best, l = Math.hypot(x - a, y - b) || 1; return tip ? [a, b + 0.1] : [a + (x - a) / l * r * 0.95, b + (y - b) / l * r * 0.95];
   }
-  return { step, hide, skin, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; columns = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get axes() { return axes; }, get mesh() { return { data, used, palette, version }; } };
+  function slide(dx, dy, w, h) {
+    const c = [], v = []; cells.forEach((i, k) => { const j = moved(i, w, h, dx, dy); if (j >= 0) { c.push(j); v.push(was[k]); } }); cells = c; was = v; mark = 0;
+    const f = []; for (let k = 0; k < fill.length; k += 2) { const a = moved(fill[k], w, h, dx, dy), b = moved(fill[k + 1], w, h, dx, dy); if (a >= 0 && b >= 0) f.push(a, b); } fill = f;
+    boughs = boughs.map(o => [o[0] + dy, o[1] + dx, o[2] + dx, o[3] + dx]).filter(o => o[0] >= 0 && o[0] < h && o[2] >= 0 && o[3] < w); for (const a of axes) { a.x = a.x.map(q => q + dx); a.y = a.y.map(q => q + dy); a.top += dy; a.foot += dy; } for (const [P] of columns) for (const q of P) { q[0] += dx; q[1] += dy; }
+    for (let k = 0; k < used * FLOATS; k += FLOATS) { data[k] += dx; data[k + 1] += dy; } version++;
+  }
+  return { step, hide, skin, slide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; columns = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get axes() { return axes; }, get mesh() { return { data, used, palette, version }; } };
 }

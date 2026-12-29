@@ -1,0 +1,309 @@
+// Those who hunt the person: where they come from, how each goes, and the two great ones.
+import "std/math"
+import "../core/world.lych"
+import "../phys/light.lych"
+import "../life/body.lych"
+import "craft.lych"
+import "self.lych"
+import "hand.lych"
+import "realm.lych"
+
+const SIGHT = 120.0
+const FAR = 300.0
+
+fn is_night(s World) bool { return daylight(s) < 0.18 }
+
+fn foes_step(s World) {
+	w := s.wild
+	if w.dead == 0 && s.tick % 60 == 0 { _come(s) }
+	k := 0
+	while k < len(w.foes) {
+		f := w.foes[k]
+		o := w.craft.foes[f.kind]
+		boss := o.way == "boss"
+		_one(s, f, o)
+		gone := abs(f.x - w.x) > FAR || abs(f.y - w.y) > FAR
+		if boss && w.dead > 240 { gone = true }
+		if o.way == "walk" && f.t > 900 && !is_night(s) && _is_in(o.places, "night") && !_is_in(o.places, "cave") && s.sun[chunk_of(s, cell_at(s, f.x, f.y - 5.0))] > 0.5 { f.hp -= 0.4 }      // the day burns it
+		if f.hp <= 0.0 {
+			_die(s, f, o)
+			gone = true
+		}
+		if gone {
+			if w.boss == f.id { w.boss = 0 }
+			remove(w.foes, k)
+		} else { k += 1 }
+	}
+}
+
+fn _is_in(xs []str, x str) bool {
+	for v in xs { if v == x { return true } }
+	return false
+}
+
+fn _die(s World, f Monster, o FoeKind) {
+	for q in o.leaves { if part(s) < q[1] { drop_new(s, int(q[0]), 1 + dice(s, int(q[2])), 0.0, f.x, f.y - 4.0) } }
+	s.wild.did[o.key] = (s.wild.did[o.key] or 0) + 1
+	sound(s, "foe_die")
+}
+
+fn foe_add(s World, key str, x float, y float) Monster {
+	w := s.wild
+	k := 0
+	for i, o in w.craft.foes { if o.key == key { k = i } }
+	w.next += 1
+	f := Monster{id: w.next, kind: k, x: x, y: y, dir: 1, hp: w.craft.foes[k].life}
+	if key == "serpente" { for q in 0..22 { append(f.parts, x)
+		append(f.parts, y + float(q) * 6.0) } }
+	append(w.foes, f)
+	return f
+}
+
+// ---- where they come from ----
+
+fn _come(s World) {
+	w := s.wild
+	if w.boss != 0 { return }
+	layer := realm_layer(int(w.y) + s.realm.oy)
+	night := is_night(s)
+	want := 1 + min(3, w.day / 2)
+	if layer <= 1 && night { want += 3 }
+	if layer >= 2 { want += 2 }
+	if layer >= 4 { want += 2 }
+	if w.red && night { want += 8 }
+	if w.day < 1 && w.ticks < 5400 { want = min(want, 1) }
+	if len(w.foes) >= want || dice(s, 3) == 0 { return }
+	for q in 0..8 {
+		side := 1 - 2 * dice(s, 2)
+		x := int(w.x) + side * (105 + dice(s, 80))
+		y := int(w.y) + dice(s, 100) - 55
+		if x < 14 || x > s.w - 15 || y < 24 || y > s.h - 14 { continue }
+		c := y * s.w + x
+		if s.ph[c] != GAS { continue }
+		if s.lr[chunk_of(s, c)] > 0.18 { continue }      // not where somebody lives
+		at := realm_layer(y + s.realm.oy)
+		sky := s.sun[chunk_of(s, c)] > 0.4
+		here := make([]str, 0)
+		if at <= 1 && sky { if night { append(here, "night") } else { append(here, "day") } }
+		if (at == 2 || at == 3) && !sky { append(here, "cave") }
+		if at == 4 { append(here, "deep") }
+		if at >= 5 { append(here, "fire") }
+		if s.t[c] < -4.0 && (night || !sky) { append(here, "cold") }
+		pick := make([]int, 0)
+		for k, o in w.craft.foes {
+			if o.way == "boss" || w.day < o.from { continue }
+			if o.key == "gosma" && at <= 1 && !night && dice(s, 3) > 0 { continue }
+			for h in here { if _is_in(o.places, h) { append(pick, k)
+				break } }
+		}
+		if len(pick) == 0 { continue }
+		o := w.craft.foes[pick[dice(s, len(pick))]]
+		fy := float(y)
+		if o.way != "fly" && o.way != "dig" {
+			for d in 0..90 { if !blocked(s, float(x), fy + 1.0, o.w * 0.5, o.h) && fy < float(s.h - 14) { fy += 1.0 } }
+			if wet(s, float(x), fy - 2.0) { continue }
+		}
+		if o.way != "dig" && blocked(s, float(x), fy, o.w * 0.5, o.h) { continue }
+		foe_add(s, o.key, float(x), fy)
+		return
+	}
+}
+
+// ---- how they go ----
+
+fn _one(s World, f Monster, o FoeKind) {
+	w := s.wild
+	f.t += 1
+	if f.cool > 0 { f.cool -= 1 }
+	if f.state == 3 && f.cool == 0 { f.state = 1 }
+	dx := w.x - f.x
+	dy := w.y - 5.0 - (f.y - o.h * 0.5)
+	d := max(0.5, hypot(dx, dy))
+	sees := w.dead == 0 && (d < SIGHT || o.way == "boss")
+	if f.state != 3 {
+		f.state = int(sees)
+		near := abs(dx) < o.w * 0.5 + MY_HALF + 5.0 && abs(dy) < o.h * 0.5 + 8.0
+		if sees && near && (o.way == "walk" || o.key == "rainha") { f.state = 2 }      // it lifts its arms
+	}
+	if (f.state == 1 || f.state == 2) && abs(dx) > 1.5 { f.dir = 1 - 2 * int(dx < 0.0) }
+	else if f.state == 0 && s.tick % 140 == f.id % 140 { f.dir = 1 - 2 * dice(s, 2) }
+	b := Box{x: f.x, y: f.y, vx: f.vx, vy: f.vy, half: max(1.0, o.w * 0.5 - 0.5), high: o.h - 0.4, step: 5, ground: f.ground}
+	in_water := wet(s, f.x, f.y - o.h * 0.5)
+	face := float(f.dir)
+	if o.key == "rainha" { _queen(s, f, o, b, dx, dy, d) }
+	else if o.key == "serpente" {
+		_serpent(s, f, o, dx, dy, d)
+		return
+	}
+	else if o.way == "fly" {
+		wave := fast_sin(float(f.t) * 0.09 + float(f.id)) * 0.35
+		if f.state == 1 {
+			b.vx += (dx / d * o.speed - b.vx) * 0.045
+			b.vy += (dy / d * o.speed + wave - b.vy) * 0.06
+		} else if f.state == 0 {
+			b.vx += (face * o.speed * 0.4 - b.vx) * 0.03
+			b.vy += (wave - b.vy) * 0.05
+		}
+		if o.key == "espectro" {      // walls are nothing to it
+			f.x += b.vx
+			f.y += b.vy
+			b.x = f.x
+			b.y = f.y
+		} else { go(s, b)
+			if b.wall { f.dir = -f.dir
+				b.vy = -0.5 } }
+	} else if o.way == "dig" {
+		in_rock := solid(s, cell_at(s, f.x, f.y - 3.0))
+		if in_rock || wet(s, f.x, f.y - 3.0) {
+			b.vx += (dx / d * o.speed - b.vx) * 0.05
+			b.vy += (dy / d * o.speed - b.vy) * 0.05
+		} else { b.vy = min(FASTEST, b.vy + WEIGH) }
+		b.x += b.vx
+		b.y += b.vy
+	} else {
+		b.vy = min(FASTEST, b.vy + WEIGH)
+		if in_water {
+			b.vy = min(b.vy, 0.5)
+			if dy < 0.0 { b.vy = -0.5 }
+		}
+		if o.way == "hop" {
+			if b.ground {
+				b.vx *= 0.7
+				if f.state != 3 && f.t % (46 + f.id % 30) == 0 {
+					b.vy = -1.5 - part(s) * 0.7
+					b.vx = face * o.speed * 1.2
+					b.ground = false
+				}
+			}
+		} else if f.state != 3 {
+			b.vx += (face * o.speed * (0.4 + 0.6 * float(min(f.state, 1))) - b.vx) * 0.12
+			if o.key == "aranha" && b.wall || f.vx == 0.0 && b.ground && abs(dx) > 4.0 && f.t % 24 == 0 { b.vy = -1.95 }
+			if o.key == "aranha" && _on_wall(s, f, o) && f.state == 1 && dy < 0.0 { b.vy = -o.speed }
+		}
+		go(s, b)
+		if b.wall && f.state == 0 { f.dir = -f.dir }
+	}
+	if o.key != "espectro" || true {
+		f.x = clampf(b.x, 8.0, float(s.w - 9))
+		f.y = clampf(b.y, 18.0, float(s.h - 5))
+	}
+	f.vx = b.vx
+	f.vy = b.vy
+	f.ground = b.ground
+	_throws(s, f, o, d)
+	_touch(s, f, o)
+	if (s.tick + f.id) % 8 == 0 { _suffers(s, f, o) }
+}
+
+fn _on_wall(s World, f Monster, o FoeKind) bool {
+	return solid(s, cell_at(s, f.x + float(f.dir) * (o.w * 0.5 + 1.0), f.y - 2.0))
+}
+
+fn _throws(s World, f Monster, o FoeKind, d float) {
+	w := s.wild
+	if f.state != 1 || d > 95.0 { return }
+	y := f.y - o.h * 0.7
+	if o.key == "esqueleto" && f.t % 170 == 0 { shoot(s, 10, f.x, y, w.x, w.y - 8.0 - d * 0.12, 1.9, o.hit * 0.8, false) }
+	if o.key == "aranha" && f.t % 210 == 0 { shoot(s, 9, f.x, y, w.x, w.y - 8.0, 1.8, 5.0, false) }
+	if o.key == "gosma_lava" && f.t % 200 == 0 { shoot(s, 11, f.x, y, w.x, w.y - 12.0, 1.7, o.hit * 0.7, false) }
+}
+
+fn _touch(s World, f Monster, o FoeKind) {
+	w := s.wild
+	if w.dead > 0 || abs(f.x - w.x) > o.w * 0.5 + MY_HALF - 0.5 || f.y < w.y - MY_HIGH || f.y - o.h > w.y { return }
+	push := 1.5
+	if w.x < f.x { push = -1.5 }
+	if w.hurt == 0 {
+		hurt_me(s, o.hit * (1.0 + 0.04 * float(min(w.day, 25))), push)
+		if o.key == "gosma_lava" { w.fire = max(w.fire, 90) }
+	}
+}
+
+// The world does not spare them: heat, falling rock, explosions (person.lych gives those).
+fn _suffers(s World, f Monster, o FoeKind) {
+	i := cell_at(s, f.x, f.y - o.h * 0.4)
+	t := s.t[i]
+	hot := o.key == "gosma_lava" || o.key == "serpente"
+	if t > 90.0 && !hot { hurt_foe(s, f, min(40.0, t * 0.03), 0.0) }
+	if s.ph[i] == LIQUID && s.mats.fl[s.m[i]] & F_ACID != 0 { hurt_foe(s, f, 6.0, 0.0) }
+	over := cell_at(s, f.x, f.y - o.h - 1.0)
+	if s.ph[over] == RIGID && s.vel[over] > 250 && s.mv[over] >= s.tick - 1 { hurt_foe(s, f, float(s.vel[over]) * 0.12, 0.0) }
+}
+
+// ---- the queen of the ants ----
+
+fn _queen(s World, f Monster, o FoeKind, b Box, dx float, dy float, d float) {
+	wild := 1.0 + 0.9 * (1.0 - f.hp / o.life)
+	b.vy = min(FASTEST, b.vy + WEIGH)
+	b.step = 9
+	turn := f.t % 520
+	if turn < 260 { b.vx += (float(f.dir) * o.speed * wild - b.vx) * 0.05 }
+	else if turn == 300 && b.ground {      // a leap to where one stands
+		b.vy = -3.1
+		b.vx = clampf(dx / 55.0, -1.8, 1.8)
+		b.ground = false
+	}
+	else if b.ground { b.vx *= 0.9 }
+	if turn == 420 { for q in 0..2 + int(wild) { if len(s.wild.foes) < 16 {
+		a := foe_add(s, "aranha", f.x + float(q * 6 - 6), f.y - 6.0)
+		a.vy = -1.4
+	} } }
+	was := b.vy
+	go(s, b)
+	if b.ground && b.fell > 2.4 {
+		sound(s, "boom")
+		for x in int(f.x) - 22..int(f.x) + 23 { for y in int(b.y) - 1..int(b.y) + 5 { if inside(s, x, y) { wake_xy(s, x, y) } } }
+		if s.wild.ground && abs(dx) < 46.0 { hurt_me(s, 14.0, clampf(dx * 0.05, -1.2, 1.2)) }
+	}
+	if b.wall && b.ground {      // it breaks what stands in its way
+		for y in int(f.y - o.h)..int(f.y) { for k in 1..6 {
+			i := cell_at(s, f.x + float(f.dir) * (o.w * 0.5 + float(k)), float(y))
+			if solid(s, i) && s.m[i] != M_PAREDE && s.mats.hard[s.m[i]] < 90.0 && dice(s, 3) == 0 { clear(s, i) }
+		} }
+		if f.t % 60 == 0 { b.vy = -2.2 }
+	}
+}
+
+// ---- the serpent of magma ----
+
+fn _serpent(s World, f Monster, o FoeKind, dx float, dy float, d float) {
+	w := s.wild
+	wild := 1.0 + 0.7 * (1.0 - f.hp / o.life)
+	turn := f.t % 640
+	gx := dx
+	gy := dy
+	if turn > 380 {      // it draws a wide bow before it comes again
+		gx = dx + fast_cos(float(f.t) * 0.02) * 130.0
+		gy = dy - 70.0 + fast_sin(float(f.t) * 0.02) * 60.0
+	}
+	g := max(1.0, hypot(gx, gy))
+	f.vx += (gx / g * o.speed * wild - f.vx) * 0.028
+	f.vy += (gy / g * o.speed * wild - f.vy) * 0.028
+	f.x = clampf(f.x + f.vx, 14.0, float(s.w - 15))
+	f.y = clampf(f.y + f.vy, 24.0, float(s.h - 10))
+	if f.t % 90 == 0 && d < 150.0 && turn > 300 { shoot(s, 11, f.x, f.y - 8.0, w.x, w.y - 6.0, 2.2, o.hit * 0.6, false) }
+	// Its way through the rock glows and stays open for a while.
+	for y in int(f.y) - 12..int(f.y) - 3 { for x in int(f.x) - 5..int(f.x) + 6 {
+		if !inside(s, x, y) { continue }
+		i := y * s.w + x
+		if solid(s, i) && s.m[i] != M_PAREDE && dice(s, 4) == 0 {
+			if dice(s, 12) == 0 { put(s, i, M_BASALTO, 1200.0) } else { clear(s, i) }
+		}
+	} }
+	shine(s, f.x, f.y - 8.0, 1.4, 1.0)
+	px := f.x
+	py := f.y - 8.0
+	for k in 0..len(f.parts) / 2 {
+		ex := f.parts[k * 2] - px
+		ey := f.parts[k * 2 + 1] - py
+		e := max(0.1, hypot(ex, ey))
+		if e > 7.0 {
+			f.parts[k * 2] = px + ex / e * 7.0
+			f.parts[k * 2 + 1] = py + ey / e * 7.0
+		}
+		px = f.parts[k * 2]
+		py = f.parts[k * 2 + 1]
+		if w.hurt == 0 && abs(px - w.x) < 7.0 && abs(py - w.y + 5.0) < 9.0 { hurt_me(s, o.hit * 0.6, clampf(w.x - px, -1.2, 1.2)) }
+	}
+	_touch(s, f, o)
+}

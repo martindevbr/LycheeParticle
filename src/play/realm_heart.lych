@@ -1,0 +1,753 @@
+// What lies hidden in the endless world: halls with water, lava, gas or oil, mines, temples, tombs, laboratories,
+// mazes, vaults, ant cities below; huts, ruins, towers, wells, wrecks above; islands in the sky; and their chests.
+// All of it is drawn on a Sheet: a region with four cells more on each side. Each thing keeps to its own field, so
+// no two of them ever touch, and what holds water, lava or gas has a whole shell of rock.
+import "../core/world.lych"
+import "realm_land.lych"
+
+const FIELD = 128           // an underground thing for each square of so many cells
+const FIELD_TOP = 104
+const ISLE = 224            // and one island at most for so many columns
+const DEEP_END = 3968       // here the rock ends that anybody can break
+const FIRE_SEA = 3520       // below, every cave is full of lava
+
+struct Sheet {
+	x0 int           // absolute place of its first cell
+	y0 int
+	m []int
+	ph []int
+	ax []int
+	v []int          // a colour of its own, 0 none
+	hot []int        // 1: molten, 2: frozen
+	things []Fixture
+	beds []int       // floors on which something grows: x, y, sort of growth
+	life []int       // species of bait: x, y, sort
+}
+
+const HALL = 1
+const POOL = 2
+const FIRE = 3
+const GAS_BAG = 4
+const OIL_BAG = 5
+const MINE = 6
+const TEMPLE = 7
+const TOMB = 8
+const LAB = 9
+const GEODE = 10
+const FUNGUS = 11
+const ANTS = 12
+const ICE = 13
+const MAZE = 14
+const VAULT = 15
+const SHAFT = 16
+
+const BED_FUNGUS = 1
+const BED_MOSS = 2
+const BED_ISLE = 3
+
+struct Heart {
+	kind int
+	x int
+	y int
+	rx int
+	ry int
+	seed int
+}
+
+// ---- drawing ----
+
+fn at_sheet(q Sheet, x int, y int) int {
+	a := x - q.x0
+	b := y - q.y0
+	if a < 0 || b < 0 || a >= WIDE || b >= WIDE { return -1 }
+	return b * WIDE + a
+}
+
+// Solid things are fast; for loose grains see loose().
+fn dot(s World, q Sheet, x int, y int, id int) {
+	i := at_sheet(q, x, y)
+	if i < 0 { return }
+	f := s.mats.form[id]
+	q.m[i] = id
+	q.ph[i] = f
+	if f == POWDER { q.ph[i] = RIGID }
+	q.ax[i] = 0
+	if id == M_TERRA || id == M_HUMUS { q.ax[i] = 40 }
+	q.v[i] = 0
+	q.hot[i] = 0
+}
+
+fn loose(q Sheet, x int, y int, id int) {
+	i := at_sheet(q, x, y)
+	if i < 0 { return }
+	q.m[i] = id
+	q.ph[i] = POWDER
+	q.ax[i] = 0
+	q.v[i] = 0
+	q.hot[i] = 0
+}
+
+fn lava(q Sheet, x int, y int) {
+	i := at_sheet(q, x, y)
+	if i < 0 { return }
+	q.m[i] = M_BASALTO
+	q.ph[i] = LIQUID
+	q.ax[i] = 0
+	q.v[i] = 0
+	q.hot[i] = 1
+}
+
+fn tint(q Sheet, x int, y int, color int) {
+	i := at_sheet(q, x, y)
+	if i >= 0 { q.v[i] = color + 1 }
+}
+
+// Cells x0 to x1 and y0 to y1, both with their last.
+fn box(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, id int) {
+	if x1 < q.x0 || y1 < q.y0 || x0 >= q.x0 + WIDE || y0 >= q.y0 + WIDE { return }
+	for y in max(y0, q.y0)..min(y1, q.y0 + WIDE - 1) + 1 { for x in max(x0, q.x0)..min(x1, q.x0 + WIDE - 1) + 1 { dot(s, q, x, y, id) } }
+}
+
+fn room(s World, q Sheet, x0 int, y0 int, x1 int, y1 int, wall int, thick int) {
+	box(s, q, x0, y0, x1, y1, wall)
+	box(s, q, x0 + thick, y0 + thick, x1 - thick, y1 - thick, M_AR)
+}
+
+fn is_free(q Sheet, x int, y int) bool {
+	i := at_sheet(q, x, y)
+	return i >= 0 && q.ph[i] == GAS
+}
+
+// Places of tiles: x on a multiple of 4, y on the last row of one.
+fn grid_x(x int) int { return fdiv(x, 4) * 4 }
+
+fn grid_y(y int) int { return fdiv(y, 4) * 4 + 3 }
+
+fn size_of(kind str) []int {
+	if kind == "tocha" { return [2, 7] }
+	if kind == "porta" { return [4, 13] }
+	if kind == "cama" { return [17, 7] }
+	if kind == "bancada" { return [12, 7] }
+	if kind == "fornalha" { return [11, 11] }
+	if kind == "bigorna" { return [9, 6] }
+	if kind == "caldeirao" { return [9, 8] }
+	if kind == "altar" { return [16, 9] }
+	if kind == "placa" { return [8, 8] }
+	return [9, 7]
+}
+
+fn thing_new(kind str, x int, y int, loot int, secret bool) Fixture {
+	z := size_of(kind)
+	return Fixture{kind: kind, x: x, y: y, w: z[0], h: z[1], loot: loot, secret: secret}
+}
+
+// Only the sheet in whose region the corner lies gets it.
+fn thing(q Sheet, kind str, x int, y int, loot int, secret bool) {
+	if x < q.x0 + RIM || y < q.y0 + RIM || x >= q.x0 + RIM + SIDE || y >= q.y0 + RIM + SIDE { return }
+	append(q.things, thing_new(kind, x, y, loot, secret))
+}
+
+// A chest on a floor of its own; the room for it is cleared.
+fn chest(s World, q Sheet, x int, y int, loot int, secret bool, floor int) {
+	box(s, q, x, y - 7, x + 8, y, M_AR)
+	box(s, q, x - 1, y + 1, x + 8, y + 3, floor)
+	kind := "bau"
+	if loot >= 2 { kind = "bau_ouro" }
+	thing(q, kind, x, y, loot, secret)
+}
+
+fn loot_at(y int, plain int) int {
+	if y > 1500 { return 4 }
+	return plain
+}
+
+// ---- below ----
+
+fn heart_at(d Desk, i int, j int) Heart {
+	n := d.seed + 70
+	h := Heart{seed: hash3(i, j, n) & 0xffffff}
+	if j < 0 || j > 29 { return h }
+	r := roll(i, j, n + 1)
+	y := FIELD_TOP + j * FIELD
+	kinds := [HALL, HALL, POOL, POOL, MINE, MINE, GAS_BAG, TOMB, VAULT, FUNGUS, ANTS, ANTS, GEODE, MAZE, 0, 0, 0, 0]
+	if y > 420 { kinds = [HALL, HALL, POOL, POOL, MINE, MINE, GAS_BAG, OIL_BAG, TOMB, VAULT, FUNGUS, TEMPLE, GEODE, LAB, MAZE, ICE, SHAFT, 0, 0, 0, 0] }
+	if y > 1400 { kinds = [HALL, HALL, POOL, FIRE, FIRE, GAS_BAG, OIL_BAG, TOMB, VAULT, FUNGUS, TEMPLE, GEODE, GEODE, LAB, LAB, MAZE, ICE, SHAFT, 0, 0, 0] }
+	if y > 2560 { kinds = [HALL, FIRE, FIRE, FIRE, TEMPLE, GEODE, VAULT, TOMB, LAB, MAZE, 0, 0, 0] }
+	if y > FIRE_SEA - FIELD { kinds = [VAULT, VAULT, 0, 0, 0] }
+	h.kind = kinds[int(r * float(len(kinds)))]
+	h.x = i * FIELD + FIELD / 2 + (hash3(i, j, n + 2) % 25 - 12)
+	h.y = y + FIELD / 2 + (hash3(i, j, n + 3) % 25 - 12)
+	big := roll(i, j, n + 4)
+	h.rx = 26 + int(big * 18.0)
+	h.ry = 14 + int(roll(i, j, n + 5) * 16.0)
+	if h.kind == GAS_BAG || h.kind == OIL_BAG { h.rx = 14 + int(big * 12.0)
+		h.ry = 7 + int(big * 6.0) }
+	if h.kind == MINE { h.rx = 46
+		h.ry = 24 }
+	if h.kind == TEMPLE { h.rx = 44
+		h.ry = 28 }
+	if h.kind == LAB { h.rx = 40
+		h.ry = 20 }
+	if h.kind == MAZE { h.rx = 42
+		h.ry = 34 }
+	if h.kind == TOMB { h.rx = 20
+		h.ry = 12 }
+	if h.kind == VAULT { h.rx = 10
+		h.ry = 10 }
+	if h.kind == ANTS { h.rx = 46
+		h.ry = 44 }
+	if h.kind == SHAFT { h.rx = 9
+		h.ry = 50 }
+	h.x = grid_x(h.x)
+	h.y = fdiv(h.y, 4) * 4
+	return h
+}
+
+// How far a cell lies from the middle of a hall, 1 at its wall; the wall is uneven.
+fn far_of(h Heart, x int, y int) float {
+	u := float(x - h.x) / float(h.rx)
+	v := float(y - h.y) / float(h.ry)
+	return u * u + v * v + (wave2(float(x) / 13.0, float(y) / 9.0, h.seed) - 0.5) * 0.55
+}
+
+fn draw_hearts(s World, d Desk, q Sheet) {
+	if q.y0 + WIDE < FIELD_TOP { return }
+	for j in fdiv(q.y0 - FIELD_TOP, FIELD)..fdiv(q.y0 + WIDE - 1 - FIELD_TOP, FIELD) + 1 {
+		for i in fdiv(q.x0, FIELD)..fdiv(q.x0 + WIDE - 1, FIELD) + 1 {
+			h := heart_at(d, i, j)
+			if h.kind == 0 { continue }
+			if h.x + h.rx + 10 < q.x0 || h.x - h.rx - 10 >= q.x0 + WIDE || h.y + h.ry + 10 < q.y0 || h.y - h.ry - 10 >= q.y0 + WIDE { continue }
+			draw_heart(s, q, h)
+		}
+	}
+}
+
+fn draw_heart(s World, q Sheet, h Heart) {
+	if h.kind == MINE { _mine(s, q, h) } else if h.kind == TEMPLE { _temple(s, q, h) } else if h.kind == TOMB { _tomb(s, q, h) }
+	else if h.kind == LAB { _lab(s, q, h) } else if h.kind == MAZE { _maze(s, q, h) } else if h.kind == VAULT { _vault(s, q, h) }
+	else if h.kind == ANTS { _ants(s, q, h) } else { _hall(s, q, h) }
+}
+
+// The rock around what must not run out.
+fn _shell(h Heart) int {
+	if h.y > 2560 || h.kind == FIRE { return M_OBSIDIANA }
+	if h.kind == GAS_BAG || h.kind == OIL_BAG { return M_FOLHELHO }
+	if h.kind == ICE { return M_AGUA }
+	if h.y < 400 { return M_ARGILA }
+	return M_XISTO
+}
+
+fn _gem(h Heart) int {
+	list := [M_QUARTZO, M_AMETISTA, M_FLUORITA, M_TOPAZIO, M_CALCITA]
+	if h.y > 900 { list = [M_AMETISTA, M_TOPAZIO, M_ESMERALDA, M_SAFIRA, M_OPALA] }
+	if h.y > 2000 { list = [M_RUBI, M_SAFIRA, M_ESMERALDA, M_DIAMANTE, M_AMETISTA] }
+	return list[h.seed % len(list)]
+}
+
+fn _hall(s World, q Sheet, h Heart) {
+	level := h.y + h.ry / 4                 // of a liquid in it
+	sealed := h.kind == GAS_BAG || h.kind == OIL_BAG
+	wet := h.kind == POOL || h.kind == FIRE
+	gem := _gem(h)
+	shell := _shell(h)
+	for y in max(q.y0, h.y - h.ry - 9)..min(q.y0 + WIDE, h.y + h.ry + 10) { for x in max(q.x0, h.x - h.rx - 9)..min(q.x0 + WIDE, h.x + h.rx + 10) {
+		f := far_of(h, x, y)
+		i := (y - q.y0) * WIDE + x - q.x0
+		if f < 1.0 {
+			dot(s, q, x, y, M_AR)
+			if h.kind == GAS_BAG { dot(s, q, x, y, M_METANO) }
+			else if h.kind == OIL_BAG { dot(s, q, x, y, M_PETROLEO) }
+			else if h.kind == POOL && y >= level { dot(s, q, x, y, M_AGUA) }
+			else if h.kind == FIRE && y >= level { lava(q, x, y) }
+			else if h.kind == GEODE && f > 0.72 + 0.25 * wave1(float(x) / 2.3 + float(y) / 3.1, h.seed + 4) { dot(s, q, x, y, gem) }
+			continue
+		}
+		thick := 1.9
+		if h.ry < 15 { thick = 2.8 }
+		if f > thick { continue }
+		// Rock that shuts it in: all around a gas, only as high as the liquid else.
+		if sealed || wet && y >= level - 2 { if q.ph[i] != RIGID || q.m[i] == M_TERRA || sealed || q.hot[i] == 1 || shell == M_OBSIDIANA { dot(s, q, x, y, shell) } }
+		else if h.kind == GEODE && f < 1.3 { dot(s, q, x, y, M_BASALTO) }
+		else if h.kind == ICE && f < 1.7 { ice(q, x, y) }
+		else if h.kind == FUNGUS && q.ph[i] == RIGID && f < 1.5 { dot(s, q, x, y, M_HUMUS)
+			q.ax[i] = 60 }
+		if wet && y >= level - 2 && q.m[i] == M_TERRA { q.ax[i] = 60 }
+	} }
+	if h.kind == HALL && h.seed % 3 == 0 || h.kind == FUNGUS && h.seed % 4 == 0 || h.kind == ICE && h.seed % 3 == 0 {
+		// A chest on a ledge of the floor.
+		x := grid_x(h.x - 4 + (h.seed >> 5) % 13 - 6)
+		y := grid_y(h.y + h.ry * 2 / 3 - 4)
+		box(s, q, x - 4, y + 1, x + 11, y + h.ry, floor_of(h))
+		chest(s, q, x, y, loot_at(h.y, 1 + (h.seed >> 9) % 3 / 2), false, floor_of(h))
+	}
+	if h.kind == POOL && h.seed % 3 == 0 {
+		// One at the bottom of the water.
+		x := grid_x(h.x)
+		y := grid_y(h.y + h.ry - 9)
+		box(s, q, x - 1, y + 1, x + 8, y + 12, shell)
+		thing(q, "bau_ouro", x, y, loot_at(h.y, 3), true)
+		thing(q, "tocha", grid_x(h.x + h.rx + 1), grid_y(level) - 4, 0, false)
+	}
+	if h.kind == FIRE && h.seed % 3 == 0 {
+		// One in a niche of the wall just over the lava, on the far side.
+		side := 1 - (h.seed >> 4 & 1) * 2
+		x := grid_x(h.x + side * (h.rx + 3))
+		y := grid_y(level - 6)
+		box(s, q, x - 4, y - 11, x + 11, y + 4, M_OBSIDIANA)
+		box(s, q, min(x, x - side * 12), y - 7, max(x + 7, x + 7 - side * 12), y, M_AR)
+		chest(s, q, x, y, loot_at(h.y, 3), true, M_OBSIDIANA)
+	}
+	if h.kind == GEODE && h.seed % 2 == 0 { chest(s, q, grid_x(h.x), grid_y(h.y + 2), loot_at(h.y, 2), false, gem) }
+	if h.kind == FUNGUS { mark(q.beds, h.x - h.rx, h.x + h.rx, h.y, BED_FUNGUS) }
+	if h.kind == POOL { mark(q.beds, h.x - h.rx, h.x + h.rx, h.y, BED_MOSS) }
+	mark(q.life, h.x, h.y, h.kind, h.seed)
+}
+
+fn mark(list []int, a int, b int, c int, e int) { append(list, [a, b, c, e]...) }
+
+fn floor_of(h Heart) int {
+	if h.kind == ICE { return M_GRANITO }
+	if h.y < 400 { return M_ARGILA }
+	if h.y > 2560 { return M_BASALTO }
+	return M_CALCARIO
+}
+
+fn ice(q Sheet, x int, y int) {
+	i := at_sheet(q, x, y)
+	if i < 0 { return }
+	q.m[i] = M_AGUA
+	q.ph[i] = RIGID
+	q.ax[i] = 0
+	q.v[i] = 0
+	q.hot[i] = 2
+}
+
+// A gallery with props and planks, and a second one below it.
+fn _mine(s World, q Sheet, h Heart) {
+	broken := h.seed % 5
+	for deck in 0..2 {
+		y0 := h.y - 20 + deck * 24
+		a := h.x - h.rx + deck * 16
+		b := h.x + h.rx - (h.seed >> 3) % 20
+		box(s, q, a, y0, b, y0 + 15, M_AR)
+		box(s, q, a, y0 + 16, b, y0 + 17, M_MADEIRA)
+		for x in a..b + 1 { if fmod(x, 3) == 0 { tint(q, x, y0 + 16, 0x6b4a2c) } }
+		x := a + 4
+		while x < b - 2 {
+			if (x / 16 + broken + deck) % 6 != 0 {
+				box(s, q, x, y0, x + 1, y0 + 15, M_MADEIRA)
+				box(s, q, x - 4, y0, x + 5, y0 + 1, M_MADEIRA)
+			}
+			x += 16
+		}
+		// What they were after.
+		ore := [M_CARVAO, M_FERRUGEM, M_MALAQUITA, M_CASSITERITA][(h.seed >> 6) % 4]
+		if h.y > 900 { ore = [47, 79, M_MAGNETITA, M_GALENA][(h.seed >> 6) % 4] }
+		for k in 0..10 {
+			cx := a + hash3(k, deck, h.seed) % (b - a)
+			for dy in 0..5 { for dx in -3..4 { if roll(cx + dx, dy, h.seed) > 0.4 && abs(dx) + dy < 5 { dot(s, q, cx + dx, y0 + 18 + dy, ore) } } }
+		}
+		thing(q, "tocha", grid_x(a + 24), y0 + 15, 0, false)
+		if deck == 0 { thing(q, "tocha", grid_x(b - 20), y0 + 15, 0, false) }
+	}
+	// The way between the two.
+	box(s, q, h.x - 5, h.y - 4, h.x + 5, h.y + 4, M_AR)
+	for k in 0..3 { box(s, q, h.x - 5, h.y - 2 + k * 9, h.x - 1, h.y - 2 + k * 9, M_MADEIRA) }
+	if h.seed % 2 == 0 { chest(s, q, grid_x(h.x + 28 - (h.seed >> 8) % 12), grid_y(h.y + 16), loot_at(h.y, 1), false, M_MADEIRA) }
+	else if h.seed % 3 == 0 {
+		// Behind a wall that somebody shut with other stones.
+		x := grid_x(h.x - h.rx - 1)
+		y := grid_y(h.y - 6)
+		box(s, q, x - 4, y - 11, x + 3 + 8, y + 3, M_GRANITO)
+		chest(s, q, x, y, loot_at(h.y, 3), true, M_GRANITO)
+		box(s, q, x + 10, y - 9, x + 12, y, M_CASCALHO)
+	}
+	mark(q.life, h.x, h.y, MINE, h.seed)
+}
+
+fn _brick(h Heart) int {
+	if h.y > 2560 { return M_OBSIDIANA }
+	if h.seed % 3 == 0 { return M_MARMORE }
+	if h.seed % 3 == 1 { return M_TIJOLO }
+	return M_ARENITO
+}
+
+fn _temple(s World, q Sheet, h Heart) {
+	wall := _brick(h)
+	x0 := h.x - 44
+	y0 := h.y - 24
+	room(s, q, x0, y0, h.x + 43, h.y + 23, wall, 4)
+	box(s, q, x0 + 4, h.y - 4, h.x + 39, h.y - 1, wall)         // two floors, joined at the side
+	hole := h.x - 36 + (h.seed >> 4 & 1) * 60
+	box(s, q, hole, h.y - 4, hole + 11, h.y - 1, M_AR)
+	for k in 0..5 {
+		x := h.x - 30 + k * 14
+		if x < hole - 4 || x > hole + 13 { box(s, q, x, h.y, x + 3, h.y + 19, M_MARMORE) }
+		if x < hole - 4 || x > hole + 13 { box(s, q, x + 1, y0 + 4, x + 2, h.y - 5, M_MARMORE) }
+	}
+	for x in x0..h.x + 44 { if fmod(x, 8) < 2 { box(s, q, x, y0 + 1, x, y0 + 2, [M_LAPIS_LAZULI, 79, M_JADE][(h.seed >> 5) % 3]) } }
+	// Doors on both sides, one of them has fallen in.
+	box(s, q, x0, h.y + 4, x0 + 3, h.y + 19, M_AR)
+	box(s, q, h.x + 40, h.y + 4, h.x + 43, h.y + 19, M_CASCALHO)
+	thing(q, "altar", grid_x(h.x - 8), h.y + 19, 0, false)
+	thing(q, "tocha", grid_x(h.x - 22), h.y + 19, 0, false)
+	thing(q, "tocha", grid_x(h.x + 18), h.y + 19, 0, false)
+	chest(s, q, grid_x(h.x + 26 - (h.seed >> 4 & 1) * 60), grid_y(h.y - 8), loot_at(h.y, 2), false, wall)
+	if h.seed % 4 == 0 {
+		// In the floor under the altar, where one stone has another colour.
+		box(s, q, h.x - 8, h.y + 20, h.x + 11, h.y + 35, wall)
+		chest(s, q, grid_x(h.x), grid_y(h.y + 28), loot_at(h.y, 3), true, wall)
+		box(s, q, h.x + 2, h.y + 20, h.x + 5, h.y + 23, M_LAPIS_LAZULI)
+	}
+	mark(q.life, h.x, h.y, TEMPLE, h.seed)
+}
+
+fn _tomb(s World, q Sheet, h Heart) {
+	room(s, q, h.x - 20, h.y - 12, h.x + 19, h.y + 11, M_CALCARIO, 4)
+	for k in 0..9 { dot(s, q, h.x - 14 + hash3(k, 1, h.seed) % 28, h.y + 7, M_OSSO) }
+	box(s, q, h.x - 12, h.y + 4, h.x - 1, h.y + 7, M_MARMORE)       // where somebody lies
+	box(s, q, h.x - 20, h.y - 4, h.x - 17, h.y + 7, M_CASCALHO)
+	chest(s, q, grid_x(h.x + 5), grid_y(h.y + 4), loot_at(h.y, 1 + h.seed % 2), h.seed % 5 == 0, M_CALCARIO)
+	thing(q, "placa", grid_x(h.x - 12), h.y + 3, 0, false)
+	mark(q.life, h.x, h.y, TOMB, h.seed)
+}
+
+// White rooms that somebody left in a hurry: tanks of acid, fuel, old rays, explosives.
+fn _lab(s World, q Sheet, h Heart) {
+	room(s, q, h.x - 40, h.y - 20, h.x + 39, h.y + 19, M_CONCRETO, 4)
+	box(s, q, h.x - 8, h.y - 16, h.x - 5, h.y + 15, M_CONCRETO)
+	box(s, q, h.x - 8, h.y + 4, h.x - 5, h.y + 15, M_AR)
+	box(s, q, h.x - 40, h.y + 4, h.x - 37, h.y + 15, M_ACO)
+	for x in h.x - 36..h.x + 36 { if fmod(x, 12) < 5 { dot(s, q, x, h.y - 16, M_LAMPADA) } }
+	stuff := [M_ACIDO, M_SULFURICO, M_GASOLINA, M_AGUA_PESADA, M_BRILHO_AZUL, M_ETANOL]
+	for k in 0..3 {
+		x := h.x - 34 + k * 13
+		if k == 2 { x = h.x + 6 }
+		box(s, q, x, h.y + 3, x + 9, h.y + 15, M_VIDRO)
+		box(s, q, x + 2, h.y + 3, x + 7, h.y + 13, M_AR)
+		box(s, q, x + 2, h.y + 6, x + 7, h.y + 13, stuff[(h.seed >> k * 3) % len(stuff)])
+	}
+	if h.seed % 3 == 0 { box(s, q, h.x + 20, h.y + 8, h.x + 25, h.y + 15, M_TNT) }
+	else if h.seed % 3 == 1 { room(s, q, h.x + 18, h.y + 6, h.x + 26, h.y + 15, 82, 3)
+		box(s, q, h.x + 21, h.y + 9, h.x + 23, h.y + 12, M_UO2) }
+	box(s, q, h.x + 12, h.y - 6, h.x + 35, h.y - 5, M_ACO)
+	chest(s, q, grid_x(h.x + 29), grid_y(h.y - 9), loot_at(h.y, 2), false, M_ACO)
+	thing(q, "placa", grid_x(h.x - 35), h.y + 15, 0, false)
+	mark(q.life, h.x, h.y, LAB, h.seed)
+}
+
+// Narrow ways between walls, 12 cells to a field, and the chest at the far end.
+fn _maze(s World, q Sheet, h Heart) {
+	wall := _brick(h)
+	x0 := h.x - 42
+	y0 := h.y - 34
+	cw := 6
+	ch := 4
+	step := 14
+	box(s, q, x0, y0, x0 + cw * step + 1, y0 + ch * 17 + 1, wall)
+	// Each field opens to the right or down (a binary tree: there is one way between any two).
+	for cy in 0..ch { for cx in 0..cw {
+		x := x0 + cx * step + 2
+		y := y0 + cy * 17 + 2
+		box(s, q, x, y, x + step - 3, y + 14, M_AR)
+		right := cx < cw - 1
+		if right && cy < ch - 1 { right = hash3(cx, cy, h.seed) & 1 == 0 }
+		if right { box(s, q, x + step - 2, y + 2, x + step - 1, y + 14, M_AR) }
+		else if cy < ch - 1 { box(s, q, x + 3, y + 15, x + step - 5, y + 16, M_AR) }
+	} }
+	box(s, q, x0, y0 + 4, x0 + 1, y0 + 16, M_AR)
+	chest(s, q, grid_x(x0 + cw * step - 9), grid_y(y0 + ch * 17 - 4), loot_at(h.y, 3), true, wall)
+	thing(q, "tocha", grid_x(x0 + 4) + 2, y0 + 16, 0, false)
+}
+
+// A small shut room. A crack in odd stone leads to it from the side.
+fn _vault(s World, q Sheet, h Heart) {
+	wall := [M_GRANITO, M_MARMORE, M_BASALTO][h.seed % 3]
+	box(s, q, h.x - 10, h.y - 10, h.x + 9, h.y + 9, wall)
+	box(s, q, h.x - 6, h.y - 6, h.x + 5, h.y + 5, M_AR)
+	chest(s, q, grid_x(h.x - 4), grid_y(h.y + 2), loot_at(h.y, 3), true, wall)
+	box(s, q, h.x - 6, h.y + 4, h.x + 5, h.y + 5, wall)
+	side := 1 - (h.seed >> 3 & 1) * 2
+	y := h.y - 2
+	for k in 0..46 {
+		x := h.x + side * (10 + k)
+		if hash3(k, 3, h.seed) % 3 == 0 { y += hash3(k, 4, h.seed) % 3 - 1 }
+		i := at_sheet(q, x, y)
+		if i >= 0 && q.ph[i] == RIGID { dot(s, q, x, y, M_QUARTZO)
+			if k % 9 < 2 { dot(s, q, x, y + 1, M_QUARTZO) } }
+	}
+}
+
+fn _ants(s World, q Sheet, h Heart) {
+	// Rooms on a crooked grid, each joined to the one before it.
+	bx := h.x
+	by := h.y - 40
+	for k in 0..15 {
+		x := h.x - 38 + hash3(k, 1, h.seed) % 77
+		y := h.y - 38 + k * 5 + hash3(k, 2, h.seed) % 7
+		steps := max(abs(x - bx), abs(y - by))
+		for n in 0..steps { box(s, q, bx + (x - bx) * n / max(1, steps) - 1, by + (y - by) * n / max(1, steps) - 1, bx + (x - bx) * n / max(1, steps) + 1, by + (y - by) * n / max(1, steps) + 1, M_AR) }
+		wide := 5 + hash3(k, 3, h.seed) % 6
+		for dy in -3..4 { for dx in -wide..wide + 1 {
+			if dx * dx * 9 + dy * dy * wide * wide > 9 * wide * wide { continue }
+			dot(s, q, x + dx, y + dy, M_AR)
+			if dy == 3 || dy == 2 && hash3(x + dx, k, h.seed) % 3 == 0 { dot(s, q, x + dx, y + dy, [M_ORGANICO, M_SEMENTE, M_HUMUS][k % 3]) }
+		} }
+		bx = x
+		by = y
+	}
+	if h.seed % 3 == 0 { chest(s, q, grid_x(bx - 4), grid_y(by), loot_at(h.y, 3), true, M_ARGILA) }
+	mark(q.life, h.x, h.y, ANTS, h.seed)
+}
+
+// ---- above ----
+
+fn draw_slots(s World, d Desk, q Sheet) {
+	if q.y0 > 260 || q.y0 + WIDE < -190 { return }
+	for j in fdiv(q.x0 - 40, SLOT)..fdiv(q.x0 + WIDE + 40, SLOT) + 1 {
+		z := slot_at(d, j)
+		if z.kind == ON_HUT { _hut(s, q, z) }
+		if z.kind == ON_RUIN { _ruin(s, q, z) }
+		if z.kind == ON_TOWER { _tower(s, q, z) }
+		if z.kind == ON_WELL { _well(s, q, z) }
+		if z.kind == ON_MARK { _buried(s, q, z) }
+		if z.kind == ON_TRUNK { _trunk(s, q, z) }
+		if z.kind == ON_WRECK { _wreck(s, q, z) }
+		if z.kind == ON_CAMP { _camp(s, q, z) }
+		if z.kind == ON_LAKE && z.seed % 5 == 0 && z.deep > 16 {
+			y := grid_y(z.row + z.deep - 3)
+			box(s, q, grid_x(z.x) - 2, y + 1, grid_x(z.x) + 9, y + 6, M_GRANITO)
+			thing(q, "bau_ouro", grid_x(z.x), y, 3, true)
+		}
+		if z.kind == ON_CRATER {
+			for dy in 0..9 { for dx in -7..8 { if dx * dx + dy * dy * 2 < 50 { dot(s, q, z.x + dx, z.row - 5 + z.deep + dy, [26, M_MAGNETITA, 28][(dx + dy + 20) % 3]) } } }
+			if z.seed % 3 == 0 { chest(s, q, grid_x(z.x - 4), grid_y(z.row + z.deep + 14), 3, true, 26) }
+		}
+	}
+}
+
+// How open the ground is at the mouth of a cave: half its width, 0 where there is none. The way winds down.
+fn mouth_at(z Lot, x int, y int, ground int) float {
+	if z.kind != ON_MOUTH || y < ground - 2 || y > 210 { return -1.0 }
+	at := float(z.x) + (wave1(float(y) / 37.0, z.seed) - 0.5) * 60.0 * min(1.0, float(y - ground + 6) / 50.0)
+	half := 6.0 + wave1(float(y) / 11.0, z.seed + 1) * 4.0 + max(0.0, 7.0 - float(y - ground))
+	return (half - abs(float(x) - at)) / 14.0
+}
+
+fn _hut(s World, q Sheet, z Lot) {
+	g := z.row          // the first row of the ground
+	a := z.x - 20
+	b := z.x + 19
+	wall := M_MADEIRA
+	if z.seed % 3 == 1 { wall = M_TIJOLO }
+	box(s, q, a - 4, g, b + 4, g + 3, M_CALCARIO)
+	box(s, q, a, g - 24, b, g - 1, wall)
+	box(s, q, a + 2, g - 20, b - 2, g - 1, M_AR)
+	for k in 0..12 { box(s, q, a - 4 + k * 2, g - 25 - k, b + 4 - k * 2, g - 25 - k, M_MADEIRA) }
+	for k in 0..11 { box(s, q, a + 2 + k * 2, g - 24 - k, b - 2 - k * 2, g - 24 - k, M_AR) }
+	box(s, q, a, g - 13, a + 1, g - 1, M_AR)
+	thing(q, "porta", grid_x(a), g - 1, 0, false)
+	box(s, q, b - 1, g - 14, b, g - 9, M_VIDRO)
+	thing(q, "tocha", grid_x(z.x), g - 1, 0, false)
+	pieces := ["bancada", "cama", "fornalha"]
+	thing(q, pieces[z.seed % 3], grid_x(z.x - 12), g - 1, 0, false)
+	if z.seed % 2 == 0 { thing(q, "bau", grid_x(z.x + 8), g - 1, 1, false) }
+	else if z.seed % 5 == 1 {
+		// Under the floor.
+		box(s, q, z.x - 8, g + 4, z.x + 11, g + 19, M_CALCARIO)
+		chest(s, q, grid_x(z.x), grid_y(g + 12), 3, true, M_CALCARIO)
+		box(s, q, z.x, g, z.x + 3, g + 3, M_MADEIRA)
+	}
+	mark(q.life, z.x, g - 4, -ON_HUT, z.seed)
+}
+
+fn _ruin(s World, q Sheet, z Lot) {
+	g := z.row
+	stone := [M_MARMORE, M_ARENITO, M_TIJOLO][z.seed % 3]
+	for x in z.x - 30..z.x + 30 { if roll(x, 1, z.seed) > 0.12 { box(s, q, x, g, x, g + 3, stone) } }
+	for k in 0..6 {
+		x := z.x - 28 + k * 11
+		high := 6 + hash3(k, 1, z.seed) % 26
+		box(s, q, x, g - high, x + 3, g - 1, stone)
+		if high > 22 { box(s, q, x - 1, g - high - 2, x + 4, g - high, stone) }
+		if high > 20 && k < 5 && 6 + hash3(k + 1, 1, z.seed) % 26 > 20 { box(s, q, x, g - 24, x + 14, g - 21, stone) }
+		for n in 0..5 { dot(s, q, x + hash3(n, k, z.seed) % 12, g - 1, stone) }
+	}
+	if z.seed % 3 == 0 { thing(q, "bau", grid_x(z.x + 14), g - 1, 1, false) }
+	else if z.seed % 2 == 0 {
+		// A cellar without a door; a different stone lies over it.
+		room(s, q, z.x - 16, g + 4, z.x + 15, g + 27, stone, 4)
+		chest(s, q, grid_x(z.x - 4), grid_y(g + 20), 3, true, stone)
+		box(s, q, z.x + 4, g, z.x + 7, g + 7, M_CASCALHO)
+	}
+	thing(q, "placa", grid_x(z.x - 8), g - 1, 0, false)
+}
+
+fn _tower(s World, q Sheet, z Lot) {
+	g := z.row
+	a := z.x - 12
+	b := z.x + 11
+	top := g - 68 - z.seed % 3 * 12
+	box(s, q, a - 4, g, b + 4, g + 3, M_GRANITO)
+	box(s, q, a, top, b, g - 1, M_GRANITO)
+	box(s, q, a + 3, top + 3, b - 3, g - 1, M_AR)
+	y := g - 18
+	n := 0
+	while y > top + 12 {
+		box(s, q, a + 3, y, b - 3, y + 1, M_MADEIRA)
+		x := a + 3 + n % 2 * 10
+		box(s, q, x, y, x + 7, y + 1, M_AR)
+		box(s, q, a, y - 9, a + 2, y - 6, M_AR)
+		y -= 16
+		n += 1
+	}
+	for k in 0..4 { box(s, q, a - 2 + k * 7, top - 4, a + 1 + k * 7, top + 2, M_GRANITO) }
+	box(s, q, a - 2, top, b + 2, top + 2, M_GRANITO)
+	box(s, q, b - 2, g - 13, b, g - 1, M_AR)
+	thing(q, "porta", grid_x(b - 1), g - 1, 0, false)
+	box(s, q, a + 3, top + 16, b - 3, top + 17, M_MADEIRA)
+	box(s, q, a + 3, top + 16, a + 8, top + 17, M_AR)
+	yy := grid_y(top + 12)
+	box(s, q, z.x, yy + 1, b - 3, top + 17, M_MADEIRA)
+	thing(q, "bau_ouro", grid_x(z.x), yy, 2, false)
+	thing(q, "tocha", grid_x(z.x + 6), g - 19, 0, false)
+	thing(q, "tocha", grid_x(z.x - 8), g - 1, 0, false)
+	mark(q.life, z.x, g - 20, -ON_TOWER, z.seed)
+}
+
+fn _well(s World, q Sheet, z Lot) {
+	g := z.row
+	deep := 44 + z.seed % 24
+	box(s, q, z.x - 9, g - 4, z.x + 8, g + deep, M_CALCARIO)
+	box(s, q, z.x - 5, g - 4, z.x + 4, g + deep - 5, M_AR)
+	box(s, q, z.x - 5, g + deep - 24, z.x + 4, g + deep - 5, M_AGUA)
+	box(s, q, z.x - 9, g - 18, z.x - 8, g - 5, M_MADEIRA)
+	box(s, q, z.x + 7, g - 18, z.x + 8, g - 5, M_MADEIRA)
+	for k in 0..5 { box(s, q, z.x - 12 + k * 2, g - 19 - k, z.x + 11 - k * 2, g - 19 - k, M_MADEIRA) }
+	if z.seed % 2 == 0 {
+		// A side chamber behind thin stones just over the water.
+		y := grid_y(g + deep - 28)
+		box(s, q, z.x + 9, y - 11, z.x + 28, y + 4, M_CALCARIO)
+		box(s, q, z.x + 8, y - 7, z.x + 24, y, M_AR)
+		box(s, q, z.x + 5, y - 7, z.x + 7, y, M_TIJOLO)
+		chest(s, q, grid_x(z.x + 16), y, 3, true, M_CALCARIO)
+	}
+}
+
+// Three stones in a row on the grass, and what they stand for.
+fn _buried(s World, q Sheet, z Lot) {
+	g := z.row
+	for k in 0..3 { box(s, q, z.x - 9 + k * 8, g - 3 - k % 2 * 3, z.x - 7 + k * 8, g - 1, M_GRANITO) }
+	y := grid_y(g + 18 + z.seed % 14)
+	box(s, q, z.x - 6, y - 10, z.x + 9, y + 4, M_ARGILA)
+	chest(s, q, grid_x(z.x), y, 3, true, M_ARGILA)
+}
+
+// A dead giant: hollow, with moss on its bark.
+fn _trunk(s World, q Sheet, z Lot) {
+	g := z.row
+	high := 40 + z.seed % 24
+	for y in g - high..g + 6 {
+		k := g - y
+		wide := 9 + max(0, 5 - k / 2)
+		off := int((wave1(float(y) / 23.0, z.seed) - 0.5) * 8.0)
+		if k < 10 { off = 0 }
+		jag := 0
+		if k > high - 7 { jag = hash3(y, 1, z.seed) % 5 }
+		for x in z.x - wide + jag..z.x + wide + 1 - jag {
+			dot(s, q, x + off, y, M_MADEIRA)
+			c := 0x5a4030
+			if fmod(x, 3) == 0 { c = 0x4a3426 }
+			if x < z.x - wide + 2 && hash3(x, y, z.seed) % 3 == 0 { c = 0x5f8f2c }
+			tint(q, x + off, y, c)
+		}
+		if k > 3 && k < high - 9 { box(s, q, z.x - 5 + off, y, z.x + 5 + off, y, M_AR) }
+	}
+	for k in 0..14 { box(s, q, z.x + 9 + k, g - high * 2 / 3 - k / 2, z.x + 9 + k, g - high * 2 / 3 + 3 - k / 2, M_MADEIRA) }
+	chest(s, q, grid_x(z.x - 4), g - 5, 3, true, M_MADEIRA)
+	thing(q, "tocha", z.x - 17, g - 1, 0, false)
+}
+
+fn _wreck(s World, q Sheet, z Lot) {
+	g := z.row
+	for x in -26..27 { for y in 0..16 {
+		// A hull, one side deeper in the sand.
+		if abs(x) > 26 - y * y / 14 { continue }
+		id := M_AGUA
+		if abs(x) > 24 - y * y / 14 || y > 13 || y == 6 && x > -14 { id = M_MADEIRA }
+		if x > 8 && x < 14 && y < 12 { id = M_AGUA }
+		dot(s, q, z.x + x, g - 12 + y + x / 9, id)
+	} }
+	box(s, q, z.x - 3, g - 40, z.x - 2, g - 7, M_MADEIRA)
+	y := grid_y(g - 1)
+	box(s, q, grid_x(z.x + 2), y - 7, grid_x(z.x + 2) + 7, y, M_AGUA)
+	box(s, q, grid_x(z.x + 2) - 1, y + 1, grid_x(z.x + 2) + 8, y + 3, M_MADEIRA)
+	thing(q, "bau_ouro", grid_x(z.x + 2), y, 2, false)
+}
+
+fn _camp(s World, q Sheet, z Lot) {
+	g := z.row
+	for k in 0..11 { box(s, q, z.x - 14 + k, g - 1 - k, z.x - 13 + k, g - 1 - k, M_ALGODAO)
+		box(s, q, z.x + 6 - k, g - 1 - k, z.x + 7 - k, g - 1 - k, M_ALGODAO) }
+	box(s, q, z.x + 10, g - 1, z.x + 17, g - 1, M_CASCALHO)
+	thing(q, "tocha", grid_x(z.x + 12), g - 1, 0, false)
+	if z.seed % 3 == 0 { thing(q, "bau", grid_x(z.x - 8), g - 1, 1, false) }
+}
+
+// ---- in the sky ----
+
+struct Isle {
+	on bool
+	x int
+	y int            // the row of its turf
+	rx int
+	deep int
+	seed int
+}
+
+fn isle_at(d Desk, j int) Isle {
+	n := d.seed + 90
+	e := Isle{seed: hash3(j, 1, n) & 0xffffff}
+	e.x = j * ISLE + ISLE / 2 + hash3(j, 2, n) % 61 - 30
+	e.rx = 24 + hash3(j, 3, n) % 44
+	e.deep = 14 + e.rx / 3 + hash3(j, 4, n) % 12
+	e.y = -330 + hash3(j, 5, n) % 110
+	e.on = roll(j, 6, n) < 0.42
+	return e
+}
+
+fn isle_row(e Isle, x int) int { return e.y + int((wave1(float(x) / 17.0, e.seed) - 0.5) * 5.0) }
+
+fn draw_isles(s World, d Desk, q Sheet) {
+	if q.y0 > -150 || q.y0 + WIDE < -380 { return }
+	for j in fdiv(q.x0 - 70, ISLE)..fdiv(q.x0 + WIDE + 70, ISLE) + 1 {
+		e := isle_at(d, j)
+		if !e.on { continue }
+		for x in max(q.x0, e.x - e.rx)..min(q.x0 + WIDE, e.x + e.rx + 1) {
+			u := float(x - e.x) / float(e.rx)
+			top := isle_row(e, x)
+			thick := int((1.0 - u * u) * float(e.deep) * (0.7 + 0.6 * wave1(float(x) / 7.0, e.seed + 1))) + 2
+			for y in max(q.y0, top)..min(q.y0 + WIDE, top + thick) {
+				id := M_CALCARIO
+				if y - top < 2 { id = M_HUMUS } else if y - top < 7 { id = M_TERRA }
+				else if wave2(float(x) / 5.0, float(y) / 5.0, e.seed) > 0.83 { id = [79, M_TOPAZIO, M_OPALA, 47][e.seed % 4] }
+				dot(s, q, x, y, id)
+			}
+		}
+		mark(q.beds, e.x - e.rx + 3, e.x + e.rx - 3, e.y, BED_ISLE)
+		if e.seed % 5 < 2 && e.deep > 26 {
+			// In the heart of it; a vein of gold points there from below.
+			y := grid_y(e.y + 18)
+			chest(s, q, grid_x(e.x - 4), y, 3, true, M_CALCARIO)
+			for k in 4..20 { i := at_sheet(q, e.x, y + k)
+				if i >= 0 && q.ph[i] == RIGID { dot(s, q, e.x, y + k, 79) } }
+		}
+		else if e.seed % 5 == 3 {
+			g := fdiv(e.y - 4, 4) * 4
+			box(s, q, grid_x(e.x) - 14, g, grid_x(e.x) + 17, e.y + 6, M_MARMORE)
+			for k in 0..4 { box(s, q, grid_x(e.x) - 12 + k * 8, g - 16, grid_x(e.x) - 10 + k * 8, g - 1, M_MARMORE) }
+			box(s, q, grid_x(e.x) - 14, g - 20, grid_x(e.x) + 16, g - 17, M_MARMORE)
+			thing(q, "bau_ouro", grid_x(e.x), g - 1, 2, false)
+		}
+	}
+}

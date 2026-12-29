@@ -2,6 +2,52 @@
 import "../core/world.lych"
 
 fn wild_moved(s World, dx int, dy int) {
-	s.wild.x += float(dx)
-	s.wild.y += float(dy)
+	w := s.wild
+	if !w.on { return }
+	x := float(dx)
+	y := float(dy)
+	if len(w.slid) != 2 { w.slid = [0, 0] }
+	w.slid[0] += dx
+	w.slid[1] += dy
+	w.x += x
+	w.y += y
+	w.ax += x
+	w.ay += y
+	if len(w.hook) == 2 {
+		w.hook[0] += x
+		w.hook[1] += y
+	}
+	for f in w.foes {
+		f.x += x
+		f.y += y
+		for k in 0..len(f.parts) / 2 {
+			f.parts[k * 2] += x
+			f.parts[k * 2 + 1] += y
+		}
+	}
+	for q in w.shots {
+		q.x += x
+		q.y += y
+	}
+	for q in w.drops {
+		q.x += x
+		q.y += y
+	}
+	for k in 0..len(w.hits) / 4 {
+		w.hits[k * 4] += x
+		w.hits[k * 4 + 1] += y
+	}
+}
+
+test "all that has a place slides with the window" {
+	s := world_new(64, 64, 1)
+	s.wild = Wild{on: true, x: 10.0, y: 20.0, hook: [1.0, 2.0]}
+	append(s.wild.drops, Drop{x: 3.0, y: 4.0})
+	append(s.wild.foes, Monster{x: 5.0, y: 6.0, parts: [7.0, 8.0]})
+	wild_moved(s, -4, 8)
+	wild_moved(s, 1, 0)
+	w := s.wild
+	assert w.x == 7.0 && w.y == 28.0 && w.hook[1] == 10.0
+	assert w.drops[0].x == 0.0 && w.foes[0].parts[1] == 16.0
+	assert w.slid[0] == -3 && w.slid[1] == 8
 }

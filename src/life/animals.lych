@@ -55,7 +55,7 @@ fn animals_step(s World) {
 	dread_step(s)
 	mend_halls(s)
 	if len(s.webs) > 0 { webs_step(s) }
-	if s.tick == 1 { first_nests(s)
+	if s.tick == 1 && !s.realm.on { first_nests(s)
 		first_tribes(s) }
 	if len(s.nests) > 0 { tribes_step(s)
 		nests_step(s) }

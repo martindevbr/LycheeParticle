@@ -1,0 +1,164 @@
+// The mode "Sobreviver": chests, foes, death, weapons and dangers (docs/WILD.md).
+import "std/math"
+import "std/json"
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/craft.lych"
+import "../src/play/self.lych"
+import "../src/play/hand.lych"
+import "../src/play/foes.lych"
+import "../src/play/person.lych"
+import "../src/play/wild_state.lych"
+
+// A small flat place: granite floor from row 80, the person on it.
+fn _place() World {
+	s := world_new(256, 128, 7)
+	s.wild = Wild{on: true, rnd: 5, dir: 1, hp: 100.0, most: 100.0, food: 80.0, air: 100.0, event: 1000000}
+	w := s.wild
+	w.craft = craft_new(s.mats)
+	w.bag = bag_new()
+	w.buff = make([]int, 5)
+	w.tile = [0, 0]
+	s.run_time = false
+	s.time = 0.4
+	for y in 80..127 { for x in 1..s.w - 1 { put(s, y * s.w + x, s.mats.by_key["granito"], 20.0) } }
+	w.x = 120.0
+	w.y = 79.0
+	w.home_x = 120
+	w.home_y = 79
+	return s
+}
+
+fn _run(s World, ticks int) { for k in 0..ticks { sim_step(s)
+	wild_like(s) } }
+
+// Outside of a realm sim_step does not run the mode.
+fn wild_like(s World) { wild_step(s) }
+
+fn _count(s World, key str) int { return owned(s, item_no(s, key)) }
+
+// A name with a slip would give -1 and pass in silence.
+fn _hold(s World, key str, n int) {
+	assert item_no(s, key) >= 0
+	s.wild.bag[0] = Slot{item: item_no(s, key), n: n}
+	s.wild.hand = 0
+}
+
+test "a chest fills once and keeps what is put in" {
+	s := _place()
+	_run(s, 10)
+	f := Fixture{id: 9, kind: "bau", x: 128, y: 79, w: 9, h: 7, loot: 2}
+	append(s.realm.fixtures, f)
+	use_fixture(s, f)
+	assert f.open && s.wild.chest == 9 && f.loot == 0
+	n := len(f.items)
+	_hold(s, "tocha", 12)
+	move_slot(s, 0, 129, 0)
+	assert s.wild.bag[0].item < 0 && chest_slot(f, 29).n == 12
+	use_fixture(s, f)
+	assert !f.open && s.wild.chest == 0
+	use_fixture(s, f)
+	assert chest_slot(f, 29).n == 12 && n > 0
+}
+
+test "a sword kills a slime and it leaves something" {
+	s := _place()
+	_run(s, 10)
+	f := foe_add(s, "gosma", 130.0, 80.0)
+	_hold(s, "espada_ferro", 1)
+	s.wild.ax = 130.0
+	s.wild.ay = 76.0
+	s.wild.keys = K_USE
+	for k in 0..600 { if len(s.wild.foes) > 0 {
+		s.wild.ax = f.x
+		s.wild.ay = f.y - 3.0
+		_run(s, 1)
+	} }
+	assert len(s.wild.foes) == 0
+	assert (s.wild.did["gosma"] or 0) == 1
+}
+
+test "a zombie comes and bites; death keeps the tools and it wakes at home" {
+	s := _place()
+	_run(s, 10)
+	give(s, item_no(s, "machado_madeira"), 1, 0.0)
+	s.wild.bag[15] = Slot{item: item_no(s, "granito"), n: 40}
+	foe_add(s, "zumbi", 150.0, 80.0)
+	s.time = 0.9
+	_run(s, 400)
+	assert s.wild.hp < 100.0
+	s.wild.hp = 0.5
+	s.wild.hurt = 0
+	hurt_me(s, 50.0, 0.0)
+	_run(s, 2)
+	assert s.wild.dead > 0 && s.wild.bag[15].n == 20 && _count(s, "machado_madeira") == 1
+	wild_command(s, ["again"])
+	assert s.wild.dead == 0 && s.wild.hp > 50.0 && len(s.wild.foes) == 0
+}
+
+test "arrows, bombs and the hook" {
+	s := _place()
+	_run(s, 10)
+	_hold(s, "arco", 1)
+	s.wild.bag[1] = Slot{item: item_no(s, "flecha"), n: 10}
+	s.wild.ax = 200.0
+	s.wild.ay = 60.0
+	s.wild.keys = K_USE
+	_run(s, 50)
+	s.wild.keys = 0
+	_run(s, 1)
+	assert s.wild.bag[1].n == 9 && len(s.wild.shots) == 1
+	_hold(s, "bomba", 2)
+	s.wild.ax = 170.0
+	s.wild.ay = 70.0
+	s.wild.keys = K_USE
+	_run(s, 1)
+	s.wild.keys = 0
+	assert s.wild.bag[0].n == 1
+	_run(s, 200)
+	holes := 0
+	for x in 124..250 { if s.ph[81 * s.w + x] == GAS { holes += 1 } }
+	assert holes > 3
+	for y in 30..34 { for x in 100..140 {
+		put(s, y * s.w + x, s.mats.by_key["granito"], 20.0)
+		s.held[y * s.w + x] = 1
+	} }
+	_hold(s, "gancho", 1)
+	s.wild.hp = 100.0
+	s.wild.ax = s.wild.x
+	s.wild.ay = 32.0
+	s.wild.keys = K_USE
+	_run(s, 1)
+	s.wild.keys = 0
+	_run(s, 60)
+	assert len(s.wild.hook) == 2 && s.wild.y < 60.0
+}
+
+test "water takes the air, lava burns" {
+	s := _place()
+	for y in 50..80 { for x in 100..140 { put(s, y * s.w + x, M_AGUA, 18.0) } }
+	s.wild.keys = K_DOWN
+	_run(s, 60)
+	assert s.wild.air < 95.0 && s.wild.pose == 4
+	d := _place()
+	for y in 76..80 { for x in 112..130 { put(d, y * d.w + x, M_BASALTO, 1250.0) } }
+	_run(d, 30)
+	assert d.wild.hp < 90.0 && d.wild.fire > 0
+}
+
+test "the line of the page is JSON" {
+	s := _place()
+	_run(s, 5)
+	foe_add(s, "serpente", 60.0, 60.0)
+	give(s, item_no(s, "madeira"), 30, 0.0)
+	assert _reads(wild_line(s))
+	assert _reads(wild_catalog(s))
+}
+
+fn _reads(text str) bool {
+	j := json_parse(text) catch e {
+		println(e)
+		return false
+	}
+	return true
+}

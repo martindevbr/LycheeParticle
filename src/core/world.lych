@@ -9,6 +9,7 @@ import "mats.lych"
 import "ids.lych"
 import "../life/flora.lych"
 import "contact.lych"
+import "../play/realm_desk.lych"
 import "../life/species.lych"
 
 const DAY_TICKS = 7200.0       // two minutes at normal speed
@@ -489,27 +490,157 @@ struct Realm {
 	next_id int
 	far map[str]str  // regions that are not in the window, packed, by "rx,ry"
 	made map[str]int // regions that were ever made
+	desk Desk        // the workshop (play/realm_desk.lych)
 }
 
-struct Fixture {
+// A thing a person can carry (data/items.lych, then a block of each solid material).
+struct Item {
+	key str
+	name str
+	kind str         // tool weapon armour food fixture stuff charm bomb any block
+	tint int
+	about str
+	opt map[str]float
+	word map[str]str // options that are words: staff, pour
+	mat int          // material of a block, 0 for others
+	stack int
+}
+
+struct Recipe {
+	out int
+	n int
+	at str           // key of the station, "" by hand
+	needs [][]int    // item, count
+}
+
+struct FoeKind {
+	key str
+	name str
+	way str
+	w float
+	h float
+	life float
+	hit float
+	speed float
+	tint int
+	places []str
+	from int         // first day
+	leaves [][]float // item, chance, most
+}
+
+// The tables of the mode, read once.
+struct Craft {
+	items []Item
+	by_key map[str]int
+	block_of []int   // material: number of its block, -1 for none
+	recipes []Recipe
+	foes []FoeKind
+	loot map[str]str
+	rocks []int      // items that count as stone
+}
+
+struct Slot {
+	item int         // -1 for an empty place
+	n int
+	wear float       // 0 new, 1 broken
+}
+
+struct Monster {
 	id int
-	kind str         // key of an item
-	x int            // absolute cell of the lower left corner
-	y int
-	w int
-	h int
-	items []int      // item number, count, wear in thousandths, for each place
-	loot int         // 0 none or taken, 1 simple, 2 good, 3 secret, 4 deep
-	secret bool
-	open bool
+	kind int
+	x float          // middle of the feet, window cells
+	y float
+	vx float
+	vy float
+	dir int
+	hp float
+	state int        // 0 wanders, 1 hunts, 2 strikes, 3 is thrown back
+	cool int
+	ground bool
+	t int            // ticks it lives
+	parts []float    // of the serpent: x, y of each
 }
 
+struct Shot {
+	kind int         // 0 arrow 1 fire 2 bomb arrow 3 bomb 4 dynamite 5 flame 6 ice 7 chaos 8 hook 9 web 10 bone 11 magma
+	x float
+	y float
+	vx float
+	vy float
+	dmg float
+	mine bool        // thrown by the person
+	t int
+}
+
+struct Drop {
+	id int
+	item int
+	n int
+	wear float
+	x float
+	y float
+	vx float
+	vy float
+	t int
+}
+
+// The person of the mode "Sobreviver" and all that has to do with it.
 struct Wild {
 	on bool
 	x float          // middle of the feet, window cells
 	y float
 	vx float
 	vy float
+	keys int
+	was int
+	ax float         // aim, window cells
+	ay float
+	dir int
+	ground bool
+	late int
+	air_jumps int
+	pose int
+	swing float      // 1 at the start of a stroke, down to 0
+	cool int
+	hp float
+	most float
+	food float
+	air float
+	cold float
+	fire int         // ticks it still burns
+	hurt int
+	dead int         // ticks since death, 0 alive
+	from float       // speed of the fall
+	hand int
+	bag []Slot       // 0-39 bag, 40-42 armour, 43-44 charms
+	buff []int       // ticks left of each potion, by number
+	charge float
+	hook []float     // where the rope holds, empty for none
+	part float       // of the tile that is being mined
+	tile []int       // absolute corner of that tile
+	crumbs map[int]int      // item: cells mined that do not make a block yet
+	chest int        // id of the open one
+	home_x int       // absolute
+	home_y int
+	day int
+	ticks int
+	step float
+	next int         // ids of foes and drops
+	foes []Monster
+	shots []Shot
+	drops []Drop
+	hits []float     // x, y, amount, sort: since the last picture
+	sounds []str
+	goal int
+	did map[str]int  // what was done, for the goals
+	event int        // tick of the next wild thing
+	red bool         // a night with many foes
+	seen_booms int
+	rnd int          // dice of its own
+	boss int         // id of the boss that lives
+	craft Craft
+	veil []float     // of shine(), kept to save work
+	slid []int       // cells the window slid since the last picture
 }
 
 struct World {

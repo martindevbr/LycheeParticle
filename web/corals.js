@@ -1,6 +1,7 @@
 // Corals, sponges and anemones. read() finds their cells (solid, extra 3), sorts them into colonies of one
 // species, and draw() shows each colony in the form of its species, fitted to the height and width of its
 // cells. Hard forms are painted once per size and light and kept; soft ones move. Forms: coralforms.js.
+import { places, moved } from "./slide.js";
 import { plant, each } from "./species.js";
 import { formOf, FORMS } from "./coralforms.js";
 import { blend, css, mk, rgb } from "./paint.js";
@@ -94,5 +95,9 @@ export function makeCorals() {
       else g.drawImage(k.p, c.x + c.left - m, c.y - c.tall - m, k.W, k.H);
     }
   }
-  return { read, strip, draw, get size() { return list.length; }, get list() { return list; } };
+  function slide(dx, dy) {
+    const pairs = []; for (let k = 0; k < behind.length; k += 2) { const a = moved(behind[k], w, h, dx, dy), b = moved(behind[k + 1], w, h, dx, dy); if (a >= 0 && b >= 0) pairs.push(a, b); }
+    behind = pairs; hide = places(hide, w, h, dx, dy); print = -1; const next = new Map(); for (const c of old.values()) { c.x += dx; c.y += dy; c.id = moved(c.id, w, h, dx, dy); if (c.id >= 0) next.set(c.id, c); } old = next; list = list.filter(c => c.id >= 0);
+  }
+  return { slide, read, strip, draw, get size() { return list.length; }, get list() { return list; } };
 }

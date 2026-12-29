@@ -109,6 +109,7 @@ export const pick = () => { wantPick = true; };
 export function probed(p) { if (!wantPick) return; wantPick = false; const item = p && (byKey(p.key) || byName(p.title)); if (item) { hold(item); toast(item.name + " no pincel", 1600); } else toast(p ? `${p.title}: não está no painel` : "Nada aqui", 1600); }
 
 export function collect() {
+  if (S.mode === "wild") return [];
   const lines = [], r = S.size, at = () => pointer.cx.toFixed(2) + " " + pointer.cy.toFixed(2);
   if (wantPick) lines.push("probe " + at());
   else if (S.pin) lines.push(`probe ${S.pin[0].toFixed(1)} ${S.pin[1].toFixed(1)}`);
@@ -134,7 +135,7 @@ export function collect() {
   return lines;
 }
 const put = () => holds(S.item) ? puts(S.item, pointer.cx, pointer.cy) : command(S.item, pointer.cx, pointer.cy, S.size * 2);
-export const showsGhost = () => S.tool === "brush" && !armed && holds(S.item) && pointer.inside && !pan && !pinch;
+export const showsGhost = () => S.mode !== "wild" && S.tool === "brush" && !armed && holds(S.item) && pointer.inside && !pan && !pinch;
 
 function begin() {
   from = [pointer.cx, pointer.cy]; path = [];
@@ -178,7 +179,7 @@ export function buildInput() {
   const c = $("#over");
   c.addEventListener("contextmenu", e => e.preventDefault());
   c.addEventListener("pointerdown", e => {
-    c.focus({ preventScroll: true });
+    if (S.mode === "wild") return; c.focus({ preventScroll: true });
     try { c.setPointerCapture(e.pointerId); } catch { }
     fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1 || e.pointerType === "mouse") { pointer.x = e.clientX; pointer.y = e.clientY; } pointer.inside = true; finger = e.pointerType === "touch"; aim(); glide = { x: 0, y: 0 };
     if (e.pointerType === "touch" && fingers.size === 2) { end(true); pan = null; pinch = spread(); return; }
@@ -186,6 +187,7 @@ export function buildInput() {
     if (e.button === 0 && fingers.size === 1) begin();
   });
   c.addEventListener("pointermove", e => {
+    if (S.mode === "wild") return;
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch && fingers.size >= 2) { const now = spread(); shift(now.x - pinch.x, now.y - pinch.y); zoom(now.d / pinch.d, now.x, now.y); pinch = now; return; }
     if (pan) { const dx = e.clientX - pan.x, dy = e.clientY - pan.y; pan.moved += Math.abs(dx) + Math.abs(dy); if (pan.moved > 4 || pan.button === 0) { shift(dx, dy); glide = { x: dx, y: dy }; } pan.x = e.clientX; pan.y = e.clientY; }
@@ -193,6 +195,7 @@ export function buildInput() {
     if (doing === "paint" || doing === "erase") for (const p of e.getCoalescedEvents?.() || []) path.push(cell(p.clientX, p.clientY));
   });
   const up = e => {
+    if (S.mode === "wild") return;
     fingers.delete(e.pointerId);
     if (pinch) { if (fingers.size < 2) pinch = null; return; }
     if (pan) { if (pan.moved <= 4 && pan.button === 2 && e.type === "pointerup") pick(); pan = null; c.classList.remove("panning"); return; }
@@ -201,11 +204,11 @@ export function buildInput() {
   };
   let from0 = [0, 0]; c.addEventListener("pointerdown", () => { from0 = [pointer.cx, pointer.cy]; });
   c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); c.addEventListener("pointerleave", () => { if (!doing) pointer.inside = false; });
-  c.addEventListener("wheel", e => { e.preventDefault(); if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX, e.clientY); else shift(-e.deltaX, 0); }, { passive: false });
+  c.addEventListener("wheel", e => { e.preventDefault(); if (S.mode === "wild") return; if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX, e.clientY); else shift(-e.deltaX, 0); }, { passive: false });
 
   addEventListener("keydown", e => {
     if ($("#sheet").open || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (S.mode !== "create") { if (S.mode === "safari" && e.key.startsWith("Arrow")) { pressed.add(e.key.toLowerCase()); e.preventDefault(); } return; }
+    if (S.mode !== "create") return;
     const typing = e.target.matches?.("input:not([type=range]):not([type=checkbox]):not([type=radio]), select"), k = e.key.toLowerCase();
     if (e.key === "Escape") { if (!$("#kit").hidden) { showKit(false); return; } if (S.pin) { S.pin = null; $("#card").hidden = true; } else if (panelOpen()) openPanel(panelOpen()); else setTool("brush"); return; }
     if (typing) return;

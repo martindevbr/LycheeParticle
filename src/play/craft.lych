@@ -1,0 +1,337 @@
+// Things: the tables of the mode "Sobreviver", the bag and what can be made.
+import "../core/world.lych"
+import "../data/items.lych"
+import "../data/recipes.lych"
+import "../data/foes.lych"
+import "../data/loot.lych"
+
+const BAG = 40
+const WORN = 45
+const CHEST = 30
+const CELLS = 16         // cells of the world in one block
+
+// Rocks that a recipe takes as stone.
+fn _rocks() []str { return ["granito", "basalto", "arenito", "calcario", "marmore", "xisto", "folhelho", "cascalho", "obsidiana", "pedra_pomes"] }
+
+fn craft_new(q Mats) Craft {
+	c := Craft{}
+	for line in split(data_items(), "\n") {
+		p := split(line, "|")
+		i := Item{key: p[0], name: p[1], kind: p[2], tint: hex_color(p[3]), about: p[5], stack: 1}
+		for o in split(p[4], " ") {
+			if o == "" { continue }
+			kv := split(o, "=")
+			if len(kv) == 1 { i.opt[kv[0]] = 1.0 }
+			else if kv[0] == "size" {
+				wh := split(kv[1], "x")
+				i.opt["w"] = parse_float(wh[0]) or 4.0
+				i.opt["h"] = parse_float(wh[1]) or 4.0
+			}
+			else if kv[0] == "staff" || kv[0] == "pour" { i.word[kv[0]] = kv[1] }
+			else { i.opt[kv[0]] = _f(kv[1]) }
+		}
+		i.stack = int(i.opt["stack"] or 1.0)
+		_item(c, i)
+	}
+	c.block_of = make([]int, q.n, -1)
+	for m in 1..q.n {
+		if q.name[m] == "" || (q.form[m] != RIGID && q.form[m] != POWDER) || m == M_PAREDE || q.key[m] == "buraco" { continue }
+		if m >= M_RAIZ && m <= M_CORAL { continue }      // plants give what is made of them
+		c.block_of[m] = len(c.items)
+		key := q.key[m]
+		if m < 119 { key = q.chem.el[m].sym }
+		if has(c.by_key, key) { key += "_bloco" }      // the pump is called like the bomb
+		_item(c, Item{key: key, name: q.name[m], kind: "block", tint: q.c_solid[m], about: q.desc[m], stack: 999, mat: m})
+	}
+	for k in _rocks() { append(c.rocks, c.by_key[k]) }
+	for line in split(data_recipes(), "\n") {
+		p := split(line, "|")
+		made := split(p[0], " ")
+		r := Recipe{out: c.by_key[made[0]], n: parse_int(made[1]) or 1, at: p[1]}
+		for need in split(p[2], " ") {
+			kn := split(need, ":")
+			append(r.needs, [c.by_key[kn[0]], parse_int(kn[1]) or 1])
+		}
+		append(c.recipes, r)
+	}
+	for line in split(data_foes(), "\n") {
+		p := split(line, "|")
+		f := FoeKind{key: p[0], name: p[1], way: p[2], w: _f(p[3]), h: _f(p[4]), life: _f(p[5]), hit: _f(p[6]), speed: _f(p[7]), tint: hex_color(p[8])}
+		for o in split(p[9], " ") { if starts_with(o, "from=") { f.from = parse_int(o[5..]) or 0 } else { append(f.places, o) } }
+		for o in split(p[10], " ") {
+			kv := split(o, ":")
+			append(f.leaves, [float(c.by_key[kv[0]]), _f(kv[1]), _f(kv[2])])
+		}
+		append(c.foes, f)
+	}
+	for line in split(data_loot(), "\n") {
+		p := split(line, "|")
+		c.loot[p[0]] = p[1] + "|" + p[2]
+	}
+	return c
+}
+
+fn _f(t str) float { return parse_float(t) or 0.0 }
+
+fn _item(c Craft, i Item) {
+	c.by_key[i.key] = len(c.items)
+	append(c.items, i)
+}
+
+fn opt(i Item, k str) float { return i.opt[k] or 0.0 }
+
+fn is_a(i Item, k str) bool { return has(i.opt, k) }
+
+fn item_no(s World, key str) int { return s.wild.craft.by_key[key] or -1 }
+
+fn bag_new() []Slot {
+	b := make([]Slot, 0)
+	for k in 0..WORN { append(b, Slot{item: -1}) }
+	return b
+}
+
+// The dice of the mode, so that the world runs the same with and without a person.
+fn dice(s World, n int) int {
+	w := s.wild
+	w.rnd = (w.rnd * 1103515245 + 12345) & 0x7fffffff
+	return (w.rnd >> 8) % max(1, n)
+}
+
+fn part(s World) float { return float(dice(s, 10000)) / 10000.0 }
+
+// ---- the bag ----
+
+// Puts n of a thing into the bag; gives how many found no room.
+fn give(s World, item int, n0 int, wear float) int {
+	b := s.wild.bag
+	n := n0
+	most := s.wild.craft.items[item].stack
+	if most > 1 { for k in 0..BAG {
+		if n > 0 && b[k].item == item && b[k].n < most {
+			m := min(n, most - b[k].n)
+			b[k].n += m
+			n -= m
+		}
+	} }
+	for k in 0..BAG {
+		if n > 0 && b[k].item < 0 {
+			m := min(n, most)
+			b[k].item = item
+			b[k].n = m
+			b[k].wear = wear
+			n -= m
+		}
+	}
+	return n
+}
+
+fn _fits(s World, need int, item int) bool {
+	if need == item { return true }
+	if item >= 0 && s.wild.craft.items[need].kind == "any" { for r in s.wild.craft.rocks { if r == item { return true } } }
+	return false
+}
+
+fn owned(s World, need int) int {
+	n := 0
+	for k in 0..BAG { if s.wild.bag[k].item >= 0 && _fits(s, need, s.wild.bag[k].item) { n += s.wild.bag[k].n } }
+	return n
+}
+
+fn take(s World, need int, n0 int) {
+	n := n0
+	for back in 0..BAG {
+		q := s.wild.bag[BAG - 1 - back]
+		if n > 0 && q.item >= 0 && _fits(s, need, q.item) {
+			m := min(n, q.n)
+			q.n -= m
+			n -= m
+			if q.n == 0 { q.item = -1 }
+		}
+	}
+}
+
+// ---- making ----
+
+const REACH_STATION = 36.0
+
+fn stations(s World) []str {
+	r := make([]str, 0)
+	for f in s.realm.fixtures {
+		if f.kind != "bancada" && f.kind != "fornalha" && f.kind != "bigorna" && f.kind != "caldeirao" { continue }
+		if abs(float(f.x - s.realm.ox + f.w / 2) - s.wild.x) < REACH_STATION && abs(float(f.y - s.realm.oy) - s.wild.y) < REACH_STATION && !_in(r, f.kind) { append(r, f.kind) }
+	}
+	return r
+}
+
+fn _in(xs []str, x str) bool {
+	for v in xs { if v == x { return true } }
+	return false
+}
+
+fn can_make(s World, r Recipe, near []str) bool {
+	if r.at != "" && !_in(near, r.at) { return false }
+	for q in r.needs { if owned(s, q[0]) < q[1] { return false } }
+	return true
+}
+
+// Makes it up to n times; gives how often it worked.
+fn make_it(s World, k int, n int) int {
+	if k < 0 || k >= len(s.wild.craft.recipes) { return 0 }
+	r := s.wild.craft.recipes[k]
+	near := stations(s)
+	done := 0
+	while done < n && can_make(s, r, near) {
+		for q in r.needs { take(s, q[0], q[1]) }
+		left := give(s, r.out, r.n, 0.0)
+		if left > 0 { drop_new(s, r.out, left, 0.0, s.wild.x, s.wild.y - 6.0) }
+		done += 1
+		s.wild.did[s.wild.craft.items[r.out].key] = 1
+	}
+	if done > 0 { append(s.wild.sounds, "craft") }
+	return done
+}
+
+fn drop_new(s World, item int, n int, wear float, x float, y float) {
+	w := s.wild
+	if item < 0 || n < 1 { return }
+	if len(w.drops) > 160 { remove(w.drops, 0) }
+	w.next += 1
+	append(w.drops, Drop{id: w.next, item: item, n: n, wear: wear, x: x, y: y, vx: part(s) * 0.8 - 0.4, vy: -0.6 - part(s) * 0.4})
+}
+
+// What a chest of the world holds, when it is opened for the first time.
+fn fill_chest(s World, f Fixture) {
+	if f.loot < 1 { return }
+	key := "${f.loot}"
+	f.items = make([]int, 0)
+	if f.loot == 3 { _put_in(f, _pick(s, "rare")) }
+	want := parse_int(split(s.wild.craft.loot[key], "|")[0]) or 4
+	for k in 0..want { _put_in(f, _pick(s, key)) }
+	f.loot = 0
+}
+
+fn _pick(s World, key str) []int {
+	all := split(split(s.wild.craft.loot[key], "|")[1], " ")
+	sum := 0
+	for o in all { sum += parse_int(split(o, ":")[2]) or 1 }
+	at := dice(s, sum)
+	for o in all {
+		p := split(o, ":")
+		at -= parse_int(p[2]) or 1
+		if at < 0 {
+			most := parse_int(p[1]) or 1
+			return [item_no(s, p[0]), max(1, most / 2 + dice(s, most / 2 + 1)), 0]
+		}
+	}
+	return [-1, 0, 0]
+}
+
+// Chests keep their places as item, count, wear in thousandths; -1 for an empty one.
+fn _put_in(f Fixture, q []int) {
+	if q[0] < 0 || len(f.items) >= CHEST * 3 { return }
+	for v in q { append(f.items, v) }
+}
+
+fn chest_slot(f Fixture, k int) Slot {
+	if k * 3 + 2 >= len(f.items) { return Slot{item: -1} }
+	return Slot{item: f.items[k * 3], n: f.items[k * 3 + 1], wear: float(f.items[k * 3 + 2]) / 1000.0}
+}
+
+fn set_chest(f Fixture, k int, q Slot) {
+	while len(f.items) < CHEST * 3 { for v in [-1, 0, 0] { append(f.items, v) } }
+	f.items[k * 3] = q.item
+	f.items[k * 3 + 1] = q.n
+	f.items[k * 3 + 2] = int(q.wear * 1000.0)
+}
+
+fn chest_open(s World) ?Fixture {
+	if s.wild.chest == 0 { return none }
+	for f in s.realm.fixtures { if f.id == s.wild.chest { return f } }
+	return none
+}
+
+fn _get(s World, k int) Slot {
+	if k < WORN { return s.wild.bag[k] }
+	if f := chest_open(s) { return chest_slot(f, k - 100) }
+	return Slot{item: -1}
+}
+
+fn _set(s World, k int, q Slot) {
+	if q.n <= 0 { q.item = -1 }
+	if k < WORN { s.wild.bag[k] = Slot{item: q.item, n: q.n, wear: q.wear} }
+	else if f := chest_open(s) { set_chest(f, k - 100, q) }
+}
+
+fn _allowed(s World, k int, item int) bool {
+	if k < 0 || k >= WORN && k < 100 || k >= 100 + CHEST { return false }
+	if k < BAG || k >= 100 || item < 0 { return true }
+	i := s.wild.craft.items[item]
+	if k < 43 { return i.kind == "armour" && int(opt(i, "at")) == k - 40 }
+	return i.kind == "charm" && s.wild.bag[87 - k].item != item      // not twice the same
+}
+
+// n of the things at place a go to place b; 0 for all. Unlike things change places.
+fn move_slot(s World, a int, b int, n0 int) {
+	if a == b { return }
+	if (a >= 100 || b >= 100) && s.wild.chest == 0 { return }
+	if !_allowed(s, a, -1) || !_allowed(s, b, -1) { return }
+	from := _get(s, a)
+	to := _get(s, b)
+	if from.item < 0 || !_allowed(s, b, from.item) { return }
+	n := from.n
+	if n0 > 0 { n = min(n0, from.n) }
+	if b >= BAG && b < WORN { n = 1 }
+	if to.item < 0 || to.item == from.item {
+		most := s.wild.craft.items[from.item].stack
+		if to.item < 0 { to = Slot{item: from.item, wear: from.wear} }
+		n = min(n, most - to.n)
+		if n <= 0 { return }
+		_set(s, b, Slot{item: to.item, n: to.n + n, wear: to.wear})
+		_set(s, a, Slot{item: from.item, n: from.n - n, wear: from.wear})
+	} else if n == from.n && _allowed(s, a, to.item) {
+		_set(s, b, Slot{item: from.item, n: from.n, wear: from.wear})
+		_set(s, a, Slot{item: to.item, n: to.n, wear: to.wear})
+	}
+}
+
+// The bag without the bar: equal things together, sorts beside each other.
+fn sort_bag(s World) {
+	b := s.wild.bag
+	list := make([]Slot, 0)
+	for k in 10..BAG {
+		if b[k].item >= 0 { append(list, Slot{item: b[k].item, n: b[k].n, wear: b[k].wear}) }
+		b[k] = Slot{item: -1}
+	}
+	sort(list, (p, q) => p.item < q.item || p.item == q.item && p.n > q.n)
+	at := 10
+	for q in list {
+		most := s.wild.craft.items[q.item].stack
+		if most > 1 && at > 10 && b[at - 1].item == q.item && b[at - 1].n < most {
+			m := min(q.n, most - b[at - 1].n)
+			b[at - 1].n += m
+			q.n -= m
+		}
+		if q.n > 0 {
+			b[at] = q
+			at += 1
+		}
+	}
+}
+
+fn wears(s World, key str) bool {
+	for k in 43..WORN { if s.wild.bag[k].item >= 0 && s.wild.craft.items[s.wild.bag[k].item].key == key { return true } }
+	return false
+}
+
+// A charm by what it does.
+fn helped(s World, what str) bool {
+	for k in 43..WORN { if s.wild.bag[k].item >= 0 && is_a(s.wild.craft.items[s.wild.bag[k].item], what) { return true } }
+	return false
+}
+
+fn armour(s World) float {
+	n := 0.0
+	for k in 40..43 { if s.wild.bag[k].item >= 0 { n += opt(s.wild.craft.items[s.wild.bag[k].item], "def") } }
+	if s.wild.buff[1] > 0 { n += 8.0 }
+	return n
+}
