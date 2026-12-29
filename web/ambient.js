@@ -64,7 +64,7 @@ export function makeAmbient() {
     if (o.kind === WING) { const s = o.on ? 1 : cos(o.age * 14 + o.seed); g.fillStyle = `rgb(${c})`; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * s, -L * 1.1, L * 1.7 * s, -L * 0.35); g.quadraticCurveTo(L * s, -L * 0.1, 0, 0); g.fill(); g.fillStyle = "#5e4024"; g.beginPath(); g.arc(0, 0, L * 0.24, 0, 7); g.fill(); g.restore(); return; }
     g.rotate(turn); g.scale(1, flat); g.fillStyle = `rgb(${c})`; g.beginPath();
     if (o.kind === PETAL) { g.moveTo(-L, 0); g.bezierCurveTo(-L * 0.3, -L, L, -L * 0.8, L * 0.8, 0); g.bezierCurveTo(L, L * 0.8, -L * 0.3, L, -L, 0); g.fill(); }
-    else { g.moveTo(-L, 0); g.quadraticCurveTo(-L * 0.1, -L * 0.85, L, 0); g.quadraticCurveTo(-L * 0.1, L * 0.85, -L, 0); g.fill(); if (L * z > 5) { g.strokeStyle = `rgba(${c.map(v => v * 0.55 | 0)},.8)`; g.lineWidth = 0.07; g.beginPath(); g.moveTo(-L * 1.35, 0); g.lineTo(L * 0.85, 0); g.stroke(); } }
+    else { g.moveTo(-L, 0); g.quadraticCurveTo(-L * 0.1, -L * 0.85, L, 0); g.quadraticCurveTo(-L * 0.1, L * 0.85, -L, 0); g.fill(); if (L * z > 3) { g.strokeStyle = `rgba(${c.map(v => v * 0.55 | 0)},${0.8 * min(1, (L * z - 3) / 5)})`; g.lineWidth = 0.07; g.beginPath(); g.moveTo(-L * 1.35, 0); g.lineTo(L * 0.85, 0); g.stroke(); } }
     g.restore();
   }
 

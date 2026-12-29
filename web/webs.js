@@ -18,7 +18,7 @@ function orb(g, [x0, y0, x1, y1, , age, hurt], l, z, t, wind) {
   const step = max(0.42, 2.6 / z), turns = Math.floor((R * 0.9 - 1.2) / step), all = turns * n;      // the sticky spiral, each piece sagging a little between two spokes
   if (spun > 0 && turns > 1) stroke(0.42, thin * 0.8, () => { for (let i = 0; i < all * spun; i++) { const r = R * 0.9 - i / n * step, k = i % n; if (gone(k, r)) continue; const p = at(k, r * rim(k) / R), q = at(k + 1, (r - step / n) * rim(k + 1) / R), sag = 0.05 * r; g.moveTo(...p); g.quadraticCurveTo((p[0] + q[0]) / 2 + (cx - (p[0] + q[0]) / 2) / r * sag, (p[1] + q[1]) / 2 + (cy - (p[1] + q[1]) / 2) / r * sag, ...q); } });
   stroke(0.7, thin, () => { for (let r = 0.25; r < 0.9; r += 0.3) { g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, TAU); } });
-  if (z > 12 && spun > 0.5) { g.globalAlpha = 0.55; g.fillStyle = lit([255, 255, 255], l); for (let i = 0; i < 26; i++) { const k = Math.floor(hash(seed, i + 40) * n), r = R * (0.3 + 0.6 * hash(seed, i + 80)); if (gone(k, r)) continue; const [x, y] = at(k, r); g.beginPath(); g.arc(x, y, 0.07, 0, TAU); g.fill(); } }      // dew
+  if (z > 9 && spun > 0.5) { g.globalAlpha = 0.55 * Math.min(1, (z - 9) / 9); g.fillStyle = lit([255, 255, 255], l); for (let i = 0; i < 26; i++) { const k = Math.floor(hash(seed, i + 40) * n), r = R * (0.3 + 0.6 * hash(seed, i + 80)); if (gone(k, r)) continue; const [x, y] = at(k, r); g.beginPath(); g.arc(x, y, 0.07, 0, TAU); g.fill(); } }      // dew
 }
 function tangle(g, [x0, y0, x1, y1, , age, hurt], l, z) {
   const d = hypot(x1 - x0, y1 - y0), R = min(11, d * 0.42), seed = (x0 + origin.x) * 1.7 + y0 + origin.y, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, many = Math.round(46 * clamp(age / 600, 0.04, 1));

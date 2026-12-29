@@ -363,7 +363,7 @@ export function makePlants() {
     const f = g.createLinearGradient(0, y, 0, y - l); f.addColorStop(0, c[0]); f.addColorStop(0.5, c[1]); f.addColorStop(1, c[2]); g.fillStyle = f;
     g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); for (const q of Q) g.lineTo(q[0], q[1]); g.fill();
     const far = comes(half * z, 1.6, 4); if (far > 0) { g.beginPath(); for (let i = 0; i <= N; i += 1) g.lineTo(...at(i / N * 0.96)); g.strokeStyle = `rgba(225,245,185,${0.24 * far})`; g.lineWidth = half * 0.20; g.stroke(); }
-    if (half * z > 5) near_(g, P, Q, at, half, l, z, x);
+    if (half * z > 2) near_(g, P, Q, at, half, l, z, x);
   }
   // A pitcher plant of the bog: trumpets of different age that rise from one root, each with a red lip and a lid.
   function trumpets(g, p, l, day, move, z) {

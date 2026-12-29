@@ -99,13 +99,13 @@ export function makeContacts() {
 
   function draw(g, z, light) {
     if (z < 2) return; g.globalAlpha = 1; g.lineCap = "round";
-    if (prints.length && z > 3) for (const o of prints) { if (kind(o.x, o.y - 1) === 1 || !hard(kind(o.x, o.y))) { o.age = 99; continue; } g.globalAlpha = 0.5 * min(1, (24 - o.age) / 8); g.fillStyle = `rgb(${o.color.map(q => q * 0.42 | 0)})`; g.beginPath(); g.ellipse(o.x, o.y + 0.18, o.r, o.r * 0.34, 0, 0, 7); g.fill(); } g.globalAlpha = 1; if (!list.length) return;
+    if (prints.length) for (const o of prints) { if (kind(o.x, o.y - 1) === 1 || !hard(kind(o.x, o.y))) { o.age = 99; continue; } if (kind(o.x, o.y - 1) === 5) continue; g.globalAlpha = 0.16 * min(1, (24 - o.age) / 8); g.fillStyle = `rgb(${o.color.map(q => q * 0.42 | 0)})`; for (const e of [1, 0.78, 0.55]) { g.beginPath(); g.ellipse(o.x, o.y + 0.18, o.r * e, o.r * 0.30 * e, 0, 0, 7); g.fill(); } } g.globalAlpha = 1; if (!list.length) return;
     for (const o of list) {
       const l = o.type === SPARK ? null : light(o.x, o.y, false), k = l ? min(1.05, 0.3 + (l[0] + l[1] + l[2]) / 3 * 0.75) : 1, fade = min(1, (o.life - o.age) / o.life * 2.5), v = hypot(o.vx, o.vy);
       if (o.type === DUST) { const u = o.age / o.life; const c = o.color.map(q => (q * 0.6 + 80) * k | 0), a = 0.42 * (1 - u) ** 1.4 * min(1, o.age * 12), R = o.size * 1.7, f = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, R); f.addColorStop(0, `rgba(${c},${a})`); f.addColorStop(0.45, `rgba(${c},${a * 0.5})`); f.addColorStop(1, `rgba(${c},0)`); g.fillStyle = f; g.beginPath(); g.arc(o.x, o.y, R, 0, 7); g.fill(); continue; }
       if (o.type === SPARK) { const u = o.age / o.life; g.strokeStyle = `rgba(255,${235 - 130 * u | 0},${170 - 150 * u | 0},${1 - u * u})`; g.lineWidth = max(1 / z, o.size); g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * 0.014, o.y - o.vy * 0.014); g.stroke(); continue; }
       const size = max(0.6 / z, o.size);
-      if (o.type === DROP) { const long = min(3, 1 + v * 0.014), a = Math.atan2(o.vy, o.vx); g.fillStyle = `rgba(${[186, 222, 236].map(q => q * k | 0)},${0.82 * fade})`; g.beginPath(); g.ellipse(o.x, o.y, size * long, size / sqrt(long), a, 0, 7); g.fill(); if (size * z > 1.6) { g.fillStyle = `rgba(255,255,255,${0.85 * k * fade})`; g.beginPath(); g.arc(o.x - size * 0.25, o.y - size * 0.3, size * 0.28, 0, 7); g.fill(); } continue; }
+      if (o.type === DROP) { const long = min(3, 1 + v * 0.014), a = Math.atan2(o.vy, o.vx); g.fillStyle = `rgba(${[186, 222, 236].map(q => q * k | 0)},${0.82 * fade})`; g.beginPath(); g.ellipse(o.x, o.y, size * long, size / sqrt(long), a, 0, 7); g.fill(); { g.fillStyle = `rgba(255,255,255,${0.85 * k * fade * min(1, max(0, size * z - 0.8))})`; g.beginPath(); g.arc(o.x - size * 0.25, o.y - size * 0.3, size * 0.28, 0, 7); g.fill(); } continue; }
       g.fillStyle = `rgba(${o.color.map(q => q * k | 0)},${0.88 * fade})`;      // under 0.9 a grain gets no outline: light.js
       g.beginPath(); if (o.type === CHIP) g.ellipse(o.x, o.y, size, size * (0.25 + 0.5 * abs(sin(o.age * 9 + o.turn))), o.turn + o.age * 5, 0, 7); else g.arc(o.x, o.y, size, 0, 7); g.fill();
     }
