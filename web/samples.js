@@ -1,11 +1,11 @@
-// Sounds of "Sobreviver", made by a model of sound (EzAudio) and chosen by another (CLAP): one file with all of them, one after the other (sounds.mp3), and the table of where
+// Sounds of "Sobreviver": recordings in the public domain, made soft (docs/SOUNDS.md), one file with all of them, one after the other (sounds.mp3), and the table of where
 // each lies (samples_table.js). Each has several takes; none is heard twice in a row, and pitch and level vary a little.
 import { TAKES, LOOPS } from "./samples_table.js";
 
 let tape = null, asked = false; const cuts = {}, before = {};
 const AS = { step: { metal: "stone", glass: "stone" }, dig: { water: "earth", sand: "earth" }, break: { sand: "earth", snow: "earth", metal: "stone" }, place: { sand: "earth", snow: "earth", metal: "stone", glass: "stone" } };
 // level, how much the pitch varies
-const HOW = { step: [0.34, 0.08], dig: [0.8, 0.07], break: [0.95, 0.06], place: [0.75, 0.06], fell: [1.25, 0.05], creak: [0.6, 0.12], snap: [1.15, 0.06], swing: [0.4, 0.1], hit: [0.85, 0.1], bow: [0.6, 0.05], boom: [1.6, 0.06], open: [0.7, 0.05], close: [0.75, 0.05], eat: [0.6, 0.06], drink: [0.6, 0.05], hurt: [0.75, 0.05], land: [0.7, 0.08], splash: [0.85, 0.08], jump: [0.3, 0.1], pick: [0.5, 0.08], die: [0.9, 0.03], swim: [0.4, 0.1], door_open: [0.7, 0.05], door_shut: [0.75, 0.05], sneeze: [0.7, 0.08], foe_hit: [0.8, 0.1], foe: [0.6, 0.12], foe_die: [0.85, 0.09], thunder: [1.5, 0.08], craft: [0.7, 0.05] };
+const HOW = { step: [0.3, 0.07], dig: [0.62, 0.06], break: [0.72, 0.06], place: [0.6, 0.06], fell: [0.95, 0.04], creak: [0.4, 0.1], snap: [0.8, 0.05], swing: [0.22, 0.1], hit: [0.6, 0.08], bow: [0.4, 0.05], boom: [1.2, 0.05], open: [0.55, 0.04], close: [0.55, 0.04], eat: [0.5, 0.06], drink: [0.4, 0.05], hurt: [0.45, 0.05], land: [0.45, 0.07], splash: [0.6, 0.06], pick: [0.4, 0.07], die: [0.6, 0.03], swim: [0.26, 0.08], door_open: [0.55, 0.04], door_shut: [0.6, 0.04], sneeze: [0.45, 0.06], foe_hit: [0.55, 0.08], foe: [0.42, 0.08], foe_die: [0.55, 0.06], thunder: [1.1, 0.06], craft: [0.5, 0.05] };
 
 // An mp3 starts a little late, not the same in every browser: the start of each take is looked for near its place.
 export async function load(ctx) {
