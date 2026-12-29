@@ -198,8 +198,9 @@ export function makeLay() {
   let pushes = []; const pushed = new Float32Array(32);
   function press(cam) {
     const Q = info.press || [], near = []; for (let k = 0; k < Q.length; k += 4) { const o = near.find(o => Math.abs(o[0] - Q[k]) < o[2] + Q[k + 2] + 2 && Math.abs(o[1] - Q[k + 1]) < 8); if (o) { const a = Math.min(o[0] - o[2], Q[k] - Q[k + 2]), b = Math.max(o[0] + o[2], Q[k] + Q[k + 2]); o[0] = (a + b) / 2; o[2] = Math.min(9, (b - a) / 2); o[3] = Math.max(o[3], Q[k + 3]); } else near.push([Q[k], Q[k + 1], Q[k + 2], Q[k + 3]]); }
-    near.sort((a, b) => Math.hypot(a[0] - cam.x, a[1] - cam.y) - Math.hypot(b[0] - cam.x, b[1] - cam.y)); near.length = Math.min(8, near.length);
-    const next = near.map(o => { const was = pushes.find(q => Math.abs(q[0] - o[0]) < 4 && Math.abs(q[1] - o[1]) < 6) || [o[0], o[1], 0, 0]; return was.map((v, j) => v + (o[j] - v) * 0.15); }); pushes = next; next.forEach((o, k) => pushed.set(o, k * 4)); return { n: next.length, list: pushed };
+    // Each eases in, follows what it stands for and eases out: one that came and went at once would make the crown tremble.
+    const next = []; for (const was of pushes) { const k = near.findIndex(o => Math.abs(was[0] - o[0]) < 5 && Math.abs(was[1] - o[1]) < 7), o = k < 0 ? [was[0], was[1], was[2], 0] : near.splice(k, 1)[0], q = was.map((v, j) => v + (o[j] - v) * (k < 0 ? 0.06 : 0.12)); if (k >= 0 || q[3] > 0.01) next.push(q); else continue; if (k < 0) q[2] *= 0.95; }
+    near.sort((a, b) => Math.hypot(a[0] - cam.x, a[1] - cam.y) - Math.hypot(b[0] - cam.x, b[1] - cam.y)); for (const o of near) if (next.length < 8) next.push([o[0], o[1], 0, 0]); pushes = next; next.forEach((o, k) => pushed.set(o, k * 4)); return { n: next.length, list: pushed };
   }
 
   // Mist at dawn, a little at dusk, in rain and snow, and always a breath of it.

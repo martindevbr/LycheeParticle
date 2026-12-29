@@ -28,10 +28,11 @@ fn _stack(s World, i int, k int) float {
 
 fn is_plant_part(id int) bool { return id >= M_RAIZ && id <= M_CORAL }
 
-// Is this cell part of a thing that can push a plant aside?
+// Is this cell part of a thing that can push a plant aside? A body, or a piece that came here a moment ago: the
+// ground beside a root was there first and pushes nobody.
 fn _thing(s World, j int) bool {
 	if len(s.body) == s.n && s.body[j] != 0 { return true }
-	return s.ph[j] == RIGID && s.m[j] != M_AR && !is_plant_part(s.m[j]) && (len(s.held) != s.n || s.held[j] != 2)
+	return s.ph[j] == RIGID && s.vel[j] + s.mv[j] > 0 && s.mv[j] >= s.tick - 240 && s.m[j] != M_AR && !is_plant_part(s.m[j]) && (len(s.held) != s.n || s.held[j] != 2)
 }
 
 fn press_step(s World) {

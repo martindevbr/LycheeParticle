@@ -98,7 +98,8 @@ export function makePlants() {
       let near = 0; for (let d = -14; d <= 14; d++) near += alive[x + d] || 0; if (!near) continue;
       for (let y = 1, open = false; y < h; y++) { const i = y * w + x, c = kind(i); if (c === 0 || c === 3 || c === 5) { open = true; continue; } if (c !== 1) break; const a = pix[i * 4], b = pix[i * 4 + 1], q = pix[i * 4 + 2]; if (open && y + 6 < h && firm(i - w) && pix[i * 4 + 3] === 33 && a > q * 1.18 && a * 0.35 + b * 0.5 + q * 0.15 < 118) { turf.push([x, y, Math.min(1, near / 12)]); break; } break; }
     }
-    const keep = new Map(); for (const p of list) { const o = old.get(p.id); p.now = o ? o.now : p.tall; p.limp = o ? o.limp : 0; p.thirst = thirst(p); keep.set(p.id, p); } old = keep;
+    const keep = new Map(); for (const p of list) { const o = old.get(p.id); p.now = o ? o.now : p.tall; p.limp = o ? o.limp : 0; if (o) { p.squash = o.squash; p.aside = o.aside; p.shove = o.shove; p.blades = o.blades; p.half = o.half; for (const a of p.pads) { const b = o.pads.find(b => Math.abs(b[0] - a[0]) < 1.5); if (b) { a[2] = b[2]; a[3] = b[3]; } } }      // how it is bent now is not forgotten: it would jump up and sink again at each reading
+      p.thirst = thirst(p); keep.set(p.id, p); } old = keep;
   }
   // Plants that grew into each other are told apart by species: slender ones become blades, the others
   // keep their crown and get flowers and fruit upon it.
@@ -335,7 +336,7 @@ export function makePlants() {
 
   // Round leaves that float at the ends of thin stems, and their flowers above the water.
   function lily(g, p, l, tone, tone2, t, z, seen) {
-    const lie = x => { const X = x | 0, s = surface[X * 2] > 0 ? surface[X * 2] + surface[X * 2 + 1] : -99, y = p.y - l; return Math.abs(s - y) < 5 ? s - 0.05 : y; }, y = p.y - l, bob = x => sin(t * 1.1 + (p.x + x) * 0.3) * 0.12; g.strokeStyle = tone[0]; g.lineWidth = 0.2; g.beginPath();
+    const lie = x => { const X = x | 0, s = surface[X * 2] > 0 ? surface[X * 2] + surface[X * 2 + 1] : -99, y = p.y - l; return s > 0 && s - y < 6 && y - s < 30 ? s - 0.05 : y; }, y = p.y - l, bob = x => sin(t * 1.1 + (p.x + x) * 0.3) * 0.12; g.strokeStyle = tone[0]; g.lineWidth = 0.2; g.beginPath();
     for (const [dx] of p.pads) { g.moveTo(p.x, p.y); g.bezierCurveTo(p.x + sin(t * 0.7 + p.seed * 9) * 0.5, p.y - l * 0.5, p.x + dx * 0.6, y + l * 0.4, p.x + dx, lie(p.x + dx) + bob(dx)); } g.stroke();
     for (const [k, [dx, r]] of p.pads.entries()) { const x = p.x + dx, Y = lie(x) + bob(dx), h = Math.min(0.75, 0.28 + r * 0.09), cut = k % 2 ? 0.45 : 2.5, o = p.pads[k]; let dip = 0, turn = 0;      // it sinks under a weight, more on the side where that lies
       const Q = api.press; for (let q = 0; q < Q.length; q += 4) if (Math.abs(Q[q] - x) < r + Q[q + 2] * 0.5 && Math.abs(Q[q + 1] - Y) < 4) { dip = Math.max(dip, Q[q + 3] * 1.1); turn += Math.max(-1, Math.min(1, (Q[q] - x) / r)) * Q[q + 3] * 0.34; }
@@ -392,7 +393,7 @@ export function makePlants() {
   }
   // A clump of grass: many thin blades of different height that bend outwards, in three tones.
   function clump(g, p, l, tone, tone2, t, wind, z) {
-    const n = Math.min(60, 12 + p.girth * 5 + Math.round(Math.sqrt(p.many || 0) * 2.2)), half = p.girth / 2 + 0.35 + Math.min(1.2, l * 0.06);      // as many blades from far as from near, and as wide: all in cells of the world
+    const to = Math.min(60, 12 + p.girth * 5 + Math.round(Math.sqrt(p.many || 0) * 2.2)), broad = p.girth / 2 + 0.35 + Math.min(1.2, p.now * 0.06); if (!(Math.abs(p.blades - to) < 6)) p.blades = to; p.half = p.half ? p.half + (broad - p.half) * 0.03 : broad; const n = p.blades, half = p.half;      // as many blades from far as from near, and as wide: all in cells of the world
     const veins = comes(z, 24, 80), ribs = [];
     for (let layer = 0; layer < 3; layer++) {
       const f = g.createLinearGradient(0, p.y, 0, p.y - l), c = layer === 1 ? tone2 : tone, soft = Math.min(0.3, 0.55 / l); f.addColorStop(0, css(dark(p.color, 0.62), 0)); f.addColorStop(soft, c[0]); f.addColorStop(0.6, layer ? c[1] : c[0]); f.addColorStop(1, layer === 2 ? c[2] : c[1]); g.fillStyle = f; g.beginPath();
@@ -454,13 +455,13 @@ export function makePlants() {
     const weighed = p => {
       let side = 0, room = 1e9; const Q = api.press; for (let k = 0; k < Q.length; k += 4) {
         const d = p.x - Q[k], Y = Q[k + 1], half = Q[k + 2], give = Q[k + 3]; if (Y > p.y + 1 || Y < p.y - p.tall - 2) continue; const far = Math.max(0, Math.abs(d) - half), reach = 1.5 + p.tall * 0.25; if (far > reach) continue;
-        const s = Math.abs(d) < 0.3 ? (p.seed < 0.5 ? -1 : 1) : Math.sign(d); side += s * (1 - far / reach) * (0.3 + 0.7 * give); if (far < 0.6) room = Math.min(room, Math.max(0.8, (p.y - Y) * (1 - 0.45 * give)));
+        const s = Math.abs(d) < 0.3 ? (p.seed < 0.5 ? -1 : 1) : Math.sign(d); side += s * (1 - far / reach) * (0.3 + 0.7 * give); if (far < 0.6) { const under = Math.max(0.8, (p.y - Y) * (1 - 0.45 * give)), much = Math.max(0, Math.min(1, (give - 0.33) / 0.27)); room = Math.min(room, Math.max(under, p.now + (under - p.now) * much)); }      // what only touches it does not press it down
       }
       return [Math.max(-1, Math.min(1, side)), room];
     };
     for (const p of list) {
       if (p.x < left - p.tall - p.wide || p.x > right + p.tall + p.wide || p.y - p.tall > bottom + 2 || p.y < top - 2) continue;
-      const wind = breeze + (still || p.wet ? 0 : gust(p.x, t, breeze)), shove = p.shove = (p.shove || 0) + (still ? 0 : (brushed(p) - (p.shove || 0)) * 0.09); if (!still) p.limp = (p.limp || 0) + ((p.thirst || 0) - (p.limp || 0)) * 0.02; const limp = p.limp || 0; p.now += (p.tall * (1 - 0.30 * limp) - p.now) * 0.04; const [aside, under] = weighed(p), k9 = still ? 1 : 0.16; p.aside = (p.aside || 0) + (aside - (p.aside || 0)) * k9; p.squash = (p.squash ?? 1) + (Math.min(1, under / Math.max(1, p.now)) - (p.squash ?? 1)) * k9; const l = p.now * p.squash, fold = (Math.sqrt(Math.max(0, p.now * p.now - l * l)) * 0.8 + Math.min(4, p.now * 0.35) * Math.abs(p.aside)) * Math.sign(p.aside || 1), lit = light(p.x, p.y - l * 0.6, p.wet), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), sunny = p.wet ? 0 : Math.max(0, Math.min(1, (f - 0.62) * 2.6)), warm = c => [c[0] * (1 + 0.07 * sunny), c[1] * (1 + 0.03 * sunny), c[2] * (1 - 0.20 * sunny)], day = c => css(blend([14, 34, 58], warm(blend(c, [20, 74, 84], p.wet ? 0.24 : 0)), Math.min(1, 0.45 + f * 0.62)));      // light leans to yellow, shade to blue
+      const wind = breeze + (still || p.wet ? 0 : gust(p.x, t, breeze)), shove = p.shove = (p.shove || 0) + (still ? 0 : (brushed(p) - (p.shove || 0)) * 0.09); if (!still) p.limp = (p.limp || 0) + ((p.thirst || 0) - (p.limp || 0)) * 0.02; const limp = p.limp || 0; p.now += (p.tall * (1 - 0.30 * limp) - p.now) * 0.04; const [aside, under] = weighed(p), k9 = still ? 1 : 0.16; p.aside = (p.aside || 0) + (aside - (p.aside || 0)) * k9; p.squash = (p.squash ?? 1) + (Math.min(1, under / Math.max(1, p.now)) - (p.squash ?? 1)) * k9; const l = p.now * (p.pads.length ? 1 : p.squash), fold = (Math.sqrt(Math.max(0, p.now * p.now - l * l)) * 0.8 + Math.min(4, p.now * 0.35) * Math.abs(p.aside)) * Math.sign(p.aside || 1), lit = light(p.x, p.y - l * 0.6, p.wet), f = Math.min(1.05, (lit[0] + lit[1] + lit[2]) / 3), sunny = p.wet ? 0 : Math.max(0, Math.min(1, (f - 0.62) * 2.6)), warm = c => [c[0] * (1 + 0.07 * sunny), c[1] * (1 + 0.03 * sunny), c[2] * (1 - 0.20 * sunny)], day = c => css(blend([14, 34, 58], warm(blend(c, [20, 74, 84], p.wet ? 0.24 : 0)), Math.min(1, 0.45 + f * 0.62)));      // light leans to yellow, shade to blue
       const base = p.color, tone = [day(dark(base, 0.62)), day(dark(base, 0.12)), day(pale(base, 0.24))], seen = c => blend([14, 34, 58], c, Math.min(1, 0.5 + f * 0.62)), tone2 = [day(dark(base, 0.7)), day(dark(base, 0.32)), day(pale(base, 0.06))];
       const move = (k, amp = 1) => u_ => { const u = Math.min(1, u_), s = u * u * l * amp; return shove * u * Math.min(l, 9) + fold * u * (0.5 + 0.5 * u) + limp * u * u * u * Math.min(l, 14) * (p.seed < 0.5 ? -0.55 : 0.55) + (p.wet ? sin(t * 0.9 + p.seed * 40 + k * 1.3 + u * 2.6) * s * 0.075 : (sin(t * 1.3 + (p.x + origin.x) * 0.12 + k * 0.5 + u) * 0.035 + sin(t * 3.1 + p.seed * 50 + k) * 0.010 + wind * 0.06) * s); };
       if (p.pads.length) lily(g, p, l, tone, tone2, t, z, seen);

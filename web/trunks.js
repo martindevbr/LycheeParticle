@@ -37,7 +37,8 @@ export function makeTrunks() {
         if (q.length < 5 && n && !peg(q, g.p, pix, w, h)) return; for (const i of q) { cells.push(i); was.push(raw[i]); } const low = Math.max(...q), lost = n && q.length < 40 && low + w < n0 && pix[(low + w) * 4 + 3] >> 5 !== 1;      // a bit of a bough whose join is under the leaves would be a stub in the air
         if (q.length > 4 && !lost) tree(q, g.p, pix, w, h, drawn); for (const i of q) drawn.add(i);
       });
-      if (g.calls?.length > 12 && (g.p.shape === "tree" || g.p.shape === "umbrella")) { const every = Math.max(1, g.calls.length / 130); const calls = []; for (let k = 0; k < g.calls.length; k += every) { const i = g.calls[k | 0]; calls.push([i % w + 0.5, (i / w | 0) + 0.5]); } twigs(calls, place(g.cells, g.p, pix)); }
+      // The leaves that call for twigs are chosen by their place: one leaf less does not turn them all.
+      if (g.calls?.length > 12 && (g.p.shape === "tree" || g.p.shape === "umbrella")) { const part = 130 / g.calls.length, calls = []; for (const i of g.calls) if (seedAt(i, w) < part) calls.push([i % w + 0.5, (i / w | 0) + 0.5]); twigs(calls, place(g.cells, g.p, pix)); }
     }
     for (const [q, p] of pegs) if (peg(q, p, pix, w, h)) for (const i of q) { cells.push(i); was.push(raw[i]); }
   }
