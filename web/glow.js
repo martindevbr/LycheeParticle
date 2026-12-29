@@ -45,9 +45,10 @@ uniform sampler2D uNext;
 void main() { ivec2 k = ivec2(gl_FragCoord.xy) * 2; color = vec4((texelFetch(uNext, k, 0).rgb + texelFetch(uNext, k + ivec2(1, 0), 0).rgb + texelFetch(uNext, k + ivec2(0, 1), 0).rgb + texelFetch(uNext, k + ivec2(1, 1), 0).rgb) * 0.25, 1.0); }`;
 
 // What shone a moment ago and has moved on leaves a trail: rgb the light that is kept, alpha how much of it is old.
+// Only what shines in the world does (alpha of the sheet): the sun goes along with the camera and would draw a tail.
 export const TRAIL = HEAD + `
-uniform sampler2D uFrom, uPrev; uniform vec2 uStep, uMove; uniform float uKeep;
-void main() { vec2 at = gl_FragCoord.xy * uStep; vec3 now = clamp(textureLod(uFrom, at, 0.0).rgb, vec3(0.0), vec3(60.0)), old = max(textureLod(uPrev, at + uMove, 0.0).rgb * uKeep - 0.004, 0.0), c = clamp(max(now, old), vec3(0.0), vec3(60.0)); float a = max(c.r, max(c.g, c.b)), b = max(now.r, max(now.g, now.b)); color = vec4(c, a > 0.01 ? clamp((a - b) / a, 0.0, 1.0) : 0.0); }`;
+uniform sampler2D uFrom, uPrev, uSheet; uniform vec2 uStep, uMove; uniform float uKeep;
+void main() { vec2 at = gl_FragCoord.xy * uStep; float own = 0.0; for (int k = 0; k < 4; k++) own = max(own, textureLod(uSheet, at + (vec2(k & 1, k >> 1) - 0.5) * uStep, 0.0).a); vec3 now = clamp(textureLod(uFrom, at, 0.0).rgb, vec3(0.0), vec3(60.0)) * smoothstep(0.02, 0.25, own), old = max(textureLod(uPrev, at + uMove, 0.0).rgb * uKeep - 0.004, 0.0), c = clamp(max(now, old), vec3(0.0), vec3(60.0)); float a = max(c.r, max(c.g, c.b)), b = max(now.r, max(now.g, now.b)); color = vec4(c, a > 0.01 ? clamp((a - b) / a, 0.0, 1.0) : 0.0); }`;
 // Colour grading as a table (LUT) of 24 x 24 x 24 colours: more life, blue shades and warm lights; under water clearer cyans.
 export function grading(sea) {
   const N = 24, d = new Uint8Array(N * N * N * 4), mix = (a, b, t) => a + (b - a) * t, s = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; let o = 0;

@@ -162,7 +162,7 @@ fn _plan(s Stage) ! {
 		if k > 3 { list = "deeper" }
 		add(list, "down${k}", "down", ["step${k}"], {"uFrom": from})
 	}
-	add("fx", "trail", "trail", ["trail"], {"uFrom": "step0", "uPrev": "trail_old"})
+	add("fx", "trail", "trail", ["trail"], {"uFrom": "step0", "uPrev": "trail_old", "uSheet": "sheet"})
 	add("fx", "seed", "seed", ["field"], {"uSheet": "sheet"})
 	for i in 0..5 {
 		k := 4 - i
