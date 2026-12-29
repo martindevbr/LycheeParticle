@@ -195,16 +195,16 @@ export function makeTrunks() {
   function hide(all, raw) { for (let k = 0; k < cells.length; k++) { const i = cells[k], soft = was[k] >>> 29 === 5; if (soft ? raw[i] >>> 29 !== 5 : raw[i] !== was[k]) continue; let to = earth(raw, i); if (to) { all[i] = to; continue; } for (let q = 0; q < 8; q++) if (raw[i + BESIDE[q]] >>> 29 === 2) { to = raw[i + BESIDE[q]]; break; }
     if (!to && !soft) { let a = 0, b = 0; for (let d = 1; d < 9 && !(a && b); d++) { const l = raw[i - d], r = raw[i + d]; if (l >>> 29 === 5 && l >>> 24 !== 191) a ||= l; if (r >>> 29 === 5 && r >>> 24 !== 191) b ||= r; } if (a && b && i * 0.618 % 1 < 0.6) to = a; } all[i] = to; }      // inside a crown some leaves are before the wood
     for (let k = 0; k < fill.length; k += 2) { const c = raw[fill[k]] >>> 29; if ((c === 0 || c === 1 && all[fill[k]] === 0) && raw[fill[k + 1]] >>> 29 === 5) all[fill[k]] = raw[fill[k + 1]]; } }
+  function slide(dx, dy, w, h) {
+    const c = [], v = []; cells.forEach((i, k) => { const j = moved(i, w, h, dx, dy); if (j >= 0) { c.push(j); v.push(was[k]); } }); cells = c; was = v; mark = 0;
+    const f = []; for (let k = 0; k < fill.length; k += 2) { const a = moved(fill[k], w, h, dx, dy), b = moved(fill[k + 1], w, h, dx, dy); if (a >= 0 && b >= 0) f.push(a, b); } fill = f;
+    boughs = boughs.map(o => [o[0] + dy, o[1] + dx, o[2] + dx, o[3] + dx]).filter(o => o[0] >= 0 && o[0] < h && o[2] >= 0 && o[3] < w); for (const a of axes) { a.x = a.x.map(q => q + dx); a.y = a.y.map(q => q + dy); a.top += dy; a.foot += dy; }
+    for (let k = 0; k < used * FLOATS; k += FLOATS) { data[k] += dx; data[k + 1] += dy; } for (const [P] of columns) for (const p of P) { p[0] += dx; p[1] += dy; } version++;
+  }
   // The place on the skin of the nearest column of a cactus, for its flowers: they sit at the tip or on a rib.
   function skin(x, y) {
     let best = null, d = 49; for (const [P, r] of columns) for (let k = 0; k < P.length; k++) { const [a, b] = P[k], e = (a - x) ** 2 + (b - y) ** 2 - (k === P.length - 1 ? 9 : 0); if (e < d) { d = e; best = [a, b, r[k], k === P.length - 1]; } }
     if (!best) return null; const [a, b, r, tip] = best, l = Math.hypot(x - a, y - b) || 1; return tip ? [a, b + 0.1] : [a + (x - a) / l * r * 0.95, b + (y - b) / l * r * 0.95];
-  }
-  function slide(dx, dy, w, h) {
-    const c = [], v = []; cells.forEach((i, k) => { const j = moved(i, w, h, dx, dy); if (j >= 0) { c.push(j); v.push(was[k]); } }); cells = c; was = v; mark = 0;
-    const f = []; for (let k = 0; k < fill.length; k += 2) { const a = moved(fill[k], w, h, dx, dy), b = moved(fill[k + 1], w, h, dx, dy); if (a >= 0 && b >= 0) f.push(a, b); } fill = f;
-    boughs = boughs.map(o => [o[0] + dy, o[1] + dx, o[2] + dx, o[3] + dx]).filter(o => o[0] >= 0 && o[0] < h && o[2] >= 0 && o[3] < w); for (const a of axes) { a.x = a.x.map(q => q + dx); a.y = a.y.map(q => q + dy); a.top += dy; a.foot += dy; } for (const [P] of columns) for (const q of P) { q[0] += dx; q[1] += dy; }
-    for (let k = 0; k < used * FLOATS; k += FLOATS) { data[k] += dx; data[k + 1] += dy; } version++;
   }
   return { step, hide, skin, slide, clear() { if (cells.length) version++; cells = []; was = []; axes = []; boughs = []; fill = []; columns = []; used = 0; mark = 0; }, get boughs() { return boughs; }, get axes() { return axes; }, get mesh() { return { data, used, palette, version }; } };
 }
