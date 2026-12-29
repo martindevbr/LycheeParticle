@@ -1,5 +1,5 @@
 // Written by `lychee add` and `lychee get`: the exact commit and the SHA-256 of every package, and what it can do.
-github.com/martindevbr/redlychee v0.1.0 2307d6603eb750a99660d480a6bd1a7bbfe31fc7 sha256-cd318c78b150ec868fb749c0a60bb465de545376e739cb867903282e6e3d968c
+github.com/martindevbr/redlychee v0.2 4af4663101d68443e3c18a7e83b9fbcf0feabf03 sha256-cce191123bccc0cf215d46600c5dae03d80b60a151ad7812db206f9b2739afd4
 can github.com/martindevbr/redlychee read *
 can github.com/martindevbr/redlychee write *
 can github.com/martindevbr/redlychee net *
@@ -36,4 +36,5 @@ can github.com/martindevbr/redlychee unknown lib.lych
 can github.com/martindevbr/redlychee unknown redlychee.lych
 can github.com/martindevbr/redlychee unknown tests/gpu_furnace.lych
 can github.com/martindevbr/redlychee unknown tests/gpu_level.lych
+can github.com/martindevbr/redlychee unknown tests/gpu_own.lych
 can github.com/martindevbr/redlychee unknown tests/gpu_page.lych

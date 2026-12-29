@@ -1,6 +1,7 @@
 // Starts the page and runs its loop: each picture moves the view, asks the engine for the next steps
 // and draws the cells (gl.js) and what moves over them (overlay.js). Also the map, the card of the
-// lens, the photo and the messages of failure. ?mock uses mock.js, ?scene=KEY opens a landscape.
+// lens, the photo and the messages of failure. ?mock uses mock.js, ?scene=KEY opens a landscape,
+// ?gpu draws with WebGPU (../red/stage.js) where the browser has it.
 import { S, $, on, esc, formula, num, clamp, toast, phone, indoors } from "./state.js";
 import { link, start, send, tick } from "./link.js";
 import { makeRenderer } from "./gl.js";
@@ -22,7 +23,7 @@ function fail(title, text) {
   $("button", box).onclick = () => location.reload();
 }
 
-try { renderer = await makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
+try { if (query.has("gpu")) renderer = await import("./stage.js").then(m => m.makeStage(cells)); renderer ||= await makeRenderer(cells); } catch (e) { console.error(e); fail("O desenho do mundo falhou", String(e.message || e)); }
 if (!renderer && !failed) fail("Este navegador não tem WebGL2", "Atualize o navegador ou ligue a aceleração gráfica nas configurações.");
 const plants = makePlants(); let slender = true, heavy = 0, light_ = 0, tries = 8, mean = 16.7, risen = false;      // near enough to see blades
 const low = document.createElement("canvas"); overlay = makeOverlay(over, plants, cells, low); S.paintBodies = overlay.paintBodies;

@@ -1,7 +1,7 @@
 // Makes the website in dist/: the engine as WebAssembly and the files of web/.
 //   lychee run build.lych            then serve dist/ with any static server
 //   lychee run build.lych serve      builds, then serves it at http://localhost:8080
-//   lychee run build.lych red        also dist/red/, the same world drawn by the engine RedLychee (red/, docs/REDLYCHEE.md)
+//   lychee run build.lych red        also the engine RedLychee in dist/red/, which draws the page when its address has ?gpu (docs/REDLYCHEE.md)
 //   lychee run build.lych lacks      small pages that show what the engine lacks (red/lacks/)
 import "std/fs"
 import "std/http"
@@ -16,7 +16,7 @@ fn main() !{
 	a := args()
 	if contains(a, "red") {
 		make_game(["red/red.lych", "build"])?
-		for f in ["index.html", "feed.js"] { copy_file("red/" + f, "dist/red/" + f)? }      // after it: the page of the engine has no place for a script of ours
+		for f in ["stage.js", "wgsl.js"] { copy_file("red/" + f, "dist/" + f)? }
 	}
 	if contains(a, "lacks") { for f in ["own", "image", "bytes"] { make_game(["red/lacks/${f}.lych", "build"])? } }
 	if contains(a, "serve") {
