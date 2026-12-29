@@ -3,7 +3,7 @@
 import { S, $, clamp } from "./state.js";
 import { mk } from "./paint.js";
 
-const SIDE = 256, CELL = 4, SPAN = SIDE * CELL; let sheets = new Map(), touched = false, view = { x: 0, y: 0, z: 3 }, row = 0;
+const SIDE = 256, CELL = 4, SPAN = SIDE * CELL; let sheets = new Map(), touched = false, view = { x: 0, y: 0, z: 5 }, row = 0;
 const sheet = (i, j, make) => { const k = i + "," + j; let s = sheets.get(k); if (!s && make) { const c = mk(SIDE, SIDE), g = c.getContext("2d", { willReadFrequently: true }); s = { i, j, c, g }; sheets.set(k, s); } return s; };
 export const clearMap = () => { sheets = new Map(); touched = false; };
 export async function mapBlob() { if (!touched) return null; touched = false; const out = []; for (const s of sheets.values()) out.push({ i: s.i, j: s.j, png: await new Promise(ok => s.c.toBlob(ok, "image/png")) }); return out; }
