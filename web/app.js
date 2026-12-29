@@ -13,6 +13,7 @@ import { buildPanels, openScene, newFrame, saved, useMap, pause, reach } from ".
 import { buildInput, pointer, moveView, keepInside, firstLook, limits, probed, setTool, collect, placeEdges, showsGhost } from "./input.js";
 import { heard } from "./ghost.js";
 import { buildMenu, openMenu, leaveMenu, enter, menuPad, quietView, settings } from "./menu.js";
+import { blast } from "./ambient.js";
 import { wildFrame, wildLines, wildView, wildPad, wildSaved, useWorld, wildSlide, wildInfo, wildLand, rescue, rescued } from "./wild.js";
 
 let cells = $("#cells");
@@ -73,7 +74,7 @@ function slideAll(dx, dy) {
   S.cam.x += dx; S.cam.y += dy; pointer.cx += dx; pointer.cy += dy; if (S.pin) S.pin = [S.pin[0] + dx, S.pin[1] + dy];
   slideOwners(dx, dy); renderer.slide(dx, dy); if (plants.slide) plants.slide(dx, dy); else for (const p of [plants.ambient, plants.contacts]) p.slide(dx, dy); overlay.slide(dx, dy); wildSlide(dx, dy); for (const b of renderer.booms) { b.x += dx; b.y += dy; }
 }
-let worn = [];
+let worn = [], hold_ = [0, 0], till = 0;      // hold_: pictures until a big explosion makes time stand still, and for how many ms
 link.onframe = (f, now) => {
   const size = f.w !== S.world.w || f.h !== S.world.h;
   if (S.frame) worn.push(S.frame);
@@ -85,7 +86,7 @@ link.onframe = (f, now) => {
   const g = f.info.grown;
   if (g && !fresh) { S.cam.x += g[0]; S.cam.y += g[1]; if (S.pin) S.pin = [S.pin[0] + g[0], S.pin[1] + g[1]]; keepInside(); shapeMap(); }
   else if (size || fresh) { fresh = false; firstLook(renderer.bedAt); follow = null; $("#loading").hidden = true; if (size) shapeMap(); }
-  newFrame(f.info); for (let k = 0; k < (f.info.booms?.length || 0); k += 3) renderer.boom(f.info.booms[k], f.info.booms[k + 1], f.info.booms[k + 2], clock / 1000);
+  newFrame(f.info); for (let k = 0; k < (f.info.booms?.length || 0); k += 3) { const [x, y, power] = f.info.booms.slice(k, k + 3); renderer.boom(x, y, power, clock / 1000); blast(x, clock / 1000, power); if (power > 14 && !still_.matches && settings.shake && Math.hypot(x - S.cam.x, y - S.cam.y) * S.cam.z < S.box.w) hold_ = [2, Math.min(80, 34 + power)]; }
   if (f.info.probe) { card(f.info.probe); } S.memory = f.info.probe?.marks && (S.tool === "lens" || S.pin) ? f.info.probe : null;
   probed(f.info.probe); heard(f.info, overlay.paintBodies);
   wildFrame(f, now);
@@ -167,7 +168,7 @@ function inDots() {
   if (low.width !== W || low.height !== H) { low.width = W; low.height = H; }
   // near an explosion the picture shakes, by whole points and not for long
   let sx = 0, sy = 0; if (!still_.matches) for (const b of plants.contacts.thuds) { const age = clock / 1000 - b.t; if (age < 0 || age > 1.5) continue; sy += b.power * Math.exp(-age * 7) * Math.cos(age * 62) / (1 + Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w * 2); }
-  if (!still_.matches && settings.shake) for (const b of renderer.booms) { const age = clock / 1000 - b.t, far = Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w, a = Math.min(5, Math.sqrt(b.power) * 0.45) * Math.exp(-age * 5.5) / (1 + far * 2); sx += a * Math.sin(age * 71 + b.x); sy += a * Math.sin(age * 59 + b.y); }
+  if (!still_.matches && settings.shake) for (const b of renderer.booms) { const age = clock / 1000 - b.t, far = Math.hypot(b.x - S.cam.x, b.y - S.cam.y) * z / S.box.w, a = age > 0.45 ? 0 : Math.min(9, Math.sqrt(b.power) * 0.95) * Math.exp(-age * 11) * Math.cos(age * 34) / (1 + far * 2), dx = S.cam.x - b.x, dy = S.cam.y - b.y, l = Math.hypot(dx, dy) + 0.5; sx -= a * dx / l; sy -= a * dy / l; }      // thrown away from it once, and back
   return { x: Math.round(sx) / zoom + Math.round((S.cam.x + (W * dot - cells.width) / 2 / (z * r)) * zoom) / zoom, y: Math.round(sy) / zoom + Math.round((S.cam.y - (H * dot - cells.height) / 2 / (z * r)) * zoom) / zoom, z, zoom, W, H, dot, ratio: r / dot, art: low };
 }
 // The drawing steps down when pictures take more than 18 ms for two seconds, and tries the better grade again
@@ -185,6 +186,7 @@ function loop(now) {
   clock += ms * (link.paused ? 1 : Math.min(1, link.speed));
   tick(now);
   if (!S.frame) return;
+  if (hold_[0] && --hold_[0] === 0) till = now + hold_[1]; if (now < till) return;
   const gamepad = navigator.getGamepads?.().find(p => p?.connected); menuPad(gamepad, now); wildPad(gamepad, now);
   if (S.mode === "menu") quietView(clock / 1000);
   moveView(ms); if (S.mode === "create") placeEdges(); wildView(clock, ms);

@@ -88,11 +88,12 @@ vec4 wide(ivec2 k) { return soft_ < 0.01 ? art(k) : textureLod(uArt, (vec2(clamp
 vec3 seen(ivec2 k) { vec4 a = art(k); return min(texelFetch(uSheet, clamp(k, ivec2(0), ivec2(uView) - 1), 0).rgb * uSpan, vec3(2.5)) * (1.0 - a.a) + a.rgb; }
 float wetAt(ivec2 k) { vec2 q = uCam + (vec2(float(k.x) + 0.5, uView.y - float(k.y) - 0.5) - uView * 0.5) / uZoom; return textureLod(uMask, q / uSize, 0.0).a; }
 void main() {
-  ivec2 k = ivec2(gl_FragCoord.xy / uDot); vec2 at = gl_FragCoord.xy / uFull; vec3 struck = vec3(0.0); float far = clamp(uZoom * 0.24, 1.0, 62.0); soft_ = max(0.0, log2(far / 4.0));
+  ivec2 k = ivec2(gl_FragCoord.xy / uDot); vec2 at = gl_FragCoord.xy / uFull; vec3 struck = vec3(0.0); float eye = 1.0; float far = clamp(uZoom * 0.24, 1.0, 62.0); soft_ = max(0.0, log2(far / 4.0));
   if (uRaw < 0.5) {
     // An explosion sends a ring through the picture that bends what is behind it, and lights its place for a moment.
     for (int j = 0; j < 4; j++) { vec4 b = uBoom[j]; if (b.w <= 0.0) continue; vec2 mid = (b.xy - uCam) * uZoom + uView * 0.5; mid.y = uView.y - mid.y; vec2 d = vec2(k) - mid; float l = length(d) + 0.01, big = sqrt(b.w), ring = (4.0 + b.z * 150.0) * uZoom, wide = (5.0 + big) * uZoom * 0.6, on = exp(-pow((l - ring) / wide, 2.0)) * exp(-b.z * 4.5);
-      k -= ivec2(round(d / l * on * min(7.0, 1.5 + big * 0.7))); struck += vec3(1.0, 0.80, 0.52) * exp(-l * l / pow((8.0 + big * 5.0) * uZoom, 2.0)) * exp(-b.z * 11.0) * min(1.6, 0.35 + big * 0.12) + vec3(0.5, 0.6, 0.7) * on * 0.10; }
+      k -= ivec2(round(d / l * on * min(7.0, 1.5 + big * 0.7))); struck += vec3(1.0, 0.80, 0.52) * exp(-l * l / pow((8.0 + big * 5.0) * uZoom, 2.0)) * exp(-b.z * 16.0) * min(0.85, 0.20 + big * 0.08) + vec3(0.5, 0.6, 0.7) * on * 0.10;
+      eye *= 1.0 - 0.26 * min(1.0, big / 6.0) * smoothstep(0.04, 0.11, b.z) * (1.0 - smoothstep(0.12, 0.42, b.z)) * (1.0 - smoothstep(0.5, 1.1, length(mid - uView * 0.5) / uView.x)); }      // the eye shuts a little after the flash and opens again
     // Moving water bends the light: what is seen through it sways by a dot or two.
     if (uIndoor < 0.5 && wetAt(k) > 0.6) { vec2 w5 = uFrom + uCam + (vec2(k) - uView * 0.5) / uZoom * vec2(1.0, -1.0); float py = -w5.y, sway = sin(py * 0.75 + uTime * 1.3 + noise(vec2(w5.x * 0.12, py * 0.2)) * 5.0) * 0.9 + (noise(vec2(w5.x * 0.3, py * 0.6 - uTime * 0.7)) - 0.5) * 1.4; ivec2 o = k + ivec2(int(round(sway * min(far, 5.0 + (far - 5.0) * 0.35))), 0); if (wetAt(o) > 0.6) k = o; }
   }
@@ -146,6 +147,13 @@ void main() {
     }
   } }
   c = c * (1.0 - own.a) + own.rgb;
+  // The flash of an explosion on what looks at it: most at once, then falling off by a power. On the way to it matter, trunks
+  // and animals stop the light, so all shades leap outwards from it.
+  { vec4 b = uBoom[0]; float now9 = b.w > 0.0 ? exp(-b.z * 6.5) * min(2.6, 0.7 + sqrt(b.w) * 0.30) : 0.0; if (now9 > 0.02) {
+    float d = length(p - b.xy), wide_ = 9.0 + sqrt(b.w) * 5.5, near9 = now9 / (1.0 + d * d / (wide_ * wide_)); if (near9 > 0.012) {
+      float stop = -3.6, pace9 = max(1.0, d / 18.0); vec2 to = (b.xy - p) / max(d, 0.01), q = p + to * pace9 * (0.4 + 0.6 * grain(vec2(k)));
+      for (int j = 0; j < 18; j++) { if (float(j) * pace9 > d - 2.0) break; vec4 m = textureLod(uMask, q / uSize, 1.0); vec2 s = (q - uCam) * uZoom / uView + 0.5; stop += (m.r + m.g * 0.5 + m.b * 0.45 + (s.x > 0.0 && s.x < 1.0 && s.y > 0.0 && s.y < 1.0 ? textureLod(uArt, vec2(s.x, 1.0 - s.y), 2.0).a * 0.35 : 0.0)) * pace9; q += to * pace9; }
+      near9 *= exp(-0.55 * max(0.0, stop)); c = join(c, (c * 5.0 + 0.10 * (firm + own.a)) * near9 * mix(vec3(1.0, 0.42, 0.14), vec3(1.0, 0.86, 0.64), exp(-b.z * 8.0)) * (1.0 - t.a)); } } }
   // light that came the long way round (glow.js), on what it meets and a little in the air
   if (uFx > 0.5) { vec3 come = clamp(textureLod(uGlowing, at, 0.0).rgb, vec3(0.0), vec3(60.0)); vec3 more = (c * 6.0 + 0.10) * come / (1.0 + 0.8 * max(come.r, max(come.g, come.b))) * (1.0 - t.a) * (1.0 - 0.55 * uDay * (1.0 - uIndoor)); c = join(c, more * 1.2); }
   if (uFx > 0.5) {       // fog is worked out coarsely: of its four dots around, those count that lie on the same kind of thing as this one
@@ -153,7 +161,7 @@ void main() {
       for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1), a4 = (floor(g) + o + 0.5) / uAirSize; vec4 m = textureLod(uMask, (uCam + (vec2(a4.x, 1.0 - a4.y) - 0.5) * uView / uZoom) / uSize, 0.0); float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) * exp(-abs(smoothstep(0.35, 0.85, m.a) - m.r - me) * 5.0) + 1e-4; air += textureLod(uAir, a4, 0.0) * w; all4 += w; }
       air /= all4; c = c * (1.0 - air.a) + air.rgb; }
   vec4 trail = textureLod(uTrail, at, 0.0); vec3 halo = textureLod(uBloom, at, 0.0).rgb * 0.085; c = join(c, 1.25 * (halo / (1.0 + 1.6 * max(halo.r, max(halo.g, halo.b))) * (1.0 - 0.75 * t.a) + trail.rgb * trail.a * 0.45 + struck));
-  c *= mix(1.13, 0.98, uDay);      // the eye gets used to the night. By the hour, never by what is in view: a place keeps its light when one comes nearer
+  c *= mix(1.13, 0.98, uDay) * eye;      // the eye gets used to the night. By the hour, never by what is in view: a place keeps its light when one comes nearer
   c = mix(c, film(c), 0.86);
   if (uSea < 0.5) c = mix(c, c * mix(vec3(0.90, 1.12, 1.06), vec3(0.62, 0.84, 1.12), smoothstep(4.0, 110.0, under)), wet * (1.0 - uIndoor) * 0.8);
   { float tone = dot(c, vec3(0.30, 0.55, 0.15)), night = (1.0 - uDay) * (1.0 - uIndoor);      // by the moon there is little colour, and the dark is a deep blue, never black

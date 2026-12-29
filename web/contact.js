@@ -95,16 +95,24 @@ export function makeContacts() {
   }
 
   function push(f, out, surface, landed) {
-    if (f.w !== w || f.h !== h) { list = []; later = []; prints = []; before.clear(); soft.clear(); w = f.w; h = f.h; } pix = out; waves.push(surface); waves.wind = f.info.wind; const ticks = f.steps ?? 1; if (!ticks) return;
+    if (f.w !== w || f.h !== h) { list = []; later = []; prints = []; before.clear(); soft.clear(); w = f.w; h = f.h; } pix = out; waves.push(surface, depth); waves.wind = f.info.wind; const ticks = f.steps ?? 1; if (!ticks) return;
     if (!waves.alive) waves.step(last, surface);
     const now = new Map();
     for (const [id, , x, y, , size, state] of f.info.animals || []) if (state !== 5 && size > 3) now.set(id, move(id, x, y, size * 0.32, 0.9, null, false, ticks, true));
     for (const b of f.info.bodies || []) if (b[0] !== 9 && b[0] !== 10) { const id = "b" + b[7]; now.set(id, move(id, b[1], b[2], b[5] ? max(b[6], b[5] * 0.6) : b[3], DENSE[b[0]] ?? 0.8, SPRING[b[0]], STEEL.has(b[0]), ticks, false)); }
+    for (let k = 0, b = f.info.booms || []; k < b.length; k += 3) burstOut(b[k], b[k + 1], b[k + 2]);
     const hits = f.info.blows || []; for (let k = 0; k < hits.length; k += 5) { const [X, Y, v, mass, metal] = hits.slice(k, k + 5); strike(X, Y, 0, -1, min(120, v * TICK), 0, min(14, sqrt(mass / 6)), 2.5, metal > 0); }      // painted blocks
-    const wild = f.info.wild; if (wild) { const { me } = wild; if (!me.dead) now.set("me", dip("me", me.x, me.y, 3.4, 16, ticks)); for (const o of wild.foes) { const k = S.catalog?.wild?.foes[o[1]]; if (k && k.way !== "fly" && o[8] < 10) now.set("f" + o[0], dip("f" + o[0], o[2], o[3], min(9, k.w * 0.45), k.h, ticks)); } for (const o of wild.drops) now.set("d" + o[0], dip("d" + o[0], o[1], o[2], 0.9, 1, ticks)); }
+    const wild = f.info.wild; if (wild) { const { me } = wild; if (!me.dead) now.set("me", dip("me", me.x, me.y, 3.4, 16, ticks)); for (const o of wild.foes) { const k = S.catalog?.wild?.foes[o[1]]; if (k && k.way !== "fly" && o[8] < 10) now.set("f" + o[0], dip("f" + o[0], o[2], o[3], min(9, k.w * 0.45), k.h, ticks)); } for (let k = 0, p = wild.plops || []; k < p.length; k += 3) { const v = p[k + 2] * TICK; enter(p[k], 0.7, min(170, v * 0.8), 0.7); waves.knock(p[k], 1.6, min(24, v * 0.12)); } for (const o of wild.shots || []) if (o[0] < 3 && kind(o[1], o[2]) === 2) for (let k = 0; k < 2; k++) add(BUBBLE, o[1] - cos(o[3]) * (1 + random() * 3), o[2] - sin(o[3]) * (1 + random() * 3), cos(o[3]) * 8, (random() - 0.5) * 6, 0.10 + random() * 0.2, null, 2.6); for (const o of wild.drops) now.set("d" + o[0], dip("d" + o[0], o[1], o[2], 0.9, 1, ticks)); }
     before = now; for (const id of soft.keys()) if (!now.has(id)) soft.delete(id);
     // drops of the engine that came down since the last picture
     let n = 0; for (const o of landed) { if (n++ > 40) break; let y = o.y | 0; for (const end = y + 9; y < end && kind(o.x, y) !== 2 && !hard(kind(o.x, y)); y++); const c = kind(o.x, y), v = min(110, max(20, o.vy * TICK)); if (c === 2) { const top = face(o.x); if (top != null && abs(top - y) < 4) { waves.knock(o.x, 1.2, v * 0.055); burst(o.x, top, v * 0.42, 3, 0.18); if (v > 55 && random() < 0.3) add(DUST, o.x, top - 0.6, (random() - 0.5) * 9, -5, 1.7, [236, 244, 248], 1.5); } } else if (hard(c)) burst(o.x, y, v * 0.38, 4, 0.16); }
+  }
+  // An explosion: embers that fly far, dust driven low along the ground both ways, water pushed off.
+  function burstOut(x, y, power) {
+    const big = min(8, sqrt(power)); let floor = y | 0; for (const end = floor + 26; floor < end && !hard(kind(x, floor)); floor++); const i = (min(h - 1, floor) * w + (x | 0)) * 4, color = hard(kind(x, floor)) ? [pix[i], pix[i + 1], pix[i + 2]] : [120, 104, 88];
+    for (let k = 0, n = 12 + big * 9; k < n; k++) { const a = random() * PI * 2, v = (30 + big * 26) * (0.3 + random()); add(SPARK, x + cos(a) * big, y + sin(a) * big, cos(a) * v, sin(a) * v - 20 - big * 5, 0.10 + random() * 0.13, null, 0.5 + random() * 1.3); }
+    for (let k = 0, n = 4 + big * 3; k < n; k++) { const side = k % 2 ? 1 : -1; add(DUST, x + side * big * (1 + random()), min(floor, y + big * 3) - 0.6 - random() * 1.5, side * (24 + random() * 60) * (0.5 + big * 0.14), -2 - random() * 10, 1 + random() * 1.6, color, 0.9 + random() * 0.9); }
+    for (const side of [-1, 1]) waves.knock(x + side * big * 3, 2 + big, min(110, 16 * big)); if (kind(x, y) === 2) for (let k = 0; k < 8 + big * 3; k++) add(BUBBLE, x + (random() - 0.5) * big * 5, y + (random() - 0.5) * big * 4, (random() - 0.5) * 30, -random() * 20, 0.2 + random() * 0.5, null, 3);
   }
   function burst(x, y, v, n, size) { for (let k = 0; k < n; k++) add(DROP, x, y - 0.3, (random() * 2 - 1) * v, -v * (0.4 + random() * 0.7), size * (0.6 + random() * 0.8), null, 0.9); }
 

@@ -179,7 +179,7 @@ export async function makeRenderer(canvas) {
     const puffs = lay.glide(); gl.uniform4fv(scene.at["uCloud[0]"], puffs.far); gl.uniform4fv(scene.at["uCloud2[0]"], puffs.more); gl.uniform1i(scene.at.uClouds, puffs.n); one("uMoon", info.moon ?? 0.5);
     one("uZoom", zoom); one("uTime", time % 3600); one("uHour", info.time); one("uDay", info.day); one("uSeason", info.season); one("uWeather", info.weather); one("uWind", lay.wind); sky(scene, cam); one("uLevel", lay.level);
     const weights = lay.press(cam); gl.uniform4fv(scene.at["uPush[0]"], weights.list); gl.uniform1i(scene.at.uPushes, weights.n);
-    gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", lay.reef); one("uDark", lay.place === "abismo" ? 1 : 0); one("uTorch", lay.torch ? 1 : 0); one("uMoss", lay.moss); one("uWet", lay.wetness); one("uHeat", lay.heat); one("uFlash", flash); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
+    gl.uniform1i(scene.at.uGo, 1); one("uSpan", SPAN); one("uReef", lay.reef); one("uDark", lay.place === "abismo" ? 1 : 0); one("uTorch", lay.torch ? 1 : 0); one("uMoss", lay.moss); one("uWet", lay.wetness); one("uHeat", lay.heat); one("uFlash", flash); gl.uniform4fv(scene.at["uBoom[0]"], lay.rings(time)); one("uRaw", raw ? 1 : 0); one("uIndoor", indoor ? 1 : 0);
     gl.uniform2f(scene.at.uView, W, H); gl.uniform2f(scene.at.uCam, cam.x, cam.y); gl.uniform2f(scene.at.uSize, w, h);
     gl.uniform3fv(scene.at.uWater, water); gl.uniform3fv(scene.at.uTint, lay.tint); gl.uniform3fv(scene.at.uShows, shows); gl.uniform4fv(scene.at["uBark[0]"], bark);
     if (parts === 1) { gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
@@ -192,7 +192,7 @@ export async function makeRenderer(canvas) {
     if (o.W !== W || o.H !== H) { room(W, H); done = 0; size = 0; } const cut = o.place !== lay.place || o.indoor !== indoor || o.raw !== raw || o.W !== W || o.H !== H, moves = o.x !== view.x || o.y !== view.y || o.z !== z;
     o.x = view.x; o.y = view.y; o.z = z; o.W = W; o.H = H; o.place = lay.place; o.indoor = indoor; o.raw = raw; const all = (1 << parts) - 1;
     if (moves && !cut && move < 1) { done = 0; size = move; world(rough, view, zoom * move, Math.round(W * move), Math.round(H * move), time, flash, indoor, 1, 0); }
-    else if (parts === 1 || (lay.wild || lay.swings) && grade < 2 || cut || moves || flash > 0.02 || !size && done !== all) { world(sheet, view, zoom, W, H, time, flash, indoor, 1, 0); done = all; }
+    else if (parts === 1 || (lay.wild || lay.swings) && grade < 2 || cut || moves || flash > 0.02 || lay.rings(time)[3] > 0 || !size && done !== all) { world(sheet, view, zoom, W, H, time, flash, indoor, 1, 0); done = all; }
     else { turn = (turn + 1) % parts; world(sheet, view, zoom, W, H, time, flash, indoor, parts, turn); done |= 1 << turn; }
     if (done === all) { finish(sheet, view, time, indoor); return; }
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole.f); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rough.f); gl.blitFramebuffer(0, 0, Math.round(W * size), Math.round(H * size), 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);

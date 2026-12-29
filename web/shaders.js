@@ -40,6 +40,7 @@ uniform vec2 uView, uCam, uSize, uFrom;      // uFrom: the absolute cell of the 
 #define P (p + uFrom)
 uniform vec3 uSky;      // the sky over uHorizon: its middle, how wide the way of the sun is, how high
 uniform vec3 uWater, uTint, uShows;
+uniform vec4 uBoom[4];
 uniform float uZoom, uTime, uHour, uDay, uSeason, uWeather, uWind, uHorizon, uFlash, uRaw, uIndoor, uLevel, uReef, uMoss, uWet, uHeat, uSpan, uDark, uMoon, uTorch;
 uniform int uGo;      // always 1: a loop whose end the compiler does not know stays a loop, and compiles many times faster than when it is written out
 out vec4 color;      // light, which may be brighter than white; alpha: how much of it the place gives itself
@@ -308,9 +309,12 @@ void main() {
   float vapour = air.r * 255.0;
   if (vapour > 12.0) { float n = fbm((P - vec2(uTime * (0.5 + uWind * 0.8), 0.0)) * vec2(0.020, 0.042)), body = smoothstep(50.0, 210.0, vapour + (n - 0.5) * 220.0) * mix(0.15, 0.85, 1.0 - smoothstep(0.45, 0.85, (p.y - uHorizon) / uSky.z + 1.0)) * lid * (uClouds > 0 ? 0.35 : 1.0); c = mix(c, (vec3(0.80, 0.85, 0.85) + (n - 0.5) * 0.3) * sky * (1.0 - grey * 0.4) + uFlash * 0.5, body); }
   float hollow = uIndoor > 0.5 ? 0.0 : max(deep_.g, uTorch * smoothstep(3.0, 14.0, under) * smoothstep(0.02, 0.2, what.a) * (1.0 - smoothstep(0.1, 0.5, deep_.a)));
+  // What is dug or blown out of the land has earth behind it, never the far country: lit as far as the day falls in.
+  if (uTorch > 0.5) hollow = max(hollow, smoothstep(0.0, 1.2, under - 1.0 + (noise(P * 0.8) - 0.5) * 2.2));
   if (hollow > 0.01) {      // galleries: dark earth, a soft light on the walls, small roots from the roof
     float wall = soft(uMask, uv, 2.2).r, up = textureLod(uMask, uv - vec2(0.0, 2.2) / uSize, 1.6).r, down = textureLod(uMask, uv + vec2(0.0, 2.0) / uSize, 1.6).r;
     vec3 hole = vec3(0.112, 0.078, 0.054) * (0.75 + 0.5 * noise(P * 0.7)) + vec3(0.200, 0.138, 0.090) * smoothstep(0.25, 0.85, wall) * (0.55 + 0.6 * down - 0.35 * up);
+    if (uTorch > 0.5) { float a = fbm(P * 0.13), b = fbm(P * 0.13 + vec2(0.07, 0.11)), clod = fbm(P * 0.6); hole *= (0.72 + (a - b) * 2.4 + clod * 0.55) * (0.85 + 0.75 * smoothstep(0.1, 0.9, deep_.a)); hole = mix(hole, hole * vec3(0.80, 0.86, 0.95), smoothstep(14.0, 70.0, under + (a - 0.5) * 40.0)); }
     float id = floor(P.x * 1.4), along = fract(P.x * 1.4) - 0.5, h = hash(vec2(id, 4.0));
     if (h > 0.5 && under < 34.0 && uZoom > 3.0) { float d = 9.0; for (int k = 1; k <= 5; k++) { vec4 t = texelFetch(uPix, clamp(ivec2(p) - ivec2(0, k), ivec2(0), ivec2(uSize) - 1), 0); if (int(t.a * 255.0 + 0.5) >> 5 == 1) { d = float(k) - 1.0 + fract(p.y); break; } }
       float l = 1.0 + 4.0 * hash(vec2(id, 9.0)), v = d / l; if (v < 1.0) hole = mix(hole, vec3(0.43, 0.32, 0.21), (1.0 - smoothstep(0.03, 0.13 * (1.0 - v * 0.7) + aa, abs(along - 0.22 * sin(P.y * 1.7 + h * 40.0)))) * 0.75); }
@@ -681,6 +685,21 @@ vec2 at4 = p - 0.5, fr = fract(at4); vec3 hang = vec3(0.0); for (int k = 0; k < 
   // The far land behind a house is out in the light: only matter, and the back wall of a cave, are dark.
   float seen9 = clamp(max(smoothstep(0.04, 0.62, deep_.a), max(hot.a * 3.0, max(lamp.r, max(lamp.g, lamp.b)) * 3.2)), 0.045, 1.0);
   if (uTorch > 0.5) c *= mix(1.0, seen9, clamp(max(max(solid + hot.a + lies9, wall9), max(smoothstep(0.1, 0.6, hollow), smoothstep(3.0, 14.0, under))), 0.0, 1.0));
+  // An explosion: fire that cools from white over yellow and red (a black body), torn by noise, then smoke that its own
+  // fire lights from within. What shines here is light for the whole picture (glow.js): walls and trees throw shades away from it.
+  // Of several only the one that lies nearest is worked out: the noise is the dear part, also for the card to make ready.
+  vec4 b9 = vec4(0.0); float l9 = 1.75;
+  for (int j = 0; j < 4; j++) { vec4 b = uBoom[j]; if (b.w <= 0.0) continue; float far7 = length(p - b.xy) / (min(3.0 + 3.1 * sqrt(b.w), 50.0) * (0.45 + 0.55 * (1.0 - exp(-b.z * 15.0))) * (1.0 + 0.22 * b.z)); if (far7 < l9 + 0.5 && far7 < 2.6) { l9 = min(far7, 1.75); b9 = b; } }
+  if (b9.w > 0.0) {
+    float t9 = b9.z, big9 = min(3.0 + 3.1 * sqrt(b9.w), 50.0), wide9 = big9 * (0.45 + 0.55 * (1.0 - exp(-t9 * 15.0))) * (1.0 + 0.22 * t9);
+    vec2 d9 = p - b9.xy + vec2(-uWind * t9 * 2.5, t9 * t9 * 2.2 + t9 * 2.0); l9 = length(d9) / wide9;
+    vec2 q9 = d9 / wide9 * (1.6 + 0.045 * big9) + b9.xy * 0.13; float n9 = fbm(q9 * 1.5 + 1.3 * fbm(q9 * 1.1 + vec2(0.0, t9 * 0.7)) + 7.0), torn9 = (n9 - 0.5) * 1.9;
+    float old9 = smoothstep(0.45, 2.3, t9), body9 = smoothstep(0.0, 0.30, 1.0 - l9 + torn9 * 0.55 - old9 * 1.15) * (1.0 - 0.88 * smoothstep(0.3, 0.8, solid));
+    float heat9 = exp(-t9 * 4.6) * clamp(1.35 - l9 * 0.85 + torn9 * 0.75, 0.0, 1.5), fire9 = smoothstep(0.10, 0.30, heat9);
+    vec3 ramp9 = mix(vec3(0.55, 0.07, 0.02), vec3(1.0, 0.36, 0.06), smoothstep(0.14, 0.40, heat9)); ramp9 = mix(ramp9, vec3(1.0, 0.76, 0.30), smoothstep(0.38, 0.70, heat9)); ramp9 = mix(ramp9, vec3(1.0, 0.97, 0.88), smoothstep(0.72, 1.05, heat9));
+    vec3 dark9 = vec3(0.17, 0.155, 0.15) * (0.55 + 1.1 * n9) * (max(light, vec3(0.10)) * (1.15 - 0.45 * clamp(d9.y / wide9 + 0.3, 0.0, 1.0)) + lamp * 0.8) + vec3(1.0, 0.34, 0.08) * exp(-t9 * 2.6) * (1.0 - smoothstep(0.1, 1.1, l9)) * (0.35 + n9) * 0.55;
+    c = mix(c, mix(dark9, ramp9 * (0.75 + 2.4 * heat9 * heat9), fire9), body9 * mix(0.86 * (1.0 - smoothstep(1.2, 2.5, t9)), 1.0, fire9)); shines = max(shines, body9 * fire9 * smoothstep(0.12, 0.6, heat9));
+  }
   vec4 far_ = textureLod(uGlow, uv, 5.6); vec3 bloom = far_.r + far_.g + far_.b < 0.002 ? vec3(0.0) : soft(uGlow, uv, 1.5).rgb * 0.22 + soft(uGlow, uv, 3.0).rgb * 0.34 + soft(uGlow, uv, 4.4).rgb * 0.45;
   c += bloom * 0.45 * (1.0 - 0.35 * uDay * sun) + vec3(0.25, 0.85, 0.75) * smoothstep(0.05, 1.0, air.g) * 0.14;
 
@@ -702,6 +721,6 @@ export const PLAIN = SCENE.slice(0, SCENE.indexOf("float hash(vec2 p)")) + `void
   if (uTorch > 0.5) lit *= clamp(max(smoothstep(0.04, 0.62, textureLod(uDepth, uv, 0.0).a), max(l.g, max(l.b, l.a)) * 3.2), 0.045, 1.0);
   vec3 far = mix(vec3(0.16, 0.36, 0.62), vec3(0.56, 0.72, 0.80), clamp(p.y / max(uHorizon, 1.0), 0.0, 1.0)) * mix(0.12, 1.0, uDay);
   if (uRaw < 0.5 && texelFetch(uTubes, ivec2(gl_FragCoord.xy), 0).w != 0u) { color = vec4(vec3(0.36, 0.26, 0.18) * lit / uSpan, 0.0); return; }      // trunks
-  if (int(o.a * 255.0 + 0.5) >> 5 == 0 && uRaw < 0.5) { color = vec4(mix(vec3(0.02, 0.022, 0.03) + min(l.gba, vec3(1.0)) * 0.12, far, smoothstep(0.7, 0.3, textureLod(uDepth, uv, 0.0).g)) / uSpan, 0.0); return; }      // no sky in caves; the shade of a cloud is none
+  if (int(o.a * 255.0 + 0.5) >> 5 == 0 && uRaw < 0.5) { color = vec4(mix(vec3(0.02, 0.022, 0.03) + min(l.gba, vec3(1.0)) * 0.12, far, smoothstep(0.7, 0.3, max(textureLod(uDepth, uv, 0.0).g, uTorch * smoothstep(0.0, 2.0, p.y - textureLod(uLines, vec2(uv.x, 0.5), 0.0).a)))) / uSpan, 0.0); return; }      // no sky in caves; the shade of a cloud is none
   color = vec4(o.rgb * (uRaw > 0.5 ? vec3(1.0) : lit) / uSpan, 0.0);
 }`;

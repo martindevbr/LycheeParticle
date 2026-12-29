@@ -212,7 +212,7 @@ export function makeLay() {
   let booms = [];
   function boom(x, y, power, t) { booms.push({ x, y, power, t }); if (booms.length > 8) booms.shift(); }
   // The last four explosions, as the shader wants them: place, age, power.
-  function rings(time) { booms = booms.filter(b => time - b.t < 1.6 && time >= b.t); return [0, 1, 2, 3].flatMap(k => { const b = booms[booms.length - 1 - k]; return b ? [b.x, b.y, time - b.t, b.power] : [0, 0, 0, 0]; }); }
+  function rings(time) { booms = booms.filter(b => time - b.t < 2.6 && time >= b.t); return [0, 1, 2, 3].flatMap(k => { const b = booms[booms.length - 1 - k]; return b ? [b.x, b.y, time - b.t, b.power] : [0, 0, 0, 0]; }); }
 
   return {
     get torch() { return torch; }, puffs, shows, read, ripple, setLand, setGround(land) { natural = land; landed = true; }, slide, look, sky, glide, press, mist, boom, rings,

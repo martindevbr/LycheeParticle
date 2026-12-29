@@ -9,7 +9,10 @@ import { carry, origin } from "./slide.js";
 const { sin, cos, abs, min, max, random, PI } = Math, clamp = v => max(0, min(1, v)), ramp = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = n => abs(sin(n * 12.9898) * 43758.5453) % 1, bell = (v, mid, half) => ramp(0, 1, 1 - abs(v - mid) / half);
 const LEAF = 0, PETAL = 1, WING = 2, TUFT = 3, FLAKE = 4, FRUIT = 5, MOST = 170, REST = 16;
-export const gust = (at, t, wind) => { const x = at + origin.x, d = wind < 0 ? -1 : 1; return d * max(0, sin(x * 0.045 - d * t * 0.7)) ** 5 * (0.55 + 0.45 * sin(x * 0.013 + t * 0.11)) * min(2.6, 0.5 + abs(wind) * 1.6); };
+// The wave of an explosion runs along the ground: what it meets is thrown away from it, sucked back and swings out.
+const blasts = []; export function blast(at, t, power) { blasts.push([at + origin.x, t, min(3.4, 0.5 * Math.sqrt(power))]); if (blasts.length > 6) blasts.shift(); }
+export function shove(at, t) { let v = 0; for (const [x, from, power] of blasts) { const age = t - from; if (age < 0 || age > 2.6) continue; const d = at + origin.x - x, late = age - abs(d) / 170; if (late > 0) v += (d < 0 ? -1 : 1) * power * Math.exp(-abs(d) / (26 + power * 22)) * Math.exp(-late * 3.2) * Math.cos(late * 11) * min(1, late * 30); } return v; }
+export const gust = (at, t, wind) => { const x = at + origin.x, d = wind < 0 ? -1 : 1; return (blasts.length ? shove(at, t) : 0) + d * max(0, sin(x * 0.045 - d * t * 0.7)) ** 5 * (0.55 + 0.45 * sin(x * 0.013 + t * 0.11)) * min(2.6, 0.5 + abs(wind) * 1.6); };
 
 function sprite(w, h, paint) { const c = document.createElement("canvas"); c.width = w; c.height = h; paint(c.getContext("2d"), w, h); return c; }
 const puff = rgb => sprite(64, 64, g => { const f = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [at, a] of [[0, 1], [0.35, 0.62], [0.7, 0.18], [1, 0]]) f.addColorStop(at, `rgba(${rgb},${a})`); g.fillStyle = f; g.fillRect(0, 0, 64, 64); });
