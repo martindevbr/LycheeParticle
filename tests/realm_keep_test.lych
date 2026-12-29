@@ -86,6 +86,8 @@ test "nothing falls apart by itself" {
 				kinds[key] = (kinds[key] or 0) + 1 }
 			else if phase[i] == LIQUID { water += 1 }
 		}
+		// Animals dig a little, and dew and prey change a cell here and there.
+		assert land < 200 && water < 120
 		println("${place[0]},${place[1]} ${realm_biome(s, place[0])}: land ${land}, water ${water} ${kinds}")
 	}
 }

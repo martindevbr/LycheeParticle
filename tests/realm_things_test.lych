@@ -1,0 +1,74 @@
+// What stands in the endless world: chests with room and floor, plants on their ground, light and air by depth.
+import "../src/core/world.lych"
+import "../src/sim.lych"
+import "../src/play/realm.lych"
+import "../src/play/realm_land.lych"
+
+test "chests stand free and on a floor, each needs only digging" {
+	s := realm_new(41)
+	seen := make(map[str]int)
+	bad := make([]str, 0)
+	plain := 0
+	secret := 0
+	for place in [[0, 0], [2500, 0], [5000, 0], [7500, -200], [7500, 300], [10000, 700], [10000, 1500], [3000, 2300], [3000, 3000], [0, 3500], [-3000, 400], [-6000, 1000]] {
+		realm_go(s, place[0], place[1])
+		for f in s.realm.fixtures {
+			x := f.x - s.realm.ox
+			y := f.y - s.realm.oy
+			if x < 4 || y - f.h < 4 || x + f.w > s.w - 4 || y > s.h - 4 { continue }
+			in_way := 0
+			for yy in y - f.h + 1..y + 1 { for xx in x..x + f.w { i := yy * s.w + xx
+				if s.ph[i] == RIGID && !(s.m[i] >= M_RAIZ && s.m[i] <= M_CORAL) || s.ph[i] == POWDER { in_way += 1 } } }
+			under := 0
+			for xx in x..x + f.w { i := (y + 1) * s.w + xx
+				if s.ph[i] == RIGID || s.ph[i] == POWDER { under += 1 } }
+			if f.kind != "porta" && f.kind != "placa" || in_way > 0 { if in_way > 0 || under * 2 < f.w {
+				key := "${f.kind} in ${in_way} floor ${under}"
+				if !has(seen, key) { append(bad, "${key} at ${f.x},${f.y} secret ${f.secret}") }
+				seen[key] = (seen[key] or 0) + 1
+			} }
+			if f.kind == "bau" || f.kind == "bau_ouro" { if f.secret { secret += 1 } else { plain += 1 } }
+			if f.secret && f.loot < 3 { append(bad, "${f.kind} secret with loot ${f.loot} at ${f.x},${f.y}") }
+		}
+	}
+	for b in bad { println(b) }
+	println("${plain} chests, ${secret} secret ones")
+	assert plain > 5 && secret > 3
+	assert len(bad) == 0
+}
+
+test "each plant has its foot on the ground" {
+	s := realm_new(42)
+	for place in [[0, 0], [1500, 0], [3500, 0], [5500, 0], [-2500, 0], [-6000, 0], [2000, -300]] {
+		realm_go(s, place[0], place[1])
+		n := 0
+		for p in s.plants {
+			if !p.alive { continue }
+			n += 1
+			i := (p.y + 1) * s.w + p.x
+			assert s.ph[i] == RIGID || s.ph[i] == POWDER
+		}
+		println("${place[0]},${place[1]} ${realm_biome(s, place[0])}: ${n} plants")
+	}
+}
+
+test "light, sky and warmth by depth" {
+	s := realm_new(43)
+	s.time = 0.5
+	assert realm_layer(-300) == 0 && realm_layer(0) == 1 && realm_layer(200) == 2 && realm_layer(900) == 3 && realm_layer(2000) == 4 && realm_layer(3000) == 5
+	light_all(s)
+	assert s.sun[s.cw * 4 + 40] > 0.5 && s.realm.desk.sky && !s.sealed
+	realm_go(s, 0, 800)
+	light_all(s)
+	for x in s.sun { assert x < 0.01 }
+	assert !s.realm.desk.sky && s.sealed
+	// A lamp shines there, and nowhere else is light.
+	c := (s.ch / 2) * s.cw + s.cw / 2
+	s.er[c] = 1.0
+	for k in 0..8 { s.er[c] = 1.0
+		light_all(s) }
+	assert s.lr[c] > 0.5 && s.lr[s.cw * 6 + 6] < 0.01
+	cool := s.realm.desk.air[s.bn / 2]
+	realm_go(s, 0, 3400)
+	assert s.realm.desk.air[s.bn / 2] > cool + 20.0
+}

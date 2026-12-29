@@ -42,6 +42,7 @@ fn air_of(d Desk, x int, y int, surface float) float {
 		h := heart_at(d, fdiv(x, FIELD), fdiv(y - FIELD_TOP, FIELD))
 		if h.kind == ICE && far_of(h, x, y) < 2.2 { return -9.0 }
 	}
+	if y > 90 && lining(d, x, y) == LINE_ICE { return -8.0 }
 	if y < 24 { return surface - max(0.0, float(-y)) * 0.02 }
 	k := min(1.0, float(y - 24) / 90.0)
 	return surface * (1.0 - k) + depth_heat(y) * k
@@ -62,7 +63,7 @@ fn cave_at(x int, y int, seed int) float {
 	n := seed + 120
 	bend := (wave2(u / 60.0, v / 60.0, n) - 0.5) * 46.0
 	way := 0.085 * clampf(wave2(u / 170.0, v / 120.0, n + 1) * 2.6 - 0.55, 0.0, 1.25) - abs(wave2((u + bend) / 128.0, (v - bend) / 84.0, n + 2) - 0.5)
-	b := 0.075 * clampf(wave2(u / 150.0, v / 190.0, n + 3) * 2.6 - 0.9, 0.0, 1.1) - abs(wave2((u - bend * 0.6) / 58.0, v / 230.0, n + 4) - 0.5)
+	b := 0.058 * clampf(wave2(u / 150.0, v / 190.0, n + 3) * 2.6 - 0.9, 0.0, 1.1) - abs(wave2((u - bend * 0.6) / 58.0, v / 230.0, n + 4) - 0.5)
 	hall := (wave2(u / 74.0, (v + bend * 0.5) / 40.0, n + 5) - 0.80) * 0.9
 	if y > 2500 { hall = max(hall, (wave2(u / 130.0, (v + bend) / 70.0, n + 6) - 0.62) * min(1.0, float(y - 2500) / 200.0) * 0.9 - max(0.0, 200.0 - float(y - 2500)) * 0.001) }
 	best := max(way, max(b, hall))
@@ -152,6 +153,57 @@ fn _rock_of(layer int, part int, b Biome) int {
 	return [M_BASALTO, M_BASALTO, M_OBSIDIANA, M_GRANITO][part % 4]
 }
 
+const LINE_MOSS = 1
+const LINE_GEM = 2
+const LINE_ICE = 3
+const LINE_GLOW = 4
+const LINE_SULFUR = 5
+
+// The caves of a part of the underground have a skin of their own.
+fn lining(d Desk, x int, y int) int {
+	u := fdiv(x + int(wave1(float(y) / 40.0, d.seed + 151) * 90.0), 420)
+	v := fdiv(y + int(wave1(float(x) / 50.0, d.seed + 152) * 80.0), 260)
+	r := roll(u, v, d.seed + 150)
+	if y < 90 { return 0 }
+	if r < 0.16 { return LINE_MOSS }
+	if r < 0.28 { return LINE_GLOW }
+	if r < 0.38 && y > 300 { return LINE_GEM }
+	if r < 0.46 && y < 2300 { return LINE_ICE }
+	if r < 0.54 && y > 1300 { return LINE_SULFUR }
+	return 0
+}
+
+fn _line(s World, d Desk, q Sheet, i int, x int, y int, kind int, open float) bool {
+	q.ph[i] = RIGID
+	r := hash3(x, y, d.seed + 153)
+	if kind == LINE_MOSS || kind == LINE_GLOW {
+		q.m[i] = M_HUMUS
+		q.ax[i] = 58
+		if kind == LINE_MOSS {
+			if open < -0.006 { return false }
+			q.v[i] = [0x4f7a2e, 0x5d8c34, 0x436a2a, 0x6b9a3c][r % 4] + 1
+		}
+		else { q.v[i] = [0x4a3a5e, 0x5a4470, 0x3e3452, 0x6a4f86][r % 4] + 1 }
+		return true
+	}
+	if kind == LINE_ICE {
+		q.m[i] = M_AGUA
+		q.hot[i] = 2
+		return true
+	}
+	if kind == LINE_GEM {
+		if wave2(float(x) / 14.0, float(y) / 14.0, d.seed + 154) < 0.55 { return false }
+		list := [M_QUARTZO, M_AMETISTA, M_FLUORITA, M_CALCITA]
+		if y > 1200 { list = [M_AMETISTA, M_TOPAZIO, M_QUARTZO, M_ESMERALDA] }
+		if y > 2200 { list = [M_RUBI, M_AMETISTA, M_SAFIRA, M_QUARTZO] }
+		q.m[i] = list[hash3(fdiv(x, 60), fdiv(y, 60), d.seed + 155) % 4]
+		return true
+	}
+	if wave2(float(x) / 9.0, float(y) / 9.0, d.seed + 156) < 0.6 { return false }
+	q.m[i] = 16
+	return true
+}
+
 fn _plain(s World, d Desk, q Sheet, t Strip) {
 	// The strongest forms are known at the knots of a lattice and bent smoothly between them.
 	deep := q.y0 + WIDE > -92
@@ -171,13 +223,26 @@ fn _plain(s World, d Desk, q Sheet, t Strip) {
 		part := hash3(fdiv(f + int(wave1(float(f) / 40.0, d.seed + 141) * 30.0), 58), 1, d.seed + 140)
 		append(folds, part * 8 + int(wave1(float(f) / 5.0, d.seed + 142) * 7.99))
 	} }
+	lands := make([]int, 0)
+	if deep { for k in 0..WIDE + 160 { append(lands, deep_land(d, q.x0 - 80 + k)) } }
+	drips := make([]float, WIDE)
+	if deep { for a in 0..WIDE {
+		x := q.x0 + a
+		for k in fdiv(x, 6) - 1..fdiv(x, 6) + 2 {
+			tall := roll(k, 1, d.seed + 148)
+			off := abs(float(x - k * 6 - hash3(k, 2, d.seed + 148) % 6))
+			if off < 3.2 { drips[a] = max(drips[a], tall * tall * tall * 0.075 * (1.0 - off / 3.2)) }
+		}
+	} }
+	bends := make([]int, 0)
+	if deep { for r in 0..WIDE { append(bends, 80 + int((wave1(float(q.y0 + r) / 46.0, d.seed + 146) - 0.5) * 100.0 + (wave1(float(q.y0 + r) / 9.0, d.seed + 147) - 0.5) * 12.0)) } }
 	for a in 0..WIDE {
 		x := q.x0 + a
 		g := t.g[a]
 		b := d.biomes[t.bio[a]]
 		level := t.level[a]
 		soil := b.soil + int(wave1(float(x) / 23.0, d.seed + 143) * float(b.soil) * 0.5)
-		if t.steep[a] == 2 { soil = -6 } else if t.steep[a] == 1 && b.sand { soil = -3 }
+		if t.steep[a] == 2 { soil = -6 }
 		fold := int(wave1(float(x) / 90.0, d.seed + 144) * 70.0 + wave1(float(x) / 27.0, d.seed + 145) * 14.0)
 		wet := level != DRY && g > level
 		ka := a >> 2
@@ -200,22 +265,31 @@ fn _plain(s World, d Desk, q Sheet, t Strip) {
 			kb := (r >> 2) * KNOTS + ka
 			fb := float(r & 3) * 0.25
 			open := (cave[kb] * (1.0 - fa) + cave[kb + 1] * fa) * (1.0 - fb) + (cave[kb + KNOTS] * (1.0 - fa) + cave[kb + KNOTS + 1] * fa) * fb
+			open -= clampf(float(t.calm[a] + 16 - down) * 0.007, 0.0, 0.12)      // domes, not flat roofs, under the turf
 			if down < t.calm[a] { open = -1.0
 				if t.steep[a] == 2 && down > 1 && !wet { open = (cave[kb] + cave[kb + KNOTS + 1]) * 0.5 - 0.004 } }      // overhangs in a cliff
 			for z in slots { if z.kind == ON_MOUTH { open = max(open, mouth_at(z, x, y, g)) } }
+			// Stone hangs from the roof and stands on the floor, in some caves.
+			if open > -0.02 && down > 20 && drips[a] > 0.0 { open -= drips[a] * clampf(wave2(float(x) / 90.0, float(y) / 60.0, d.seed + 149) * 3.0 - 1.1, 0.0, 1.0) }
 			if open > 0.0 {
 				if y > FIRE_SEA { q.m[i] = M_BASALTO
 					q.ph[i] = LIQUID
 					q.hot[i] = 1 }
 				continue
 			}
+			if open > -0.011 && down > 24 && y < FIRE_SEA - 20 {
+				kind := lining(d, x, y)
+				if kind > 0 && _line(s, d, q, i, x, y, kind, open) { continue }
+			}
 			lumpy := (lump[kb] * (1.0 - fa) + lump[kb + 1] * fa) * (1.0 - fb) + (lump[kb + KNOTS] * (1.0 - fa) + lump[kb + KNOTS + 1] * fa) * fb
 			q.ph[i] = RIGID
 			layer := layer_of(y)
+			c := d.biomes[lands[a + 80 + (bends[r] - 80) * min(down, 60) / 60]]      // deep down the lands reach under each other
 			if down < soil {
-				id := b.under
-				if b.sand { id = M_AREIA }
+				id := c.under
+				if c.sand { id = M_AREIA }
 				if down < 3 { id = b.top
+					if c.sand != b.sand && down > 0 { id = c.under }
 					if wet && !b.sand { id = b.under } }
 				q.m[i] = id
 				if id == M_AGUA { q.ph[i] = POWDER
@@ -232,7 +306,7 @@ fn _plain(s World, d Desk, q Sheet, t Strip) {
 			f := folds[clampi(y + fold - fold0, 0, len(folds) - 1)]
 			shade := f & 7
 			// Earth goes over into rock little by little.
-			if layer <= 2 && lumpy > 0.30 + float(down) * 0.0011 && !b.sand && t.steep[a] < 2 {
+			if layer <= 2 && lumpy > 0.30 + float(down) * 0.0011 && !c.sand && (t.steep[a] < 2 || down > 30) {
 				q.m[i] = M_TERRA
 				q.ax[i] = 40
 				if lumpy > 0.78 { q.m[i] = M_ARGILA
@@ -241,7 +315,7 @@ fn _plain(s World, d Desk, q Sheet, t Strip) {
 				if down > soil + 14 && q.m[i] == M_TERRA { q.v[i] = d.shades[M_TERRA * 8 + min(7, 1 + shade / 2 + int(lumpy * 4.0))] + 1 }
 				continue
 			}
-			id := _rock_of(layer, f >> 3, b)
+			id := _rock_of(layer_of(y + fold - 40), f >> 3, c)
 			if layer > 2 && lumpy > 0.86 { id = [M_CALCITA, M_BASALTO, M_QUARTZO][layer - 3] }
 			q.m[i] = id
 			q.v[i] = d.shades[id * 8 + clampi(shade + int((lumpy - 0.5) * 5.0), 0, 7)] + 1

@@ -143,6 +143,29 @@ fn thing_new(kind str, x int, y int, loot int, secret bool) Fixture {
 
 // Only the sheet in whose region the corner lies gets it.
 fn thing(q Sheet, kind str, x int, y int, loot int, secret bool) {
+	// Room for it and something to stand on, in every sheet that has a part of the place.
+	size := size_of(kind)
+	for xx in x..x + size[0] {
+		for yy in y - size[1] + 1..y + 3 {
+			i := at_sheet(q, xx, yy)
+			if i < 0 { continue }
+			firm := q.ph[i] == RIGID || q.ph[i] == POWDER
+			if yy <= y && firm {
+				q.m[i] = M_AR
+				q.ph[i] = GAS
+				q.ax[i] = 0
+				q.v[i] = 0
+				q.hot[i] = 0
+			}
+			if yy > y && (!firm || q.ph[i] == POWDER) {
+				q.m[i] = M_CALCARIO
+				q.ph[i] = RIGID
+				q.ax[i] = 0
+				q.v[i] = 0
+				q.hot[i] = 0
+			}
+		}
+	}
 	if x < q.x0 + RIM || y < q.y0 + RIM || x >= q.x0 + RIM + SIDE || y >= q.y0 + RIM + SIDE { return }
 	append(q.things, thing_new(kind, x, y, loot, secret))
 }
@@ -153,7 +176,9 @@ fn chest(s World, q Sheet, x int, y int, loot int, secret bool, floor int) {
 	box(s, q, x - 1, y + 1, x + 8, y + 3, floor)
 	kind := "bau"
 	if loot >= 2 { kind = "bau_ouro" }
-	thing(q, kind, x, y, loot, secret)
+	worth := loot
+	if secret { worth = max(3, loot) }
+	thing(q, kind, x, y, worth, secret)
 }
 
 fn loot_at(y int, plain int) int {
@@ -175,6 +200,8 @@ fn heart_at(d Desk, i int, j int) Heart {
 	if y > 2560 { kinds = [HALL, FIRE, FIRE, FIRE, TEMPLE, GEODE, VAULT, TOMB, LAB, MAZE, 0, 0, 0] }
 	if y > FIRE_SEA - FIELD { kinds = [VAULT, VAULT, 0, 0, 0] }
 	h.kind = kinds[int(r * float(len(kinds)))]
+	if h.kind == VAULT && y < FIRE_SEA - FIELD && h.seed >> 7 & 1 == 0 { h.kind = GEODE }
+	if h.kind == MAZE && h.seed >> 7 & 1 == 0 { h.kind = HALL }
 	h.x = i * FIELD + FIELD / 2 + (hash3(i, j, n + 2) % 25 - 12)
 	h.y = y + FIELD / 2 + (hash3(i, j, n + 3) % 25 - 12)
 	big := roll(i, j, n + 4)
@@ -639,6 +666,22 @@ fn _buried(s World, q Sheet, z Lot) {
 	g := z.row
 	for k in 0..3 { box(s, q, z.x - 9 + k * 8, g - 3 - k % 2 * 3, z.x - 7 + k * 8, g - 1, M_GRANITO) }
 	y := grid_y(g + 18 + z.seed % 14)
+	if z.seed % 3 == 0 {
+		// Under the roots of an old stump: a den, with a hole between two of them.
+		for k in 0..16 { half := 7 + max(0, 3 - k) + k / 9
+			box(s, q, z.x - half, g - k, z.x + half, g - k, M_MADEIRA)
+			for x in z.x - half..z.x + half + 1 { if fmod(x, 3) == 0 { tint(q, x, g - k, 0x4a3426) } else { tint(q, x, g - k, 0x5e4432) } } }
+		for n in 0..6 {
+			x := z.x - 10 + n * 4
+			for k in 0..20 { half := 1 - k / 14
+				xx := x + (n * 2 - 5) * k / 9 + int(wave1(float(k) / 4.0, z.seed + n) * 3.0)
+				box(s, q, xx - half, g + k, xx + half, g + k, M_MADEIRA)
+				tint(q, xx, g + k, 0x5e4432) }
+		}
+		box(s, q, z.x - 10, y - 12, z.x + 13, y + 3, M_TERRA)
+		chest(s, q, grid_x(z.x), y, 3, true, M_TERRA)
+		return
+	}
 	box(s, q, z.x - 6, y - 10, z.x + 9, y + 4, M_ARGILA)
 	chest(s, q, grid_x(z.x), y, 3, true, M_ARGILA)
 }
